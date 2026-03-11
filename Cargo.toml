@@ -1,0 +1,11 @@
+[package]
+name = "ampitheater"
+version = "0.1.0"
+edition = "2024"
+description = "Analog Circuit Modelling"
+
+[profile.release]
+opt-level = 3
+lto = true
+
+[dependencies]
