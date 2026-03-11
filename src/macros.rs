@@ -11,10 +11,10 @@ macro_rules! mat {
 #[macro_export]
 macro_rules! grid {
     (($n:literal)) => {
-        GridMatrix::<$n, { (($n + 4 - 1) / 4) * (($n + 4 - 1) / 4) }>::ZERO
+        GridMatrix::<$n, { (($n + 3) / 4) * (($n + 3) / 4) }>::ZERO
     };
     (($n:literal) => $($val:literal),* $(,)?) => {
-        GridMatrix::<$n, { (($n + 4 - 1) / 4) * (($n + 4 - 1) / 4) }>::from_flat(&[$($val as f32),*])
+        GridMatrix::<$n, { (($n + 3) / 4) * (($n + 3) / 4) }>::from_flat(&[$($val as f32),*])
     };
 }
 

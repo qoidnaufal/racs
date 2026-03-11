@@ -17,7 +17,7 @@
 //!
 //! # Layout
 //!
-//! Each matrix is stored as a `ceil(N,4)/4 × ceil(N,4)/4` grid of 4×4
+//! Each matrix is stored as a `num_tiles(N) × num_tiles(N)` grid of 4×4
 //! `Block`s.  Every `Block` is exactly one 64-byte cache line.
 //! Padding blocks (for N that isn't a multiple of 4) stay zero and are
 //! never written to during factorisation.
@@ -30,7 +30,10 @@ use crate::vector::VecF32;
 
 /// Number of tile-columns (= tile-rows) for an N×N matrix with tile size `b`.
 pub const fn num_tiles(n: usize) -> usize {
-    (n + 4 - 1) / 4
+    // (n + block dimension - 1) / block dimension,
+    // where block is a 4x4 matrix
+    // so the dimension is 4
+    (n + 3) / 4
 }
 
 /// Total blocks in the grid: `num_tiles²`.
@@ -256,6 +259,8 @@ impl<const N: usize, const GRID: usize> core::ops::Mul<VecF32<N>> for GridMatrix
 }
 
 impl<const N: usize, const GRID: usize> GridMatrix<N, GRID> {
+    pub const TILES: usize = num_tiles(N);
+
     pub const ZERO: Self = Self { blocks: [Block::ZERO; GRID] };
 
     pub const IDENTITY: Self = {
@@ -267,6 +272,15 @@ impl<const N: usize, const GRID: usize> GridMatrix<N, GRID> {
         };
         m
     };
+
+    
+    pub fn identity() -> Self {
+        let mut m = Self::ZERO;
+        for t in 0..Self::TILES {
+            *m.block_mut(t, t) = Block::IDENTITY;
+        }
+        m
+    }
 
     /// Build from a flat row-major slice of exactly N×N `f32` values.
     ///
@@ -298,13 +312,13 @@ impl<const N: usize, const GRID: usize> GridMatrix<N, GRID> {
     #[inline(always)]
     pub fn block(&self, br: usize, bc: usize) -> &Block {
         // SAFETY: br, bc < 4 at all call sites.
-        unsafe { self.blocks.get_unchecked(br * 4 + bc) }
+        unsafe { self.blocks.get_unchecked(br * Self::TILES + bc) }
     }
 
     #[inline(always)]
     pub fn block_mut(&mut self, br: usize, bc: usize) -> &mut Block {
         // SAFETY: br, bc < 4 at all call sites.
-        unsafe { self.blocks.get_unchecked_mut(br * 4 + bc) }
+        unsafe { self.blocks.get_unchecked_mut(br * Self::TILES + bc) }
     }
 
     // ─── element access ───
@@ -326,17 +340,18 @@ impl<const N: usize, const GRID: usize> GridMatrix<N, GRID> {
         if r1 == r2 { return; }
         let (br1, lr1) = (r1 / 4, r1 % 4);
         let (br2, lr2) = (r2 / 4, r2 % 4);
+        let tiles = Self::TILES;
 
         if br1 == br2 {
             // Same block-row — swap within each block in that row.
-            for bc in 0..4 {
+            for bc in 0..tiles {
                 self.block_mut(br1, bc).swap_rows(lr1, lr2);
             }
         } else {
             // Different block-rows — use raw pointers to split the borrow.
-            for bc in 0..4 {
-                let i1 = br1 * 4 + bc;
-                let i2 = br2 * 4 + bc;
+            for bc in 0..tiles {
+                let i1 = br1 * tiles + bc;
+                let i2 = br2 * tiles + bc;
                 // SAFETY: i1 ≠ i2 because br1 ≠ br2.
                 unsafe {
                     let p1 = self.blocks.get_unchecked_mut(i1) as *mut Block;
@@ -438,13 +453,14 @@ impl<const N: usize, const GRID: usize> LUDecomp<N, GRID> {
     /// In the panel and in `trsm_right_upper`, each pivot column is handled with
     /// one `fdiv` followed by multiplications, rather than one `fdiv` per element.
     pub fn new(src: &GridMatrix<N, GRID>) -> Self {
+        let tiles = GridMatrix::<N, GRID>::TILES;
         // In-place working copy (LAPACK-style: lower triangle → L multipliers,
         // upper triangle + diagonal → U).
         let mut a = *src;
         // perm[i] = original row now at position i; starts as identity.
         let mut perm: [usize; N] = core::array::from_fn(|i| i);
 
-        for k in 0..4 {
+        for k in 0..tiles {
             let row_base = k * 4; // first logical row of tile-row k
 
             // ─── Step 1: panel factorisation with partial pivoting ───
@@ -506,9 +522,9 @@ impl<const N: usize, const GRID: usize> LUDecomp<N, GRID> {
             // ─── Step 2: update U block-row (to the right of diagonal) ───
             //
             // For j > k: solve  L[k,k] * U[k,j] = A[k,j]
-            for j in k + 1..4 {
-                let diag_idx = k * 4 + k;
-                let tgt_idx  = k * 4 + j;
+            for j in k + 1..tiles {
+                let diag_idx = k * tiles + k;
+                let tgt_idx  = k * tiles + j;
                 // SAFETY: diag_idx ≠ tgt_idx because j > k.
                 unsafe {
                     let d = a.blocks.get_unchecked(diag_idx)    as *const Block;
@@ -520,9 +536,9 @@ impl<const N: usize, const GRID: usize> LUDecomp<N, GRID> {
             // ─── Step 3: update L block-column (below diagonal) ───
             //
             // For i > k: solve  L[i,k] * U[k,k] = A[i,k]
-            for i in k + 1..4 {
-                let diag_idx = k * 4 + k;
-                let tgt_idx  = i * 4 + k;
+            for i in k + 1..tiles {
+                let diag_idx = k * tiles + k;
+                let tgt_idx  = i * tiles + k;
                 // SAFETY: diag_idx ≠ tgt_idx because i > k.
                 unsafe {
                     let d = a.blocks.get_unchecked(diag_idx)    as *const Block;
@@ -538,14 +554,14 @@ impl<const N: usize, const GRID: usize> LUDecomp<N, GRID> {
             // Copy A[i,k] into a local variable before the j-loop so the
             // compiler knows it is read-only during the mulsub_assign call
             // (eliminates the aliasing-conserved reloads visible in the old asm).
-            for i in k + 1..4 {
-                let ik_idx = i * 4 + k;
+            for i in k + 1..tiles {
+                let ik_idx = i * tiles + k;
                 // SAFETY: we only read this block during the j-loop below.
                 let aik: Block = unsafe { *a.blocks.get_unchecked(ik_idx) };
 
-                for j in k + 1..4 {
-                    let kj_idx = k * 4 + j;
-                    let ij_idx = i * 4 + j;
+                for j in k + 1..tiles {
+                    let kj_idx = k * tiles + j;
+                    let ij_idx = i * tiles + j;
                     // SAFETY:
                     //   kj_idx: row k,  col j  — distinct from ij (row i > k)
                     //   ij_idx: row i,  col j  — distinct from kj (row i > k)
