@@ -9,11 +9,43 @@ macro_rules! mat {
 }
 
 #[macro_export]
+macro_rules! pad {
+    // Zero matrix: mna_mat!(11)
+    ($n:literal) => {{
+        const __P__: usize = ($n + 3) & !3;
+        PaddedMatrix::<$n, __P__>::ZERO
+    }};
+
+    // From literal values: mna_mat!(11 => 8, 9, 2, ...)
+    ($n:literal => $($val:literal),* $(,)?) => {{
+        const __P__: usize = ($n + 3) & !3;
+        const __RES__: PaddedMatrix<$n, __P__> = {
+            let mut this = PaddedMatrix::<$n, __P__>::ZERO;
+            let arr: [f64; $n * $n] = [$($val as f64),*];
+            let mut i = 0;
+            while i < $n {
+                let mut j = 0;
+                while j < $n {
+                    this.data[i][j] = arr[i * $n + j];
+                    j += 1;
+                }
+                i += 1;
+            }
+            this
+        };
+        __RES__
+    }};
+}
+
+#[macro_export]
 macro_rules! grid {
     (($n:literal)) => {
         GridMatrix::<$n, { (($n + 3) / 4) * (($n + 3) / 4) }>::ZERO
     };
     (($n:literal) => $($val:literal),* $(,)?) => {
+        GridMatrix::<$n, { (($n + 3) / 4) * (($n + 3) / 4) }>::from_flat(&[$($val as f32),*])
+    };
+    (($n:literal) => $($val:expr),* $(,)?) => {
         GridMatrix::<$n, { (($n + 3) / 4) * (($n + 3) / 4) }>::from_flat(&[$($val as f32),*])
     };
 }
@@ -61,7 +93,7 @@ macro_rules! vecu32 {
 /// - Implements `Debug` by delegating to `Matrix`'s `Debug`.
 /// - Provides `from_flat` / `to_flat` / `identity` via deref coercion.
 #[macro_export]
-macro_rules! create_mat {
+macro_rules! create_grid {
     ($name:ident, $size:literal) => {
         #[repr(align(64))]
         #[derive(Clone, Copy)]
@@ -74,12 +106,6 @@ macro_rules! create_mat {
             #[inline]
             pub fn from_flat(data: &[f32]) -> Self {
                 Self(GridMatrix::from_flat(data))
-            }
-
-            /// Export to a flat row-major `Vec<f32>` of length `N*N`.
-            #[inline]
-            pub fn to_flat_vec(&self) -> std::vec::Vec<f32> {
-                self.0.to_flat_vec()
             }
 
             /// Identity matrix.
@@ -113,5 +139,24 @@ macro_rules! create_mat {
                 &mut self.0
             }
         }
+    };
+}
+
+#[macro_export]
+macro_rules! create_mat {
+    ($name:ident, $n:literal) => {
+        const _: () = assert!(
+            ($n + 3) & !3 >= $n,
+            "padding invariant violated"
+        );
+        type $name = PaddedMatrix<$n, { ($n + 3) & !3 }>;
+    };
+}
+
+#[macro_export]
+macro_rules! mna_type {
+    ($name:ident, nodes: $n:literal, vsrc: $v:literal) => {
+        const _M_: usize = $n + $v;
+        type $name = MNA<$n, { $n + $v }, { ($n + $v + 3) & !3 }>;
     };
 }

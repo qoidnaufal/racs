@@ -3,6 +3,7 @@ pub struct VecF32<const N: usize> {
     pub data: [f32; N]
 }
 
+#[repr(align(32))]
 #[derive(Clone, Copy)]
 pub struct VecF64<const N: usize> {
     pub data: [f64; N]

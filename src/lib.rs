@@ -7,8 +7,10 @@ pub(crate) mod unit;
 pub(crate) mod vector;
 pub(crate) mod v1a;
 pub(crate) mod grid_matrix;
+pub(crate) mod padded_matrix;
 
 pub use crate::grid_matrix::*;
+pub use crate::padded_matrix::*;
 pub use crate::matrix::*;
 pub use crate::vector::*;
 pub use crate::triode::*;
@@ -21,11 +23,11 @@ use crate::v1a::V1A;
 // Concrete matrix types
 // ────────────────────────────────────────────────────────────────────────────
 
-create_mat!(Mat3x3,   3);
-create_mat!(Mat8x8,   8);    // 2×2 = 4  blocks, zero padding
-create_mat!(Mat10x10, 10);   // 3×3 = 9  blocks, 2-row/col padding
-create_mat!(Mat11x11, 11);   // 3×3 = 9  blocks, 1-row/col padding
-create_mat!(Mat20x20, 20);   // 5×5 = 25 blocks, zero padding
+// create_mat!(Mat3x3,   3);
+// create_mat!(Mat8x8,   8);    // 2×2 = 4  blocks, zero padding
+// create_mat!(Mat10x10, 10);   // 3×3 = 9  blocks, 2-row/col padding
+// create_mat!(Mat11x11, 11);   // 3×3 = 9  blocks, 1-row/col padding
+// create_mat!(Mat20x20, 20);   // 5×5 = 25 blocks, zero padding
 
 pub const GND: usize = usize::MAX;
 
