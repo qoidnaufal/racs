@@ -1,29 +1,29 @@
 #[derive(Default, Clone, Copy)]
-pub struct Voltage(pub f32);
+pub struct Voltage(pub f64);
 
 #[derive(Default, Clone, Copy)]
-pub struct Current(pub f32);
+pub struct Current(pub f64);
 
 // #[derive(Default, Clone, Copy)]
 // pub struct Power(pub f64);
 
 #[derive(Default, Clone, Copy)]
-pub struct Resistance(pub f32);
+pub struct Resistance(pub f64);
 
 #[derive(Default, Clone, Copy)]
-pub struct Capacitance(pub f32);
+pub struct Capacitance(pub f64);
 
 #[derive(Default, Clone, Copy)]
-pub struct Conductance(pub f32);
+pub struct Conductance(pub f64);
 
 macro_rules! unit {
     ($name:ident => $symbol:literal) => {
         impl $name {
-            pub const fn new(val: f32) -> Self {
+            pub const fn new(val: f64) -> Self {
                 Self(val)
             }
 
-            pub fn set(&mut self, val: f32) {
+            pub fn set(&mut self, val: f64) {
                 self.0 = val;
             }
         }
@@ -67,13 +67,13 @@ impl Current {
         Self(voltage.0 / resistance.0)
     }
 
-    pub const fn from_v_c(voltage: Voltage, capacitance: Capacitance, t: f32) -> Self {
+    pub const fn from_v_c(voltage: Voltage, capacitance: Capacitance, t: f64) -> Self {
         Self(capacitance.0 * (voltage.0 / t))
     }
 }
 
 impl Resistance {
-    pub const fn conductance_value(self) -> f32 {
+    pub const fn conductance_value(self) -> f64 {
         self.0.recip()
     }
 }

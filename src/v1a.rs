@@ -1,10 +1,10 @@
 use crate::mna::MNA;
 use crate::unit::*;
-use crate::vector::VecF32;
+use crate::vector::VecF64;
 use crate::triode::Triode;
 use crate::mna::StampMode;
-use crate::SubCircuit;
-use crate::{vecf32, GND};
+use crate::tonestack::*;
+use crate::{vecf64, GND};
 
 const V_N004: usize = 0;
 const V_N033: usize = 1;
@@ -17,6 +17,8 @@ const V_N028: usize = 7;
 const V_N020: usize = 8;
 const V_N019: usize = 9;
 const I_VIN : usize = 10;
+
+crate::sub_circuit!(V1AStage, V1A, ns: 10, vs: 1);
 
 pub struct V1A {
     pub r1:   Resistance,
@@ -42,16 +44,16 @@ pub struct V1A {
     pub ra_mid:     Resistance,
     
     // State variables for capacitors (z-domain history)
-    pub cap_z_state: VecF32<7>,
+    pub cap_z_state: VecF64<7>,
 }
 
-/// Ns: 10, Vs: 1, M: 11
+/// Ns: 10, Vs: 1, M: 11, PAD: 12
 impl V1A {
-    pub const VE: f32 = 405.0;
-    pub const R_VOLUME: f32 = 1e6;
-    pub const R_BASS: f32 = 250e3;
-    pub const R_MIDDLE: f32 = 10e3;
-    pub const R_TREBBLE: f32 = 150e3;
+    pub const VE: f64 = 405.0;
+    pub const R_VOLUME: f64 = 1e6;
+    pub const R_BASS: f64 = 250e3;
+    pub const R_MIDDLE: f64 = 10e3;
+    pub const R_TREBBLE: f64 = 150e3;
 
     pub const DEFAULT: Self = Self {
         r1: Resistance(1e6),
@@ -72,38 +74,38 @@ impl V1A {
         rc_treble: Resistance(Self::R_TREBBLE * (0.8 * 0.8)),
         ra_bass: Resistance(Self::R_BASS * (0.25 * 0.25)),
         ra_mid: Resistance(Self::R_MIDDLE * (0.33 * 0.33)),
-        cap_z_state: vecf32!(),
+        cap_z_state: vecf64!(),
     };
 
     pub const fn new() -> Self {
         Self::DEFAULT
     }
 
-    pub fn set_volume1(&mut self, volume: f32) {
+    pub fn set_volume1(&mut self, volume: f64) {
         let val = volume.powi(2);
         self.ra_volume1.set(Self::R_VOLUME * (1.0 - val));
         self.rc_volume1.set(Self::R_VOLUME * val);
     }
 
-    pub fn set_bass(&mut self, bass: f32) {
+    pub fn set_bass(&mut self, bass: f64) {
         self.ra_bass.set(Self::R_BASS * bass.powi(2));
     }
 
-    pub fn set_middle(&mut self, middle: f32) {
+    pub fn set_middle(&mut self, middle: f64) {
         self.ra_mid.set(Self::R_MIDDLE * middle.powi(2));
     }
 
-    pub fn set_treble(&mut self, treble: f32) {
+    pub fn set_treble(&mut self, treble: f64) {
         let val = treble.powi(2);
         self.ra_treble.set(Self::R_TREBBLE * (1.0 - val));
         self.rc_treble.set(Self::R_TREBBLE * val);
     }
 }
 
-impl SubCircuit<10, 11> for V1A {
+impl SubCircuit<10, 11, 12> for V1A {
     const INIT: Self = Self::DEFAULT;
 
-    fn stamp_linear(&self, mna: &mut MNA<10, 11>) {
+    fn stamp_linear(&self, mna: &mut MNA<10, 11, 12>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
 
@@ -132,7 +134,7 @@ impl SubCircuit<10, 11> for V1A {
         mna.stamp_capacitor_a(V_N020, V_N008, self.c13b);
     }
 
-    fn stamp_dynamic(&self, mna: &mut MNA<10, 11>, v_in: Voltage) {
+    fn stamp_dynamic(&self, mna: &mut MNA<10, 11, 12>, v_in: Voltage) {
         // Stamp the input signal source
         mna.stamp_voltage_source_b(0, v_in);
 
@@ -146,7 +148,7 @@ impl SubCircuit<10, 11> for V1A {
         mna.stamp_capacitor_b(V_N020, V_N008, Capacitance(self.cap_z_state[6]));   // C13B
     }
 
-    fn stamp_non_linear(&self, mna: &mut MNA<10, 11>, mode: StampMode) {
+    fn stamp_non_linear(&self, mna: &mut MNA<10, 11, 12>, mode: StampMode) {
         let v_p = mna.x[V_N004];
         let v_g = mna.x[V_N019];
         let v_c = mna.x[V_N033];
@@ -172,7 +174,7 @@ impl SubCircuit<10, 11> for V1A {
         }
     }
 
-    fn process(&mut self, mna: &mut MNA<10, 11>, v_in: f32) -> f32 {
+    fn process(&mut self, mna: &mut MNA<10, 11, 12>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N033], 0.0, self.c1, &mut self.cap_z_state[0]);

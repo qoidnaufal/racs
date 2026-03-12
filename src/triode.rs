@@ -24,53 +24,53 @@ use crate::unit::*;
 /// These are the individually fitted parameters,
 /// used by Dempwolf-Zolzer specifically for EHX-1 12AX7
 pub mod ehx_12ax7 {
-    pub const GK:  f32 = 1.371e-3; // cathode perveance
-    pub const MU:  f32 = 86.9;     // amplification factor
-    pub const EK:  f32 = 1.349;    // cathode exponent
-    pub const CK:  f32 = 4.56;     // cathode adaptation factor
+    pub const GK:  f64 = 1.371e-3; // cathode perveance
+    pub const MU:  f64 = 86.9;     // amplification factor
+    pub const EK:  f64 = 1.349;    // cathode exponent
+    pub const CK:  f64 = 4.56;     // cathode adaptation factor
 
-    pub const GG:  f32 = 3.263e-4; // grid perveance
-    pub const EG:  f32 = 1.156;    // grid exponent
-    pub const CG:  f32 = 11.99;    // grid adaptation factor
-    pub const IG0: f32 = 3.917e-8; // additional constant
+    pub const GG:  f64 = 3.263e-4; // grid perveance
+    pub const EG:  f64 = 1.156;    // grid exponent
+    pub const CG:  f64 = 11.99;    // grid adaptation factor
+    pub const IG0: f64 = 3.917e-8; // additional constant
 }
 
 /// These are the individually fitted parameters,
 /// used by Dempwolf-Zolzer specifically for RSD-1 12AX7
 pub mod rsd_12ax7 {
-    pub const GK:  f32 = 2.242e-3; // cathode perveance
-    pub const MU:  f32 = 103.2;    // amplification factor
-    pub const EK:  f32 = 1.26;     // cathode exponent
-    pub const CK:  f32 = 3.4;      // cathode adaptation factor
+    pub const GK:  f64 = 2.242e-3; // cathode perveance
+    pub const MU:  f64 = 103.2;    // amplification factor
+    pub const EK:  f64 = 1.26;     // cathode exponent
+    pub const CK:  f64 = 3.4;      // cathode adaptation factor
 
-    pub const GG:  f32 = 6.177e-4; // grid perveance
-    pub const EG:  f32 = 1.314;    // grid exponent
-    pub const CG:  f32 = 9.901;    // grid adaptation factor
-    pub const IG0: f32 = 8.025e-8; // additional constant
+    pub const GG:  f64 = 6.177e-4; // grid perveance
+    pub const EG:  f64 = 1.314;    // grid exponent
+    pub const CG:  f64 = 9.901;    // grid adaptation factor
+    pub const IG0: f64 = 8.025e-8; // additional constant
 }
 
 pub mod koren_12ax7 {
-    pub const MU:  f32 = 96.20;    // amplification factor
-    pub const EX:  f32 = 1.437;    // plate current exponent
-    pub const KG1: f32 = 613.4;    // grid current scaling
-    pub const KP:  f32 = 740.3;    // plate current coefficient
-    pub const KVB: f32 = 1672.0;   // cathode-plate coefficient
-    pub const RGI: f32 = 2000.0;   // grid input resistance
-    pub const VP:  f32 = 25e1;     // plate voltage (operational)
+    pub const MU:  f64 = 96.20;    // amplification factor
+    pub const EX:  f64 = 1.437;    // plate current exponent
+    pub const KG1: f64 = 613.4;    // grid current scaling
+    pub const KP:  f64 = 740.3;    // plate current coefficient
+    pub const KVB: f64 = 1672.0;   // cathode-plate coefficient
+    pub const RGI: f64 = 2000.0;   // grid input resistance
+    pub const VP:  f64 = 25e1;     // plate voltage (operational)
 }
 
 pub mod grid_param {
-    pub const IS: f32 = 1e-9;        // saturation current
-    pub const VT: f32 = 0.026;       // thermal voltage
-    pub const EXP_LIMIT: f32 = 80.0; // safety clamp for exp() argument
+    pub const IS: f64 = 1e-9;        // saturation current
+    pub const VT: f64 = 0.026;       // thermal voltage
+    pub const EXP_LIMIT: f64 = 80.0; // safety clamp for exp() argument
 }
 
 pub struct State {
-    pub ip:   f32, // Plate Current
-    pub ig:   f32, // Grid Current
-    pub g_p:  f32, // Plate Conductance (dIp/dVp)
-    pub g_g:  f32, // Transconductance (dIp/dVg)
-    pub g_ig: f32, // Grid Conductance (dIg/dVg)
+    pub ip:   f64, // Plate Current
+    pub ig:   f64, // Grid Current
+    pub g_p:  f64, // Plate Conductance (dIp/dVp)
+    pub g_g:  f64, // Transconductance (dIp/dVg)
+    pub g_ig: f64, // Grid Conductance (dIg/dVg)
 }
 
 pub struct Triode {}

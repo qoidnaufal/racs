@@ -1,671 +1,460 @@
-use crate::vector::VecF32;
-use crate::vecf32;
-
+/// A square matrix of logical size N×N,
+/// stored in a P×P array where P = padded_size(N).
+/// Padding rows/columns are always zero and never
+/// touched by any operation, so they don't affect correctness.
+///
+/// Alignment is 32 bytes (4 × f64) for cache friendliness.
+///
+/// # Examples
+/// 
+/// ```ignore
+/// const N: usize = 7;
+/// const P: usize = padded_size(N); // 8
+/// type Mat7x7 = PaddedMatrix<N, P>;
+///
+/// let mut g = Mat7x7::ZERO;
+/// let lu = g.lu_factor();
+/// let x  = lu.solve(&b);
+/// ```
+#[repr(align(32))]
 #[derive(Clone, Copy)]
-pub struct Matrix<const N: usize> {
-    pub data: [[f32; N]; N]
+pub struct PaddedMatrix<const N: usize, const P: usize> {
+    /// Row-major storage. Rows and columns in [N..P] are always 0.0.
+    pub data: [[f64; P]; P],
 }
 
-impl<const N: usize> PartialEq for Matrix<N> {
-    fn eq(&self, other: &Self) -> bool {
-        self.data.as_flattened().iter()
-            .zip(other.data.as_flattened())
-            .all(|(a, b)| a == b)
+pub const fn padded_size(n: usize) -> usize {
+    (n + 3) & !3
+}
+
+impl<const N: usize, const P: usize> PaddedMatrix<N, P> {
+    pub const ZERO: Self = Self { data: [[0f64; P]; P] };
+
+    pub fn identity() -> Self {
+        let mut m = Self::ZERO;
+        for i in 0..N {
+            m.data[i][i] = 1.0;
+        }
+        m
+    }
+
+    pub fn from_flat(src: &[f64]) -> Self {
+        debug_assert_eq!(src.len(), N * N, "from_flat: expected N*N elements");
+        let mut m = Self::ZERO;
+        for i in 0..N {
+            for j in 0..N {
+                m.data[i][j] = src[i * N + j];
+            }
+        }
+        m
+    }
+
+    #[inline(always)]
+    pub fn get(&self, i: usize, j: usize) -> f64 {
+        self.data[i][j]
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, i: usize, j: usize, val: f64) {
+        self.data[i][j] = val;
+    }
+
+    /// Add `val` to element (i, j) — the common MNA stamping operation.
+    #[inline(always)]
+    pub fn stamp(&mut self, i: usize, j: usize, val: f64) {
+        self.data[i][j] += val;
+    }
+
+    /// Stamp a 2-terminal element (e.g. a conductance G between nodes p and q).
+    /// Adds the standard ±G / ±G pattern into the conductance matrix.
+    /// Pass node index N (or a sentinel) to mean "ground" — those stamps are skipped.
+    #[inline(always)]
+    pub fn stamp_2_nodes(&mut self, p: usize, q: usize, val: f64) {
+        if p < N { self.data[p][p] += val; }
+        if q < N { self.data[q][q] += val; }
+        if p < N && q < N {
+            self.data[p][q] -= val;
+            self.data[q][p] -= val;
+        }
+    }
+
+    /// Factor in-place using Doolittle LU with partial pivoting.
+    /// Returns a `PaddedLU` that holds the factored form and permutation.
+    /// The original matrix is not modified.
+    pub fn lu_factor(&self) -> PaddedLU<N, P> {
+        PaddedLU::factor(self)
     }
 }
 
-impl<const N: usize> std::ops::Index<usize> for Matrix<N> {
-    type Output = [f32; N];
+/// Result of factoring a `PaddedMatrix`. Stores the combined L\U form
+/// (L strictly lower, U upper including diagonal) together with the
+/// row permutation applied during partial pivoting.
+///
+/// Solving is done directly from the combined storage without extracting
+/// separate L and U matrices, saving two full matrix copies per factor step.
+pub struct PaddedLU<const N: usize, const P: usize> {
+    /// Combined Doolittle storage: upper triangle (incl. diagonal) = U,
+    /// strict lower triangle = L multipliers (L diagonal is implicitly 1).
+    lu: PaddedMatrix<N, P>,
+    /// perm[i] = original row index now at row i.
+    pub perm: [usize; N],
+}
+
+impl<const N: usize, const P: usize> PaddedLU<N, P> {
+    /// Compute the LU factorisation of `src` with partial pivoting.
+    pub fn factor(src: &PaddedMatrix<N, P>) -> Self {
+        let mut lu = *src;
+        let mut perm: [usize; N] = core::array::from_fn(|i| i);
+
+        for k in 0..N {
+            // ── find pivot in column k at or below diagonal ──
+            let mut max_val = lu.data[k][k].abs();
+            let mut max_row = k;
+            for i in k + 1..N {
+                let v = lu.data[i][k].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = i;
+                }
+            }
+
+            if max_row != k {
+                lu.data.swap(max_row, k);
+                perm.swap(max_row, k);
+            }
+
+            // ── compute multipliers ──
+            let pivot = lu.data[k][k];
+            if pivot == 0.0 {
+                // Singular or numerically zero — leave column as-is.
+                // Callers should check for zero diagonal in U if needed.
+                continue;
+            }
+            let inv_pivot = 1.0 / pivot;
+            for i in k + 1..N {
+                lu.data[i][k] *= inv_pivot;
+            }
+
+            // ── rank-1 update of trailing submatrix ──
+            // Split borrows so the borrow checker is happy.
+            let (upper, lower) = lu.data.split_at_mut(k + 1);
+            let pivot_row = &upper[k];
+
+            for row in lower[..N - k - 1].iter_mut() {
+                let mult = row[k];
+
+                // Vectorisation-friendly: inner loop over P (a compile-time
+                // constant aligned to 4), so LLVM can emit 4-wide f64 SIMD.
+                let mut j = k + 1;
+                while j + 4 <= P {
+                    row[j]     -= mult * pivot_row[j];
+                    row[j + 1] -= mult * pivot_row[j + 1];
+                    row[j + 2] -= mult * pivot_row[j + 2];
+                    row[j + 3] -= mult * pivot_row[j + 3];
+                    j += 4;
+                }
+                // Scalar tail for any remainder (only needed if N is not a
+                // multiple of 4, but P already pads so the while above
+                // covers all of [k+1..P]; this loop covers [P..N] which is
+                // always empty by construction — kept for safety).
+                while j < N {
+                    row[j] -= mult * pivot_row[j];
+                    j += 1;
+                }
+            }
+        }
+
+        PaddedLU { lu, perm }
+    }
+
+    /// Solve A·x = b, where A was the matrix passed to `factor()`.
+    ///
+    /// Does NOT re-factor. Call `factor()` once per matrix change, then
+    /// call `solve()` for each RHS (e.g. each audio sample if the matrix
+    /// is constant, or after each Newton step if it changes).
+    pub fn solve(&self, b: &[f64; N]) -> [f64; N] {
+        let mut x = [0.0f64; N];
+
+        // ── apply row permutation to RHS ──
+        for i in 0..N {
+            x[i] = b[self.perm[i]];
+        }
+
+        // ── forward substitution: solve L·y = Pb ──
+        // L is unit lower triangular; diagonal is implicitly 1, no division.
+        for i in 0..N {
+            for j in 0..i {
+                x[i] -= self.lu.data[i][j] * x[j];
+            }
+        }
+
+        // ── back substitution: solve U·x = y ──
+        for i in (0..N).rev() {
+            for j in i + 1..N {
+                x[i] -= self.lu.data[i][j] * x[j];
+            }
+            x[i] /= self.lu.data[i][i];
+        }
+
+        x
+    }
+
+    /// Solve in-place: overwrites `b` with the solution.
+    /// Avoids one copy vs `solve()` — useful in tight audio loops.
+    pub fn solve_in_place(&self, b: &mut [f64; N]) {
+        // permute
+        let mut tmp = [0.0f64; N];
+        for i in 0..N {
+            tmp[i] = b[self.perm[i]];
+        }
+
+        // forward
+        for i in 0..N {
+            for j in 0..i {
+                tmp[i] -= self.lu.data[i][j] * tmp[j];
+            }
+        }
+
+        // back
+        for i in (0..N).rev() {
+            for j in i + 1..N {
+                tmp[i] -= self.lu.data[i][j] * tmp[j];
+            }
+            tmp[i] /= self.lu.data[i][i];
+        }
+
+        *b = tmp;
+    }
+
+    /// Returns true if the factored U has a zero (or near-zero) diagonal,
+    /// indicating a singular or poorly conditioned matrix.
+    pub fn is_singular(&self, tol: f64) -> bool {
+        for i in 0..N {
+            if self.lu.data[i][i].abs() <= tol {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+impl<const N: usize, const P: usize> std::ops::Index<usize> for PaddedMatrix<N, P> {
+    type Output = [f64];
 
     fn index(&self, index: usize) -> &Self::Output {
         unsafe {
-            self.data.get_unchecked(index)
+            &self.data.get_unchecked(index)[..N]
         }
-        // &self.data[index]
     }
 }
 
-impl<const N: usize> std::ops::IndexMut<usize> for Matrix<N> {
+impl<const N: usize, const P: usize> std::ops::IndexMut<usize> for PaddedMatrix<N, P> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         unsafe {
-            self.data.get_unchecked_mut(index)
+            &mut self.data.get_unchecked_mut(index)[..N]
         }
-        // &mut self.data[index]
     }
 }
 
-impl<const N: usize> std::ops::Mul<Self> for Matrix<N> {
+impl<const N: usize, const P: usize> core::ops::Mul for PaddedMatrix<N, P> {
     type Output = Self;
-
-    fn mul(self, rhs: Self) -> Self::Output {
-        let mut output = Self::ZERO;
+    fn mul(self, rhs: Self) -> Self {
+        let mut c = Self::ZERO;
         for i in 0..N {
-            let dst = &mut output[i];
-            let factor = &self[i];
-            for j in 0..N {
-                for k in 0..N {
-                    dst[j] += factor[k] * rhs[k][j];
+            for k in 0..N {
+                let aik = self.data[i][k];
+                if aik == 0.0 { continue; }
+                for j in 0..N {
+                    c.data[i][j] += aik * rhs.data[k][j];
                 }
             }
         }
-        output
+        c
     }
 }
 
-impl<const N: usize> std::ops::Mul<VecF32<N>> for Matrix<N> {
-    type Output = VecF32<N>;
-
-    fn mul(self, rhs: VecF32<N>) -> Self::Output {
-        let mut output = vecf32!();
-        unsafe {
-            for i in 0..N {
-                *output.data.get_unchecked_mut(i) =
-                    self.data.get_unchecked(i).iter()
-                        .zip(&rhs.data)
-                        .map(|(a, b)| a * b)
-                        .sum()
-            }
-        }
-        output
-    }
-}
-
-impl<const N: usize> std::ops::Mul<[f32; N]> for Matrix<N> {
-    type Output = [f32; N];
-
-    fn mul(self, rhs: [f32; N]) -> Self::Output {
-        let output = self * VecF32 { data: rhs };
-        output.data
-    }
-}
-
-impl<const N: usize> Matrix<N> {
-    pub const ZERO: Self = Self { data: [[0f32; N]; N] };
-
-    pub const IDENTITY: Self = {
-        let mut data = [[0f32; N]; N];
-        let mut i = 0;
-        while i < N {
-            data[i][i] = 1.0;
-            i += 1;
-        }
-        Self { data }
-    };
-
-    pub fn map<R>(&self, f: impl FnMut([f32; N]) -> R) -> [R; N] {
-        self.data.map(f)
-    }
-
-    pub fn scalar_mul(self, rhs: f32) -> Self {
-        Self { data: self.data.map(|arr| arr.map(|val| val * rhs))
-        }
-    }
-
-    pub fn scalar_add(self, rhs: f32) -> Self {
-        Self {
-            data: self.data.map(|arr| arr.map(|val| val + rhs))
-        }
-    }
-
-    pub fn transpose(self) -> Self {
-        let mut output = Self::ZERO;
-
-        for i in 0..N {
-            let dst = &mut output[i];
-            for j in 0..N {
-                dst[j] = self[j][i];
-            }
-        }
-
-        output
-    }
-
-    // --- My original implementation ---
-    // pub fn lu_decompose(&self) -> LUMatrix<N> {
-    //     let mut u = *self;
-    //     let mut l = Matrix::<N>::IDENTITY;
-
-    //     for i in 0..N - 1 {
-    //         let pivot = u[i][i];
-    //         let row_i = u[i];
-
-    //         for j in i + 1..N {
-    //             let factor = u[j][i] / pivot;
-    //             u[j][i] = factor;
-
-    //             let row_j = &mut u[j];
-
-    //             for k in i + 1..N {
-    //                 row_j[k] -= factor * row_i[k];
-    //             }
-    //         }
-
-    //         for k in 0..=i {
-    //             let tmp = u[i + 1][k];
-    //             u[i + 1][k] = l[i + 1][k];
-    //             l[i + 1][k] = tmp;
-    //         }
-    //     }
-
-    //     LUMatrix { l, u }
-    // }
-
-    const CHUNK: usize = 4;
-
-    // --- Block Wise method ---
-    pub fn lu_decompose(&self) -> LUMatrix<N> {
-        let mut a = *self;
-        let mut l = Self::IDENTITY;
-        let mut u = Self::ZERO;
-
-        let mut k = 0;
-
-        while k < N {
-            let end = (k + Self::CHUNK).min(N);
-
-            // --- panel factorization ---
-            for i in k..end {
-                let pivot = a[i][i];
-                for j in i + 1..N {
-                    a[j][i] /= pivot;
-                    for t in i + 1..end {
-                        a[j][t] -= a[j][i] * a[i][t];
-                    }
-                }
-            }
-
-            // --- update trailing matrix ---
-            for i in end..N {
-                for j in end..N {
-                    let mut sum = 0.0;
-                    let row_i = &a[i];
-                    for t in k..end {
-                        sum += row_i[t] * a[t][j];
-                    }
-                    a[i][j] -= sum;
-                }
-            }
-
-            k += Self::CHUNK;
-        }
-
-        // --- extract L and U ---
-        for i in 0..N {
-            u[i][i..N].copy_from_slice(&a[i][i..N]);
-            l[i][..i].copy_from_slice(&a[i][..i]);
-        }
-
-        LUMatrix { l, u }
-    }
-
-    fn print_fmt(
-        &self,
-        len: usize,
-        i: usize,
-        j: usize,
-        fmt: &mut std::fmt::Formatter<'_>
-    ) -> std::fmt::Result {
-        let val = self[i][j];
-        let mut len = len + 3 - val.abs().log10() as usize;
-        if val.is_sign_negative() { len -= 1 }
-        if j == 0 { len -= 1 }
-        write!(fmt, "{:len$}{val:.2}", "")
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct LUMatrix<const N: usize> {
-    l: Matrix<N>,
-    u: Matrix<N>,
-}
-
-impl<const N: usize> LUMatrix<N> {
-    pub fn new(src: &Matrix<N>) -> Self {
-        src.lu_decompose()
-    }
-
-    // LUx = rhs
-    // Ly = rhs  -> y
-    // Ux = y    -> x
-    pub fn solve(&self, rhs: VecF32<N>) -> VecF32<N> {
-        let y = self.l * rhs;
-        self.u * y
-    }
-}
-
-impl<const N: usize> PartialEq for LUMatrix<N> {
+impl<const N: usize, const P: usize> PartialEq for PaddedMatrix<N, P> {
     fn eq(&self, other: &Self) -> bool {
-        self.l == other.l && self.u == other.u
+        for i in 0..N {
+            for j in 0..N {
+                if self.data[i][j] != other.data[i][j] { return false; }
+            }
+        }
+        true
     }
 }
 
-impl<const N: usize> std::fmt::Debug for Matrix<N> {
+impl<const N: usize, const P: usize> std::fmt::Debug for PaddedMatrix<N, P> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let len = unsafe {
-            self.data.as_flattened()
-                .iter()
-                .map(|val| val.abs().log10() as usize)
-                .max()
-                .unwrap_unchecked()
-        };
-
+        let mut max_width = 1usize;
         for i in 0..N {
-            write!(f, "│")?;
-            for j in 0..N { self.print_fmt(len, i, j, f)? }
-            writeln!(f, "  │")?;
+            for j in 0..N {
+                let v = self.data[i][j];
+                let digits = if v == 0.0 {
+                    1
+                } else {
+                    v.abs().log10().floor() as usize + 1
+                };
+                if digits > max_width {
+                    max_width = digits;
+                }
+            }
+        }
+
+        let col_width = max_width + 4; // '.' + 2 decimals + sign + 1 gap
+
+        writeln!(f, "Matrix<{N}x{N}> => padding: {P}")?;
+        for i in 0..N {
+            let mut row = String::with_capacity(2 + N * col_width + 4);
+            row.push('│');
+            for j in 0..N {
+                let val = self.data[i][j];
+                let sub = if val.is_sign_negative() { 1 } else { 0 };
+                use std::fmt::Write;
+                write!(row, "  {:>width$.2}", val, width = col_width - sub).ok();
+            }
+            row.push_str("  │\n");
+            f.write_str(&row)?;
         }
 
         Ok(())
     }
 }
 
-impl<const N: usize> std::fmt::Debug for LUMatrix<N> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let len_l = unsafe {
-            self.l.data.as_flattened()
-                .iter()
-                .map(|val| val.abs().log10() as usize)
-                .max()
-                .unwrap_unchecked()
-        };
-        let len_u = unsafe {
-            self.u.data.as_flattened()
-                .iter()
-                .map(|val| val.abs().log10() as usize)
-                .max()
-                .unwrap_unchecked()
-        };
+#[cfg(test)]
+mod padded_tests {
+    use super::*;
+    use crate::mat;
+
+    fn reconstruct_and_check<const N: usize, const P: usize>(
+        original: &PaddedMatrix<N, P>,
+        lu: &PaddedLU<N, P>,
+        tol: f64,
+    ) {
+        let mut l = PaddedMatrix::<N, P>::identity();
+        let mut u = PaddedMatrix::<N, P>::ZERO;
+        for i in 0..N {
+            for j in 0..N {
+                if i > j      { l.data[i][j] = lu.lu.data[i][j]; }
+                else          { u.data[i][j] = lu.lu.data[i][j]; }
+            }
+        }
+        let lu_prod = l * u;
+
+        let mut inv_perm = [0usize; N];
+        for i in 0..N { inv_perm[lu.perm[i]] = i; }
 
         for i in 0..N {
-            write!(f, "│")?;
-            for j in 0..N { self.l.print_fmt(len_l, i, j, f)? }
-            write!(f, "  │")?;
-            for j in 0..N { self.u.print_fmt(len_u, i, j, f)? }
-            writeln!(f, "  │")?;
+            for j in 0..N {
+                let a_ij   = original.data[i][j];
+                let lu_ij  = lu_prod.data[inv_perm[i]][j];
+                assert!(
+                    (a_ij - lu_ij).abs() < tol,
+                    "reconstruct mismatch at ({i},{j}): original={a_ij}, L·U={lu_ij}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_padded_size() {
+        assert_eq!(padded_size(4),  4);
+        assert_eq!(padded_size(5),  8);
+        assert_eq!(padded_size(7),  8);
+        assert_eq!(padded_size(8),  8);
+        assert_eq!(padded_size(9),  12);
+        assert_eq!(padded_size(12), 12);
+        assert_eq!(padded_size(13), 16);
+    }
+
+    #[test]
+    fn test_3x3_solve() {
+        // Simple 3×3 known system: [[2,1,0],[1,3,1],[0,1,2]] · x = [1,2,3]
+        // Solution: x = [-1/4, 3/2, 3/4]  (approx)
+        const N: usize = 3;
+        const P: usize = padded_size(N); // 4
+
+        let mut m = PaddedMatrix::<N, P>::ZERO;
+        m.data[0] = [2.0, 1.0, 0.0, 0.0];
+        m.data[1] = [1.0, 3.0, 1.0, 0.0];
+        m.data[2] = [0.0, 1.0, 2.0, 0.0];
+
+        let b = [1.0f64, 2.0, 3.0];
+        let lu = m.lu_factor();
+        let x  = lu.solve(&b);
+
+        // Verify A·x ≈ b
+        for i in 0..N {
+            let mut ax = 0.0f64;
+            for j in 0..N { ax += m.data[i][j] * x[j]; }
+            assert!((ax - b[i]).abs() < 1e-12, "row {i}: A·x={ax}, b={}", b[i]);
+        }
+    }
+
+    #[test]
+    fn test_7x7_mna_like() {
+        // Synthetic 7-node system representative of a small MNA stamp
+        const N: usize = 7;
+
+        // Diagonally dominant random-ish matrix so it's well conditioned
+        let flat: [f64; 49] = [
+             10.0, -1.0,  2.0,  0.0,  0.0, -1.0,  0.0,
+             -1.0,  11.0, -1.0,  3.0,  0.0,  0.0,  1.0,
+              2.0, -1.0,  10.0, -1.0,  0.0,  0.0, -2.0,
+              0.0,  3.0, -1.0,  8.0, -2.0,  0.0,  0.0,
+              0.0,  0.0,  0.0, -2.0,  9.0, -1.0,  1.0,
+             -1.0,  0.0,  0.0,  0.0, -1.0,  7.0, -2.0,
+              0.0,  1.0, -2.0,  0.0,  1.0, -2.0,  6.0,
+        ];
+        let m = mat!(7 => flat);
+        let b = [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+
+        let lu = m.lu_factor();
+        assert!(!lu.is_singular(1e-10));
+
+        let x = lu.solve(&b);
+
+        // Verify A·x ≈ b
+        for i in 0..N {
+            let mut ax = 0.0f64;
+            for j in 0..N { ax += flat[i * N + j] * x[j]; }
+            assert!((ax - b[i]).abs() < 1e-10, "row {i}: A·x={ax:.6}, b={:.6}", b[i]);
         }
 
-        Ok(())
-    }
-}
-
-// pub mod padded {
-//     /// A cache padded matrix for better cache-hit
-//     #[repr(align(16))]
-//     #[derive(Clone, Copy)]
-//     pub struct PaddedMatrix<const N: usize, const P: usize> {
-//         pub data: [[f32; P]; P],
-//     }
-
-//     impl<const N: usize, const P: usize> std::fmt::Debug for PaddedMatrix<N, P> {
-//         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-//             let len = unsafe {
-//                 self.data.as_flattened()
-//                     .iter()
-//                     .map(|val| val.abs().log10() as usize)
-//                     .max()
-//                     .unwrap_unchecked()
-//             };
-
-//             for i in 0..N {
-//                 write!(f, "│")?;
-//                 for j in 0..N {
-//                     let val = self.data[i][j];
-//                     let mut len = len + 3 - val.abs().log10() as usize;
-//                     if val.is_sign_negative() { len -= 1 }
-//                     if j == 0 { len -= 1 }
-//                     write!(f, "{:len$}{val:.2}", "")?;
-//                 }
-//                 writeln!(f, "  │")?;
-//             }
-
-//             Ok(())
-//         }
-//     }
-
-//     impl<const N: usize, const P: usize> PaddedMatrix<N, P> {
-//         pub const ZERO: Self = Self { data: [[0f32; P]; P] };
-
-//         #[inline(always)]
-//         pub const fn new() -> Self {
-//             Self::ZERO
-//         }
-
-//         #[inline(always)]
-//         pub const fn identity() -> Self {
-//             let mut m = Self::ZERO;
-//             let mut i = 0;
-//             while i < N {
-//                 m.data[i][i] = 1.0;
-//                 i += 1;
-//             }
-//             m
-//         }
-
-//         /// In-place LU with partial pivoting, LAPACK-style combined storage.
-//         /// Returns (LU, pivot indices).
-//         pub fn lu_decompose(&self) -> PaddedLUMatrix<N, P> {
-//             let mut a = *self;
-
-//             // Compute one reciprocal per pivot column, multiply instead of divide
-//             for k in 0..N {
-//                 // --- pivot: find max in column k below diagonal ---
-//                 let mut max_val = a.data[k][k].abs();
-//                 let mut max_row = k;
-//                 for i in k + 1..N {
-//                     let v = a.data[i][k].abs();
-//                     if v > max_val {
-//                         max_val = v;
-//                         max_row = i;
-//                     }
-//                 }
-
-//                 if max_row != k {
-//                     a.data.swap(max_row, k);
-//                 }
-
-//                 // --- compute multipliers using reciprocal ---
-//                 let inv_pivot = a.data[k][k].recip();
-//                 for i in k + 1..N {
-//                     a.data[i][k] *= inv_pivot; // store multiplier in-place (L part)
-//                 }
-
-//                 // --- rank-1 update of trailing submatrix ---
-//                 // Split borrows to avoid aliasing issues
-//                 let (upper, lower) = a.data.split_at_mut(k + 1);
-//                 let pivot_row = &upper[k];
-
-//                 for row in lower[..N - k - 1].iter_mut() {
-//                     let mult = row[k]; // already stored above
-//                     // Update 4 elements at a time — compiler can auto-vectorize cleanly
-//                     // because pivot_row and row are known non-aliasing slices
-//                     let mut j = k + 1;
-//                     while j + 4 <= P {
-//                         row[j]     -= mult * pivot_row[j];
-//                         row[j + 1] -= mult * pivot_row[j + 1];
-//                         row[j + 2] -= mult * pivot_row[j + 2];
-//                         row[j + 3] -= mult * pivot_row[j + 3];
-//                         j += 4;
-//                     }
-//                     // handle remainder (j = 12 here, so this is a no-op with PADDED=12)
-//                     while j < N {
-//                         row[j] -= mult * pivot_row[j];
-//                         j += 1;
-//                     }
-//                 }
-//             }
-
-//             // --- extract L and U from combined storage ---
-//             let mut l = Self::identity();
-//             let mut u = Self::ZERO;
-
-//             for i in 0..N {
-//                 // U: diagonal and above
-//                 u.data[i][i..N].copy_from_slice(&a.data[i][i..N]);
-//                 // L: strictly below diagonal (diagonal is 1s from identity)
-//                 l.data[i][..i].copy_from_slice(&a.data[i][..i]);
-//             }
-
-//             PaddedLUMatrix { l, u }
-//         }
-
-//         pub fn lu_decompose2(&self) -> PaddedLUDecomp<N, P> {
-//             let mut a = *self;
-//             let mut perm: [usize; N] = core::array::from_fn(|i| i);
-
-//             for k in 0..N {
-//                 // Pivot: find max in column k at or below diagonal
-//                 let mut max_val = a.data[k][k].abs();
-//                 let mut max_row = k;
-//                 for i in k + 1..N {
-//                     let v = a.data[i][k].abs();
-//                     if v > max_val {
-//                         max_val = v;
-//                         max_row = i;
-//                     }
-//                 }
-
-//                 if max_row != k {
-//                     a.data.swap(max_row, k);
-//                     perm.swap(max_row, k);
-//                 }
-
-//                 // Compute multipliers
-//                 let inv_pivot = a.data[k][k].recip();
-//                 for i in k + 1..N {
-//                     a.data[i][k] *= inv_pivot;
-//                 }
-
-//                 // Rank-1 update of trailing submatrix
-//                 let (upper, lower) = a.data.split_at_mut(k + 1);
-//                 let pivot_row = &upper[k];
-
-//                 for row in lower[..N - k - 1].iter_mut() {
-//                     let mult = row[k];
-//                     let mut j = k + 1;
-//                     while j + 4 <= P {
-//                         row[j]     -= mult * pivot_row[j];
-//                         row[j + 1] -= mult * pivot_row[j + 1];
-//                         row[j + 2] -= mult * pivot_row[j + 2];
-//                         row[j + 3] -= mult * pivot_row[j + 3];
-//                         j += 4;
-//                     }
-//                     while j < N {
-//                         row[j] -= mult * pivot_row[j];
-//                         j += 1;
-//                     }
-//                 }
-//             }
-
-//             // Extract L and U from combined storage
-//             let mut l = Self::identity();
-//             let mut u = Self::ZERO;
-
-//             for i in 0..N {
-//                 u.data[i][i..N].copy_from_slice(&a.data[i][i..N]);
-//                 l.data[i][..i].copy_from_slice(&a.data[i][..i]);
-//             }
-
-//             PaddedLUDecomp { l, u, perm }
-//         }
-//     }
-
-//     pub struct PaddedLUMatrix<const N: usize, const P: usize> {
-//         pub l: PaddedMatrix<N, P>,
-//         pub u: PaddedMatrix<N, P>,
-//     }
-
-//     pub struct PaddedLUDecomp<const N: usize, const P: usize> {
-//         pub l: PaddedMatrix<N, P>,
-//         pub u: PaddedMatrix<N, P>,
-//         /// perm[i] = original row index that ended up at row i after pivoting.
-//         pub perm: [usize; N],
-//     }
-
-//     impl<const N: usize, const P: usize> PaddedLUDecomp<N, P> {
-//         pub fn solve(&self, b: &[f32; N]) -> [f32; N] {
-//             // Apply row permutation
-//             let mut x = [0.0f32; N];
-//             for i in 0..N {
-//                 x[i] = b[self.perm[i]];
-//             }
-
-//             // Forward substitution: solve L*y = Pb (L is unit lower triangular)
-//             for i in 0..N {
-//                 for j in 0..i {
-//                     x[i] -= self.l.data[i][j] * x[j];
-//                 }
-//             }
-
-//             // Back substitution: solve U*x = y
-//             for i in (0..N).rev() {
-//                 for j in i + 1..N {
-//                     x[i] -= self.u.data[i][j] * x[j];
-//                 }
-//                 x[i] /= self.u.data[i][i];
-//             }
-
-//             x
-//         }
-//     }
-// }
-
-#[cfg(test)]
-mod matrix_test {
-    use super::*;
-    use crate::{mat, vecf32, grid};
-    use crate::grid_matrix::*;
-    // use padded::PaddedMatrix;
-
-    #[test]
-    fn mat_mul() {
-        let m2a = mat!([1,2], [3,4]);
-        let m2b = mat!([5,6], [7,8]);
-        let mul = m2a * m2b;
-        assert_eq!(mul, mat!([1*5 + 2*7, 1*6 + 2*8], [3*5 + 4*7, 3*6 + 4*8]));
-
-        let mat = mat!([1,2,3], [1,2,3], [1,2,3]);
-        let vec = vecf32!(1,2,3);
-        let mul = mat * vec;
-        assert_eq!(mul, vecf32!(14, 14, 14));
+        reconstruct_and_check(&m, &lu, 1e-10);
     }
 
     #[test]
-    fn grid_mat_mul() {
-        let m2a = grid!((2) => 1, 2, 3, 4);
-        let m2b = grid!((2) => 5, 6, 7, 8);
-        let mul = m2a * m2b;
-        assert_eq!(mul, grid!((2) => 1*5 + 2*7, 1*6 + 2*8, 3*5 + 4*7, 3*6 + 4*8));
-
-        let mat = grid!((3) => 1, 2, 3, 1, 2, 3, 1, 2, 3);
-        let vec = vecf32!(1, 2, 3);
-        let mul = mat * vec;
-        assert_eq!(mul, vecf32!(14, 14, 14));
+    fn test_stamp() {
+        const N: usize = 4;
+        const P: usize = padded_size(N);
+        let mut m = PaddedMatrix::<N, P>::ZERO;
+        m.stamp_2_nodes(0, 1, 1.0);
+        assert_eq!(m.data[0][0],  1.0);
+        assert_eq!(m.data[1][1],  1.0);
+        assert_eq!(m.data[0][1], -1.0);
+        assert_eq!(m.data[1][0], -1.0);
     }
 
     #[test]
-    fn decompose() {
-        let mx = mat!([2,-1,-2], [-4,6,3], [-4,-2,8]);
-        let l = mat!([1,0,0], [-2,1,0], [-2,-1,1]);
-        let u = mat!([2,-1,-2], [0,4,-1], [0,0,3]);
-        let lu = mx.lu_decompose();
-        println!("{lu:?}");
-        assert_eq!(lu.l, l);
-        assert_eq!(lu.u, u);
+    fn test_solve_in_place_matches_solve() {
+        const N: usize = 5;
+        let m = mat![5 =>
+            4.0, 3.0, 0.0, 0.0, 1.0,
+            3.0, 4.0,-1.0, 0.0, 0.0,
+            0.0,-1.0, 4.0, 3.0, 0.0,
+            0.0, 0.0, 3.0, 4.0,-1.0,
+            1.0, 0.0, 0.0,-1.0, 4.0,
+        ];
+        let b  = [1.0f64, 2.0, 3.0, 4.0, 5.0];
+        let lu = m.lu_factor();
 
-        let og = l * u;
-        assert_eq!(og, mx);
-        println!("{:?}", l * u);
-    }
+        let x1 = lu.solve(&b);
+        let mut b2 = b;
+        lu.solve_in_place(&mut b2);
 
-    #[test]
-    fn grid_decompose() {
-        let mx = grid!((3) =>
-             2.0, -1.0, -2.0,
-            -4.0,  6.0,  3.0,
-            -4.0, -2.0,  8.0,
-        );
-        // println!("{mat3:?}");
-        let lu = mx.lu_decompose();
-        let res = lu.solve(&vecf32!(8,-27,4));
-        let expected = vecf32!(6,-2,3);
-        assert_eq!(res, expected)
-    }
-
-    #[test]
-    fn mat_rotate() {
-        let mat = mat!([0.0, 1.0, 2.0], [3.0, 4.0, 5.0], [6.0, 7.0, 8.0]);
-        let rot = mat!([0.0, 3.0, 6.0], [1.0, 4.0, 7.0], [2.0, 5.0, 8.0]);
-        assert_eq!(mat.transpose(), rot);
-    }
-}
-
-#[cfg(test)]
-mod stress {
-    use super::*;
-    use crate::{mat, grid, pad};
-    use crate::grid_matrix::*;
-    use crate::padded_matrix::*;
-
-    const M: usize = 11;
-    const ITER: usize = 1000;
-
-    fn chunk(name: &str, print: bool, f: impl Fn(&Matrix<M>) -> LUMatrix<M>) {
-        let mat = mat!(
-            [8, 9, 2, 6, 9, 3, 6, 5, 2, 1, 2],
-            [5, 8, 0, 4, 1, 4, 6, 8, 7, 2, 5],
-            [7, 5, 7, 7, 7, 1, 6, 9, 9, 4, 9],
-            [0, 0, 1, 9, 1, 6, 4, 3, 4, 2, 8],
-            [8, 0, 6, 8, 3, 9, 2, 3, 8, 6, 5],
-            [6, 2, 5, 2, 3, 0, 2, 4, 2, 5, 1],
-            [7, 1, 0, 3, 3, 1, 5, 2, 9, 9, 7],
-            [8, 2, 4, 8, 8, 8, 6, 3, 0, 4, 5],
-            [2, 2, 0, 0, 0, 7, 9, 3, 3, 5, 4],
-            [8, 8, 0, 1, 4, 9, 7, 1, 1, 2, 6],
-            [5, 9, 8, 1, 0, 4, 1, 0, 5, 5, 2]
-        );
-
-        if print { println!("\ndecomposing {M}x{M} Matrix with {ITER} iterations:\n\n{mat:?}") }
-
-        let total_time = (0..ITER).map(|_| {
-            let start = std::time::Instant::now();
-            let _lu = f(&mat);
-            start.elapsed()
-        }).sum::<std::time::Duration>();
-        let avg = total_time / ITER as u32;
-        println!("{name} => total time: {total_time:?} => avg: {avg:?}");
-    }
-
-    fn padded(name: &str, f: impl Fn(&PaddedMatrix<M, 12>) -> PaddedLU<M, 12>) {
-        let mat = pad!(11 =>
-            8, 9, 2, 6, 9, 3, 6, 5, 2, 1, 2,
-            5, 8, 0, 4, 1, 4, 6, 8, 7, 2, 5,
-            7, 5, 7, 7, 7, 1, 6, 9, 9, 4, 9,
-            0, 0, 1, 9, 1, 6, 4, 3, 4, 2, 8,
-            8, 0, 6, 8, 3, 9, 2, 3, 8, 6, 5,
-            6, 2, 5, 2, 3, 0, 2, 4, 2, 5, 1,
-            7, 1, 0, 3, 3, 1, 5, 2, 9, 9, 7,
-            8, 2, 4, 8, 8, 8, 6, 3, 0, 4, 5,
-            2, 2, 0, 0, 0, 7, 9, 3, 3, 5, 4,
-            8, 8, 0, 1, 4, 9, 7, 1, 1, 2, 6,
-            5, 9, 8, 1, 0, 4, 1, 0, 5, 5, 2,
-        );
-        let total_time = (0..M).map(|_| {
-            let start = std::time::Instant::now();
-            let _lu = f(&mat);
-            start.elapsed()
-        }).sum::<std::time::Duration>();
-        let avg = total_time / 1000;
-        println!("{name} => total time: {total_time:?} => avg: {avg:?}");
-    }
-
-    fn grid_mat(name: &str, print: bool, f: impl Fn(&GridMatrix<M, 9>) -> LUDecomp<M, 9>) {
-        let mat = grid!((11) =>
-            8, 9, 2, 6, 9, 3, 6, 5, 2, 1, 2,
-            5, 8, 0, 4, 1, 4, 6, 8, 7, 2, 5,
-            7, 5, 7, 7, 7, 1, 6, 9, 9, 4, 9,
-            0, 0, 1, 9, 1, 6, 4, 3, 4, 2, 8,
-            8, 0, 6, 8, 3, 9, 2, 3, 8, 6, 5,
-            6, 2, 5, 2, 3, 0, 2, 4, 2, 5, 1,
-            7, 1, 0, 3, 3, 1, 5, 2, 9, 9, 7,
-            8, 2, 4, 8, 8, 8, 6, 3, 0, 4, 5,
-            2, 2, 0, 0, 0, 7, 9, 3, 3, 5, 4,
-            8, 8, 0, 1, 4, 9, 7, 1, 1, 2, 6,
-            5, 9, 8, 1, 0, 4, 1, 0, 5, 5, 2,
-        );
-        if print { println!("\ndecomposing {M}x{M} Matrix with {ITER} iterations:\n\n{mat:?}") }
-        let total_time = (0..M).map(|_| {
-            let start = std::time::Instant::now();
-            let _lu = f(&mat);
-            start.elapsed()
-        }).sum::<std::time::Duration>();
-        let avg = total_time / 1000;
-        println!("{name} => total time: {total_time:?} => avg: {avg:?}");
-    }
-
-    #[test]
-    fn stress() {
-        grid_mat("grid", true, |m| m.lu_decompose());
-        padded("padded_1", |m| m.lu_factor());
-        // chunk("chunk", false, |m| m.lu_decompose());
+        for i in 0..N {
+            assert!((x1[i] - b2[i]).abs() < 1e-14, "mismatch at {i}");
+        }
     }
 }
