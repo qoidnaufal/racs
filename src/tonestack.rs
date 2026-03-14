@@ -24,10 +24,12 @@ where
         self.mna.prepare(sample_rate);
     }
 
+    #[inline(always)]
     pub fn set_dirty(&mut self) {
         self.mna.is_dirty = true;
     }
 
+    #[inline(always)]
     pub fn process(&mut self, input: f64) -> f64 {
         self.sub_circuit.process(&mut self.mna, input)
     }
@@ -162,7 +164,8 @@ pub trait SubCircuit<const N: usize, const M: usize, const PAD: usize> {
         self.stamp_dynamic(mna, v_in);
         self.stamp_non_linear(mna, StampMode::AB);
 
-        (mna.a * x_guess - mna.b).iter().map(|val| val.powi(2)).sum()
+        let residual = mna.a * x_guess - mna.b;
+        residual.iter().map(|val| val.powi(2)).sum()
     }
 
     // --- My Version ---
@@ -202,13 +205,13 @@ pub trait SubCircuit<const N: usize, const M: usize, const PAD: usize> {
             // --- Step 2 ---
 
             let residual = mna.a * mna.x - mna.b;
-            let initial_error_sq = residual.data[..M].iter().map(|val| val.powi(2)).sum();
+            let initial_error_sq = residual.iter().map(|val| val.powi(2)).sum();
             let mut delta_x = vecf64!();
             mna.lu_solve_residual(&residual, &mut delta_x);
 
             // --- Step 3: Backtracking line search ---
 
-            let mut scale = 0.5f64;
+            let mut scale = 1f64;
             let mut next_x = vecf64!();
 
             'inner: for j in 0..5 {
@@ -219,7 +222,7 @@ pub trait SubCircuit<const N: usize, const M: usize, const PAD: usize> {
                 if j == 4 { recompute_jacobian = true }
             }
 
-            // --- Step 4: check convergence on node voltages only (0..N) ---
+            // --- Step 4: Check final convergence ---
 
             let delta_norm_sq: f64 = (next_x - mna.x).map(|val| val.powi(2)).iter().sum();
             let x_norm_sq: f64 = next_x.map(|val| val.powi(2)).iter().sum();

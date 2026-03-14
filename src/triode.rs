@@ -107,6 +107,7 @@ pub struct Triode {}
 // pub struct State { ip ig g_p g_g g_ig }
 
 impl Triode {
+    #[inline(always)]
     pub fn calculate2(v_p: f64, v_g: f64) -> State {
         use rsd::*;
 
@@ -122,6 +123,7 @@ impl Triode {
         todo!()
     }
 
+    #[inline(always)]
     pub fn calculate(v_p: f64, v_g: f64) -> State {
         use koren::*;
         let mut s = State {

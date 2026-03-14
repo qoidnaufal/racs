@@ -38,6 +38,7 @@ pub struct V2A {
 }
 
 impl V2A {
+    #[inline(always)]
     pub fn set_master(&mut self, val: f64) {
         let p = val.powi(2);
         let master = 1e6 * p;
@@ -58,6 +59,7 @@ impl SubCircuit<NS, M, PAD> for V2A {
         cap_z_state: crate::vecf64!(),
     };
 
+    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MNA<NS, M, PAD>) {
         // --- Stamp static parts of Voltage Sources into A_linear ---
         mna.stamp_voltage_source_a(V_N023, GND, 0); // inputVoltage
@@ -75,6 +77,7 @@ impl SubCircuit<NS, M, PAD> for V2A {
         mna.stamp_capacitor_a(V_N013, V_N012, self.c12);
     }
 
+    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MNA<NS, M, PAD>, v_in: f64) {
         // Set the dynamic input voltage value in the b vector
         mna.stamp_voltage_source_b(0, v_in);
@@ -86,6 +89,7 @@ impl SubCircuit<NS, M, PAD> for V2A {
         mna.stamp_capacitor_b(V_N013, V_N012, self.cap_z_state[2]);
     }
 
+    #[inline(always)]
     fn stamp_non_linear(&self, mna: &mut MNA<NS, M, PAD>, mode: StampMode) {
         // XV2A: Plate=N012, Grid=N023, Cathode=N031
         let v_p = mna.x[V_N012];
@@ -108,6 +112,7 @@ impl SubCircuit<NS, M, PAD> for V2A {
         }
     }
 
+    #[inline(always)]
     fn process(&mut self, mna: &mut MNA<NS, M, PAD>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 

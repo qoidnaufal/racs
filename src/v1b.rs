@@ -56,6 +56,7 @@ const VE: f64 = 405.0;
 const VC: f64 = 410.0;
 
 impl V1B {
+    #[inline(always)]
     pub fn set_gain(&mut self, val: f64) {
         let p = val.powi(2);
 
@@ -92,6 +93,7 @@ impl SubCircuit<NS, M, PAD> for V1B {
         cap_z_state: vecf64!(),
     };
 
+    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MNA<NS, M, PAD>) {
         // --- Sources Topology ---
         mna.stamp_voltage_source_a(V_N020, GND, 0);
@@ -152,6 +154,7 @@ impl SubCircuit<NS, M, PAD> for V1B {
         mna.stamp_capacitor_a(V_N002, GND, self.c32);
     }
 
+    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MNA<NS, M, PAD>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_capacitor_b(V_N027, GND, self.cap_z_state[0]);
@@ -169,6 +172,7 @@ impl SubCircuit<NS, M, PAD> for V1B {
         mna.stamp_capacitor_b(V_N002, GND, self.cap_z_state[12]);
     }
 
+    #[inline(always)]
     fn stamp_non_linear(&self, mna: &mut MNA<NS, M, PAD>, mode: StampMode) {
         let x = &mna.x;
         // Calculate the state of each triode ONCE.
@@ -225,6 +229,7 @@ impl SubCircuit<NS, M, PAD> for V1B {
         mna.stamp_current_source(V_N030, V_N034, i_g4a_lin);
     }
 
+    #[inline(always)]
     fn process(&mut self, mna: &mut MNA<NS, M, PAD>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 

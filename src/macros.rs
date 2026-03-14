@@ -74,6 +74,9 @@ macro_rules! vecf32 {
     () => {
         VecF32 { data: [0f32; _] }
     };
+    (($n:literal)) => {
+        VecF32::<$n, { ($n + 3) & !3 }> { data: [0f32; { ($n + 3) & !3 }] }
+    };
     ($n:literal => $($val:literal),* $(,)?) => {
         const __PAD__: usize = ($n + 3) & !3;
         let arr = [$($val as f32),*];
@@ -90,6 +93,9 @@ macro_rules! vecf64 {
     () => {
         VecF64 { data: [0f64; _] }
     };
+    (($n:literal)) => {
+        VecF64::<$n, { ($n + 3) & !3 }> { data: [0f64; { ($n + 3) & !3 }] }
+    };
     ($n:literal => $($val:literal),* $(,)?) => {{
         const __PAD__: usize = ($n + 3) & !3;
         let arr = [$($val as f64),*];
@@ -105,6 +111,9 @@ macro_rules! vecf64 {
 macro_rules! vecu {
     () => {
         VecU { data: [0; _] }
+    };
+    (($n:literal)) => {
+        VecU::<$n, { ($n + 3) & !3 }> { data: [0; { ($n + 3) & !3 }] }
     };
     ($n:literal => $($val:literal),* $(,)?) => {
         const __PAD__: usize = ($n + 3) & !3;

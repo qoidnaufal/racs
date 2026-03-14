@@ -86,20 +86,24 @@ impl V1A {
         Self::DEFAULT
     }
 
+    #[inline(always)]
     pub fn set_volume1(&mut self, volume: f64) {
         let val = volume.powi(2);
         self.ra_volume1 = R_VOLUME * (1.0 - val);
         self.rc_volume1 = R_VOLUME * val;
     }
 
+    #[inline(always)]
     pub fn set_bass(&mut self, bass: f64) {
         self.ra_bass = R_BASS * bass.powi(2);
     }
 
+    #[inline(always)]
     pub fn set_middle(&mut self, middle: f64) {
         self.ra_mid = R_MIDDLE * middle.powi(2);
     }
 
+    #[inline(always)]
     pub fn set_treble(&mut self, treble: f64) {
         let val = treble.powi(2);
         self.ra_treble = R_TREBBLE * (1.0 - val);
@@ -110,6 +114,7 @@ impl V1A {
 impl SubCircuit<NS, M, PAD> for V1A {
     const INIT: Self = Self::DEFAULT;
 
+    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MNA<NS, M, PAD>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
@@ -139,6 +144,7 @@ impl SubCircuit<NS, M, PAD> for V1A {
         mna.stamp_capacitor_a(V_N020, V_N008, self.c13b);
     }
 
+    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MNA<NS, M, PAD>, v_in: f64) {
         // Stamp the input signal source
         mna.stamp_voltage_source_b(0, v_in);
@@ -153,6 +159,7 @@ impl SubCircuit<NS, M, PAD> for V1A {
         mna.stamp_capacitor_b(V_N020, V_N008, self.cap_z_state[6]);   // C13B
     }
 
+    #[inline(always)]
     fn stamp_non_linear(&self, mna: &mut MNA<NS, M, PAD>, mode: StampMode) {
         let v_p = mna.x[V_N004];
         let v_g = mna.x[V_N019];
@@ -178,6 +185,7 @@ impl SubCircuit<NS, M, PAD> for V1A {
         }
     }
 
+    #[inline(always)]
     fn process(&mut self, mna: &mut MNA<NS, M, PAD>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 

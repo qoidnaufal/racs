@@ -3,12 +3,12 @@ use ampitheater::*;
 fn main() {
     let mut p = Mark2CP::new();
     p.prepare(48000.0);
-    p.set_volume(0.75);
+    p.set_volume(0.5);
     p.set_bass(0.25);
-    p.set_mid(0.33);
-    p.set_treble(0.8);
-    p.set_gain(0.5);
-    p.set_master(0.5);
+    p.set_mid(0.6);
+    p.set_treble(0.6);
+    p.set_gain(0.8);
+    p.set_master(0.7);
 
     // warm up
     println!("--- Warming up ---");
@@ -21,8 +21,8 @@ fn main() {
     let mut min = 1.0;
     let mut max = -1.0;
     match process_wav_file(
-        "./assets/input.wav",
-        "./assets/rust.wav", |v_in, pct| {
+        "./assets/input4.wav",
+        "./assets/rust4.wav", |v_in, pct| {
             let out = p.process(v_in);
             if out > max { max = out }
             if out < min { min = out }

@@ -132,104 +132,106 @@ impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
     }
 }
 
-impl<const N: usize, const M: usize, const PAD: usize> MNA2<N, M, PAD> {
-    pub const DEFAULT: Self = Self {
-        a: mat!(),
-        x: vecf64!(),
-        b: vecf64!(),
-        a_linear: mat!(),
-        b_linear: vecf64!(),
-        is_dirty: true,
-        a_lu: mat!(),
-        pivot: crate::vecu!(),
-        sample_rate: 48e3,
+// impl<const N: usize, const M: usize, const PAD: usize> MNA2<N, M, PAD> {
+//     pub const DEFAULT: Self = Self {
+//         a: mat!(),
+//         x: vecf64!(),
+//         b: vecf64!(),
+//         a_linear: mat!(),
+//         b_linear: vecf64!(),
+//         is_dirty: true,
+//         a_lu: mat!(),
+//         pivot: crate::vecu!(),
+//         sample_rate: 48e3,
 
-        m_samples: 0,
-        converged: 0,
-        diverged: 0,
-        failed: 0,
-    };
+//         m_samples: 0,
+//         converged: 0,
+//         diverged: 0,
+//         failed: 0,
+//     };
 
-    pub fn reset_stats(&mut self) {
-        self.m_samples = 0;
-        self.converged = 0;
-        self.diverged = 0;
-        self.failed = 0;
-    }
+//     pub fn reset_stats(&mut self) {
+//         self.m_samples = 0;
+//         self.converged = 0;
+//         self.diverged = 0;
+//         self.failed = 0;
+//     }
 
-    pub fn print_stats(&self, name: &str) {
-        println!("--- Stats of {name} ---");
-        println!(" > m_samples : {}", self.m_samples);
-        println!(" > converged : {}", self.converged);
-        println!(" > diverged  : {}", self.diverged);
-        println!(" > failed    : {}", self.failed);
-        println!();
-    }
+//     pub fn print_stats(&self, name: &str) {
+//         println!("--- Stats of {name} ---");
+//         println!(" > m_samples : {}", self.m_samples);
+//         println!(" > converged : {} => {:.2} %", self.converged, 100.0 * self.converged as f64 / self.m_samples as f64);
+//         println!(" > diverged  : {} => {:.2} %", self.diverged, 100.0 * self.diverged as f64 / self.m_samples as f64);
+//         println!(" > failed    : {} => {:.2} %", self.failed, 100.0 * self.failed as f64 / self.m_samples as f64);
+//         println!();
+//     }
 
-    pub fn lu_decompose(&mut self) -> bool {
-        self.a_lu = self.a;
+//     #[inline(always)]
+//     pub fn lu_decompose(&mut self) -> bool {
+//         self.a_lu = self.a;
 
-        self.pivot.data = core::array::from_fn(|i| i);
-        // (0..M).for_each(|i| self.pivot[i] = i);
+//         self.pivot.data = core::array::from_fn(|i| i);
+//         // (0..M).for_each(|i| self.pivot[i] = i);
 
-        for i in 0..M {
-            let mut max_val = 0.0;
-            let mut max_row = i;
+//         for i in 0..M {
+//             let mut max_val = 0.0;
+//             let mut max_row = i;
 
-            for k in i..M {
-                let tmp = self.a_lu[k][i].abs();
-                if tmp > max_val {
-                    max_val = tmp;
-                    max_row = k;
-                }
-            }
+//             for k in i..M {
+//                 let tmp = self.a_lu[k][i].abs();
+//                 if tmp > max_val {
+//                     max_val = tmp;
+//                     max_row = k;
+//                 }
+//             }
 
-            if max_val < 1e-12 { return false }
+//             if max_val < 1e-12 { return false }
 
-            if i != max_row {
-                self.a_lu.data.swap(i, max_row);
-                self.pivot.data.swap(i, max_row);
-            }
+//             if i != max_row {
+//                 self.a_lu.data.swap(i, max_row);
+//                 self.pivot.data.swap(i, max_row);
+//             }
 
-            let diag_recip = self.a_lu[i][i].recip();
+//             let diag_recip = self.a_lu[i][i].recip();
 
-            for j in i + 1..M {
-                let multiplier = self.a_lu[j][i] * diag_recip;
-                self.a_lu[j][i] = multiplier;
+//             for j in i + 1..M {
+//                 let multiplier = self.a_lu[j][i] * diag_recip;
+//                 self.a_lu[j][i] = multiplier;
 
-                let row_j = &mut self.a_lu[j] as *mut [f64] as *mut f64;
-                let row_i = &self.a_lu[i] as *const [f64] as *const f64;
+//                 let row_j = &mut self.a_lu[j] as *mut [f64] as *mut f64;
+//                 let row_i = &self.a_lu[i] as *const [f64] as *const f64;
 
-                unsafe {
-                    for k in i + 1..N {
-                        *row_j.add(k) -= multiplier * *row_i.add(k);
-                        // self.a_lu[j][k] -= multiplier * self.a_lu[i][k];
-                    }
-                }
-            }
-        }
+//                 unsafe {
+//                     for k in i + 1..N {
+//                         *row_j.add(k) -= multiplier * *row_i.add(k);
+//                         // self.a_lu[j][k] -= multiplier * self.a_lu[i][k];
+//                     }
+//                 }
+//             }
+//         }
 
-        true
-    }
+//         true
+//     }
 
-    pub fn lu_solve_residual(&self, rhs: &VecF64<M, PAD>, result: &mut VecF64<M, PAD>) {
-        let mut tmp: VecF64<M, PAD> = vecf64!();
-        for i in 0..M { tmp[i] = rhs[self.pivot[i]] }
-        for i in 0..M {
-            let mut sum = tmp[i];
-            let row_i = &self.a_lu[i];
-            for j in 0..i { sum -= row_i[j] * result[j] }
-            result[i] = sum;
-        }
-        for i in 0..M {
-            let idx = M - 1 - i;
-            let mut sum = result[idx];
-            let row_i = &self.a_lu[idx];
-            for j in idx + 1..M { sum -= row_i[j] * result[j] }
-            result[idx] = sum / self.a_lu[i][i];
-        }
-    }
-}
+//     #[inline(always)]
+//     pub fn lu_solve_residual(&self, rhs: &VecF64<M, PAD>, result: &mut VecF64<M, PAD>) {
+//         let mut tmp: VecF64<M, PAD> = vecf64!();
+//         for i in 0..M { tmp[i] = rhs[self.pivot[i]] }
+//         for i in 0..M {
+//             let mut sum = tmp[i];
+//             let row_i = &self.a_lu[i];
+//             for j in 0..i { sum -= row_i[j] * result[j] }
+//             result[i] = sum;
+//         }
+//         for i in 0..M {
+//             let idx = M - 1 - i;
+//             let mut sum = result[idx];
+//             let row_i = &self.a_lu[idx];
+//             for j in idx + 1..M { sum -= row_i[j] * result[j] }
+//             result[idx] = sum / self.a_lu[i][i];
+//         }
+//     }
+// }
 
 pub struct MNA<const N: usize, const M: usize, const PAD: usize> {
     pub a: Matrix<M, PAD>,
@@ -238,7 +240,7 @@ pub struct MNA<const N: usize, const M: usize, const PAD: usize> {
     pub a_linear: Matrix<M, PAD>,
     pub b_linear: VecF64<M, PAD>,
     pub is_dirty: bool,
-    pub lu: PaddedLU<M, PAD>,
+    pub lu: LUMatrix<M, PAD>,
     pub sample_rate: f64,
 
     // --- debug stats ---
@@ -256,7 +258,7 @@ impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
         a_linear: mat!(),
         b_linear: vecf64!(),
         is_dirty: true,
-        lu: PaddedLU::INIT,
+        lu: LUMatrix::INIT,
         sample_rate: 48e3,
 
         m_samples: 0,
@@ -265,6 +267,7 @@ impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
         failed: 0,
     };
     /// Factor `a` and cache the result. Returns false if singular.
+    #[inline(always)]
     pub fn lu_decompose(&mut self) -> bool {
         self.lu.lu = self.a;
         self.lu.factor_in_place()
@@ -276,6 +279,7 @@ impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
     }
 
     /// Solve A·delta = residual using the cached factorisation.
+    #[inline(always)]
     pub fn lu_solve_residual(&self, residual: &VecF64<M, PAD>, delta: &mut VecF64<M, PAD>) {
         *delta = self.lu.solve(residual)
     }

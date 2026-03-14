@@ -46,6 +46,7 @@ impl SubCircuit<NS, M, PAD> for V2B {
         cap_z_state: 0f64,
     };
 
+    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MNA<NS, M, PAD>) {
         mna.stamp_voltage_source_a(V_N002, GND, 0);
         mna.stamp_voltage_source_a(V_N006, GND, 1);
@@ -64,11 +65,13 @@ impl SubCircuit<NS, M, PAD> for V2B {
         mna.stamp_capacitor_a(V_P001, V_N021, self.c9);
     }
 
+    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MNA<NS, M, PAD>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state);
     }
 
+    #[inline(always)]
     fn stamp_non_linear(&self, mna: &mut MNA<NS, M, PAD>, mode: StampMode) {
         let v_p = mna.x[V_N021] - mna.x[V_N036];
         let v_g = mna.x[V_N002] - mna.x[V_N036];
@@ -89,6 +92,7 @@ impl SubCircuit<NS, M, PAD> for V2B {
         }
     }
 
+    #[inline(always)]
     fn process(&mut self, mna: &mut MNA<NS, M, PAD>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
         mna.update_capacitor_state(mna.x[V_P001], mna.x[V_N021], self.c9, &mut self.cap_z_state);
