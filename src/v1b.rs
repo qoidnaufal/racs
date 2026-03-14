@@ -26,7 +26,6 @@ const V_N002: usize = 16;
 const NS: usize = 17;
 const VS: usize = 3;
 const M: usize = NS + VS;
-const PAD: usize = crate::matrix::padded_size(M);
 
 crate::sub_circuit!(V1BStage, V1B, 17, 3);
 crate::create_vec!(f64 => Vec13, 13);
@@ -68,7 +67,7 @@ impl V1B {
     }
 }
 
-impl SubCircuit<NS, M, PAD> for V1B {
+impl SubCircuit<NS, VS, M> for V1B {
     const INIT: Self = Self {
         r7 : 1.5e3, r8 : 100e3, r9 : 100e3,
         r10: 3.3e6, r11: 680e3, r21: 680e3,
@@ -94,7 +93,7 @@ impl SubCircuit<NS, M, PAD> for V1B {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MNA<NS, M, PAD>) {
+    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>) {
         // --- Sources Topology ---
         mna.stamp_voltage_source_a(V_N020, GND, 0);
         mna.stamp_voltage_source_a(V_N003, GND, 1);
@@ -155,7 +154,7 @@ impl SubCircuit<NS, M, PAD> for V1B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, M, PAD>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_capacitor_b(V_N027, GND, self.cap_z_state[0]);
         mna.stamp_capacitor_b(V_N001, V_N009, self.cap_z_state[1]);
@@ -173,7 +172,7 @@ impl SubCircuit<NS, M, PAD> for V1B {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, M, PAD>, mode: StampMode) {
+    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode) {
         let x = &mna.x;
         // Calculate the state of each triode ONCE.
         let ts1b = Triode::calculate(x[V_N009] - x[V_N027], x[V_N020] - x[V_N027]);
@@ -230,7 +229,7 @@ impl SubCircuit<NS, M, PAD> for V1B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MNA<NS, M, PAD>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N027], 0.0,           self.c13, &mut self.cap_z_state[0]);

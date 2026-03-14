@@ -16,7 +16,6 @@ const V_N023: usize = 7;     // New final output node (V2A Grid)
 const NS: usize = 8;
 const VS: usize = 2;
 const M: usize = NS + VS;
-const PAD: usize = crate::matrix::padded_size(M);
 
 const VC2: f64 = 410.0;
 
@@ -32,7 +31,7 @@ pub struct V2B {
     pub cap_z_state: f64,
 }
 
-impl SubCircuit<NS, M, PAD> for V2B {
+impl SubCircuit<NS, VS, M> for V2B {
     const INIT: Self = Self {
         r12: 2.2e3,
         r13: 100e3,
@@ -47,7 +46,7 @@ impl SubCircuit<NS, M, PAD> for V2B {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MNA<NS, M, PAD>) {
+    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>) {
         mna.stamp_voltage_source_a(V_N002, GND, 0);
         mna.stamp_voltage_source_a(V_N006, GND, 1);
 
@@ -66,13 +65,13 @@ impl SubCircuit<NS, M, PAD> for V2B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, M, PAD>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state);
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, M, PAD>, mode: StampMode) {
+    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode) {
         let v_p = mna.x[V_N021] - mna.x[V_N036];
         let v_g = mna.x[V_N002] - mna.x[V_N036];
         let ts = Triode::calculate(v_p, v_g);
@@ -93,7 +92,7 @@ impl SubCircuit<NS, M, PAD> for V2B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MNA<NS, M, PAD>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
         mna.update_capacitor_state(mna.x[V_P001], mna.x[V_N021], self.c9, &mut self.cap_z_state);
 

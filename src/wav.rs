@@ -238,3 +238,33 @@ pub fn process_wav_file(
  
     Ok(())
 }
+
+pub fn test_wav_file(
+    input_path: impl AsRef<Path>,
+    mut processor: impl FnMut(f64, f64),
+) -> Result<(), WavError> {
+    // --- Read ---
+    let input_file = File::open(input_path)?;
+    let mut reader = BufReader::new(input_file);
+ 
+    let header = read_header(&mut reader)?;
+    let data_size = find_data_chunk(&mut reader)?;
+ 
+    let mut raw_data = vec![0u8; data_size as usize];
+    reader.read_exact(&mut raw_data)?;
+ 
+    // --- Process ---
+    let bytes_per_sample = (header.bits_per_sample / 8) as usize;
+    let num_samples = data_size as usize / bytes_per_sample;
+ 
+    for i in 0..num_samples {
+        let offset = i * bytes_per_sample;
+        let sample_bytes = &raw_data[offset..offset + bytes_per_sample];
+ 
+        let sample = decode_sample(sample_bytes, header.bits_per_sample)?;
+        let pct = i as f64 / num_samples as f64 * 100.;
+        processor(sample, pct);
+    }
+ 
+    Ok(())
+}

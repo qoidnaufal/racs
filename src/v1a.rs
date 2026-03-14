@@ -20,7 +20,6 @@ const V_N019: usize = 9;
 const NS: usize = 10;
 const VS: usize = 1;
 const M: usize = NS + VS;
-const PAD: usize = crate::matrix::padded_size(M);
 
 crate::sub_circuit!(V1AStage, V1A, 10, 1);
 crate::create_vec!(f64 => Vec7, 7);
@@ -59,7 +58,6 @@ const R_MIDDLE: f64 = 10e3;
 const R_TREBBLE: f64 = 150e3;
 
 impl V1A {
-
     pub const DEFAULT: Self = Self {
         r1: 1e6,
         r2: 1.5e3,
@@ -111,11 +109,11 @@ impl V1A {
     }
 }
 
-impl SubCircuit<NS, M, PAD> for V1A {
+impl SubCircuit<NS, VS, M> for V1A {
     const INIT: Self = Self::DEFAULT;
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MNA<NS, M, PAD>) {
+    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
 
@@ -145,7 +143,7 @@ impl SubCircuit<NS, M, PAD> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, M, PAD>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64) {
         // Stamp the input signal source
         mna.stamp_voltage_source_b(0, v_in);
 
@@ -160,7 +158,7 @@ impl SubCircuit<NS, M, PAD> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, M, PAD>, mode: StampMode) {
+    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode) {
         let v_p = mna.x[V_N004];
         let v_g = mna.x[V_N019];
         let v_c = mna.x[V_N033];
@@ -186,7 +184,7 @@ impl SubCircuit<NS, M, PAD> for V1A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MNA<NS, M, PAD>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c1,   &mut self.cap_z_state[0]);

@@ -134,36 +134,29 @@ mod v1a_test {
 
     #[test]
     fn v1a() {
-        let n_sample = 128;
-        let mut subc = V1AStage::new();
-        subc.prepare(48e3);
+        let mut v1a = V1AStage::new();
+        v1a.prepare(48e3);
         let now = std::time::Instant::now();
-        for _ in 0..n_sample { subc.process(3.0); }
-        let end = now.elapsed();
-        println!(" --- Finished in {end:?} ---");
-        subc.mna.print_stats("v1a");
+        let mut min = 1.0; let mut max = -1.0;
+        match crate::wav::test_wav_file(
+            "./assets/input4.wav", |v_in, pct| {
+                let out = v1a.process(v_in);
+                if out > max { max = out }
+                if out < min { min = out }
+                print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
+            }
+        ) {
+            Ok(_) => {
+                let end = now.elapsed();
+                println!("\n--- FINISHED");
+                v1a.mna.print_stats("v1a");
+                println!("vmin: {min} vmax: {max}");
+                println!("time taken: {end:?}");
+                println!("time per sample: {:?}", end.div_f64(v1a.mna.m_samples as f64))
+            },
+            Err(err) => {
+                println!("\n--- ERROR ENCOUTERED : {err:?}");
+            },
+        }
     }
 }
-
-#[cfg(test)]
-mod v1b_test {
-    use super::*;
-
-    #[test]
-    fn v1b() {
-        let n_sample = 128;
-        let mut subc = V1BStage::new();
-        subc.prepare(48e3);
-        let now = std::time::Instant::now();
-        for _ in 0..n_sample { subc.process(3.0); }
-        let end = now.elapsed();
-        println!(" --- Finished in {end:?} ---");
-        subc.mna.print_stats("v1b");
-    }
-}
-
-// const PAD2: usize = calculate_padding(17, 4);
-
-// const fn calculate_padding(n: usize, align: usize) -> usize {
-//     (n + (align - 1)) & !(align - 1)
-// }

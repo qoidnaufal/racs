@@ -15,7 +15,6 @@ const V_N014: usize = 5; // Final Output node (Master Volume wiper)
 const NS: usize = 6;
 const VS: usize = 2;
 const M: usize = NS + VS;
-const PAD: usize = crate::matrix::padded_size(M);
 
 crate::sub_circuit!(V2AStage, V2A, 6, 2);
 crate::create_vec!(f64 => Vec3, 3);
@@ -46,7 +45,7 @@ impl V2A {
     }
 }
 
-impl SubCircuit<NS, M, PAD> for V2A {
+impl SubCircuit<NS, VS, M> for V2A {
     const INIT: Self = Self {
         r19: 120e3,
         r104: 1e3,
@@ -60,7 +59,7 @@ impl SubCircuit<NS, M, PAD> for V2A {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MNA<NS, M, PAD>) {
+    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>) {
         // --- Stamp static parts of Voltage Sources into A_linear ---
         mna.stamp_voltage_source_a(V_N023, GND, 0); // inputVoltage
         mna.stamp_voltage_source_a(V_N006, GND, 1); // VC2
@@ -78,7 +77,7 @@ impl SubCircuit<NS, M, PAD> for V2A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, M, PAD>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64) {
         // Set the dynamic input voltage value in the b vector
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC2);
@@ -90,7 +89,7 @@ impl SubCircuit<NS, M, PAD> for V2A {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, M, PAD>, mode: StampMode) {
+    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode) {
         // XV2A: Plate=N012, Grid=N023, Cathode=N031
         let v_p = mna.x[V_N012];
         let v_g = mna.x[V_N023];
@@ -113,7 +112,7 @@ impl SubCircuit<NS, M, PAD> for V2A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MNA<NS, M, PAD>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c15, &mut self.cap_z_state[0]);

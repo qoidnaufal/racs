@@ -4,14 +4,14 @@ use crate::mna::{MNA, StampMode};
 use crate::vecf64;
 use crate::mat;
 
-pub struct ToneStack<T, const N: usize, const M: usize, const PAD: usize> {
+pub struct ToneStack<T, const NS: usize, const VS: usize, const M: usize> {
     pub sub_circuit: T,
-    pub mna: MNA<N, M, PAD>
+    pub mna: MNA<NS, VS, M>
 }
 
-impl<T, const N: usize, const M: usize, const PAD: usize> ToneStack<T, N, M, PAD>
+impl<T, const NS: usize, const VS: usize, const M: usize> ToneStack<T, NS, VS, M>
 where
-    T: SubCircuit<N, M, PAD>
+    T: SubCircuit<NS, VS, M>
 {
     pub const fn new() -> Self {
         Self {
@@ -40,13 +40,13 @@ const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
 const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
 const JACOBIAN_REFRESH_INTERVAL: usize = 7;
 
-pub trait SubCircuit<const N: usize, const M: usize, const PAD: usize> {
+pub trait SubCircuit<const NS: usize, const VS: usize, const M: usize> {
     const INIT: Self;
 
-    fn stamp_linear(&self, mna: &mut MNA<N, M, PAD>);
-    fn stamp_dynamic(&self, mna: &mut MNA<N, M, PAD>, v_in: f64);
-    fn stamp_non_linear(&self, mna: &mut MNA<N, M, PAD>, mode: StampMode);
-    fn process(&mut self, mna: &mut MNA<N, M, PAD>, v_in: f64) -> f64;
+    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>);
+    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64);
+    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode);
+    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64;
 
     // --- Original ---
 
@@ -155,9 +155,9 @@ pub trait SubCircuit<const N: usize, const M: usize, const PAD: usize> {
 
     fn calculate_residual_norm(
         &self,
-        mna: &mut MNA<N, M, PAD>,
+        mna: &mut MNA<NS, VS, M>,
         v_in: f64,
-        x_guess: &VecF64<M, PAD>,
+        x_guess: &VecF64<M>,
     ) -> f64 {
         mna.a = mna.a_linear;
         mna.b = mna.b_linear;
@@ -170,7 +170,7 @@ pub trait SubCircuit<const N: usize, const M: usize, const PAD: usize> {
 
     // --- My Version ---
 
-    fn solve_non_linear_adaptive_line_search(&self, mna: &mut MNA<N, M, PAD>, input: f64) {
+    fn solve_non_linear_adaptive_line_search(&self, mna: &mut MNA<NS, VS, M>, input: f64) {
         mna.m_samples += 1;
 
         if mna.is_dirty {

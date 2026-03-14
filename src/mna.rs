@@ -1,5 +1,5 @@
 use crate::matrix::*;
-use crate::vector::{VecF64, VecU};
+use crate::vector::VecF64;
 use crate::{vecf64, mat, GND};
 
 #[derive(Clone, Copy)]
@@ -8,28 +8,14 @@ pub enum StampMode {
     B,
 }
 
-/// N: Node count
-/// M: Matrix size = Node Count + Voltage Source
-/// P: Padding
-pub struct MNA2<const N: usize, const M: usize, const PAD: usize> {
-    /// State
-    pub a: Matrix<M, PAD>,
-
-    /// Solution vector (node volatages, vsrc currents, etc)
-    pub x: VecF64<M, PAD>,
-
-    /// Sources vector
-    pub b: VecF64<M, PAD>,
-
-    /// A matrix containing only the contributions from linear components (R & C conductance)
-    pub a_linear: Matrix<M, PAD>,
-    pub b_linear: VecF64<M, PAD>,
+pub struct MNA<const NS: usize, const VS: usize, const M: usize> {
+    pub a: Matrix<M>,
+    pub x: VecF64<M>,
+    pub b: VecF64<M>,
+    pub a_linear: Matrix<M>,
+    pub b_linear: VecF64<M>,
     pub is_dirty: bool,
-
-    /// LU factorization state
-    pub a_lu: Matrix<M, PAD>,
-    pub pivot: VecU<M, PAD>,
-
+    pub lu: LUMatrix<M>,
     pub sample_rate: f64,
 
     // --- debug stats ---
@@ -39,13 +25,13 @@ pub struct MNA2<const N: usize, const M: usize, const PAD: usize> {
     pub failed: usize,
 }
 
-impl<const N: usize, const M: usize, const PAD: usize> Default for MNA<N, M, PAD> {
+impl<const NS: usize, const VS: usize, const M: usize> Default for MNA<NS, VS, M> {
     fn default() -> Self {
         Self::DEFAULT
     }
 }
 
-impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
+impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
     pub fn prepare(&mut self, sample_rate: f64) {
         self.sample_rate = sample_rate;
         self.x = vecf64!();
@@ -98,7 +84,7 @@ impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
 
     #[inline(always)]
     pub fn stamp_voltage_source_a(&mut self, n_p: usize, n_n: usize, v_idx: usize) {
-        let idx = N + v_idx;
+        let idx = NS + v_idx;
         if n_p != GND {
             self.a_linear[n_p][idx] += 1.0;
             self.a_linear[idx][n_p] += 1.0;
@@ -112,7 +98,7 @@ impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
     #[inline(always)]
     pub fn stamp_voltage_source_b(&mut self, v_idx: usize, voltage: f64) {
         // Use '=' instead of '+=' as it's the only source here
-        self.b[N + v_idx] = voltage;
+        self.b[NS + v_idx] = voltage;
     }
 
     #[inline(always)]
@@ -131,6 +117,87 @@ impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
         if n2 != GND { self.b[n2] += i };
     }
 }
+
+impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
+    pub const DEFAULT: Self = Self {
+        a: mat!(),
+        x: vecf64!(),
+        b: vecf64!(),
+        a_linear: mat!(),
+        b_linear: vecf64!(),
+        is_dirty: true,
+        lu: LUMatrix::INIT,
+        sample_rate: 48e3,
+
+        m_samples: 0,
+        converged: 0,
+        diverged: 0,
+        failed: 0,
+    };
+
+    #[inline(always)]
+    pub fn lu_decompose(&mut self) -> bool {
+        self.lu.lu = self.a;
+        self.lu.factor_in_place()
+        // self.lu = self.a.lu_factor();
+        // if self.lu.is_singular(1e-12) {
+        //     return false;
+        // }
+        // true
+    }
+
+    #[inline(always)]
+    pub fn lu_solve_residual(&self, residual: &VecF64<M>, delta: &mut VecF64<M>) {
+        *delta = self.lu.solve(residual)
+    }
+
+    pub fn reset_stats(&mut self) {
+        self.m_samples = 0;
+        self.converged = 0;
+        self.diverged = 0;
+        self.failed = 0;
+    }
+
+    pub fn print_stats(&self, name: &str) {
+        println!("--- Stats of {name} ---");
+        println!(" > m_samples : {}", self.m_samples);
+        println!(" > converged : {} => {:.2} %", self.converged, 100.0 * self.converged as f64 / self.m_samples as f64);
+        println!(" > diverged  : {} => {:.2} %", self.diverged, 100.0 * self.diverged as f64 / self.m_samples as f64);
+        println!(" > failed    : {} => {:.2} %", self.failed, 100.0 * self.failed as f64 / self.m_samples as f64);
+        println!();
+    }
+}
+
+// /// N: Node count
+// /// M: Matrix size = Node Count + Voltage Source
+// /// P: Padding
+// pub struct MNA2<const N: usize, const M: usize, const PAD: usize> {
+//     /// State
+//     pub a: Matrix<M, PAD>,
+
+//     /// Solution vector (node volatages, vsrc currents, etc)
+//     pub x: VecF64<M, PAD>,
+
+//     /// Sources vector
+//     pub b: VecF64<M, PAD>,
+
+//     /// A matrix containing only the contributions from linear components (R & C conductance)
+//     pub a_linear: Matrix<M, PAD>,
+//     pub b_linear: VecF64<M, PAD>,
+//     pub is_dirty: bool,
+
+//     /// LU factorization state
+//     pub a_lu: Matrix<M, PAD>,
+//     pub pivot: crate::vector::VecU<M, PAD>,
+
+//     pub sample_rate: f64,
+
+//     // --- debug stats ---
+//     pub m_samples: usize,
+//     pub converged: usize,
+//     pub diverged: usize,
+//     pub failed: usize,
+// }
 
 // impl<const N: usize, const M: usize, const PAD: usize> MNA2<N, M, PAD> {
 //     pub const DEFAULT: Self = Self {
@@ -232,71 +299,3 @@ impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
 //         }
 //     }
 // }
-
-pub struct MNA<const N: usize, const M: usize, const PAD: usize> {
-    pub a: Matrix<M, PAD>,
-    pub x: VecF64<M, PAD>,
-    pub b: VecF64<M, PAD>,
-    pub a_linear: Matrix<M, PAD>,
-    pub b_linear: VecF64<M, PAD>,
-    pub is_dirty: bool,
-    pub lu: LUMatrix<M, PAD>,
-    pub sample_rate: f64,
-
-    // --- debug stats ---
-    pub m_samples: usize,
-    pub converged: usize,
-    pub diverged: usize,
-    pub failed: usize,
-}
-
-impl<const N: usize, const M: usize, const PAD: usize> MNA<N, M, PAD> {
-    pub const DEFAULT: Self = Self {
-        a: mat!(),
-        x: vecf64!(),
-        b: vecf64!(),
-        a_linear: mat!(),
-        b_linear: vecf64!(),
-        is_dirty: true,
-        lu: LUMatrix::INIT,
-        sample_rate: 48e3,
-
-        m_samples: 0,
-        converged: 0,
-        diverged: 0,
-        failed: 0,
-    };
-    /// Factor `a` and cache the result. Returns false if singular.
-    #[inline(always)]
-    pub fn lu_decompose(&mut self) -> bool {
-        self.lu.lu = self.a;
-        self.lu.factor_in_place()
-        // self.lu = self.a.lu_factor();
-        // if self.lu.is_singular(1e-12) {
-        //     return false;
-        // }
-        // true
-    }
-
-    /// Solve A·delta = residual using the cached factorisation.
-    #[inline(always)]
-    pub fn lu_solve_residual(&self, residual: &VecF64<M, PAD>, delta: &mut VecF64<M, PAD>) {
-        *delta = self.lu.solve(residual)
-    }
-
-    pub fn reset_stats(&mut self) {
-        self.m_samples = 0;
-        self.converged = 0;
-        self.diverged = 0;
-        self.failed = 0;
-    }
-
-    pub fn print_stats(&self, name: &str) {
-        println!("--- Stats of {name} ---");
-        println!(" > m_samples : {}", self.m_samples);
-        println!(" > converged : {} => {:.2} %", self.converged, 100.0 * self.converged as f64 / self.m_samples as f64);
-        println!(" > diverged  : {} => {:.2} %", self.diverged, 100.0 * self.diverged as f64 / self.m_samples as f64);
-        println!(" > failed    : {} => {:.2} %", self.failed, 100.0 * self.failed as f64 / self.m_samples as f64);
-        println!();
-    }
-}
