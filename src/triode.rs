@@ -48,104 +48,104 @@ pub mod rsd {
     pub const IG0: f64 = 8.025e-8; // additional constant
 
     pub fn calculate(v_p: f64, v_g: f64) -> State {
-        // ── Common grid-plate interaction term ───────────────────────────
-        // V_gp = Vg + Vp/mu
-        let v_gp = v_g + v_p / MU;
-
-        // ── Plate current ────────────────────────────────────────────────
-        // Ip = G * max(Vg + Vp/mu, 0)^E  *  ln(1 + exp(C * (Vg + Vp/mu)))
-        //    — actually the Dempwolf model uses:
-        //      Ip = G * (ln(1 + exp(v_gp)))^E
+        // ── Cathode current ───────────────────────────────────────────────────
         //
-        // The "soft" rectifier via ln(1+exp(·)) replaces the hard max(·,0)
-        // giving smooth derivatives through cutoff — exactly what you need
-        // at the saturation boundary.
+        // V_eff_arg = C * (Vp/mu + Vg)
+        // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^E
 
-        let ln1p_exp_vgp = if v_gp > 50.0 {
-            v_gp                        // asymptotic: ln(1+exp(x)) ≈ x
-        } else if v_gp < -50.0 {
-            0.0                         // asymptotic: ln(1+exp(x)) ≈ 0
+        let v_eff_arg = C * (v_p / MU + v_g);
+
+        let ln1p_exp = if v_eff_arg > 50.0 {
+            v_eff_arg
+        } else if v_eff_arg < -50.0 {
+            0.0
         } else {
-            v_gp.exp().ln_1p()
+            v_eff_arg.exp().ln_1p()
         };
 
-        let ip_base = ln1p_exp_vgp.powf(E); // ln(1+exp(v_gp))^E
-        let ip = G * ip_base;
+        let v_eff = (ln1p_exp / C).powf(E);
+        let i_k = G * v_eff;
 
-        // ── Plate current derivatives ─────────────────────────────────────
+        // ── Grid current ──────────────────────────────────────────────────────
         //
-        // Let s = ln(1+exp(v_gp)),  σ = exp(v_gp)/(1+exp(v_gp))  (sigmoid)
+        // Vg_eff_arg = CG * Vg
+        // Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^EG + IG0
+
+        let vg_eff_arg = CG * v_g;
+
+        let ln1p_exp_g = if vg_eff_arg > 50.0 {
+            vg_eff_arg
+        } else if vg_eff_arg < -50.0 {
+            0.0
+        } else {
+            vg_eff_arg.exp().ln_1p()
+        };
+
+        let vg_eff = (ln1p_exp_g / CG).powf(EG);
+        let ig = GG * vg_eff + IG0;
+
+        // ── Plate current ─────────────────────────────────────────────────────
+
+        let ip = i_k - ig;
+
+        // ── Derivatives ───────────────────────────────────────────────────────
         //
-        // dIp/dV_gp = G * E * s^(E-1) * σ
+        // Let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)
+        // Let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)
+        //
+        // dIk/dV_eff_arg = G * E * (s/C)^(E-1) * (1/C) * σ
+        //                = G * E * v_eff / s    * σ          ← avoids extra pow
         //
         // Chain rule:
-        //   dV_gp/dVp = 1/mu
-        //   dV_gp/dVg = 1
-        //
-        // So:
-        //   g_p = dIp/dVp = G * E * s^(E-1) * σ * (1/mu)
-        //   g_g = dIp/dVg = G * E * s^(E-1) * σ
+        //   dV_eff_arg/dVp = C/mu
+        //   dV_eff_arg/dVg = C
 
-        let sigmoid_vgp = if v_gp > 50.0 {
+        let sigma = if v_eff_arg > 50.0 {
             1.0
-        } else if v_gp < -50.0 {
+        } else if v_eff_arg < -50.0 {
             0.0
         } else {
-            let e = v_gp.exp();
+            let e = v_eff_arg.exp();
             e / (1.0 + e)
         };
 
-        let dip_dvgp = if ln1p_exp_vgp > 0.0 {
-            G * E * ln1p_exp_vgp.powf(E - 1.0) * sigmoid_vgp
+        // dIk/dV_eff_arg — guard against ln1p_exp == 0 (deep cutoff)
+        let dik_d_veff_arg = if ln1p_exp > 0.0 {
+            G * E * (v_eff / ln1p_exp) * sigma
         } else {
             0.0
         };
 
-        let g_p = (dip_dvgp / MU).max(1e-12);
-        let g_g = dip_dvgp.max(1e-12);
+        // g_p = dIp/dVp = dIk/dVp  (Ig doesn't depend on Vp)
+        //     = dIk/dV_eff_arg * C/mu
+        let g_p = (dik_d_veff_arg * C / MU).max(1e-12);
 
-        // ── Grid current ─────────────────────────────────────────────────
-        //
-        // Ig = GG * (ln(1 + exp(CG * Vg)))^EG + IG0
-        //
-        // Same soft-rectifier structure as plate current but driven by Vg alone.
-
-        let cg_vg = CG * v_g;
-        let ln1p_exp_cg_vg = if cg_vg > 50.0 {
-            cg_vg
-        } else if cg_vg < -50.0 {
-            0.0
-        } else {
-            cg_vg.exp().ln_1p()
-        };
-
-        let ig_base = ln1p_exp_cg_vg.powf(EG);
-        let ig = GG * ig_base + IG0;
-
-        // ── Grid current derivative ───────────────────────────────────────
-        //
-        // dIg/dVg = GG * EG * ln(1+exp(CG*Vg))^(EG-1) * σ(CG*Vg) * CG
-
-        let sigmoid_cg_vg = if cg_vg > 50.0 {
+        // g_g = dIp/dVg = dIk/dVg - dIg/dVg
+        let sigma_g = if vg_eff_arg > 50.0 {
             1.0
-        } else if cg_vg < -50.0 {
+        } else if vg_eff_arg < -50.0 {
             0.0
         } else {
-            let e = cg_vg.exp();
+            let e = vg_eff_arg.exp();
             e / (1.0 + e)
         };
 
-        let g_ig = if ln1p_exp_cg_vg > 0.0 {
-            (GG * EG * ln1p_exp_cg_vg.powf(EG - 1.0)
-                * sigmoid_cg_vg
-                * CG)
-                .max(1e-12)
+        let dig_dvg = if ln1p_exp_g > 0.0 {
+            GG * EG * (vg_eff / ln1p_exp_g) * sigma_g
+            // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
         } else {
-            1e-12
+            0.0
         };
+
+        let dik_dvg = dik_d_veff_arg * C;
+        let g_g  = (dik_dvg - dig_dvg).max(1e-12);
+        let g_ig = dig_dvg.max(1e-12);
 
         State { ip, ig, g_p, g_g, g_ig }
     }
+
+    // The v_eff / ln1p_exp trick in the derivative avoids computing an extra powf(E-1) — since v_eff = (ln1p_exp/C)^E we get (ln1p_exp/C)^(E-1) = v_eff / (ln1p_exp/C) = C * v_eff / ln1p_exp, absorbing the 1/C factor cleanly. Same trick applies to vg_eff / ln1p_exp_g for the grid derivative.
+    // Note that g_g = dIp/dVg = dIk/dVg - dIg/dVg — since Ip = Ik - Ig and both depend on Vg, their derivatives subtract. This means g_g can theoretically go negative if grid conduction is very strong relative to the transconductance, which is physically correct but worth guarding against with the .max(1e-12).
 }
 
 pub mod koren {
@@ -212,13 +212,11 @@ impl Triode {
     pub fn calculate2(v_p: f64, v_g: f64) -> State {
         use rsd::*;
 
-        let f_vg_vp = C.recip() * (C * (MU.recip() * v_p + v_g)).exp().ln_1p();
-        let v_eff = f_vg_vp.powf(E);
-        let ik = G * v_eff;
+        let v_eff = (C.recip() * (C * (MU.recip() * v_p + v_g)).exp().ln_1p()).powf(E);
+        let i_k = G * v_eff;
 
-        let f_vg = (CG.recip() * (CG * v_g).exp().ln_1p()).powf(EG);
-        let ig = GG * f_vg + IG0;
-        let i_p = ik - ig;
+        let ig = GG * (CG.recip() * (CG * v_g).exp().ln_1p()).powf(EG) + IG0;
+        let i_p = i_k - ig;
 
         if i_p > 1e-12 {
         }
@@ -326,7 +324,9 @@ impl Triode {
     }
 }
 
-impl Triode {
+pub mod calc3 {
+    use super::State;
+
     // 12AX7 Dempwolf-Zölzer parameters
     const MU:  f64 = 100.0;
     const EX:  f64 = 1.4;
@@ -341,10 +341,10 @@ impl Triode {
         let vp_safe = v_p.max(1e-6);
 
         // sqrt(Kvb + Vp²)
-        let e1_den_sqrt = (Self::KVB + vp_safe * vp_safe).sqrt();
+        let e1_den_sqrt = (KVB + vp_safe * vp_safe).sqrt();
 
         // E1 = (Vp/Kp) * ln(1 + exp(Kp * (1/mu + Vg / sqrt(Kvb + Vp²))))
-        let e1_exp_arg = Self::KP * (1.0 / Self::MU + v_g / e1_den_sqrt);
+        let e1_exp_arg = KP * (1.0 / MU + v_g / e1_den_sqrt);
 
         // ln(1 + exp(x)) — use log1p(exp(x)) for numerical stability
         // but switch to x directly when x is large to avoid exp overflow
@@ -354,10 +354,10 @@ impl Triode {
             e1_exp_arg.exp().ln_1p()            // accurate for small x
         };
 
-        let e1 = (vp_safe / Self::KP) * ln1p_exp;
+        let e1 = (vp_safe / KP) * ln1p_exp;
         let e1_clamped = e1.max(0.0);
 
-        let ip = e1_clamped.powf(Self::EX) / Self::KG1;
+        let ip = e1_clamped.powf(EX) / KG1;
 
         // ── Plate current derivatives ─────────────────────────────────────
         //
@@ -370,7 +370,7 @@ impl Triode {
 
         // dE1/dVp = ln(1+f)/Kp - (Vp * Vg * σ) / (Kvb + Vp²)^(3/2)
         let e1_den_sqrt3 = e1_den_sqrt * e1_den_sqrt * e1_den_sqrt;
-        let de1_dvp = ln1p_exp / Self::KP
+        let de1_dvp = ln1p_exp / KP
             - (vp_safe * v_g * common_term1) / e1_den_sqrt3;
 
         // dE1/dVg = (Vp / sqrt(Kvb + Vp²)) * σ
@@ -378,7 +378,7 @@ impl Triode {
 
         // dIp/dE1 = EX * E1^(EX-1) / KG1   (only when E1 > 0)
         let common_term2 = if e1_clamped > 0.0 {
-            e1_clamped.powf(Self::EX - 1.0) * (Self::EX / Self::KG1)
+            e1_clamped.powf(EX - 1.0) * (EX / KG1)
         } else {
             0.0
         };
@@ -387,9 +387,9 @@ impl Triode {
         let g_g = (common_term2 * de1_dvg).max(1e-12);
 
         // ── Grid current (piecewise linear) ──────────────────────────────
-        let grid_over_thresh = v_g - Self::VCT;
+        let grid_over_thresh = v_g - VCT;
         let (ig, g_ig) = if grid_over_thresh > 0.0 {
-            (grid_over_thresh / Self::RGI, 1.0 / Self::RGI)
+            (grid_over_thresh / RGI, 1.0 / RGI)
         } else {
             (0.0, 1e-12)
         };
