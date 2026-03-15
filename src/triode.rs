@@ -18,8 +18,6 @@
 //!
 //! _notes_: log is natural-log function (ln)
 
-/// These are the individually fitted parameters,
-/// used by Dempwolf-Zolzer specifically for EHX-1 12AX7
 pub mod ehx {
     pub const G :  f64 = 1.371e-3; // cathode perveance
     pub const MU:  f64 = 86.9;     // amplification factor
@@ -35,8 +33,6 @@ pub mod ehx {
 /// These are the individually fitted parameters,
 /// used by Dempwolf-Zolzer specifically for RSD-1 12AX7
 pub mod rsd {
-    use super::State;
-
     pub const G :  f64 = 2.242e-3; // cathode perveance
     pub const MU:  f64 = 103.2;    // amplification factor
     pub const E :  f64 = 1.26;     // cathode exponent
@@ -46,7 +42,13 @@ pub mod rsd {
     pub const EG:  f64 = 1.314;    // grid exponent
     pub const CG:  f64 = 9.901;    // grid adaptation factor
     pub const IG0: f64 = 8.025e-8; // additional constant
+}
 
+pub mod dempwolf_zolzer {
+    use super::State;
+    use super::rsd::*;
+
+    #[inline(always)]
     pub fn calculate(v_p: f64, v_g: f64) -> State {
         // ── Cathode current ───────────────────────────────────────────────────
         //
@@ -150,6 +152,8 @@ pub mod rsd {
 }
 
 pub mod koren {
+    use super::State;
+
     pub const MU:  f64 = 96.20;    // amplification factor
     pub const EX:  f64 = 1.437;    // plate current exponent
     pub const KG1: f64 = 613.4;    // grid current scaling
@@ -157,76 +161,9 @@ pub mod koren {
     pub const KVB: f64 = 1672.0;   // cathode-plate coefficient
     pub const RGI: f64 = 2000.0;   // grid input resistance
     pub const VP:  f64 = 25e1;     // plate voltage (operational)
-}
-
-pub mod grid {
-    pub const IS: f64 = 1e-9;        // saturation current
-    pub const VT: f64 = 0.026;       // thermal voltage
-    pub const EXP_LIMIT: f64 = 80.0; // safety clamp for exp() argument
-}
-
-pub struct State {
-    /// Plate current -> rhs current source
-    pub ip:   f64,
-
-    /// Grid current -> rhs current source
-    pub ig:   f64,
-
-    /// Plate conductance (dIp / dVp) -> [A] matrix stamp
-    pub g_p:  f64,
-
-    /// Transconductance (dIp / dVg)  -> [A] matrix stamp
-    pub g_g:  f64,
-
-    /// Grid conductance (dIg / dVg)  -> [A] matrix stamp
-    pub g_ig: f64,
-}
-
-// Expression exg = Cg * Vgk;
-// ig = Call.If(exg > -50, Gg * Binary.Power(Ln1Exp(exg) / Cg, Xi), 0) + Ig0;
-// Expression exk = C * ((Vpk / Mu) + Vgk);
-// ik = Call.If(exk > -50, -G * Binary.Power(Ln1Exp(exk) / C, Gamma), 0);
-// ip = -(ik + ig);
-
-/// ### Cathode current
-/// Veff = Vg + 1/MU * Va
-/// Ik = G * (Veff)^1.5
-///
-/// ### Smoothing function
-/// h(x) = log(1 + e^(C*x)) * 1/C
-/// x = 1/MU * Va + Vg
-///
-/// resulting in:
-/// Veff = (log (1 + exp(CK * (1/MU * Va + Vg))) * 1/CK)^EK
-/// 
-/// ### Final equations
-/// Ik = fn(Vg, Vp)             => G  * (1/C  * (C  * (Vp/MU + Vg)).exp().ln_1p()).powf(EK)
-/// Ig = fn(Vg)                 => GG * (1/Cg * (Cg * Vg).exp().ln_1p()).powf(EG) + IG0
-/// Ip = fn(Vg, Vp) - fn(Vg)    => Ik - Ig
-/// 
-/// expected output: { ip, ig, g_p, g_g, g_ig }
-/// V = I*R => I = V/R => I = V*G => G = I/V
-pub struct Triode {}
-
-impl Triode {
-    #[inline(always)]
-    pub fn calculate2(v_p: f64, v_g: f64) -> State {
-        use rsd::*;
-
-        let v_eff = (C.recip() * (C * (MU.recip() * v_p + v_g)).exp().ln_1p()).powf(E);
-        let i_k = G * v_eff;
-
-        let ig = GG * (CG.recip() * (CG * v_g).exp().ln_1p()).powf(EG) + IG0;
-        let i_p = i_k - ig;
-
-        if i_p > 1e-12 {
-        }
-        todo!()
-    }
 
     #[inline(always)]
     pub fn calculate(v_p: f64, v_g: f64) -> State {
-        use koren::*;
         let mut s = State {
             ip: 0.0,
             ig: 0.0,
@@ -243,7 +180,7 @@ impl Triode {
         // the 'soft-rectifier' log(1 + exp(x)) function
         let e1_exp_arg = KP * (MU.recip() + e1_den);
 
-        let mut e1 = if e1_exp_arg < grid::EXP_LIMIT { // prevent overflow in exp()
+        let mut e1 = if e1_exp_arg < super::grid::EXP_LIMIT { // prevent overflow in exp()
             (v_p_safe / KP) * e1_exp_arg.exp().ln_1p()
         } else {
             (v_p_safe / KP) * e1_exp_arg // linear approximation for large x
@@ -278,45 +215,6 @@ impl Triode {
             s.g_ig = RGI.recip();
         }
 
-        // if v_g > 0.0 {
-        //     let mut v_node5 = 0.5 * v_g; // initial guess
-
-        //     for _ in 0..4 {
-        //         let exp_arg = v_node5 / grid::VT;
-
-        //         // SAFETY: Clamp the exponential argument to prevent overflow
-        //         let (i_d, g_d) = if exp_arg > grid::EXP_LIMIT {
-        //             let exp_max = grid::EXP_LIMIT.exp();
-        //             let mut i_d = grid::IS * (exp_max - 1.0);
-        //             let g_d = (grid::IS / grid::VT) * exp_max;
-        //             // Linear extrapolation for values beyond the clamp
-        //             i_d += g_d * (exp_arg - grid::EXP_LIMIT) * grid::VT;
-        //             (i_d, g_d)
-        //         } else {
-        //             let i_d = grid::IS * (exp_arg.exp() - 1.0);
-        //             let g_d = (grid::IS / grid::VT) * exp_arg.exp();
-        //             (i_d, g_d)
-        //         };
-
-        //         let f_v = (v_node5 - v_g) / RGI + i_d;
-        //         let df_dv = RGI.recip() + g_d;
-        //         v_node5 -= f_v / (df_dv + 1e-12); // Newton step with safety epsilon;
-        //     }
-
-        //     s.ig = (v_g - v_node5) / RGI;
-
-        //     let exp_arg_final = v_node5 / grid::VT;
-
-        //     let g_d_final = if exp_arg_final > grid::EXP_LIMIT {
-        //         (grid::IS / grid::VT) * grid::EXP_LIMIT.exp()
-        //     } else {
-        //         (grid::IS / grid::VT) * exp_arg_final.exp()
-        //     };
-
-        //     let dv5_dvg = RGI.recip() / (RGI.recip() + g_d_final);
-        //     s.g_ig = (1.0 - dv5_dvg) / RGI;
-        // }
-
         s.g_p = s.g_p.max(1e-12);
         s.g_g = s.g_g.max(1e-12);
         s.g_ig = s.g_ig.max(1e-12);
@@ -325,77 +223,67 @@ impl Triode {
     }
 }
 
-pub mod calc3 {
-    use super::State;
+pub mod grid {
+    pub const IS: f64 = 1e-9;        // saturation current
+    pub const VT: f64 = 0.026;       // thermal voltage
+    pub const EXP_LIMIT: f64 = 80.0; // safety clamp for exp() argument
+}
 
-    // 12AX7 Dempwolf-Zölzer parameters
-    const MU:  f64 = 100.0;
-    const EX:  f64 = 1.4;
-    const KG1: f64 = 1060.0;
-    const KP:  f64 = 600.0;
-    const KVB: f64 = 300.0;
-    const VCT: f64 = 0.5;    // grid conduction threshold
-    const RGI: f64 = 2000.0; // grid conduction resistance
+pub struct State {
+    /// Plate current -> rhs current source
+    pub ip:   f64,
 
-    pub fn calculate3(v_p: f64, v_g: f64) -> State {
-        // ── Plate current ────────────────────────────────────────────────
-        let vp_safe = v_p.max(1e-6);
+    /// Grid current -> rhs current source
+    pub ig:   f64,
 
-        // sqrt(Kvb + Vp²)
-        let e1_den_sqrt = (KVB + vp_safe * vp_safe).sqrt();
+    /// Plate conductance (dIp / dVp) -> [A] matrix stamp
+    pub g_p:  f64,
 
-        // E1 = (Vp/Kp) * ln(1 + exp(Kp * (1/mu + Vg / sqrt(Kvb + Vp²))))
-        let e1_exp_arg = KP * (1.0 / MU + v_g / e1_den_sqrt);
+    /// Transconductance (dIp / dVg)  -> [A] matrix stamp
+    pub g_g:  f64,
 
-        // ln(1 + exp(x)) — use log1p(exp(x)) for numerical stability
-        // but switch to x directly when x is large to avoid exp overflow
-        let ln1p_exp = if e1_exp_arg > 50.0 {
-            e1_exp_arg                          // ln(1+exp(x)) ≈ x for large x
-        } else {
-            e1_exp_arg.exp().ln_1p()            // accurate for small x
-        };
+    /// Grid conductance (dIg / dVg)  -> [A] matrix stamp
+    pub g_ig: f64,
+}
 
-        let e1 = (vp_safe / KP) * ln1p_exp;
-        let e1_clamped = e1.max(0.0);
+/// ### Cathode current
+/// Veff = Vg + 1/MU * Va
+/// Ik = G * (Veff)^1.5
+///
+/// ### Smoothing function
+/// h(x) = log(1 + e^(C*x)) * 1/C
+/// x = 1/MU * Va + Vg
+///
+/// resulting in:
+/// Veff = (log (1 + exp(CK * (1/MU * Va + Vg))) * 1/CK)^EK
+/// 
+/// ### Final equations
+/// Ik = fn(Vg, Vp)             => G  * (1/C  * (C  * (Vp/MU + Vg)).exp().ln_1p()).powf(EK)
+/// Ig = fn(Vg)                 => GG * (1/Cg * (Cg * Vg).exp().ln_1p()).powf(EG) + IG0
+/// Ip = fn(Vg, Vp) - fn(Vg)    => Ik - Ig
+/// 
+/// output: State { ip, ig, g_p, g_g, g_ig }
+pub struct Triode {}
 
-        let ip = e1_clamped.powf(EX) / KG1;
+impl Triode {
+    #[inline(always)]
+    pub fn calculate(v_p: f64, v_g: f64) -> State {
+        dempwolf_zolzer::calculate(v_p, v_g)
+    }
 
-        // ── Plate current derivatives ─────────────────────────────────────
-        //
-        // Let f = exp(e1_exp_arg), so:
-        //   ln(1+f)  = ln1p_exp  (already computed)
-        //   f/(1+f)  = sigmoid   (common term)
-        //
-        let e1_exp = e1_exp_arg.exp().min(f64::MAX); // clamp to avoid inf
-        let common_term1 = e1_exp / (e1_exp + 1.0);  // σ(e1_exp_arg)
+    #[inline(always)]
+    pub fn calculate2(v_p: f64, v_g: f64) -> State {
+        use rsd::*;
 
-        // dE1/dVp = ln(1+f)/Kp - (Vp * Vg * σ) / (Kvb + Vp²)^(3/2)
-        let e1_den_sqrt3 = e1_den_sqrt * e1_den_sqrt * e1_den_sqrt;
-        let de1_dvp = ln1p_exp / KP
-            - (vp_safe * v_g * common_term1) / e1_den_sqrt3;
+        let v_eff = (C.recip() * (C * (MU.recip() * v_p + v_g)).exp().ln_1p()).powf(E);
+        let i_k = G * v_eff;
 
-        // dE1/dVg = (Vp / sqrt(Kvb + Vp²)) * σ
-        let de1_dvg = (vp_safe / e1_den_sqrt) * common_term1;
+        let ig = GG * (CG.recip() * (CG * v_g).exp().ln_1p()).powf(EG) + IG0;
+        let i_p = i_k - ig;
 
-        // dIp/dE1 = EX * E1^(EX-1) / KG1   (only when E1 > 0)
-        let common_term2 = if e1_clamped > 0.0 {
-            e1_clamped.powf(EX - 1.0) * (EX / KG1)
-        } else {
-            0.0
-        };
-
-        let g_p = (common_term2 * de1_dvp).max(1e-12);
-        let g_g = (common_term2 * de1_dvg).max(1e-12);
-
-        // ── Grid current (piecewise linear) ──────────────────────────────
-        let grid_over_thresh = v_g - VCT;
-        let (ig, g_ig) = if grid_over_thresh > 0.0 {
-            (grid_over_thresh / RGI, 1.0 / RGI)
-        } else {
-            (0.0, 1e-12)
-        };
-
-        State { ip, ig, g_p, g_g, g_ig }
+        if i_p > 1e-12 {
+        }
+        todo!()
     }
 }
 

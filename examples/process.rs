@@ -1,8 +1,9 @@
 use amico::*;
 
 fn main() {
+    let sample_rate = 48e3;
     let mut p = Mark2CP::new();
-    p.set_sample_rate(48000.0);
+    p.set_sample_rate(sample_rate);
     p.set_volume(0.5);
     p.set_bass(0.25);
     p.set_mid(0.6);
@@ -21,8 +22,8 @@ fn main() {
     let mut min = 1.0;
     let mut max = -1.0;
     match process_wav_file(
-        "./assets/input4.wav",
-        "./assets/rust4.wav", |v_in, pct| {
+        "./assets/input1.wav",
+        "./assets/rust1.wav", |v_in, pct| {
             let out = p.process(v_in);
             if out > max { max = out }
             if out < min { min = out }
@@ -33,10 +34,13 @@ fn main() {
     {
         Ok(_) => {
             let end = now.elapsed();
-            println!("\n--- SUCESS ---");
+            println!("\n--- FINISHED ---");
             p.print_stats();
             println!("vmin: {min} vmax: {max}");
             println!("time taken: {end:?}");
+            let time_per_sample = end.div_f64(p.v1a.mna.m_samples as f64);
+            println!("time per sample: {time_per_sample:?}");
+            println!("time per cycle: {:.2?}", time_per_sample.mul_f64(sample_rate))
         },
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");
