@@ -1,8 +1,8 @@
 [package]
-name = "ampitheater"
+name = "amico"
 version = "0.1.0"
 edition = "2024"
-description = "Analog Circuit Modelling"
+description = "Analog Modeling of Internal Components"
 
 [profile.release]
 opt-level = 3

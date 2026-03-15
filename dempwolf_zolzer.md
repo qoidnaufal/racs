@@ -1,4 +1,6 @@
-# Formula
+# Dempwolf-Zolzer's 12ax7 Model
+
+### Formula
 
 Yes, that makes much more sense — `Ik` is the total cathode current, `Ig` draws from it, and `Ip = Ik - Ig`. Here's the full updated calculation with derivatives:
 
@@ -104,6 +106,8 @@ The `v_eff / ln1p_exp` trick in the derivative avoids computing an extra `powf(E
 
 Note that `g_g = dIp/dVg = dIk/dVg - dIg/dVg` — since `Ip = Ik - Ig` and both depend on `Vg`, their derivatives subtract. This means `g_g` can theoretically go negative if grid conduction is very strong relative to the transconductance, which is physically correct but worth guarding against with the `.max(1e-12)`.
 
+### Safety clamping
+
 Because Rust's `f64` already handles this correctly on its own:
 
 ```rust
@@ -122,7 +126,7 @@ let ln1p_exp = v_eff_arg.max(0.0) + (-v_eff_arg.abs()).exp().ln_1p();
 
 This identity `ln(1+exp(x)) = max(x,0) + ln(1+exp(-|x|))` keeps the `exp()` argument always `≤ 0`, so it never overflows, and `ln_1p` gets an argument in `(0, 1]` where it's maximally accurate. No branches, no magic constants, works correctly for all inputs.
 
-# Stamping
+### Stamping
 
 Given the `State`, you're stamping a **linearized companion model** at the current operating point. The triode has two ports: plate-cathode and grid-cathode.
 
