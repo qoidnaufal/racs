@@ -1,6 +1,5 @@
 use crate::tonestack::*;
-use crate::mna::{MNA, StampMode};
-use crate::GND;
+use crate::mna::{MnaSolver, StampMode, GND};
 use crate::triode::Triode;
 use crate::vector::VecF64;
 use crate::vecf64;
@@ -67,7 +66,7 @@ impl V1B {
     }
 }
 
-impl SubCircuit<NS, VS, M> for V1B {
+impl MNA<NS, VS, M> for V1B {
     const INIT: Self = Self {
         r7 : 1.5e3, r8 : 100e3, r9 : 100e3,
         r10: 3.3e6, r11: 680e3, r21: 680e3,
@@ -93,7 +92,7 @@ impl SubCircuit<NS, VS, M> for V1B {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>) {
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>) {
         // --- Sources Topology ---
         mna.stamp_voltage_source_a(V_N020, GND, 0);
         mna.stamp_voltage_source_a(V_N003, GND, 1);
@@ -154,7 +153,7 @@ impl SubCircuit<NS, VS, M> for V1B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_capacitor_b(V_N027, GND, self.cap_z_state[0]);
         mna.stamp_capacitor_b(V_N001, V_N009, self.cap_z_state[1]);
@@ -172,8 +171,7 @@ impl SubCircuit<NS, VS, M> for V1B {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode) {
-        let x = &mna.x;
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
         // Calculate the state of each triode ONCE.
         let ts1b = Triode::calculate(x[V_N009] - x[V_N027], x[V_N020] - x[V_N027]);
         let ts3b = Triode::calculate(x[V_N017] - x[V_N035], x[V_N029] - x[V_N035]);
@@ -229,7 +227,7 @@ impl SubCircuit<NS, VS, M> for V1B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N027], 0.0,           self.c13, &mut self.cap_z_state[0]);

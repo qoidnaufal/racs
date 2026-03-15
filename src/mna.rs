@@ -1,6 +1,8 @@
 use crate::matrix::*;
 use crate::vector::VecF64;
-use crate::{vecf64, mat, GND};
+use crate::{vecf64, mat};
+
+pub const GND: usize = usize::MAX;
 
 #[derive(Clone, Copy)]
 pub enum StampMode {
@@ -8,7 +10,7 @@ pub enum StampMode {
     B,
 }
 
-pub struct MNA<const NS: usize, const VS: usize, const M: usize> {
+pub struct MnaSolver<const NS: usize, const VS: usize, const M: usize> {
     pub a: Matrix<M>,
     pub x: VecF64<M>,
     pub b: VecF64<M>,
@@ -18,6 +20,11 @@ pub struct MNA<const NS: usize, const VS: usize, const M: usize> {
     pub lu: LUMatrix<M>,
     pub sample_rate: f64,
 
+    // --- aditional cached data ---
+
+    /// t = 1/sample_rate; t_recip_2 = 2/t
+    pub t_recip_2: f64,
+
     // --- debug stats ---
     pub m_samples: usize,
     pub converged: usize,
@@ -25,16 +32,19 @@ pub struct MNA<const NS: usize, const VS: usize, const M: usize> {
     pub failed: usize,
 }
 
-impl<const NS: usize, const VS: usize, const M: usize> Default for MNA<NS, VS, M> {
+impl<const NS: usize, const VS: usize, const M: usize> Default for MnaSolver<NS, VS, M> {
     fn default() -> Self {
         Self::DEFAULT
     }
 }
 
-impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
-    pub fn prepare(&mut self, sample_rate: f64) {
+impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
+    pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.sample_rate = sample_rate;
-        self.x = vecf64!();
+        self.t_recip_2 = {
+            let t = 1.0 / sample_rate;
+            2.0 / t
+        };
         self.is_dirty = true;
     }
 
@@ -51,7 +61,7 @@ impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
 
     #[inline(always)]
     pub fn stamp_capacitor_a(&mut self, n1: usize, n2: usize, capacitance: f64) {
-        let gc = 2.0 * self.sample_rate * capacitance;
+        let gc = self.t_recip_2 * capacitance;
         if n1 != GND { self.a_linear[n1][n1] += gc }
         if n2 != GND { self.a_linear[n2][n2] += gc }
         if n1 != GND && n2 != GND {
@@ -77,7 +87,7 @@ impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
         capacitance: f64,
         z_state: &mut f64,
     ) {
-        let gc = 2.0 * self.sample_rate * capacitance;
+        let gc = self.t_recip_2 * capacitance;
         let vc = v_n1 - v_n2; // Current voltage across the capacitor
         *z_state = 2.0 * gc * vc - *z_state;
     }
@@ -118,7 +128,7 @@ impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
     }
 }
 
-impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
+impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
     pub const DEFAULT: Self = Self {
         a: mat!(),
         x: vecf64!(),
@@ -128,6 +138,10 @@ impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
         is_dirty: true,
         lu: LUMatrix::INIT,
         sample_rate: 48e3,
+        t_recip_2: {
+            let t = 1.0 / 48e3;
+            2.0 / t
+        },
 
         m_samples: 0,
         converged: 0,
@@ -137,8 +151,7 @@ impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
 
     #[inline(always)]
     pub fn lu_decompose(&mut self) -> bool {
-        self.lu.lu = self.a;
-        self.lu.factor_in_place()
+        self.lu.factor_in_place(&self.a)
         // self.lu = self.a.lu_factor();
         // if self.lu.is_singular(1e-12) {
         //     return false;
@@ -148,6 +161,7 @@ impl<const NS: usize, const VS: usize, const M: usize> MNA<NS, VS, M> {
 
     #[inline(always)]
     pub fn lu_solve_residual(&self, residual: &VecF64<M>, delta: &mut VecF64<M>) {
+        // self.lu.solve_in_place(residual, delta);
         *delta = self.lu.solve(residual)
     }
 

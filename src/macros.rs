@@ -1,14 +1,7 @@
 #[macro_export]
 macro_rules! sub_circuit {
     ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
-        pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }>;
-    };
-}
-
-#[macro_export]
-macro_rules! mna_type {
-    ($name:ident, $ns:literal, $vs:literal) => {
-        type $name = MNA<$ns, $vs, { $ns + $vs }>;
+        pub type $name = SubCircuit<$inner, $ns, $vs, { $ns + $vs }>;
     };
 }
 

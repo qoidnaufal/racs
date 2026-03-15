@@ -1,27 +1,27 @@
 use crate::vector::*;
 use crate::matrix::Matrix;
-use crate::mna::{MNA, StampMode};
+use crate::mna::{MnaSolver, StampMode};
 use crate::vecf64;
 use crate::mat;
 
-pub struct ToneStack<T, const NS: usize, const VS: usize, const M: usize> {
-    pub sub_circuit: T,
-    pub mna: MNA<NS, VS, M>
+pub struct SubCircuit<T, const NS: usize, const VS: usize, const M: usize> {
+    pub tone_stack: T,
+    pub mna: MnaSolver<NS, VS, M>
 }
 
-impl<T, const NS: usize, const VS: usize, const M: usize> ToneStack<T, NS, VS, M>
+impl<T, const NS: usize, const VS: usize, const M: usize> SubCircuit<T, NS, VS, M>
 where
-    T: SubCircuit<NS, VS, M>
+    T: MNA<NS, VS, M>
 {
     pub const fn new() -> Self {
         Self {
-            sub_circuit: T::INIT,
-            mna: MNA::DEFAULT,
+            tone_stack: T::INIT,
+            mna: MnaSolver::DEFAULT,
         }
     }
 
-    pub fn prepare(&mut self, sample_rate: f64) {
-        self.mna.prepare(sample_rate);
+    pub fn set_sample_rate(&mut self, sample_rate: f64) {
+        self.mna.set_sample_rate(sample_rate);
     }
 
     #[inline(always)]
@@ -31,7 +31,7 @@ where
 
     #[inline(always)]
     pub fn process(&mut self, input: f64) -> f64 {
-        self.sub_circuit.process(&mut self.mna, input)
+        self.tone_stack.process(&mut self.mna, input)
     }
 }
 
@@ -40,13 +40,13 @@ const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
 const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
 const JACOBIAN_REFRESH_INTERVAL: usize = 7;
 
-pub trait SubCircuit<const NS: usize, const VS: usize, const M: usize> {
+pub trait MNA<const NS: usize, const VS: usize, const M: usize> {
     const INIT: Self;
 
-    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>);
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64);
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode);
-    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64;
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>);
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64);
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode);
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64;
 
     // --- Original ---
 
@@ -155,14 +155,14 @@ pub trait SubCircuit<const NS: usize, const VS: usize, const M: usize> {
 
     fn calculate_residual_norm(
         &self,
-        mna: &mut MNA<NS, VS, M>,
+        mna: &mut MnaSolver<NS, VS, M>,
         v_in: f64,
         x_guess: &VecF64<M>,
     ) -> f64 {
         mna.a = mna.a_linear;
         mna.b = mna.b_linear;
         self.stamp_dynamic(mna, v_in);
-        self.stamp_non_linear(mna, StampMode::AB);
+        self.stamp_non_linear(x_guess, mna, StampMode::AB);
 
         let residual = mna.a * x_guess - mna.b;
         residual.iter().map(|val| val.powi(2)).sum()
@@ -170,7 +170,7 @@ pub trait SubCircuit<const NS: usize, const VS: usize, const M: usize> {
 
     // --- My Version ---
 
-    fn solve_non_linear_adaptive_line_search(&self, mna: &mut MNA<NS, VS, M>, input: f64) {
+    fn solve_non_linear_adaptive_line_search(&self, mna: &mut MnaSolver<NS, VS, M>, input: f64) {
         mna.m_samples += 1;
 
         if mna.is_dirty {
@@ -189,7 +189,10 @@ pub trait SubCircuit<const NS: usize, const VS: usize, const M: usize> {
                 mna.a = mna.a_linear;
                 mna.b = mna.b_linear;
                 self.stamp_dynamic(mna, input);
-                self.stamp_non_linear(mna, StampMode::AB);
+                unsafe {
+                    let x = &mna.x as *const VecF64<M>;
+                    self.stamp_non_linear(&*x, mna, StampMode::AB);
+                }
                 if !mna.lu_decompose() {
                     mna.x = VecF64::ZERO;
                     mna.failed += 1;
@@ -199,13 +202,27 @@ pub trait SubCircuit<const NS: usize, const VS: usize, const M: usize> {
             } else {
                 mna.b = mna.b_linear;
                 self.stamp_dynamic(mna, input);
-                self.stamp_non_linear(mna, StampMode::B);
+                unsafe {
+                    let x = &mna.x as *const VecF64<M>;
+                    self.stamp_non_linear(&*x, mna, StampMode::B);
+                }
             }
 
             // --- Step 2 ---
 
-            let residual = mna.a * mna.x - mna.b;
+            let mut residual = vecf64!();
+            // let mut initial_error_sq = 0.0; // the squared norm of the residual
+
+            for r in 0..M {
+                let ax_r = mna.a[r].iter().zip(mna.x.iter())
+                    .map(|(row_val, factor)| *row_val * *factor)
+                    .sum::<f64>();
+                residual[r] = ax_r - mna.b[r];
+                // initial_error_sq += residual[r].powi(2);
+            }
+
             let initial_error_sq = residual.iter().map(|val| val.powi(2)).sum();
+
             let mut delta_x = vecf64!();
             mna.lu_solve_residual(&residual, &mut delta_x);
 
@@ -214,13 +231,24 @@ pub trait SubCircuit<const NS: usize, const VS: usize, const M: usize> {
             let mut scale = 1f64;
             let mut next_x = vecf64!();
 
-            'inner: for j in 0..5 {
-                next_x = mna.x - delta_x.scalar_mul(scale);
+            for j in 0..5 {
+                for k in 0..M { next_x[k] = mna.x[k] - scale * delta_x[k] }
                 let new_error_sq = self.calculate_residual_norm(mna, input, &next_x);
-                if new_error_sq < initial_error_sq { break 'inner }
-                scale *= 0.5; // a - (a^2 * X) * 0.5a;
-                if j == 4 { recompute_jacobian = true }
+                if new_error_sq < initial_error_sq { break }
+                scale *= 0.5;
+                if j == 4 { recompute_jacobian = true; } // if we backtracked fully, Jacobian is bad
             }
+
+            // let mut scale = 1f64;
+            // let mut next_x = vecf64!();
+
+            // 'inner: for j in 0..5 {
+            //     next_x = mna.x - delta_x.scalar_mul(scale);
+            //     let new_error_sq = self.calculate_residual_norm(mna, input, &next_x);
+            //     if new_error_sq < initial_error_sq { break 'inner }
+            //     scale *= 0.5; // a - (a^2 * X) * 0.5a;
+            //     if j == 4 { recompute_jacobian = true }
+            // }
 
             // --- Step 4: Check final convergence ---
 

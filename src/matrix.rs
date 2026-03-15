@@ -107,50 +107,60 @@ impl<const N: usize> LUMatrix<N> {
     };
 
     #[inline(always)]
-    pub fn factor_in_place(&mut self) -> bool {
+    pub fn factor_in_place(&mut self, src: &Matrix<N>) -> bool {
+        self.lu = *src;
         self.perm.data = core::array::from_fn(|i| i);
 
-        for k in 0..N {
+        for i in 0..N {
             // ── find pivot in column k at or below diagonal ──
-            let mut max_val = unsafe { self.lu[k].get_unchecked(k).abs() };
-            let mut max_row = k;
+            // let mut max_val = unsafe { self.lu[i].get_unchecked(i).abs() };
+            let mut max_val = 0.0;
+            let mut max_row = i;
 
-            for i in k + 1..N {
-                let v = unsafe { self.lu[i].get_unchecked(k).abs() };
+            for k in i..N {
+                let v = unsafe { self.lu[k].get_unchecked(i).abs() };
                 if v > max_val {
                     max_val = v;
-                    max_row = i;
+                    max_row = k;
                 }
             }
 
             if max_val < 1e-12 { return false }
 
-            if max_row != k {
-                self.lu.data.swap(max_row, k);
-                self.perm.swap(max_row, k);
+            if max_row != i {
+                self.lu.data.swap(max_row, i);
+                self.perm.swap(max_row, i);
             }
 
             // ── compute multipliers ──
-            let pivot = unsafe { *self.lu[k].get_unchecked(k) };
-            if pivot == 0.0 { continue }
-
+            let pivot = unsafe { *self.lu[i].get_unchecked(i) };
             let inv_pivot = pivot.recip();
-            for i in k + 1..N {
-                unsafe { *self.lu[i].get_unchecked_mut(k) *= inv_pivot }
+
+            for j in i + 1..N {
+                let row_j = &mut self.lu[j];
+                let factor = unsafe { *row_j.get_unchecked(i) * inv_pivot };
+                unsafe { *row_j.get_unchecked_mut(i) = factor };
+
+                let (upper, lower) = self.lu.data.split_at_mut(j);
+                let row_j = &mut lower[0];
+                let row_i = &upper[i];
+
+                row_j[i + 1..N].iter_mut().zip(row_i[i + 1..N].iter())
+                    .for_each(|(a, b)| *a -= factor * *b);
             }
 
             // ── update of trailing submatrix ──
             // Split borrows so the borrow checker is happy.
-            let (upper, lower) = self.lu.data.split_at_mut(k + 1);
-            let pivot_row = &upper[k];
+            // let (upper, lower) = self.lu.data.split_at_mut(k + 1);
+            // let pivot_row = &upper[k];
 
-            for row in lower[..N - k - 1].iter_mut() {
-                let factor = row[k];
+            // for row in lower[..N - k - 1].iter_mut() {
+            //     let factor = row[k];
 
-                row[k + 1..N].iter_mut()
-                    .zip(&pivot_row[k + 1..N])
-                    .for_each(|(dst, src)| *dst -= factor * *src);
-            }
+            //     row[k + 1..N].iter_mut()
+            //         .zip(&pivot_row[k + 1..N])
+            //         .for_each(|(dst, src)| *dst -= factor * *src);
+            // }
         }
 
         true
@@ -173,8 +183,6 @@ impl<const N: usize> LUMatrix<N> {
                     max_row = i;
                 }
             }
-
-            // if max_val < 1e-12 { return false }
 
             if max_row != k {
                 lu.data.swap(max_row, k);
@@ -216,11 +224,11 @@ impl<const N: usize> LUMatrix<N> {
     /// call `solve()` for each RHS (e.g. each audio sample if the matrix
     /// is constant, or after each Newton step if it changes).
     #[inline(always)]
-    pub fn solve(&self, b: &VecF64<N>) -> VecF64<N> {
+    pub fn solve(&self, residual: &VecF64<N>) -> VecF64<N> {
         let mut x = VecF64::ZERO;
 
         // ── apply row permutation to RHS ──
-        x.iter_mut().zip(self.perm.iter()).for_each(|(dst, i)| *dst = b[*i]);
+        x.iter_mut().zip(self.perm.iter()).for_each(|(dst, i)| *dst = residual[*i]);
 
         // ── forward substitution: solve L·y = b ──
         // L is unit lower triangular; diagonal is implicitly 1, no division.
@@ -246,31 +254,37 @@ impl<const N: usize> LUMatrix<N> {
     /// Solve in-place: overwrites `b` with the solution.
     /// Avoids one copy vs `solve()` — useful in tight audio loops.
     #[inline(always)]
-    pub fn solve_in_place(&self, b: &mut VecF64<N>) {
+    pub fn solve_in_place(&self, residual: &VecF64<N>, b: &mut VecF64<N>) {
         // permute
-        let mut tmp = VecF64::ZERO;
-        for i in 0..N {
-            tmp[i] = b[self.perm[i]];
-        }
+        let mut tmp = VecF64::<N>::ZERO;
+        tmp.iter_mut().zip(self.perm.iter()).for_each(|(dst, i)| *dst = residual[*i]);
+        // for i in 0..N { tmp[i] = residual[self.perm[i]] }
 
         // forward
         for i in 0..N {
-            let row_i = &self.lu[i];
-            for j in 0..i {
-                unsafe { tmp[i] -= row_i.get_unchecked(j) * tmp[j] }
-            }
+            let mut sum = tmp[i];
+            // let row_i = &self.lu[i];
+            sum -= self.lu[i].iter().zip(b.iter()).map(|(luval, bval)| luval * bval).sum::<f64>();
+            // for j in 0..i {
+            //     unsafe { sum -= row_i.get_unchecked(j) * b[j] }
+            //     // unsafe { tmp[i] -= row_i.get_unchecked(j) * tmp[j] }
+            // }
+            b[i] = sum
         }
 
         // back
         for i in (0..N).rev() {
+            let mut sum = b[i];
             let row_i = &self.lu[i];
-            for j in i + 1..N {
-                unsafe { tmp[i] -= row_i.get_unchecked(j) * tmp[j] }
-            }
-            unsafe { tmp[i] /= *row_i.get_unchecked(i) }
+            sum -= row_i.iter().zip(b.iter()).map(|(luval, bval)| luval * bval).sum::<f64>();
+            // for j in i + 1..N {
+            //     unsafe { sum -= row_i.get_unchecked(j) * b[j] }
+            //     // unsafe { tmp[i] -= row_i.get_unchecked(j) * tmp[j] }
+            // }
+            unsafe { b[i] = sum / *row_i.get_unchecked(i) }
         }
 
-        *b = tmp;
+        // *b = tmp;
     }
 
     /// Returns true if the factored U has a zero (or near-zero) diagonal,

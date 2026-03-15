@@ -53,6 +53,7 @@ pub mod rsd {
         // V_eff_arg = C * (Vp/mu + Vg)
         // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^E
 
+        let v_p = v_p.max(1e-6);
         let v_eff_arg = C * (v_p / MU + v_g);
 
         let ln1p_exp = if v_eff_arg > 50.0 {

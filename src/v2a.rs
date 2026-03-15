@@ -2,7 +2,6 @@ use crate::tonestack::*;
 use crate::triode::*;
 use crate::mna::*;
 use crate::vector::VecF64;
-use crate::GND;
 
 const V_N012: usize = 0; // V2A Plate
 const V_N023: usize = 1; // V2A Grid (Input)
@@ -45,7 +44,7 @@ impl V2A {
     }
 }
 
-impl SubCircuit<NS, VS, M> for V2A {
+impl MNA<NS, VS, M> for V2A {
     const INIT: Self = Self {
         r19: 120e3,
         r104: 1e3,
@@ -59,7 +58,7 @@ impl SubCircuit<NS, VS, M> for V2A {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>) {
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>) {
         // --- Stamp static parts of Voltage Sources into A_linear ---
         mna.stamp_voltage_source_a(V_N023, GND, 0); // inputVoltage
         mna.stamp_voltage_source_a(V_N006, GND, 1); // VC2
@@ -77,7 +76,7 @@ impl SubCircuit<NS, VS, M> for V2A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
         // Set the dynamic input voltage value in the b vector
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC2);
@@ -89,11 +88,11 @@ impl SubCircuit<NS, VS, M> for V2A {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
         // XV2A: Plate=N012, Grid=N023, Cathode=N031
-        let v_p = mna.x[V_N012];
-        let v_g = mna.x[V_N023];
-        let v_c = mna.x[V_N031];
+        let v_p = x[V_N012];
+        let v_g = x[V_N023];
+        let v_c = x[V_N031];
         let ts = Triode::calculate(v_p - v_c, v_g - v_c);
 
         let i_p_lin = ts.ip - ts.g_p * (v_p - v_c) - ts.g_g * (v_g - v_c);
@@ -112,7 +111,7 @@ impl SubCircuit<NS, VS, M> for V2A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c15, &mut self.cap_z_state[0]);

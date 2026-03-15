@@ -1,7 +1,7 @@
-use crate::mna::{MNA, StampMode};
+use crate::mna::{MnaSolver, StampMode, GND};
 use crate::tonestack::*;
 use crate::triode::Triode;
-use crate::GND;
+use crate::vector::VecF64;
 
 const V_N002: usize = 0;     // V2B Grid (Input)
 const V_N036: usize = 1;     // V2B Cathode
@@ -31,7 +31,7 @@ pub struct V2B {
     pub cap_z_state: f64,
 }
 
-impl SubCircuit<NS, VS, M> for V2B {
+impl MNA<NS, VS, M> for V2B {
     const INIT: Self = Self {
         r12: 2.2e3,
         r13: 100e3,
@@ -46,7 +46,7 @@ impl SubCircuit<NS, VS, M> for V2B {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>) {
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>) {
         mna.stamp_voltage_source_a(V_N002, GND, 0);
         mna.stamp_voltage_source_a(V_N006, GND, 1);
 
@@ -65,15 +65,15 @@ impl SubCircuit<NS, VS, M> for V2B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state);
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode) {
-        let v_p = mna.x[V_N021] - mna.x[V_N036];
-        let v_g = mna.x[V_N002] - mna.x[V_N036];
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
+        let v_p = x[V_N021] - x[V_N036];
+        let v_g = x[V_N002] - x[V_N036];
         let ts = Triode::calculate(v_p, v_g);
 
         let i_p_lin = ts.ip - ts.g_p * v_p - ts.g_g * v_g;
@@ -92,7 +92,7 @@ impl SubCircuit<NS, VS, M> for V2B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
         mna.update_capacitor_state(mna.x[V_P001], mna.x[V_N021], self.c9, &mut self.cap_z_state);
 

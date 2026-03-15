@@ -1,8 +1,8 @@
-use ampitheater::*;
+use amico::*;
 
 fn main() {
     let mut p = Mark2CP::new();
-    p.prepare(48000.0);
+    p.set_sample_rate(48000.0);
     p.set_volume(0.5);
     p.set_bass(0.25);
     p.set_mid(0.6);

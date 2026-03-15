@@ -1,9 +1,9 @@
-use crate::mna::MNA;
+use crate::mna::MnaSolver;
 use crate::vector::VecF64;
 use crate::triode::Triode;
-use crate::mna::StampMode;
+use crate::mna::{StampMode, GND};
 use crate::tonestack::*;
-use crate::{vecf64, GND};
+use crate::vecf64;
 
 const V_N004: usize = 0;
 const V_N033: usize = 1;
@@ -109,11 +109,11 @@ impl V1A {
     }
 }
 
-impl SubCircuit<NS, VS, M> for V1A {
+impl MNA<NS, VS, M> for V1A {
     const INIT: Self = Self::DEFAULT;
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MNA<NS, VS, M>) {
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
 
@@ -143,7 +143,7 @@ impl SubCircuit<NS, VS, M> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MNA<NS, VS, M>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
         // Stamp the input signal source
         mna.stamp_voltage_source_b(0, v_in);
 
@@ -158,10 +158,10 @@ impl SubCircuit<NS, VS, M> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, mna: &mut MNA<NS, VS, M>, mode: StampMode) {
-        let v_p = mna.x[V_N004];
-        let v_g = mna.x[V_N019];
-        let v_c = mna.x[V_N033];
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
+        let v_p = x[V_N004];
+        let v_g = x[V_N019];
+        let v_c = x[V_N033];
 
         let ts = Triode::calculate(v_p - v_c, v_g - v_c);
 
@@ -184,7 +184,7 @@ impl SubCircuit<NS, VS, M> for V1A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MNA<NS, VS, M>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
         self.solve_non_linear_adaptive_line_search(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c1,   &mut self.cap_z_state[0]);
