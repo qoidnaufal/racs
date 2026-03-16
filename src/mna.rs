@@ -23,7 +23,7 @@ pub struct MnaSolver<const NS: usize, const VS: usize, const M: usize> {
     // --- aditional cached data ---
 
     /// t = 1/sample_rate; t_recip_2 = 2/t
-    pub t_recip_2: f64,
+    // pub t_recip_2: f64,
 
     // --- debug stats ---
     pub m_samples: usize,
@@ -41,10 +41,10 @@ impl<const NS: usize, const VS: usize, const M: usize> Default for MnaSolver<NS,
 impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.sample_rate = sample_rate;
-        self.t_recip_2 = {
-            let t = 1.0 / sample_rate;
-            2.0 / t
-        };
+        // self.t_recip_2 = {
+        //     let t = 1.0 / sample_rate;
+        //     2.0 / t
+        // };
         self.is_dirty = true;
     }
 
@@ -61,7 +61,7 @@ impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
 
     #[inline(always)]
     pub fn stamp_capacitor_a(&mut self, n1: usize, n2: usize, capacitance: f64) {
-        let gc = self.t_recip_2 * capacitance;
+        let gc = 2.0 * self.sample_rate * capacitance;
         if n1 != GND { self.a_linear[n1][n1] += gc }
         if n2 != GND { self.a_linear[n2][n2] += gc }
         if n1 != GND && n2 != GND {
@@ -87,7 +87,7 @@ impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
         capacitance: f64,
         z_state: &mut f64,
     ) {
-        let gc = self.t_recip_2 * capacitance;
+        let gc = 2.0 * self.sample_rate * capacitance;
         let vc = v_n1 - v_n2; // Current voltage across the capacitor
         *z_state = 2.0 * gc * vc - *z_state;
     }
@@ -138,10 +138,10 @@ impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
         is_dirty: true,
         lu: LUMatrix::INIT,
         sample_rate: 48e3,
-        t_recip_2: {
-            let t = 1.0 / 48e3;
-            2.0 / t
-        },
+        // t_recip_2: {
+        //     let t = 1.0 / 48e3;
+        //     2.0 / t
+        // },
 
         m_samples: 0,
         converged: 0,
@@ -151,7 +151,7 @@ impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
 
     #[inline(always)]
     pub fn lu_decompose(&mut self) -> bool {
-        self.lu.factor_in_place(&self.a)
+        self.lu.decompose(&self.a)
         // self.lu = self.a.lu_factor();
         // if self.lu.is_singular(1e-12) {
         //     return false;
@@ -160,9 +160,9 @@ impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
     }
 
     #[inline(always)]
-    pub fn lu_solve_residual(&self, residual: &VecF64<M>, delta: &mut VecF64<M>) {
-        // self.lu.solve_in_place(residual, delta);
-        *delta = self.lu.solve(residual)
+    pub fn lu_solve_residual(&self, residual: &VecF64<M>, x: &mut VecF64<M>) {
+        self.lu.solve_in_place(residual, x);
+        // *delta = self.lu.solve(residual)
     }
 
     pub fn reset_stats(&mut self) {

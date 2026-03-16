@@ -2,7 +2,11 @@ use amico::*;
 
 fn main() {
     let sample_rate = 48e3;
+    let input_path = "./assets/input2.wav";
+    let output_path = "./assets/rust2_ehx.wav";
+
     let mut p = Mark2CP::new();
+
     p.set_sample_rate(sample_rate);
     p.set_volume(0.5);
     p.set_bass(0.25);
@@ -11,30 +15,27 @@ fn main() {
     p.set_gain(0.8);
     p.set_master(0.7);
 
-    // warm up
     println!("--- Warming up ---");
     for _ in 0..100_000 { p.process(0.0); }
 
     p.reset_stats();
-    println!("--- Start ---");
+    println!("--- Working on: {input_path:?} -> {output_path:?} ---");
 
     let now = std::time::Instant::now();
     let mut min = 1.0;
     let mut max = -1.0;
     match process_wav_file(
-        "./assets/input1.wav",
-        "./assets/rust1.wav", |v_in, pct| {
+        input_path, output_path, |v_in, pct| {
             let out = p.process(v_in);
             if out > max { max = out }
             if out < min { min = out }
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
-            // if i % 48000 == 0 { println!("\n -> vmin: {min}, vmax: {max}") }
             out / 410.0
         })
     {
         Ok(_) => {
             let end = now.elapsed();
-            println!("\n--- FINISHED ---");
+            println!("\n--- FINISHED: written to: {output_path} ---");
             p.print_stats();
             println!("vmin: {min} vmax: {max}");
             println!("time taken: {end:?}");

@@ -48,111 +48,6 @@ pub trait MNA<const NS: usize, const VS: usize, const M: usize> {
     fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode);
     fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64;
 
-    // --- Original ---
-
-    // fn calculate_residual_norm(&self, mna: &mut MNA<N, M, PAD>, v_in: f64, x_guess: &VecF64<M, PAD>) -> f64 {
-    //     mna.a = mna.a_linear;
-    //     mna.b = mna.b_linear;
-    //     self.stamp_dynamic(mna, v_in);
-    //     self.stamp_non_linear(mna, StampMode::AB);
-
-    //     let mut norm_sq = 0f64;
-
-    //     for r in 0..M {
-    //         let mut residual_r = -mna.b[r];
-    //         for c in 0..M {
-    //             residual_r += mna.a[r][c] * x_guess[c];
-    //         }
-    //         norm_sq += residual_r.powi(2);
-    //     }
-
-    //     norm_sq
-    // }
-
-    // --- Original ---
-
-    // fn solve_non_linear_adaptive_line_search(&self, mna: &mut MNA<N, M, PAD>, input: f64) {
-    //     mna.m_samples += 1;
-
-    //     if mna.is_dirty {
-    //         mna.a_linear = mat!();
-    //         mna.b_linear = vecf64!();
-    //         self.stamp_linear(mna);
-    //         mna.is_dirty = false;
-    //     }
-
-    //     let mut recompute_jacobian = true;
-
-    //     for i in 0..MAX_ITER {
-    //         // --- Step 1: adaptive Jacobian update ---
-    //         if recompute_jacobian || (i > 0 && i % JACOBIAN_REFRESH_INTERVAL == 0) {
-    //             mna.a = mna.a_linear;
-    //             mna.b = mna.b_linear;
-    //             self.stamp_dynamic(mna, input);
-    //             self.stamp_non_linear(mna, StampMode::AB);
-    //             if !mna.lu_decompose() {
-    //                 mna.x = vecf64!();
-    //                 mna.failed += 1;
-    //                 return;
-    //             }
-    //             recompute_jacobian = false;
-    //         } else {
-    //             mna.b = mna.b_linear;
-    //             self.stamp_dynamic(mna, input);
-    //             self.stamp_non_linear(mna, StampMode::B);
-    //         }
-
-    //         // --- Step 2: calculate residual and solve for update step ---
-    //         let mut residual = vecf64!();
-    //         let mut initial_error_sq = 0.0; // the squared norm of the residual
-
-    //         for r in 0..M {
-    //             let mut ax_r = 0f64;
-    //             let row_ar = &mna.a[r];
-    //             for c in 0..M { ax_r += row_ar[c] * mna.x[c] }
-    //             residual[r] = ax_r - mna.b[r];
-    //             initial_error_sq += residual[r].powi(2);
-    //         }
-
-    //         let mut delta_x = vecf64!();
-    //         mna.lu_solve_residual(&residual, &mut delta_x);
-
-    //         // --- Step 3: backtracking line search ---
-    //         let mut scale = 1f64;
-    //         let mut next_x = vecf64!();
-
-    //         for j in 0..5 {
-    //             for k in 0..M { next_x[k] = mna.x[k] - scale * delta_x[k] }
-    //             let new_error_sq = self.calculate_residual_norm(mna, input, &next_x);
-    //             if new_error_sq < initial_error_sq { break }
-    //             scale *= 0.5;
-    //             if j == 4 { recompute_jacobian = true; } // if we backtracked fully, Jacobian is bad
-    //         }
-
-    //         // --- Step 4: check for final convergence ---
-    //         let mut delta_norm_sq = 0.0;
-    //         let mut x_norm_sq = 0.0;
-
-    //         for j in 0..M {
-    //             let final_delta = next_x[j] - mna.x[j];
-    //             if j < N {
-    //                 delta_norm_sq += final_delta.powi(2);
-    //                 x_norm_sq += next_x[j].powi(2);
-    //             }
-    //         }
-
-    //         mna.x = next_x;
-
-    //         if delta_norm_sq < x_norm_sq * REL_TOL_SQ || delta_norm_sq < ABS_TOL_SQ {
-    //             mna.converged += 1;
-    //             return;
-    //         }
-    //     }
-    //     mna.diverged += 1;
-    // }
-
-    // --- My Version ---
-
     fn calculate_residual_norm(
         &self,
         mna: &mut MnaSolver<NS, VS, M>,
@@ -167,8 +62,6 @@ pub trait MNA<const NS: usize, const VS: usize, const M: usize> {
         let residual = mna.a * x_guess - mna.b;
         residual.iter().map(|val| val.powi(2)).sum()
     }
-
-    // --- My Version ---
 
     fn solve_non_linear_adaptive_line_search(&self, mna: &mut MnaSolver<NS, VS, M>, input: f64) {
         mna.m_samples += 1;
@@ -189,11 +82,9 @@ pub trait MNA<const NS: usize, const VS: usize, const M: usize> {
                 mna.a = mna.a_linear;
                 mna.b = mna.b_linear;
                 self.stamp_dynamic(mna, input);
-                unsafe {
-                    let x = &mna.x as *const VecF64<M>;
-                    self.stamp_non_linear(&*x, mna, StampMode::AB);
-                }
-                if !mna.lu_decompose() {
+                let x = &mna.x as *const VecF64<M>;
+                unsafe { self.stamp_non_linear(&*x, mna, StampMode::AB) }
+                if !mna.lu.decompose(&mna.a) {
                     mna.x = VecF64::ZERO;
                     mna.failed += 1;
                     return;
@@ -202,29 +93,28 @@ pub trait MNA<const NS: usize, const VS: usize, const M: usize> {
             } else {
                 mna.b = mna.b_linear;
                 self.stamp_dynamic(mna, input);
-                unsafe {
-                    let x = &mna.x as *const VecF64<M>;
-                    self.stamp_non_linear(&*x, mna, StampMode::B);
-                }
+                let x = &mna.x as *const VecF64<M>;
+                unsafe { self.stamp_non_linear(&*x, mna, StampMode::B) }
             }
 
             // --- Step 2 ---
 
             let mut residual = vecf64!();
-            // let mut initial_error_sq = 0.0; // the squared norm of the residual
 
-            for r in 0..M {
-                let ax_r = mna.a[r].iter().zip(mna.x.iter())
-                    .map(|(row_val, factor)| *row_val * *factor)
-                    .sum::<f64>();
-                residual[r] = ax_r - mna.b[r];
-                // initial_error_sq += residual[r].powi(2);
-            }
+            residual.iter_mut()
+                .zip(mna.b.iter())
+                .zip(mna.a.iter())
+                .for_each(|((res, b), a)| {
+                    let sum = a.iter().zip(mna.x.iter())
+                        .map(|(r, factor)| r * factor)
+                        .sum::<f64>();
+                    *res = sum - b
+                });
 
             let initial_error_sq = residual.iter().map(|val| val.powi(2)).sum();
 
             let mut delta_x = vecf64!();
-            mna.lu_solve_residual(&residual, &mut delta_x);
+            mna.lu.solve_in_place(&residual, &mut delta_x);
 
             // --- Step 3: Backtracking line search ---
 
@@ -232,23 +122,15 @@ pub trait MNA<const NS: usize, const VS: usize, const M: usize> {
             let mut next_x = vecf64!();
 
             for j in 0..5 {
-                for k in 0..M { next_x[k] = mna.x[k] - scale * delta_x[k] }
+                next_x.iter_mut()
+                    .zip(mna.x.iter()
+                    .zip(delta_x.iter()))
+                    .for_each(|(nx, (x, dx))| *nx = x - scale * dx);
                 let new_error_sq = self.calculate_residual_norm(mna, input, &next_x);
                 if new_error_sq < initial_error_sq { break }
                 scale *= 0.5;
-                if j == 4 { recompute_jacobian = true; } // if we backtracked fully, Jacobian is bad
+                if j == 4 { recompute_jacobian = true } // if we backtracked fully, Jacobian is bad
             }
-
-            // let mut scale = 1f64;
-            // let mut next_x = vecf64!();
-
-            // 'inner: for j in 0..5 {
-            //     next_x = mna.x - delta_x.scalar_mul(scale);
-            //     let new_error_sq = self.calculate_residual_norm(mna, input, &next_x);
-            //     if new_error_sq < initial_error_sq { break 'inner }
-            //     scale *= 0.5; // a - (a^2 * X) * 0.5a;
-            //     if j == 4 { recompute_jacobian = true }
-            // }
 
             // --- Step 4: Check final convergence ---
 
@@ -265,30 +147,3 @@ pub trait MNA<const NS: usize, const VS: usize, const M: usize> {
         mna.diverged += 1;
     }
 }
-
-// Looking at this carefully with fresh eyes:
-// 
-// lu_solve_residual — takes the residual vector r = A·x - b computed at the current
-// linearisation point and solves A·delta = r using the cached LU.
-// This gives the Newton step delta_x that tells you which direction and how far to move from mna.x.
-// 
-// calculate_residual_norm — takes a candidate point x_guess (i.e. mna.x - scale * delta_x),
-// re-stamps the full nonlinear system at that point to get a fresh A(x_guess) and b(x_guess),
-// then measures ‖A(x_guess)·x_guess - b(x_guess)‖².
-// This answers "how well does this candidate point satisfy the nonlinear equations?"
-// The distinction is subtle but important:
-
-// lu_solve_residual operates on the linearised system at the current x — it uses the existing mna.a, mna.lu
-// calculate_residual_norm evaluates the true nonlinear residual at a new point
-// — it must re-stamp because the nonlinear components (the tube model) produce different A and b at every x
-
-// So the full Newton loop is:
-
-// Linearise at current x → factor → lu_solve_residual → get delta_x
-// Try x_guess = x - scale * delta_x, measure true nonlinear residual via calculate_residual_norm
-// If worse, halve scale and retry — this is the backtracking line search
-// Accept the best x_guess, check convergence
-
-// Both methods are genuinely needed.
-// I was wrong to drop lu_solve_residual — it's not redundant with lu.solve(), it just wraps it.
-// The real issue is just the borrow conflict I identified, which the block-scope fix resolves.

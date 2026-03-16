@@ -2,8 +2,6 @@
 
 ### Formula
 
-Yes, that makes much more sense — `Ik` is the total cathode current, `Ig` draws from it, and `Ip = Ik - Ig`. Here's the full updated calculation with derivatives:
-
 ```rust
 pub fn calculate(v_p: f64, v_g: f64) -> State {
     // ── Cathode current ───────────────────────────────────────────────────
@@ -108,8 +106,6 @@ Note that `g_g = dIp/dVg = dIk/dVg - dIg/dVg` — since `Ip = Ik - Ig` and both 
 
 ### Safety clamping
 
-Because Rust's `f64` already handles this correctly on its own:
-
 ```rust
 let ln1p_exp = v_eff_arg.exp().ln_1p();
 ```
@@ -141,7 +137,7 @@ Rearranged into a current source + conductance (Norton equivalent):
 
 ```
 Ip = g_p*Vp + g_g*Vg + I_eq_p
-Ig = g_ig*Vg          + I_eq_g
+Ig = g_ig*Vg         + I_eq_g
 
 where:
   I_eq_p = Ip0 - g_p*Vp0 - g_g*Vg0   ← absorbs the operating point offset

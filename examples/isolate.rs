@@ -3,32 +3,60 @@ use amico::*;
 fn main() {
     let mut v1a = v1a::V1AStage::new();
     let mut v1b = v1b::V1BStage::new();
+    let mut v2b = v2b::V2BStage::new();
+    let mut v2a = v2a::V2AStage::new();
+
     v1a.set_sample_rate(48e3); v1b.set_sample_rate(48e3);
+    v2b.set_sample_rate(48e3); v2a.set_sample_rate(48e3);
+
     let file_path = "./assets/input0.wav";
     println!("--- WORKING: {} ---", file_path);
+
     let now = std::time::Instant::now();
+
     let mut v1a_min = 1.0; let mut v1a_max = -1.0;
     let mut v1b_min = 1.0; let mut v1b_max = -1.0;
+    let mut v2b_min = 1.0; let mut v2b_max = -1.0;
+    let mut v2a_min = 1.0; let mut v2a_max = -1.0;
+
     match crate::wav::test_wav_file(
         file_path, |v_in, pct| {
             let v1a_out = v1a.process(v_in);
             if v1a_out > v1a_max { v1a_max = v1a_out }
             if v1a_out < v1a_min { v1a_min = v1a_out }
-            let out = v1b.process(v1a_out);
-            if out > v1a_max { v1b_max = out }
-            if out < v1a_min { v1b_min = out }
+
+            let v1b_out = v1b.process(v1a_out);
+            if v1b_out > v1b_max { v1b_max = v1b_out }
+            if v1b_out < v1b_min { v1b_min = v1b_out }
+
+            let v2b_out = v2b.process(v1b_out);
+            if v2b_out > v2b_max { v2b_max = v2b_out }
+            if v2b_out < v2b_min { v2b_min = v2b_out }
+
+            let v2a_out = v2a.process(v2b_out);
+            if v2a_out > v2a_max { v2a_max = v2a_out }
+            if v2a_out < v2a_min { v2a_min = v2a_out }
+
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
         }
     ) {
         Ok(_) => {
             let end = now.elapsed();
             println!("\n--- FINISHED ---");
+
             v1a.mna.print_stats("v1a");
-            v1b.mna.print_stats("v2a");
-            println!("v1a_min: {v1a_min:.2} v1a_max: {v1a_max:.2}");
-            println!("v1b_min: {v1b_min:.2} v1b_max: {v1b_max:.2}");
+            v1b.mna.print_stats("v1b");
+            v2b.mna.print_stats("v2b");
+            v2a.mna.print_stats("v2a");
+
+            println!("v1a_min: {v1a_min:.2}\nv1a_max: {v1a_max:.2}\n");
+            println!("v1b_min: {v1b_min:.2}\nv1b_max: {v1b_max:.2}\n");
+            println!("v2b_min: {v2b_min:.2}\nv2b_max: {v2b_max:.2}\n");
+            println!("v2a_min: {v2a_min:.2}\nv2a_max: {v2a_max:.2}\n");
+
             println!("time taken: {end:?}");
-            let time_per_sample = end.div_f64(v1b.mna.m_samples as f64);
+
+            let time_per_sample = end.div_f64(v1a.mna.m_samples as f64);
             println!("time per sample: {time_per_sample:?}");
             println!("time per cycle: {:.2?}", time_per_sample * 48000)
         },

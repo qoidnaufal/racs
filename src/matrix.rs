@@ -107,7 +107,7 @@ impl<const N: usize> LUMatrix<N> {
     };
 
     #[inline(always)]
-    pub fn factor_in_place(&mut self, src: &Matrix<N>) -> bool {
+    pub fn decompose(&mut self, src: &Matrix<N>) -> bool {
         self.lu = *src;
         self.perm.data = core::array::from_fn(|i| i);
 
@@ -227,11 +227,10 @@ impl<const N: usize> LUMatrix<N> {
     pub fn solve(&self, residual: &VecF64<N>) -> VecF64<N> {
         let mut x = VecF64::ZERO;
 
-        // ── apply row permutation to RHS ──
+        // ── apply row permutation to x ──
         x.iter_mut().zip(self.perm.iter()).for_each(|(dst, i)| *dst = residual[*i]);
 
         // ── forward substitution: solve L·y = b ──
-        // L is unit lower triangular; diagonal is implicitly 1, no division.
         for i in 0..N {
             let row_i = &self.lu[i];
             for j in 0..i {
@@ -254,37 +253,26 @@ impl<const N: usize> LUMatrix<N> {
     /// Solve in-place: overwrites `b` with the solution.
     /// Avoids one copy vs `solve()` — useful in tight audio loops.
     #[inline(always)]
-    pub fn solve_in_place(&self, residual: &VecF64<N>, b: &mut VecF64<N>) {
-        // permute
-        let mut tmp = VecF64::<N>::ZERO;
-        tmp.iter_mut().zip(self.perm.iter()).for_each(|(dst, i)| *dst = residual[*i]);
-        // for i in 0..N { tmp[i] = residual[self.perm[i]] }
+    pub fn solve_in_place(&self, residual: &VecF64<N>, x: &mut VecF64<N>) {
+        // ── apply row permutation to x ──
+        x.iter_mut().zip(self.perm.iter()).for_each(|(dst, i)| *dst = residual[*i]);
 
-        // forward
+        // ── forward substitution: solve L·y = b ──
         for i in 0..N {
-            let mut sum = tmp[i];
-            // let row_i = &self.lu[i];
-            sum -= self.lu[i].iter().zip(b.iter()).map(|(luval, bval)| luval * bval).sum::<f64>();
-            // for j in 0..i {
-            //     unsafe { sum -= row_i.get_unchecked(j) * b[j] }
-            //     // unsafe { tmp[i] -= row_i.get_unchecked(j) * tmp[j] }
-            // }
-            b[i] = sum
-        }
-
-        // back
-        for i in (0..N).rev() {
-            let mut sum = b[i];
             let row_i = &self.lu[i];
-            sum -= row_i.iter().zip(b.iter()).map(|(luval, bval)| luval * bval).sum::<f64>();
-            // for j in i + 1..N {
-            //     unsafe { sum -= row_i.get_unchecked(j) * b[j] }
-            //     // unsafe { tmp[i] -= row_i.get_unchecked(j) * tmp[j] }
-            // }
-            unsafe { b[i] = sum / *row_i.get_unchecked(i) }
+            for j in 0..i {
+                x[i] -= row_i[j] * x[j];
+            }
         }
 
-        // *b = tmp;
+        // ── back substitution: solve U·x = y ──
+        for i in (0..N).rev() {
+            let row_i = &self.lu[i];
+            for j in i + 1..N {
+                x[i] -= row_i[j] * x[j];
+            }
+            unsafe { x[i] /= row_i.get_unchecked(i) }
+        }
     }
 
     /// Returns true if the factored U has a zero (or near-zero) diagonal,
