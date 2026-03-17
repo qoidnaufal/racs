@@ -60,7 +60,7 @@ macro_rules! impl_vec {
             }
         }
 
-        impl<const N: usize> std::ops::Index<usize> for $name<N> {
+        impl<const N: usize> core::ops::Index<usize> for $name<N> {
             type Output = $ty;
 
             #[inline(always)]
@@ -69,14 +69,14 @@ macro_rules! impl_vec {
             }
         }
 
-        impl<const N: usize> std::ops::IndexMut<usize> for $name<N> {
+        impl<const N: usize> core::ops::IndexMut<usize> for $name<N> {
             #[inline(always)]
             fn index_mut(&mut self, index: usize) -> &mut Self::Output {
                 unsafe { self.data.get_unchecked_mut(index) }
             }
         }
 
-        impl<const N: usize> std::ops::Mul<Self> for $name<N> {
+        impl<const N: usize> core::ops::Mul<Self> for $name<N> {
             type Output = $ty;
 
             #[inline(always)]
@@ -87,7 +87,7 @@ macro_rules! impl_vec {
             }
         }
 
-        impl<const N: usize> std::ops::Mul<[$ty; N]> for $name<N> {
+        impl<const N: usize> core::ops::Mul<[$ty; N]> for $name<N> {
             type Output = $ty;
 
             #[inline(always)]
@@ -98,7 +98,7 @@ macro_rules! impl_vec {
             }
         }
 
-        impl<const N: usize> std::ops::Add<Self> for $name<N> {
+        impl<const N: usize> core::ops::Add<Self> for $name<N> {
             type Output = Self;
 
             #[inline(always)]
@@ -109,7 +109,7 @@ macro_rules! impl_vec {
             }
         }
 
-        impl<const N: usize> std::ops::AddAssign<Self> for $name<N> {
+        impl<const N: usize> core::ops::AddAssign<Self> for $name<N> {
             #[inline(always)]
             fn add_assign(&mut self, rhs: Self) {
                 self.iter_mut().zip(rhs.iter())
@@ -117,7 +117,7 @@ macro_rules! impl_vec {
             }
         }
 
-        impl<const N: usize> std::ops::Add<&Self> for $name<N> {
+        impl<const N: usize> core::ops::Add<&Self> for $name<N> {
             type Output = Self;
 
             #[inline(always)]
@@ -128,7 +128,7 @@ macro_rules! impl_vec {
             }
         }
 
-        impl<const N: usize> std::ops::AddAssign<&Self> for $name<N> {
+        impl<const N: usize> core::ops::AddAssign<&Self> for $name<N> {
             #[inline(always)]
             fn add_assign(&mut self, rhs: &Self) {
                 self.iter_mut().zip(rhs.iter())
@@ -146,23 +146,26 @@ macro_rules! impl_vec {
                 self
             }
         }
-    };
-}
 
-macro_rules! impl_debug {
-    ($name:ident => f) => {
-        impl<const N: usize> std::fmt::Debug for $name<N> {
+        impl<const N: usize> core::fmt::Debug for $name<N> {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 f.debug_list()
                     .entries(self.iter())
                     .finish()
             }
         }
+
+        impl<'a, const N: usize> IntoIterator for &'a $name<N> {
+            type Item = &'a $ty;
+            type IntoIter = core::slice::Iter<'a, $ty>;
+
+            fn into_iter(self) -> Self::IntoIter {
+                self.iter()
+            }
+        }
     };
 }
 
 // impl_vec!(VecF32 => f32 => 16);
-impl_vec!(VecF64 => f64 => 64);
-impl_vec!(VecU => usize => 64);
-// impl_debug!(VecF32 => f);
-impl_debug!(VecF64 => f);
+impl_vec!(VecF64 => f64 => 32);
+impl_vec!(VecU => usize => 32);

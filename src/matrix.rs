@@ -1,12 +1,5 @@
 use crate::vector::{VecF64, VecU};
 
-const ALIGN: usize = 4;
-/// (element count + (align - 1)) & !(align - 1)
-/// this one using align of 4
-pub const fn padded_size(n: usize) -> usize {
-    (n + (ALIGN - 1)) & !(ALIGN - 1)
-}
-
 /// A square matrix of logical size N×N,
 /// stored in a P×P array where P = padded_size(N).
 /// Padding rows/columns are always zero and never
@@ -25,21 +18,21 @@ pub const fn padded_size(n: usize) -> usize {
 /// let lu = g.lu_factor();
 /// let x  = lu.solve(&b);
 /// ```
-#[repr(align(64))]
+#[repr(align(32))]
 #[derive(Clone, Copy)]
 pub struct Matrix<const N: usize> {
     /// Row-major storage. Rows and columns in [N..P] are always 0.0.
-    pub data: [[f64; N]; N],
+    pub data: [VecF64<N>; N],
 }
 
 impl<const N: usize> Matrix<N> {
-    pub const ZERO: Self = Self { data: [[0f64; N]; N] };
+    pub const ZERO: Self = Self { data: [VecF64::ZERO; N] };
 
     pub const IDENTITY: Self = {
         let mut this = Self::ZERO;
         let mut i = 0;
         while i < N {
-            this.data[i][i] = 1.0;
+            this.data[i].data[i] = 1.0;
             i += 1;
         }
         this
@@ -61,19 +54,19 @@ impl<const N: usize> Matrix<N> {
         for i in 0..N {
             let dst = &mut m[i];
             for j in 0..N {
-                unsafe { *dst.get_unchecked_mut(j) = src[i * N + j] }
+                dst[j] = src[i * N + j]
             }
         }
         m
     }
 
     #[inline(always)]
-    pub fn iter(&self) -> core::slice::Iter<'_, [f64; N]> {
+    pub fn iter(&self) -> core::slice::Iter<'_, VecF64<N>> {
         self.data.iter()
     }
 
     #[inline(always)]
-    pub fn iter_mut(&mut self) -> core::slice::IterMut<'_, [f64; N]> {
+    pub fn iter_mut(&mut self) -> core::slice::IterMut<'_, VecF64<N>> {
         self.data.iter_mut()
     }
 
@@ -118,7 +111,7 @@ impl<const N: usize> LUMatrix<N> {
             let mut max_row = i;
 
             for k in i..N {
-                let v = unsafe { self.lu[k].get_unchecked(i).abs() };
+                let v = self.lu[k][i].abs();
                 if v > max_val {
                     max_val = v;
                     max_row = k;
@@ -133,34 +126,21 @@ impl<const N: usize> LUMatrix<N> {
             }
 
             // ── compute multipliers ──
-            let pivot = unsafe { *self.lu[i].get_unchecked(i) };
+            let pivot = self.lu[i][i];
             let inv_pivot = pivot.recip();
 
             for j in i + 1..N {
                 let row_j = &mut self.lu[j];
-                let factor = unsafe { *row_j.get_unchecked(i) * inv_pivot };
-                unsafe { *row_j.get_unchecked_mut(i) = factor };
+                let factor = row_j[i] * inv_pivot;
+                row_j[i] = factor;
 
                 let (upper, lower) = self.lu.data.split_at_mut(j);
                 let row_j = &mut lower[0];
                 let row_i = &upper[i];
 
-                row_j[i + 1..N].iter_mut().zip(row_i[i + 1..N].iter())
+                row_j.data[i + 1..N].iter_mut().zip(row_i.data[i + 1..N].iter())
                     .for_each(|(a, b)| *a -= factor * *b);
             }
-
-            // ── update of trailing submatrix ──
-            // Split borrows so the borrow checker is happy.
-            // let (upper, lower) = self.lu.data.split_at_mut(k + 1);
-            // let pivot_row = &upper[k];
-
-            // for row in lower[..N - k - 1].iter_mut() {
-            //     let factor = row[k];
-
-            //     row[k + 1..N].iter_mut()
-            //         .zip(&pivot_row[k + 1..N])
-            //         .for_each(|(dst, src)| *dst -= factor * *src);
-            // }
         }
 
         true
@@ -174,10 +154,10 @@ impl<const N: usize> LUMatrix<N> {
 
         for k in 0..N {
             // ── find pivot in column k at or below diagonal ──
-            let mut max_val = unsafe { lu[k].get_unchecked(k).abs() };
+            let mut max_val = lu[k][k].abs();
             let mut max_row = k;
             for i in k + 1..N {
-                let v = unsafe { lu[i].get_unchecked(k).abs() };
+                let v = lu[i][k].abs();
                 if v > max_val {
                     max_val = v;
                     max_row = i;
@@ -207,10 +187,10 @@ impl<const N: usize> LUMatrix<N> {
             let pivot_row = unsafe { upper.get_unchecked(k) };
 
             for row in lower[..N - k - 1].iter_mut() {
-                let factor = unsafe { *row.get_unchecked(k) };
+                let factor = row[k];
 
-                row[k + 1..N].iter_mut()
-                    .zip(&pivot_row[k + 1..N])
+                row.data[k + 1..N].iter_mut()
+                    .zip(&pivot_row.data[k + 1..N])
                     .for_each(|(dst, src)| *dst -= factor * *src);
             }
         }
@@ -244,7 +224,7 @@ impl<const N: usize> LUMatrix<N> {
             for j in i + 1..N {
                 x[i] -= row_i[j] * x[j];
             }
-            unsafe { x[i] /= row_i.get_unchecked(i) }
+            x[i] /= row_i[i]
         }
 
         x
@@ -271,7 +251,7 @@ impl<const N: usize> LUMatrix<N> {
             for j in i + 1..N {
                 x[i] -= row_i[j] * x[j];
             }
-            unsafe { x[i] /= row_i.get_unchecked(i) }
+            x[i] /= row_i[i]
         }
     }
 
@@ -280,18 +260,16 @@ impl<const N: usize> LUMatrix<N> {
     #[inline(always)]
     pub fn is_singular(&self, tol: f64) -> bool {
         for i in 0..N {
-            unsafe {
-                if self.lu[i].get_unchecked(i).abs() <= tol {
-                    return true;
-                }
+            if self.lu[i][i].abs() <= tol {
+                return true;
             }
         }
         false
     }
 }
 
-impl<const N: usize> std::ops::Index<usize> for Matrix<N> {
-    type Output = [f64];
+impl<const N: usize> core::ops::Index<usize> for Matrix<N> {
+    type Output = VecF64<N>;
 
     #[inline(always)]
     fn index(&self, index: usize) -> &Self::Output {
@@ -301,12 +279,21 @@ impl<const N: usize> std::ops::Index<usize> for Matrix<N> {
     }
 }
 
-impl<const N: usize> std::ops::IndexMut<usize> for Matrix<N> {
+impl<const N: usize> core::ops::IndexMut<usize> for Matrix<N> {
     #[inline(always)]
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         unsafe {
             self.data.get_unchecked_mut(index)
         }
+    }
+}
+
+impl<'a, const N: usize> IntoIterator for &'a Matrix<N> {
+    type Item = &'a VecF64<N>;
+    type IntoIter = core::slice::Iter<'a, VecF64<N>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
     }
 }
 
@@ -320,7 +307,7 @@ impl<const N: usize> core::ops::Mul for Matrix<N> {
             let dst_i = &mut output[i];
             let row_i = &self[i];
             for k in 0..N {
-                let aik = unsafe { *row_i.get_unchecked(k) };
+                let aik = row_i[k];
                 dst_i.iter_mut().zip(&rhs[k])
                     .for_each(|(dst, rk_e)| *dst += aik * *rk_e);
             }
@@ -335,8 +322,8 @@ impl<const N: usize> core::ops::Mul<VecF64<N>> for Matrix<N> {
     #[inline(always)]
     fn mul(self, rhs: VecF64<N>) -> Self::Output {
         let mut out = crate::vecf64!();
-        out.iter_mut().zip(self.iter()).for_each(|(dst, a)| {
-            *dst = a.iter().zip(rhs.iter())
+        out.iter_mut().zip(&self).for_each(|(dst, a)| {
+            *dst = a.iter().zip(&rhs)
                 .map(|(e_a, e_rhs)| *e_a * *e_rhs)
                 .sum();
         });
@@ -350,8 +337,8 @@ impl<const N: usize> core::ops::Mul<&VecF64<N>> for Matrix<N> {
     #[inline(always)]
     fn mul(self, rhs: &VecF64<N>) -> Self::Output {
         let mut out = crate::vecf64!();
-        out.iter_mut().zip(self.iter()).for_each(|(dst, a)| {
-            *dst = a.iter().zip(rhs.iter())
+        out.iter_mut().zip(&self).for_each(|(dst, a)| {
+            *dst = a.iter().zip(rhs)
                 .map(|(aa, b)| *aa * *b)
                 .sum();
         });
@@ -362,7 +349,7 @@ impl<const N: usize> core::ops::Mul<&VecF64<N>> for Matrix<N> {
 impl<const N: usize> PartialEq for Matrix<N> {
     #[inline(always)]
     fn eq(&self, other: &Self) -> bool {
-        self.iter().zip(other.iter()).all(|(arr_i, arr_j)| {
+        self.iter().zip(other).all(|(arr_i, arr_j)| {
             arr_i == arr_j
         })
     }
@@ -373,8 +360,8 @@ impl<const N: usize> std::fmt::Debug for Matrix<N> {
         let mut max_width = 1usize;
         for i in 0..N {
             for j in 0..N {
-                let v = unsafe { self.data.get_unchecked(i).get_unchecked(j) };
-                let digits = if *v == 0.0 {
+                let v = self[i][j];
+                let digits = if v == 0.0 {
                     1
                 } else {
                     v.abs().log10().floor() as usize + 1
@@ -392,7 +379,7 @@ impl<const N: usize> std::fmt::Debug for Matrix<N> {
             let mut row = String::with_capacity(2 + N * col_width + 4);
             row.push('│');
             for j in 0..N {
-                let val = unsafe { self.data.get_unchecked(i).get_unchecked(j) };
+                let val = self[i][j];
                 let sub = if val.is_sign_negative() { 1 } else { 0 };
                 use std::fmt::Write;
                 write!(row, " {:>width$.2}", val, width = col_width - sub).ok();

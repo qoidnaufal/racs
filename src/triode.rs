@@ -8,8 +8,8 @@
 //! Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y;   Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
 //! 
 //! ### Final equations
-//! Ik = GK * (log (1 + exp(CK * (1/MU * Va + Vg))) * 1/CK)^𝛄
-//! Ig = GG * (log (1 + exp(CG * Vg)) * 1/CG)^ξ + IG0
+//! Ik = GK * (log (1 + exp(C  * (1/MU * Va + Vg))) * 1/CK)^Y
+//! Ig = GG * (log (1 + exp(CG * Vg)) * 1/CG)^E + IG0
 //! Ia = Ik - Ig
 
 pub mod ehx {
@@ -38,16 +38,15 @@ pub mod rsd {
 
 pub mod dempwolf_zolzer {
     use super::State;
-    use super::ehx::*;
+    use super::rsd::*;
 
     #[inline(always)]
     pub fn calculate(v_p: f64, v_g: f64) -> State {
-        // ── Cathode current ───────────────────────────────────────────────────
+        // --- Cathode current ---
         //
         // V_eff_arg = C * (Vp/mu + Vg)
         // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y
 
-        // let v_p = v_p.max(1e-6);
         let v_eff_arg = C * (v_p / MU + v_g);
 
         let ln1p_exp = if v_eff_arg > 50.0 { v_eff_arg }
@@ -57,7 +56,7 @@ pub mod dempwolf_zolzer {
         let v_eff = (ln1p_exp / C).powf(Y);
         let i_k = G * v_eff;
 
-        // ── Grid current ──────────────────────────────────────────────────────
+        // --- Grid current ---
         //
         // Vg_eff_arg = CG * Vg
         // Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
@@ -71,11 +70,11 @@ pub mod dempwolf_zolzer {
         let vg_eff = (ln1p_exp_g / CG).powf(E);
         let ig = GG * vg_eff + IG0;
 
-        // ── Plate current ─────────────────────────────────────────────────────
+        // --- Plate current ---
 
         let ip = i_k - ig;
 
-        // ── Derivatives ───────────────────────────────────────────────────────
+        // --- Derivatives ---
         //
         // Let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)
         // Let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)
@@ -107,8 +106,7 @@ pub mod dempwolf_zolzer {
 
         // g_g = dIp/dVg = dIk/dVg - dIg/dVg
         let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else {
+        else if vg_eff_arg < -50.0 { 0.0 } else {
             let e = vg_eff_arg.exp();
             e / (1.0 + e)
         };
@@ -148,82 +146,6 @@ pub mod dempwolf_zolzer {
     // which is physically correct but worth guarding against with the max(1e-12).
 }
 
-pub mod koren {
-    use super::State;
-
-    pub const MU:  f64 = 96.20;    // amplification factor
-    pub const EX:  f64 = 1.437;    // plate current exponent
-    pub const KG1: f64 = 613.4;    // grid current scaling
-    pub const KP:  f64 = 740.3;    // plate current coefficient
-    pub const KVB: f64 = 1672.0;   // cathode-plate coefficient
-    pub const RGI: f64 = 2000.0;   // grid input resistance
-    pub const VP:  f64 = 25e1;     // plate voltage (operational)
-
-    pub const IS: f64 = 1e-9;        // saturation current
-    pub const VT: f64 = 0.026;       // thermal voltage
-    pub const EXP_LIMIT: f64 = 80.0; // safety clamp for exp() argument
-
-    #[inline(always)]
-    pub fn calculate(v_p: f64, v_g: f64) -> State {
-        let mut s = State {
-            ip: 0.0,
-            ig: 0.0,
-            g_p: 1e-12,
-            g_g: 1e-12,
-            g_ig: 1e-12,
-        };
-
-        // to avoid floating point issues, ensure v_p is slightly positive
-        let v_p_safe = v_p.max(1e-6);
-        let e1_den_sqrt = (KVB + v_p_safe.powi(2)).sqrt();
-        let e1_den = v_g / e1_den_sqrt;
-
-        // the 'soft-rectifier' log(1 + exp(x)) function
-        let e1_exp_arg = KP * (MU.recip() + e1_den);
-
-        let mut e1 = if e1_exp_arg < EXP_LIMIT { // prevent overflow in exp()
-            (v_p_safe / KP) * e1_exp_arg.exp().ln_1p()
-        } else {
-            (v_p_safe / KP) * e1_exp_arg // linear approximation for large x
-        };
-
-        // the PWRS function from SPICE is 0 for negative base
-        // let e1 = e1.max(0.0);
-        if e1 < 0.0 { e1 = 0.0 }
-        s.ip = (EX * e1.ln()).exp() / KG1;
-
-        // -- derivatives for Newton-Raphson ---
-        if s.ip > 1e-12 {
-            let log_val = e1_exp_arg.exp().ln_1p();
-            let exp_val = e1_exp_arg.exp();
-            let common_term1 = exp_val / (1.0 + exp_val);
-
-            // derivative of e1 with respect to v_p
-            let de1_dvp = KP.recip() * log_val
-                - (v_p_safe * v_g * common_term1) / e1_den_sqrt.powi(3);
-
-            // derivative of e1 with respect to v_g
-            let de1_dvg = (v_p_safe / e1_den_sqrt) * common_term1;
-
-            // final derivatives of plate current Ip
-            let common_term2 = EX * ((EX - 1.0) * e1.ln()).exp() / KG1;
-            s.g_p = common_term2 * de1_dvp;
-            s.g_g = common_term2 * de1_dvg;
-        }
-
-        if v_g > 0.6 {
-            s.ig = (v_g - 0.6) / RGI;
-            s.g_ig = RGI.recip();
-        }
-
-        s.g_p = s.g_p.max(1e-12);
-        s.g_g = s.g_g.max(1e-12);
-        s.g_ig = s.g_ig.max(1e-12);
-
-        s
-    }
-}
-
 pub struct State {
     /// Plate current -> rhs current source
     pub ip:   f64,
@@ -241,23 +163,14 @@ pub struct State {
     pub g_ig: f64,
 }
 
-/// ### Cathode current
-/// Veff = Vg + 1/MU * Va
-/// Ik = G * (Veff)^1.5
-///
-/// ### Smoothing function
-/// h(x) = log(1 + e^(C*x)) * 1/C
-/// x = 1/MU * Va + Vg
-///
-/// resulting in:
-/// Veff = (log (1 + exp(CK * (1/MU * Va + Vg))) * 1/CK)^Y
-/// 
-/// ### Final equations
-/// Ik = fn(Vg, Vp)             => G  * (1/C  * (C  * (Vp/MU + Vg)).exp().ln_1p()).powf(Y)
-/// Ig = fn(Vg)                 => GG * (1/Cg * (Cg * Vg).exp().ln_1p()).powf(E) + IG0
-/// Ip = fn(Vg, Vp) - fn(Vg)    => Ik - Ig
-/// 
-/// output: State { ip, ig, g_p, g_g, g_ig }
+// pub struct State2 {
+//     pub ip:   [f64; 2],
+//     pub ig:   [f64; 2],
+//     pub g_p:  [f64; 2],
+//     pub g_g:  [f64; 2],
+//     pub g_ig: [f64; 2],
+// }
+
 pub struct Triode {}
 
 impl Triode {
@@ -266,76 +179,86 @@ impl Triode {
         dempwolf_zolzer::calculate(v_p, v_g)
     }
 
-    #[inline(always)]
-    pub fn calculate2(v_p: f64, v_g: f64) -> State {
-        use rsd::*;
+    // #[inline(always)]
+    // pub fn calculate2(v_p: [f64; 2], v_g: [f64; 2]) -> State2 {
+    //     use rsd::*;
+
+    //     let g  = [G; 2];
+    //     let mu = [MU; 2];
+    //     let gamma  = [Y; 2];
+    //     let c  = [C; 2];
+
+    //     let gg = [GG; 2];
+    //     let xi  = [E; 2];
+    //     let cg = [CG; 2];
+    //     let ig0 = [IG0; 2];
         
-        // ── Cathode current ───────────────────────────────────────────────────
+    //     // ── Cathode current ───────────────────────────────────────────────────
 
-        let v_eff_arg = C * (v_p / MU + v_g);
+    //     let v_eff_arg = C * (v_p / MU + v_g);
 
-        let ln1p_exp = if v_eff_arg > -50.0 {
-            v_eff_arg.exp().ln_1p()
-        } else {
-            0.0
-        };
+    //     let ln1p_exp = if v_eff_arg > -50.0 {
+    //         v_eff_arg.exp().ln_1p()
+    //     } else {
+    //         0.0
+    //     };
 
-        let v_eff = (ln1p_exp / C).powf(Y);
-        let i_k = G * v_eff;
+    //     let v_eff = (ln1p_exp / C).powf(Y);
+    //     let i_k = G * v_eff;
 
-        // ── Grid current ──────────────────────────────────────────────────────
+    //     // ── Grid current ──────────────────────────────────────────────────────
 
-        let vg_eff_arg = CG * v_g;
+    //     let vg_eff_arg = CG * v_g;
 
-        let ln1p_exp_g = if vg_eff_arg > -50.0 {
-            vg_eff_arg.exp().ln_1p()
-        } else {
-            0.0
-        };
+    //     let ln1p_exp_g = if vg_eff_arg > -50.0 {
+    //         vg_eff_arg.exp().ln_1p()
+    //     } else {
+    //         0.0
+    //     };
 
-        let vg_eff = (ln1p_exp_g / CG).powf(E);
-        let ig = GG * vg_eff + IG0;
+    //     let vg_eff = (ln1p_exp_g / CG).powf(E);
+    //     let ig = GG * vg_eff + IG0;
 
-        // ── Plate current ─────────────────────────────────────────────────────
+    //     // ── Plate current ─────────────────────────────────────────────────────
 
-        let ip = i_k - ig;
+    //     let ip = i_k - ig;
 
-        // ── Derivatives ───────────────────────────────────────────────────────
+    //     // ── Derivatives ───────────────────────────────────────────────────────
 
-        let sigma = if v_eff_arg > -50.0 {
-            let e = v_eff_arg.exp();
-            e / (1.0 + e)
-        } else {
-            0.0
-        };
+    //     let sigma = if v_eff_arg > -50.0 {
+    //         let e = v_eff_arg.exp();
+    //         e / (1.0 + e)
+    //     } else {
+    //         0.0
+    //     };
 
-        let dik_d_veff_arg = if ln1p_exp > 0.0 {
-            G * Y * (v_eff / ln1p_exp) * sigma
-        } else {
-            0.0
-        };
+    //     let dik_d_veff_arg = if ln1p_exp > 0.0 {
+    //         G * Y * (v_eff / ln1p_exp) * sigma
+    //     } else {
+    //         0.0
+    //     };
 
-        let g_p = (dik_d_veff_arg * C / MU).max(1e-12);
+    //     let g_p = (dik_d_veff_arg * C / MU).max(1e-12);
 
-        let sigma_g = if vg_eff_arg > -50.0 {
-            let e = vg_eff_arg.exp();
-            e / (1.0 + e)
-        } else {
-            0.0
-        };
+    //     let sigma_g = if vg_eff_arg > -50.0 {
+    //         let e = vg_eff_arg.exp();
+    //         e / (1.0 + e)
+    //     } else {
+    //         0.0
+    //     };
 
-        let dig_dvg = if ln1p_exp_g > 0.0 {
-            GG * E * (vg_eff / ln1p_exp_g) * sigma_g
-        } else {
-            0.0
-        };
+    //     let dig_dvg = if ln1p_exp_g > 0.0 {
+    //         GG * E * (vg_eff / ln1p_exp_g) * sigma_g
+    //     } else {
+    //         0.0
+    //     };
 
-        let dik_dvg = dik_d_veff_arg * C;
-        let g_g  = (dik_dvg - dig_dvg).max(1e-12);
-        let g_ig = dig_dvg.max(1e-12);
+    //     let dik_dvg = dik_d_veff_arg * C;
+    //     let g_g  = (dik_dvg - dig_dvg).max(1e-12);
+    //     let g_ig = dig_dvg.max(1e-12);
 
-        State { ip, ig, g_p, g_g, g_ig }
-    }
+    //     todo!()
+    // }
 }
 
 // A few things worth noting:
@@ -356,25 +279,143 @@ impl Triode {
 // The grid conduction threshold VCT = 0.5V matches Dempwolf-Zölzer's corrected model
 // some implementations use 0.6V, check which version you're targeting.
 
-pub struct SimdState {
-    /// Plate current -> rhs current source
-    pub ip:   [f64; 2],
+// pub mod simd {
+//     use core::arch::aarch64::*;
+//     use super::ehx::*;
 
-    /// Grid current -> rhs current source
-    pub ig:   [f64; 2],
+//     pub struct SimdState {
+//         pub ip : float64x2_t,
+//         pub ig : float64x2_t,
+//         pub g_p: float64x2_t,
+//         pub g_g: float64x2_t,
+//         pub g_ig: float64x2_t,
+//     }
 
-    /// Plate conductance (dIp / dVp) -> [A] matrix stamp
-    pub g_p:  [f64; 2],
+//     impl SimdState {
+//         pub fn get_0(&self, f: impl FnOnce(&Self) -> float64x2_t) -> f64 {
+//             unsafe { vgetq_lane_f64(f(self), 0) }
+//         }
 
-    /// Transconductance (dIp / dVg)  -> [A] matrix stamp
-    pub g_g:  [f64; 2],
+//         pub fn get_1(&self, f: impl FnOnce(&Self) -> float64x2_t) -> f64 {
+//             unsafe { vgetq_lane_f64(f(self), 1) }
+//         }
+//     }
 
-    /// Grid conductance (dIg / dVg)  -> [A] matrix stamp
-    pub g_ig: [f64; 2],
-}
+//     /// Lane-wise exp(x) — aarch64 has no vexpq_f64 in stable intrinsics,
+//     /// so we unpack, use scalar exp, repack.  Everything else is true NEON.
+//     #[inline(always)]
+//     unsafe fn vexpq_f64_scalar(x: float64x2_t) -> float64x2_t {
+//         unsafe {
+//             let a = vgetq_lane_f64(x, 0).exp();
+//             let b = vgetq_lane_f64(x, 1).exp();
+//             vcombine_f64(vcreate_f64(a.to_bits()), vcreate_f64(b.to_bits()))
+//         }
+//     }
 
-impl Triode {
-    pub fn calculate_simd(v_p: [f64; 2], v_g: [f64; 2]) -> SimdState {
-        todo!()
-    }
-}
+//     /// Lane-wise powf(base, exp) — same unpack strategy.
+//     #[inline(always)]
+//     unsafe fn vpowfq_f64(base: float64x2_t, exp: f64) -> float64x2_t {
+//         unsafe {
+//             let a = vgetq_lane_f64(base, 0).powf(exp);
+//             let b = vgetq_lane_f64(base, 1).powf(exp);
+//             vcombine_f64(vcreate_f64(a.to_bits()), vcreate_f64(b.to_bits()))
+//         }
+//     }
+
+//     /// Branchless softplus ln(1+exp(x)) and sigmoid, returned as (ln1p_exp, sigma).
+//     ///
+//     /// Clamping logic (same as scalar original):
+//     ///   x >  50 → ln1p=x,   sigma=1
+//     ///   x < -50 → ln1p=0,   sigma=0
+//     ///   else    → ln1p=ln(1+exp(x)), sigma=exp(x)/(1+exp(x))
+//     #[inline(always)]
+//     unsafe fn softplus_and_sigma(x: float64x2_t) -> (float64x2_t, float64x2_t) {
+//         unsafe {
+//             let zero  = vdupq_n_f64(0.0);
+//             let one   = vdupq_n_f64(1.0);
+//             let fifty = vdupq_n_f64(50.0);
+//             let neg50 = vdupq_n_f64(-50.0);
+
+//             // Compute unconditionally, then select
+//             let ex     = vexpq_f64_scalar(x);
+//             let one_ex = vaddq_f64(one, ex);          // 1 + exp(x)
+
+//             // ln(1 + exp(x)):  ln_1p(exp(x))  =  log1p(ex)
+//             // We compute as ln(1+exp(x)) by taking ln of one_ex
+//             let ln1p_ex = {
+//                 let a = vgetq_lane_f64(one_ex, 0).ln();
+//                 let b = vgetq_lane_f64(one_ex, 1).ln();
+//                 vcombine_f64(vcreate_f64(a.to_bits()), vcreate_f64(b.to_bits()))
+//             };
+
+//             let sigma_mid = vdivq_f64(ex, one_ex);    // exp(x) / (1 + exp(x))
+
+//             // Masks: vcgtq_f64 / vcltq_f64 return uint64x2_t
+//             let gt50  = vcgtq_f64(x, fifty);
+//             let lt_50 = vcltq_f64(x, neg50);
+
+//             // ln1p: >50 → x, <-50 → 0, else → ln(1+exp(x))
+//             // Use vbslq_f64(mask, true_val, false_val)
+//             let ln1p = vbslq_f64(gt50,  x,    
+//                        vbslq_f64(lt_50, zero, ln1p_ex));
+
+//             // sigma: >50 → 1, <-50 → 0, else → sigmoid
+//             let sig  = vbslq_f64(gt50,  one,  
+//                        vbslq_f64(lt_50, zero, sigma_mid));
+
+//             (ln1p, sig)
+//         }
+//     }
+
+//     #[inline(always)]
+//     pub fn calculate_simd(v_p: [f64; 2], v_g: [f64; 2]) -> SimdState {
+//         unsafe {
+//             // Splatted constants
+//             let g_v   = vdupq_n_f64(G);
+//             let gg_v  = vdupq_n_f64(GG);
+//             let mu_v  = vdupq_n_f64(MU);
+//             let c_v   = vdupq_n_f64(C);
+//             let cg_v  = vdupq_n_f64(CG);
+//             let ig0_v = vdupq_n_f64(IG0);
+//             let eps   = vdupq_n_f64(1e-12);
+//             let zero  = vdupq_n_f64(0.0);
+
+//             let v_p = vcombine_f64(vcreate_f64(v_p[0].to_bits()), vcreate_f64(v_p[1].to_bits()));
+//             let v_g = vcombine_f64(vcreate_f64(v_g[0].to_bits()), vcreate_f64(v_g[1].to_bits()));
+
+//             let v_eff_arg = vmulq_f64(c_v, vaddq_f64(vdivq_f64(v_p, mu_v), v_g));
+
+//             let (ln1p_k, sigma_k) = softplus_and_sigma(v_eff_arg);
+//             let v_eff = vpowfq_f64(vdivq_f64(ln1p_k, c_v), Y);
+//             let i_k   = vmulq_f64(g_v, v_eff);
+
+//             let vg_eff_arg = vmulq_f64(cg_v, v_g);
+
+//             let (ln1p_g, sigma_g) = softplus_and_sigma(vg_eff_arg);
+
+//             let vg_eff = vpowfq_f64(vdivq_f64(ln1p_g, cg_v), E);
+
+//             let ig = vaddq_f64(vmulq_f64(gg_v, vg_eff), ig0_v);
+//             let ip = vsubq_f64(i_k, ig);
+
+//             let ratio_k     = vdivq_f64(v_eff, ln1p_k);
+//             let dik_dveff_raw = vmulq_f64(vmulq_f64(vmulq_f64(g_v, vdupq_n_f64(Y)), ratio_k), sigma_k);
+//             let ln1p_k_zero = vceqq_f64(ln1p_k, zero);               // mask: ln1p_k == 0
+//             let dik_dveff   = vbslq_f64(ln1p_k_zero, zero, dik_dveff_raw);
+
+//             let g_p = vmaxq_f64(vdivq_f64(vmulq_f64(dik_dveff, c_v), mu_v), eps);
+
+//             let ratio_g      = vdivq_f64(vg_eff, ln1p_g);
+//             let dig_dvg_raw  = vmulq_f64(vmulq_f64(vmulq_f64(gg_v, vdupq_n_f64(E)), ratio_g), sigma_g);
+//             let ln1p_g_zero  = vceqq_f64(ln1p_g, zero);
+//             let dig_dvg      = vbslq_f64(ln1p_g_zero, zero, dig_dvg_raw);
+
+//             let dik_dvg = vmulq_f64(dik_dveff, c_v);
+
+//             let g_g  = vmaxq_f64(vsubq_f64(dik_dvg, dig_dvg), eps);
+//             let g_ig = vmaxq_f64(dig_dvg, eps);
+
+//             SimdState { ip, ig, g_p, g_g, g_ig }
+//         }
+//     }
+// }

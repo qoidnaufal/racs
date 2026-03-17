@@ -1,7 +1,8 @@
-use crate::mna::{MnaSolver, StampMode, GND};
-use crate::tonestack::*;
 use crate::triode::Triode;
 use crate::vector::VecF64;
+
+use super::solver::{MnaSolver, StampMode, GND};
+use super::tonestack::*;
 
 const V_N002: usize = 0;     // V2B Grid (Input)
 const V_N036: usize = 1;     // V2B Cathode
@@ -31,7 +32,7 @@ pub struct V2B {
     pub cap_z_state: f64,
 }
 
-impl MNA<NS, VS, M> for V2B {
+impl ToneStack<NS, VS, M> for V2B {
     const INIT: Self = Self {
         r12: 2.2e3,
         r13: 100e3,

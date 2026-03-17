@@ -1,8 +1,9 @@
-use crate::tonestack::*;
-use crate::mna::{MnaSolver, StampMode, GND};
 use crate::triode::Triode;
 use crate::vector::VecF64;
 use crate::vecf64;
+
+use super::solver::{MnaSolver, StampMode, GND};
+use super::tonestack::*;
 
 const V_N020: usize = 0;
 const V_N009: usize = 1;
@@ -26,10 +27,10 @@ const NS: usize = 17;
 const VS: usize = 3;
 const M: usize = NS + VS;
 
-crate::sub_circuit!(V1BStage, V1B, 17, 3);
+crate::sub_circuit!(LeadStage, LeadChannel, 17, 3);
 crate::create_vec!(f64 => Vec13, 13);
 
-pub struct V1B {
+pub struct LeadChannel {
     // --- Resistors ---
     pub r7 : f64, pub r8 : f64, pub r9 : f64,
     pub r10: f64, pub r11: f64, pub r21: f64,
@@ -53,7 +54,7 @@ const R_VOLUME: f64 = 1e6;
 const VE: f64 = 405.0;
 const VC: f64 = 410.0;
 
-impl V1B {
+impl LeadChannel {
     #[inline(always)]
     pub fn set_gain(&mut self, val: f64) {
         let p = val.powi(2);
@@ -64,9 +65,17 @@ impl V1B {
         if self.ra_lead_drive < 1.0 { self.ra_lead_drive = 1.0 }
         if self.rc_lead_drive < 1.0 { self.rc_lead_drive = 1.0 }
     }
+
+    // #[inline(always)]
+    // pub fn stamp_non_linear_simd(&self, x: &VecF64<M>, _mna: &mut MnaSolver<NS, VS, M>, _mode: StampMode) {
+    //     let _s = crate::triode::simd::calculate_simd(
+    //         [x[V_N009] - x[V_N027], x[V_N017] - x[V_N035]],
+    //         [x[V_N020] - x[V_N027], x[V_N029] - x[V_N035]],
+    //     );
+    // }
 }
 
-impl MNA<NS, VS, M> for V1B {
+impl ToneStack<NS, VS, M> for LeadChannel {
     const INIT: Self = Self {
         r7 : 1.5e3, r8 : 100e3, r9 : 100e3,
         r10: 3.3e6, r11: 680e3, r21: 680e3,

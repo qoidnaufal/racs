@@ -1,10 +1,10 @@
 use amico::*;
 
 fn main() {
-    let mut v1a = v1a::V1AStage::new();
-    let mut v1b = v1b::V1BStage::new();
-    let mut v2b = v2b::V2BStage::new();
-    let mut v2a = v2a::V2AStage::new();
+    let mut v1a = mna::v1a::V1AStage::new();
+    let mut v1b = mna::v1b::LeadStage::new();
+    let mut v2b = mna::v2b::V2BStage::new();
+    let mut v2a = mna::v2a::V2AStage::new();
 
     v1a.set_sample_rate(48e3); v1b.set_sample_rate(48e3);
     v2b.set_sample_rate(48e3); v2a.set_sample_rate(48e3);

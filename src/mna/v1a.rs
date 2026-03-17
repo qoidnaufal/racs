@@ -1,9 +1,9 @@
-use crate::mna::MnaSolver;
 use crate::vector::VecF64;
 use crate::triode::Triode;
-use crate::mna::{StampMode, GND};
-use crate::tonestack::*;
 use crate::vecf64;
+
+use super::tonestack::*;
+use super::solver::{MnaSolver, StampMode, GND};
 
 const V_N004: usize = 0;
 const V_N033: usize = 1;
@@ -109,7 +109,7 @@ impl V1A {
     }
 }
 
-impl MNA<NS, VS, M> for V1A {
+impl ToneStack<NS, VS, M> for V1A {
     const INIT: Self = Self::DEFAULT;
 
     #[inline(always)]

@@ -1,7 +1,8 @@
-use crate::tonestack::*;
 use crate::triode::*;
-use crate::mna::*;
 use crate::vector::VecF64;
+
+use super::tonestack::*;
+use super::solver::*;
 
 const V_N012: usize = 0; // V2A Plate
 const V_N023: usize = 1; // V2A Grid (Input)
@@ -44,7 +45,7 @@ impl V2A {
     }
 }
 
-impl MNA<NS, VS, M> for V2A {
+impl ToneStack<NS, VS, M> for V2A {
     const INIT: Self = Self {
         r19: 120e3,
         r104: 1e3,

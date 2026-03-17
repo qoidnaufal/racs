@@ -2,16 +2,16 @@ use amico::*;
 
 fn main() {
     let sample_rate = 48e3;
-    let input_path = "./assets/input2.wav";
-    let output_path = "./assets/rust2_ehx.wav";
+    let input_path = "./assets/input3.wav";
+    let output_path = "./assets/rust3_rsd.wav";
 
-    let mut p = Mark2CP::new();
+    let mut p = mna::Mark2CP::new();
 
     p.set_sample_rate(sample_rate);
     p.set_volume(0.5);
     p.set_bass(0.25);
-    p.set_mid(0.6);
-    p.set_treble(0.6);
+    p.set_mid(0.7);
+    p.set_treble(0.7);
     p.set_gain(0.8);
     p.set_master(0.7);
 

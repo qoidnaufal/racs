@@ -1,8 +1,9 @@
 use crate::vector::*;
 use crate::matrix::Matrix;
-use crate::mna::{MnaSolver, StampMode};
 use crate::vecf64;
 use crate::mat;
+
+use super::solver::{MnaSolver, StampMode};
 
 pub struct SubCircuit<T, const NS: usize, const VS: usize, const M: usize> {
     pub tone_stack: T,
@@ -11,7 +12,7 @@ pub struct SubCircuit<T, const NS: usize, const VS: usize, const M: usize> {
 
 impl<T, const NS: usize, const VS: usize, const M: usize> SubCircuit<T, NS, VS, M>
 where
-    T: MNA<NS, VS, M>
+    T: ToneStack<NS, VS, M>
 {
     pub const fn new() -> Self {
         Self {
@@ -40,7 +41,7 @@ const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
 const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
 const JACOBIAN_REFRESH_INTERVAL: usize = 7;
 
-pub trait MNA<const NS: usize, const VS: usize, const M: usize> {
+pub trait ToneStack<const NS: usize, const VS: usize, const M: usize> {
     const INIT: Self;
 
     fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>);
