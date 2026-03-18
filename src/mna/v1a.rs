@@ -19,6 +19,7 @@ const V_N019: usize = 9;
 const NS: usize = 10;
 const VS: usize = 1;
 const M: usize = NS + VS;
+const LEN: usize = M * M;
 
 crate::sub_circuit!(V1AStage, V1A, 10, 1);
 // crate::create_vec!(f64 => Vec7, 7); // TODO: expand to Vec10
@@ -112,11 +113,11 @@ impl V1A {
     }
 }
 
-impl ToneStack<NS, VS, M> for V1A {
+impl ToneStack<NS, VS, M, LEN> for V1A {
     const INIT: Self = Self::DEFAULT;
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>) {
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M, LEN>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
 
@@ -151,7 +152,7 @@ impl ToneStack<NS, VS, M> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) {
         // Stamp the input signal source
         mna.stamp_voltage_source_b(0, v_in);
 
@@ -172,7 +173,7 @@ impl ToneStack<NS, VS, M> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M, LEN>, mode: StampMode) {
         let v_p = x[V_N004];
         let v_g = x[V_N019];
         let v_c = x[V_N033];
@@ -198,7 +199,7 @@ impl ToneStack<NS, VS, M> for V1A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) -> f64 {
         self.solve(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c1,   &mut self.cap_z_state[0]);

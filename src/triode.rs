@@ -56,97 +56,14 @@ pub struct State {
 pub struct Triode {}
 
 impl Triode {
-    pub const CGK: f64 = 2.3e-12;  // grid-cathode parasitic capacitances
-    pub const CAG: f64 = 2.4e-12;  // plate-grid parasitic capacitances
-    pub const CAK: f64 = 0.9e-12;  // plate-cathode parasitic capacitances
+    /// grid-cathode parasitic capacitances
+    pub const CGK: f64 = 2.3e-12;
 
-    #[inline(always)]
-    pub fn original(v_p: f64, v_g: f64) -> State {
-        use rsd::*;
+    /// plate-grid parasitic capacitances
+    pub const CAG: f64 = 2.4e-12;
 
-        // --- Cathode current ---
-        //
-        // V_eff_arg = C * (Vp/mu + Vg)
-        // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y
-
-        let v_eff_arg = C * (v_p / MU + v_g);
-
-        let ln1p_exp = if v_eff_arg > 50.0 { v_eff_arg }
-        else if v_eff_arg < -50.0 { 0.0 }
-        else { v_eff_arg.exp().ln_1p() };
-
-        let v_eff = (ln1p_exp / C).powf(Y);
-        let i_k = G * v_eff;
-
-        // --- Grid current ---
-        //
-        // Vg_eff_arg = CG * Vg
-        // Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
-
-        let vg_eff_arg = CG * v_g;
-
-        let ln1p_exp_g = if vg_eff_arg > 50.0 { vg_eff_arg }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else { vg_eff_arg.exp().ln_1p() };
-
-        let vg_eff = (ln1p_exp_g / CG).powf(E);
-        let ig = GG * vg_eff + IG0;
-
-        // --- Plate current ---
-
-        let ip = i_k - ig;
-
-        // --- Derivatives ---
-        //
-        // Let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)
-        // Let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)
-        //
-        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ
-        //                = G * Y * v_eff / s   * σ          ← avoids extra pow
-        //
-        // Chain rule:
-        //             dV_eff_arg/dVp = C/mu
-        //             dV_eff_arg/dVg = C
-
-        let sigma = if v_eff_arg > 50.0 { 1.0 }
-        else if v_eff_arg < -50.0 { 0.0 }
-        else {
-            let e = v_eff_arg.exp();
-            e / (1.0 + e)
-        };
-
-        // dIk/dV_eff_arg — guard against ln1p_exp == 0 (deep cutoff)
-        let dik_d_veff_arg = if ln1p_exp > 0.0 {
-            G * Y * (v_eff / ln1p_exp) * sigma
-        } else {
-            0.0
-        };
-
-        // g_p = dIp/dVp = dIk/dVp  (Ig doesn't depend on Vp)
-        //     = dIk/dV_eff_arg * C/mu
-        let g_p = (dik_d_veff_arg * C / MU).max(1e-12);
-
-        // g_g = dIp/dVg = dIk/dVg - dIg/dVg
-        let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else {
-            let e = vg_eff_arg.exp();
-            e / (1.0 + e)
-        };
-
-        let dig_dvg = if ln1p_exp_g > 0.0 {
-            // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
-            GG * E * (vg_eff / ln1p_exp_g) * sigma_g
-        } else {
-            0.0
-        };
-
-        let dik_dvg = dik_d_veff_arg * C;
-        let g_g  = (dik_dvg - dig_dvg).max(1e-12);
-        let g_ig = dig_dvg.max(1e-12);
-
-        State { ip, ig, g_p, g_g, g_ig }
-    }
+    /// plate-cathode parasitic capacitances
+    pub const CAK: f64 = 0.9e-12;
 
     #[inline(always)]
     pub fn calulate(v_p: f64, v_g: f64) -> State {
@@ -232,6 +149,94 @@ impl Triode {
         let dik_dvg = dik_d_veff_arg * C;
         let g_g  = (dik_dvg - dig_dvg).max(0.0);
         let g_ig = dig_dvg;
+
+        State { ip, ig, g_p, g_g, g_ig }
+    }
+
+    #[inline(always)]
+    pub fn original(v_p: f64, v_g: f64) -> State {
+        use rsd::*;
+
+        // --- Cathode current ---
+        //
+        // V_eff_arg = C * (Vp/mu + Vg)
+        // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y
+
+        let v_eff_arg = C * (v_p / MU + v_g);
+
+        let ln1p_exp = if v_eff_arg > 50.0 { v_eff_arg }
+        else if v_eff_arg < -50.0 { 0.0 }
+        else { v_eff_arg.exp().ln_1p() };
+
+        let v_eff = (ln1p_exp / C).powf(Y);
+        let i_k = G * v_eff;
+
+        // --- Grid current ---
+        //
+        // Vg_eff_arg = CG * Vg
+        // Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
+
+        let vg_eff_arg = CG * v_g;
+
+        let ln1p_exp_g = if vg_eff_arg > 50.0 { vg_eff_arg }
+        else if vg_eff_arg < -50.0 { 0.0 }
+        else { vg_eff_arg.exp().ln_1p() };
+
+        let vg_eff = (ln1p_exp_g / CG).powf(E);
+        let ig = GG * vg_eff + IG0;
+
+        // --- Plate current ---
+
+        let ip = i_k - ig;
+
+        // --- Derivatives ---
+        //
+        // Let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)
+        // Let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)
+        //
+        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ
+        //                = G * Y * v_eff / s   * σ          ← avoids extra pow
+        //
+        // Chain rule:
+        //             dV_eff_arg/dVp = C/mu
+        //             dV_eff_arg/dVg = C
+
+        let sigma = if v_eff_arg > 50.0 { 1.0 }
+        else if v_eff_arg < -50.0 { 0.0 }
+        else {
+            let e = v_eff_arg.exp();
+            e / (1.0 + e)
+        };
+
+        // dIk/dV_eff_arg — guard against ln1p_exp == 0 (deep cutoff)
+        let dik_d_veff_arg = if ln1p_exp > 0.0 {
+            G * Y * (v_eff / ln1p_exp) * sigma
+        } else {
+            0.0
+        };
+
+        // g_p = dIp/dVp = dIk/dVp  (Ig doesn't depend on Vp)
+        //     = dIk/dV_eff_arg * C/mu
+        let g_p = (dik_d_veff_arg * C / MU).max(1e-12);
+
+        // g_g = dIp/dVg = dIk/dVg - dIg/dVg
+        let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
+        else if vg_eff_arg < -50.0 { 0.0 }
+        else {
+            let e = vg_eff_arg.exp();
+            e / (1.0 + e)
+        };
+
+        let dig_dvg = if ln1p_exp_g > 0.0 {
+            // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
+            GG * E * (vg_eff / ln1p_exp_g) * sigma_g
+        } else {
+            0.0
+        };
+
+        let dik_dvg = dik_d_veff_arg * C;
+        let g_g  = (dik_dvg - dig_dvg).max(1e-12);
+        let g_ig = dig_dvg.max(1e-12);
 
         State { ip, ig, g_p, g_g, g_ig }
     }

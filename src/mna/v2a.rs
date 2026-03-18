@@ -15,9 +15,9 @@ const V_N014: usize = 5; // Final Output node (Master Volume wiper)
 const NS: usize = 6;
 const VS: usize = 2;
 const M: usize = NS + VS;
+const LEN: usize = M * M;
 
 crate::sub_circuit!(V2AStage, V2A, 6, 2);
-// crate::create_vec!(f64 => Vec3, 3);
 crate::create_vec!(f64 => Vec6, 6);
 
 const VC2: f64 = 410.0;
@@ -54,7 +54,7 @@ impl V2A {
     }
 }
 
-impl ToneStack<NS, VS, M> for V2A {
+impl ToneStack<NS, VS, M, LEN> for V2A {
     const INIT: Self = Self {
         r19: 120e3,
         r104: 1e3,
@@ -68,7 +68,7 @@ impl ToneStack<NS, VS, M> for V2A {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>) {
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M, LEN>) {
         // --- Stamp static parts of Voltage Sources into A_linear ---
         mna.stamp_voltage_source_a(V_N023, GND, 0); // inputVoltage
         mna.stamp_voltage_source_a(V_N006, GND, 1); // VC2
@@ -91,7 +91,7 @@ impl ToneStack<NS, VS, M> for V2A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) {
         // Set the dynamic input voltage value in the b vector
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC2);
@@ -108,7 +108,7 @@ impl ToneStack<NS, VS, M> for V2A {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M, LEN>, mode: StampMode) {
         // XV2A: Plate=N012, Grid=N023, Cathode=N031
         let v_p = x[V_N012];
         let v_g = x[V_N023];
@@ -131,7 +131,7 @@ impl ToneStack<NS, VS, M> for V2A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) -> f64 {
         self.solve(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c15, &mut self.cap_z_state[0]);

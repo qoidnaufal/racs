@@ -26,6 +26,7 @@ const V_N002: usize = 16;
 const NS: usize = 17;
 const VS: usize = 3;
 const M: usize = NS + VS;
+const LEN: usize = M * M;
 
 crate::sub_circuit!(LeadStage, LeadChannel, 17, 3);
 // crate::create_vec!(f64 => Vec13, 13);
@@ -101,7 +102,7 @@ impl LeadChannel {
     // }
 }
 
-impl ToneStack<NS, VS, M> for LeadChannel {
+impl ToneStack<NS, VS, M, LEN> for LeadChannel {
     const INIT: Self = Self {
         r7 : 1.5e3, r8 : 100e3, r9 : 100e3,
         r10: 3.3e6, r11: 680e3, r21: 680e3,
@@ -127,7 +128,7 @@ impl ToneStack<NS, VS, M> for LeadChannel {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>) {
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M, LEN>) {
         // --- Sources Topology ---
         mna.stamp_voltage_source_a(V_N020, GND, 0);
         mna.stamp_voltage_source_a(V_N003, GND, 1);
@@ -202,7 +203,7 @@ impl ToneStack<NS, VS, M> for LeadChannel {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_capacitor_b(V_N027, GND, self.cap_z_state[0]);
         mna.stamp_capacitor_b(V_N001, V_N009, self.cap_z_state[1]);
@@ -233,7 +234,7 @@ impl ToneStack<NS, VS, M> for LeadChannel {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M, LEN>, mode: StampMode) {
         // Calculate the state of each triode ONCE.
         let ts1b = Triode::calulate(x[V_N009] - x[V_N027], x[V_N020] - x[V_N027]);
         let ts3b = Triode::calulate(x[V_N017] - x[V_N035], x[V_N029] - x[V_N035]);
@@ -289,7 +290,7 @@ impl ToneStack<NS, VS, M> for LeadChannel {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) -> f64 {
         self.solve(mna, v_in);
 
         mna.update_capacitor_state(mna.x[V_N027], 0.0,           self.c13, &mut self.cap_z_state[0]);
@@ -305,7 +306,6 @@ impl ToneStack<NS, VS, M> for LeadChannel {
         mna.update_capacitor_state(mna.x[V_N002], mna.x[V_N026], self.c31, &mut self.cap_z_state[10]);
         mna.update_capacitor_state(mna.x[V_N002], -1.0,          self.c11, &mut self.cap_z_state[11]);
         mna.update_capacitor_state(mna.x[V_N002], -1.0,          self.c32, &mut self.cap_z_state[12]);
-
         
         // V1B parasitic capacitance state updates
         mna.update_capacitor_state(mna.x[V_N020], mna.x[V_N027], Triode::CGK, &mut self.cap_z_state[13]); // V1B Cgk

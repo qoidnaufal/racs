@@ -17,6 +17,7 @@ const V_N023: usize = 7;     // New final output node (V2A Grid)
 const NS: usize = 8;
 const VS: usize = 2;
 const M: usize = NS + VS;
+const LEN: usize = M * M;
 
 const VC2: f64 = 410.0;
 
@@ -41,7 +42,7 @@ pub struct V2B {
     // pub cap_z_state: f64,
 }
 
-impl ToneStack<NS, VS, M> for V2B {
+impl ToneStack<NS, VS, M, LEN> for V2B {
     const INIT: Self = Self {
         r12: 2.2e3,
         r13: 100e3,
@@ -57,7 +58,7 @@ impl ToneStack<NS, VS, M> for V2B {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M>) {
+    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M, LEN>) {
         mna.stamp_voltage_source_a(V_N002, GND, 0);
         mna.stamp_voltage_source_a(V_N006, GND, 1);
 
@@ -82,7 +83,7 @@ impl ToneStack<NS, VS, M> for V2B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         // mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state);
         mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state[0]);
@@ -94,7 +95,7 @@ impl ToneStack<NS, VS, M> for V2B {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M, LEN>, mode: StampMode) {
         let v_p = x[V_N021] - x[V_N036];
         let v_g = x[V_N002] - x[V_N036];
         let ts = Triode::calulate(v_p, v_g);
@@ -115,7 +116,7 @@ impl ToneStack<NS, VS, M> for V2B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) -> f64 {
         self.solve(mna, v_in);
 
         // TODO: remove this with the codes below

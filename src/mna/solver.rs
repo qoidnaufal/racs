@@ -10,14 +10,14 @@ pub enum StampMode {
     B,
 }
 
-pub struct MnaSolver<const NS: usize, const VS: usize, const M: usize> {
-    pub a: Matrix<M>,
+pub struct MnaSolver<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
+    pub a: Matrix<M, LEN>,
     pub x: VecF64<M>,
     pub b: VecF64<M>,
-    pub a_linear: Matrix<M>,
+    pub a_linear: Matrix<M, LEN>,
     pub b_linear: VecF64<M>,
     pub is_dirty: bool,
-    pub lu: LUMatrix<M>,
+    pub lu: LUMatrix<M, LEN>,
     pub sample_rate: f64,
 
     // --- debug stats ---
@@ -27,19 +27,17 @@ pub struct MnaSolver<const NS: usize, const VS: usize, const M: usize> {
     pub failed: usize,
 }
 
-impl<const NS: usize, const VS: usize, const M: usize> Default for MnaSolver<NS, VS, M> {
+impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
+Default for MnaSolver<NS, VS, M, LEN> {
     fn default() -> Self {
         Self::DEFAULT
     }
 }
 
-impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
+impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
+MnaSolver<NS, VS, M, LEN> {
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.sample_rate = sample_rate;
-        // self.t_recip_2 = {
-        //     let t = 1.0 / sample_rate;
-        //     2.0 / t
-        // };
         self.is_dirty = true;
     }
 
@@ -123,7 +121,8 @@ impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
     }
 }
 
-impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
+impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
+MnaSolver<NS, VS, M, LEN> {
     pub const DEFAULT: Self = Self {
         a: mat!(),
         x: vecf64!(),
@@ -133,32 +132,12 @@ impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
         is_dirty: true,
         lu: LUMatrix::INIT,
         sample_rate: 48e3,
-        // t_recip_2: {
-        //     let t = 1.0 / 48e3;
-        //     2.0 / t
-        // },
 
         m_samples: 0,
         converged: 0,
         diverged: 0,
         failed: 0,
     };
-
-    #[inline(always)]
-    pub fn lu_decompose(&mut self) -> bool {
-        self.lu.decompose(&self.a)
-        // self.lu = self.a.lu_factor();
-        // if self.lu.is_singular(1e-12) {
-        //     return false;
-        // }
-        // true
-    }
-
-    #[inline(always)]
-    pub fn lu_solve_residual(&self, residual: &VecF64<M>, x: &mut VecF64<M>) {
-        self.lu.solve_in_place(residual, x);
-        // *delta = self.lu.solve(residual)
-    }
 
     pub fn reset_stats(&mut self) {
         self.m_samples = 0;
@@ -169,7 +148,6 @@ impl<const NS: usize, const VS: usize, const M: usize> MnaSolver<NS, VS, M> {
 
     pub fn print_stats(&self, name: &str) {
         println!("--- Stats of {name} ---");
-        println!(" > m_samples : {}", self.m_samples);
         println!(" > converged : {} => {:.2} %", self.converged, 100.0 * self.converged as f64 / self.m_samples as f64);
         println!(" > diverged  : {} => {:.2} %", self.diverged, 100.0 * self.diverged as f64 / self.m_samples as f64);
         println!(" > failed    : {} => {:.2} %", self.failed, 100.0 * self.failed as f64 / self.m_samples as f64);

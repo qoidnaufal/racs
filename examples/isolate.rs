@@ -9,7 +9,7 @@ fn main() {
     v1a.set_sample_rate(48e3); v1b.set_sample_rate(48e3);
     v2b.set_sample_rate(48e3); v2a.set_sample_rate(48e3);
 
-    let file_path = "./assets/input0.wav";
+    let file_path = "./assets/input4.wav";
     println!("--- WORKING: {} ---", file_path);
 
     let now = std::time::Instant::now();
@@ -54,6 +54,7 @@ fn main() {
             println!("v2b_min: {v2b_min:.2}\nv2b_max: {v2b_max:.2}\n");
             println!("v2a_min: {v2a_min:.2}\nv2a_max: {v2a_max:.2}\n");
 
+            println!("samples: {}", v1a.mna.m_samples);
             println!("time taken: {end:?}");
 
             let time_per_sample = end.div_f64(v1a.mna.m_samples as f64);

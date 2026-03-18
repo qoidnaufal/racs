@@ -1,7 +1,7 @@
 #[macro_export]
 macro_rules! sub_circuit {
     ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
-        pub type $name = SubCircuit<$inner, $ns, $vs, { $ns + $vs }>;
+        pub type $name = SubCircuit<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
     };
 }
 
@@ -11,24 +11,13 @@ macro_rules! mat {
         Matrix::ZERO
     };
     ($n:literal) => {{
-        Matrix::<$n>::ZERO
+        Matrix::<$n, { $n * $n }>::ZERO
     }};
     ($n:literal => $($val:literal),* $(,)?) => {{
-        let mut this = Matrix::<$n>::ZERO;
-        let arr: &[f64; $n * $n] = &[$($val as f64),*];
-        let mut i = 0;
-        while i < $n {
-            let mut j = 0;
-            while j < $n {
-                this.data[i][j] = arr[i * $n + j];
-                j += 1;
-            }
-            i += 1;
-        }
-        this
+        Matrix::<$n, { $n * $n }> { data: [$($val as f64),*] }
     }};
     ($n:literal => $arr:expr) => {{
-        Matrix::<$n>::from_flat(&$arr)
+        Matrix::<$n, { $n * $n }> { data: $arr }
     }}
 }
 

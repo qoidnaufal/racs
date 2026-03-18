@@ -13,7 +13,7 @@ macro_rules! impl_vec {
         }
 
         impl<const N: usize> $name<N> {
-            pub const ZERO: Self = Self { data: [0 as $ty; N] };
+            pub const ZERO: Self = Self { data: unsafe { core::mem::zeroed::<[$ty; N]>() } };
 
             #[inline(always)]
             pub fn sequential() -> Self {
@@ -34,12 +34,12 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             pub fn iter(&self) -> core::slice::Iter<'_, $ty> {
-                self.data.iter()
+                self.data[..N].iter()
             }
 
             #[inline(always)]
             pub fn iter_mut(&mut self) -> core::slice::IterMut<'_, $ty> {
-                self.data.iter_mut()
+                self.data[..N].iter_mut()
             }
 
             #[inline(always)]
@@ -60,30 +60,18 @@ macro_rules! impl_vec {
             }
         }
 
-        impl<const N: usize> core::ops::Index<usize> for $name<N> {
-            type Output = $ty;
-
-            #[inline(always)]
-            fn index(&self, index: usize) -> &Self::Output {
-                unsafe { self.data.get_unchecked(index) }
-            }
-        }
-
-        impl<const N: usize> core::ops::IndexMut<usize> for $name<N> {
-            #[inline(always)]
-            fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-                unsafe { self.data.get_unchecked_mut(index) }
-            }
-        }
-
         impl<const N: usize> core::ops::Mul<Self> for $name<N> {
             type Output = $ty;
 
             #[inline(always)]
             fn mul(self, rhs: Self) -> Self::Output {
-                self.iter().zip(&rhs)
-                    .map(|(a, b)| a * b)
-                    .sum()
+                let mut out = 0 as $ty;
+                unsafe {
+                    let a = self.data.as_ptr();
+                    let b = rhs.data.as_ptr();
+                    for i in 0..N { out += *a.add(i) * *b.add(i) }
+                }
+                out
             }
         }
 
@@ -92,9 +80,13 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: $name<N>) -> Self::Output {
-                self.iter().zip(&rhs)
-                    .map(|(a, b)| a * b)
-                    .sum()
+                let mut out = 0 as $ty;
+                unsafe {
+                    let a = self.data.as_ptr();
+                    let b = rhs.data.as_ptr();
+                    for i in 0..N { out += *a.add(i) * *b.add(i) }
+                }
+                out
             }
         }
 
@@ -103,9 +95,13 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: Self) -> Self::Output {
-                self.iter().zip(rhs)
-                    .map(|(a, b)| a * b)
-                    .sum()
+                let mut out = 0 as $ty;
+                unsafe {
+                    let a = self.data.as_ptr();
+                    let b = rhs.data.as_ptr();
+                    for i in 0..N { out += *a.add(i) * *b.add(i) }
+                }
+                out
             }
         }
 
@@ -114,9 +110,13 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: [$ty; N]) -> Self::Output {
-                self.iter().zip(&rhs)
-                    .map(|(a, b)| a * b)
-                    .sum()
+                let mut out = 0 as $ty;
+                unsafe {
+                    let a = self.data.as_ptr();
+                    let b = rhs.as_ptr();
+                    for i in 0..N { out += *a.add(i) * *b.add(i) }
+                }
+                out
             }
         }
 
@@ -163,17 +163,12 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn sub(mut self, rhs: Self) -> Self::Output {
-                self.iter_mut().zip(&rhs)
-                    .for_each(|(a, b)| *a -= b);
+                unsafe {
+                    let a = self.data.as_mut_ptr();
+                    let b = rhs.data.as_ptr();
+                    for i in 0..N { *a.add(i) -= *b.add(i) }
+                }
                 self
-            }
-        }
-
-        impl<const N: usize> core::fmt::Debug for $name<N> {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.debug_list()
-                    .entries(self)
-                    .finish()
             }
         }
 
@@ -187,6 +182,16 @@ macro_rules! impl_vec {
             }
         }
 
+        impl<'a, const N: usize> IntoIterator for &'a mut $name<N> {
+            type Item = &'a mut $ty;
+            type IntoIter = core::slice::IterMut<'a, $ty>;
+
+            #[inline(always)]
+            fn into_iter(self) -> Self::IntoIter {
+                self.iter_mut()
+            }
+        }
+
         impl<const N: usize> FromIterator<$ty> for $name<N> {
             #[inline(always)]
             fn from_iter<T: IntoIterator<Item = $ty>>(iter: T) -> Self {
@@ -196,9 +201,35 @@ macro_rules! impl_vec {
                 this
             }
         }
+
+        // --- Index operations ---
+
+        impl<const N: usize> core::ops::Index<usize> for $name<N> {
+            type Output = $ty;
+
+            #[inline(always)]
+            fn index(&self, index: usize) -> &Self::Output {
+                unsafe { &*self.data.as_ptr().add(index) }
+            }
+        }
+
+        impl<const N: usize> core::ops::IndexMut<usize> for $name<N> {
+            #[inline(always)]
+            fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+                unsafe { &mut *self.data.as_mut_ptr().add(index) }
+            }
+        }
+
+        // --- Debug ---
+
+        impl<const N: usize> core::fmt::Debug for $name<N> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.debug_list().entries(self).finish()
+            }
+        }
     };
 }
 
-// impl_vec!(VecF32 => f32 => 16);
+// impl_vec!(VecF32 => f32 => 16)
 impl_vec!(VecF64 => f64 => 32);
 impl_vec!(VecU => usize => 32);
