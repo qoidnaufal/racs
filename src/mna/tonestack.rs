@@ -49,6 +49,7 @@ pub trait ToneStack<const NS: usize, const VS: usize, const M: usize> {
     fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode);
     fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64;
 
+    #[inline(always)]
     fn calculate_residual_norm(
         &self,
         mna: &mut MnaSolver<NS, VS, M>,
@@ -64,7 +65,9 @@ pub trait ToneStack<const NS: usize, const VS: usize, const M: usize> {
         residual.iter().map(|val| val.powi(2)).sum()
     }
 
-    fn solve_non_linear_adaptive_line_search(&self, mna: &mut MnaSolver<NS, VS, M>, input: f64) {
+    /// non-linear adpative line search
+    #[inline(always)]
+    fn solve(&self, mna: &mut MnaSolver<NS, VS, M>, input: f64) {
         mna.m_samples += 1;
 
         if mna.is_dirty {
@@ -78,7 +81,7 @@ pub trait ToneStack<const NS: usize, const VS: usize, const M: usize> {
 
         for i in 0..MAX_ITER {
             // --- Step 1: adaptive Jacobian update ---
-
+            // 
             if recompute_jacobian || (i > 0 && i % JACOBIAN_REFRESH_INTERVAL == 0) {
                 mna.a = mna.a_linear;
                 mna.b = mna.b_linear;
@@ -99,34 +102,25 @@ pub trait ToneStack<const NS: usize, const VS: usize, const M: usize> {
             }
 
             // --- Step 2 ---
-
-            let mut residual = vecf64!();
-
-            residual.iter_mut()
-                .zip(mna.b.iter())
-                .zip(mna.a.iter())
-                .for_each(|((res, b), a)| {
-                    let sum = a.iter().zip(mna.x.iter())
-                        .map(|(r, factor)| r * factor)
-                        .sum::<f64>();
-                    *res = sum - b
-                });
+            // 
+            let residual = mna.a.iter()
+                .zip(&mna.b)
+                .map(|(a, b)| a * mna.x - b)
+                .collect::<VecF64<M>>();
 
             let initial_error_sq = residual.iter().map(|val| val.powi(2)).sum();
-
-            let mut delta_x = vecf64!();
-            mna.lu.solve_in_place(&residual, &mut delta_x);
+            let delta_x = mna.lu.solve(&residual);
 
             // --- Step 3: Backtracking line search ---
-
+            // 
             let mut scale = 1f64;
             let mut next_x = vecf64!();
 
             for j in 0..5 {
                 next_x.iter_mut()
-                    .zip(mna.x.iter()
-                    .zip(delta_x.iter()))
-                    .for_each(|(nx, (x, dx))| *nx = x - scale * dx);
+                    .zip(&mna.x)
+                    .zip(&delta_x)
+                    .for_each(|((nx, x), dx)| *nx = x - scale * dx);
                 let new_error_sq = self.calculate_residual_norm(mna, input, &next_x);
                 if new_error_sq < initial_error_sq { break }
                 scale *= 0.5;
@@ -134,9 +128,9 @@ pub trait ToneStack<const NS: usize, const VS: usize, const M: usize> {
             }
 
             // --- Step 4: Check final convergence ---
-
-            let delta_norm_sq: f64 = (next_x - mna.x).map(|val| val.powi(2)).iter().sum();
-            let x_norm_sq: f64 = next_x.map(|val| val.powi(2)).iter().sum();
+            // 
+            let delta_norm_sq: f64 = (next_x - mna.x).iter().map(|val| val.powi(2)).sum();
+            let x_norm_sq: f64 = next_x.iter().map(|val| val.powi(2)).sum();
 
             mna.x = next_x;
 

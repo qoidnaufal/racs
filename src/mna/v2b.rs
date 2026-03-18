@@ -21,6 +21,7 @@ const M: usize = NS + VS;
 const VC2: f64 = 410.0;
 
 crate::sub_circuit!(V2BStage, V2B, 8, 2);
+// TODO: create a vec4
 
 pub struct V2B {
     pub r12 : f64, pub r13 : f64,
@@ -29,6 +30,12 @@ pub struct V2B {
     pub r103: f64, pub r105: f64,
 
     pub c9: f64,
+
+    // State variables for capacitors (z-domain history)
+    // [0] c9   plate coupling  V_P001 - V_N021
+    // [1] Cgk  grid(V_N002)  - cathode(V_N036)
+    // [2] Cag  plate(V_N021) - grid(V_N002)
+    // [3] Cak  plate(V_N021) - cathode(V_N036)
     pub cap_z_state: f64,
 }
 
@@ -63,19 +70,30 @@ impl ToneStack<NS, VS, M> for V2B {
         mna.stamp_resistor_linear(V_N023, GND,    self.r103);
 
         mna.stamp_capacitor_a(V_P001, V_N021, self.c9);
+
+        
+        // // Triode parasitic capacitances: plate=V_N021, grid=V_N002, cathode=V_N036
+        // mna.stamp_capacitor_a(V_N002, V_N036, Triode::CGK); // Cgk
+        // mna.stamp_capacitor_a(V_N021, V_N002, Triode::CAG); // Cag
+        // mna.stamp_capacitor_a(V_N021, V_N036, Triode::CAK); // Cak
     }
 
     #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state);
+
+        // // Triode parasitic history currents
+        // mna.stamp_capacitor_b(V_N002, V_N036, self.cap_z_state[1]); // Cgk
+        // mna.stamp_capacitor_b(V_N021, V_N002, self.cap_z_state[2]); // Cag
+        // mna.stamp_capacitor_b(V_N021, V_N036, self.cap_z_state[3]); // Cak
     }
 
     #[inline(always)]
     fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M>, mode: StampMode) {
         let v_p = x[V_N021] - x[V_N036];
         let v_g = x[V_N002] - x[V_N036];
-        let ts = Triode::calculate(v_p, v_g);
+        let ts = Triode::ehx(v_p, v_g);
 
         let i_p_lin = ts.ip - ts.g_p * v_p - ts.g_g * v_g;
         mna.stamp_current_source(V_N021, V_N036, i_p_lin);
@@ -94,8 +112,18 @@ impl ToneStack<NS, VS, M> for V2B {
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaSolver<NS, VS, M>, v_in: f64) -> f64 {
-        self.solve_non_linear_adaptive_line_search(mna, v_in);
+        self.solve(mna, v_in);
+
+        // TODO: remove this with the codes below
         mna.update_capacitor_state(mna.x[V_P001], mna.x[V_N021], self.c9, &mut self.cap_z_state);
+        
+        // // Circuit capacitor state update
+        // mna.update_capacitor_state(mna.x[V_P001], mna.x[V_N021], self.c9, &mut self.cap_z_state[0]);
+
+        // // Triode parasitic capacitance state updates
+        // mna.update_capacitor_state(mna.x[V_N002], mna.x[V_N036], Triode::CGK, &mut self.cap_z_state[1]); // Cgk
+        // mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N002], Triode::CAG, &mut self.cap_z_state[2]); // Cag
+        // mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N036], Triode::CAK, &mut self.cap_z_state[3]); // Cak
 
         mna.x[V_N023]
     }

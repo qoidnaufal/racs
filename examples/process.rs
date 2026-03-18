@@ -24,7 +24,7 @@ fn main() {
     let now = std::time::Instant::now();
     let mut min = 1.0;
     let mut max = -1.0;
-    match process_wav_file(
+    match wav::process_wav_file(
         input_path, output_path, |v_in, pct| {
             let out = p.process(v_in);
             if out > max { max = out }

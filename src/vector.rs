@@ -47,7 +47,7 @@ macro_rules! impl_vec {
                 let mut out = Self::ZERO;
                 out.iter_mut()
                     .zip(&self.data)
-                    .for_each(|(val, src)| *val = *src * rhs);
+                    .for_each(|(val, src)| *val = src * rhs);
                 out
             }
         }
@@ -81,8 +81,30 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: Self) -> Self::Output {
-                self.iter().zip(rhs.iter())
-                    .map(|(a, b)| *a * *b)
+                self.iter().zip(&rhs)
+                    .map(|(a, b)| a * b)
+                    .sum()
+            }
+        }
+
+        impl<'a, const N: usize> core::ops::Mul<$name<N>> for &'a $name<N> {
+            type Output = $ty;
+
+            #[inline(always)]
+            fn mul(self, rhs: $name<N>) -> Self::Output {
+                self.iter().zip(&rhs)
+                    .map(|(a, b)| a * b)
+                    .sum()
+            }
+        }
+
+        impl<'a, const N: usize> core::ops::Mul<Self> for &'a $name<N> {
+            type Output = $ty;
+
+            #[inline(always)]
+            fn mul(self, rhs: Self) -> Self::Output {
+                self.iter().zip(rhs)
+                    .map(|(a, b)| a * b)
                     .sum()
             }
         }
@@ -92,8 +114,8 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: [$ty; N]) -> Self::Output {
-                self.iter().zip(rhs.iter())
-                    .map(|(a, b)| *a * b)
+                self.iter().zip(&rhs)
+                    .map(|(a, b)| a * b)
                     .sum()
             }
         }
@@ -103,8 +125,8 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn add(mut self, rhs: Self) -> Self::Output {
-                self.iter_mut().zip(rhs.iter())
-                    .for_each(|(a, b)| *a += *b);
+                self.iter_mut().zip(&rhs)
+                    .for_each(|(a, b)| *a += b);
                 self
             }
         }
@@ -112,8 +134,8 @@ macro_rules! impl_vec {
         impl<const N: usize> core::ops::AddAssign<Self> for $name<N> {
             #[inline(always)]
             fn add_assign(&mut self, rhs: Self) {
-                self.iter_mut().zip(rhs.iter())
-                    .for_each(|(a, b)| *a += *b);
+                self.iter_mut().zip(&rhs)
+                    .for_each(|(a, b)| *a += b);
             }
         }
 
@@ -122,8 +144,8 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn add(mut self, rhs: &Self) -> Self::Output {
-                self.iter_mut().zip(rhs.iter())
-                    .for_each(|(a, b)| *a += *b);
+                self.iter_mut().zip(rhs)
+                    .for_each(|(a, b)| *a += b);
                 self
             }
         }
@@ -131,8 +153,8 @@ macro_rules! impl_vec {
         impl<const N: usize> core::ops::AddAssign<&Self> for $name<N> {
             #[inline(always)]
             fn add_assign(&mut self, rhs: &Self) {
-                self.iter_mut().zip(rhs.iter())
-                    .for_each(|(a, b)| *a += *b);
+                self.iter_mut().zip(rhs)
+                    .for_each(|(a, b)| *a += b);
             }
         }
 
@@ -141,8 +163,8 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn sub(mut self, rhs: Self) -> Self::Output {
-                self.iter_mut().zip(rhs.iter())
-                    .for_each(|(a, b)| *a -= *b);
+                self.iter_mut().zip(&rhs)
+                    .for_each(|(a, b)| *a -= b);
                 self
             }
         }
@@ -150,7 +172,7 @@ macro_rules! impl_vec {
         impl<const N: usize> core::fmt::Debug for $name<N> {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 f.debug_list()
-                    .entries(self.iter())
+                    .entries(self)
                     .finish()
             }
         }
@@ -159,8 +181,19 @@ macro_rules! impl_vec {
             type Item = &'a $ty;
             type IntoIter = core::slice::Iter<'a, $ty>;
 
+            #[inline(always)]
             fn into_iter(self) -> Self::IntoIter {
                 self.iter()
+            }
+        }
+
+        impl<const N: usize> FromIterator<$ty> for $name<N> {
+            #[inline(always)]
+            fn from_iter<T: IntoIterator<Item = $ty>>(iter: T) -> Self {
+                let mut this = Self::ZERO;
+                this.iter_mut().zip(iter)
+                    .for_each(|(a, b)| *a = b);
+                this
             }
         }
     };

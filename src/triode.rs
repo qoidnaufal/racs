@@ -36,12 +36,34 @@ pub mod rsd {
     pub const IG0: f64 = 8.025e-8; // additional constant
 }
 
-pub mod dempwolf_zolzer {
-    use super::State;
-    use super::rsd::*;
+pub const CGK: f64 = 2.3e-12;  // grid-cathode parasitic capacitances
+pub const CAG: f64 = 2.4e-12;  // plate-grid parasitic capacitances
+pub const CAK: f64 = 0.9e-12;  // plate-cathode parasitic capacitances
 
+pub struct State {
+    /// Plate current -> rhs current source
+    pub ip:   f64,
+
+    /// Grid current -> rhs current source
+    pub ig:   f64,
+
+    /// Plate conductance (dIp / dVp) -> [A] matrix stamp
+    pub g_p:  f64,
+
+    /// Transconductance (dIp / dVg)  -> [A] matrix stamp
+    pub g_g:  f64,
+
+    /// Grid conductance (dIg / dVg)  -> [A] matrix stamp
+    pub g_ig: f64,
+}
+
+pub struct Triode {}
+
+impl Triode {
     #[inline(always)]
-    pub fn calculate(v_p: f64, v_g: f64) -> State {
+    pub fn rsd(v_p: f64, v_g: f64) -> State {
+        use rsd::*;
+
         // --- Cathode current ---
         //
         // V_eff_arg = C * (Vp/mu + Vg)
@@ -106,7 +128,8 @@ pub mod dempwolf_zolzer {
 
         // g_g = dIp/dVg = dIk/dVg - dIg/dVg
         let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
-        else if vg_eff_arg < -50.0 { 0.0 } else {
+        else if vg_eff_arg < -50.0 { 0.0 }
+        else {
             let e = vg_eff_arg.exp();
             e / (1.0 + e)
         };
@@ -125,42 +148,133 @@ pub mod dempwolf_zolzer {
         State { ip, ig, g_p, g_g, g_ig }
     }
 
-    // The v_eff / ln1p_exp trick in the derivative avoids computing an extra powf(E-1)
-    // 
-    // since:
-    //          v_eff = (ln1p_exp/C)^E
-    // we get:
-    //         (ln1p_exp/C)^(E-1) = v_eff / (ln1p_exp/C)
-    //                            = C * v_eff / ln1p_exp,
-    // 
-    // absorbing the 1/C factor cleanly.
-    //
-    // Same trick applies to vg_eff / ln1p_exp_g for the grid derivative.
-    // Note that:
-    //           g_g = dIp/dVg
-    //               = dIk/dVg - dIg/dVg
-    //
-    // since Ip = Ik - Ig and both depend on Vg, their derivatives subtract.
-    // This means g_g can theoretically go negative
-    // if grid conduction is very strong relative to the transconductance,
-    // which is physically correct but worth guarding against with the max(1e-12).
-}
+// The v_eff / ln1p_exp trick in the derivative avoids computing an extra powf(E-1)
+// 
+// since:
+//          v_eff = (ln1p_exp/C)^E
+// we get:
+//         (ln1p_exp/C)^(E-1) = v_eff / (ln1p_exp/C)
+//                            = C * v_eff / ln1p_exp,
+// 
+// absorbing the 1/C factor cleanly.
+//
+// Same trick applies to vg_eff / ln1p_exp_g for the grid derivative.
+// Note that:
+//           g_g = dIp/dVg
+//               = dIk/dVg - dIg/dVg
+//
+// since Ip = Ik - Ig and both depend on Vg, their derivatives subtract.
+// This means g_g can theoretically go negative
+// if grid conduction is very strong relative to the transconductance,
+// which is physically correct but worth guarding against with the max(1e-12).
 
-pub struct State {
-    /// Plate current -> rhs current source
-    pub ip:   f64,
+    #[inline(always)]
+    pub fn ehx(v_p: f64, v_g: f64) -> State {
+        use ehx::*;
 
-    /// Grid current -> rhs current source
-    pub ig:   f64,
+        // --- Cathode current ---
+        //
+        // V_eff_arg = C * (Vp/mu + Vg)
+        // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y
 
-    /// Plate conductance (dIp / dVp) -> [A] matrix stamp
-    pub g_p:  f64,
+        let v_eff_arg = C * (v_p / MU + v_g);
 
-    /// Transconductance (dIp / dVg)  -> [A] matrix stamp
-    pub g_g:  f64,
+        let ln1p_exp = if v_eff_arg > 50.0 { v_eff_arg }
+        else if v_eff_arg < -50.0 { 0.0 }
+        else { v_eff_arg.exp().ln_1p() };
 
-    /// Grid conductance (dIg / dVg)  -> [A] matrix stamp
-    pub g_ig: f64,
+        let v_eff = (ln1p_exp / C).powf(Y);
+        let i_k = G * v_eff;
+
+        // --- Grid current ---
+        //
+        // Vg_eff_arg = CG * Vg
+        // Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
+
+        let vg_eff_arg = CG * v_g;
+
+        let ln1p_exp_g = if vg_eff_arg > 50.0 { vg_eff_arg }
+        else if vg_eff_arg < -50.0 { 0.0 }
+        else { vg_eff_arg.exp().ln_1p() };
+
+        let vg_eff = (ln1p_exp_g / CG).powf(E);
+        let ig = GG * vg_eff + IG0;
+
+        // --- Plate current ---
+
+        let ip = i_k - ig;
+
+        // --- Derivatives ---
+        //
+        // Let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)
+        // Let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)
+        //
+        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ
+        //                = G * Y * v_eff / s   * σ          ← avoids extra pow
+        //
+        // Chain rule:
+        //             dV_eff_arg/dVp = C/mu
+        //             dV_eff_arg/dVg = C
+
+        let sigma = if v_eff_arg > 50.0 { 1.0 }
+        else if v_eff_arg < -50.0 { 0.0 }
+        else {
+            let e = v_eff_arg.exp();
+            e / (1.0 + e)
+        };
+
+        // dIk/dV_eff_arg — guard against ln1p_exp == 0 (deep cutoff)
+        let dik_d_veff_arg = if ln1p_exp > 0.0 {
+            G * Y * (v_eff / ln1p_exp) * sigma
+        } else {
+            0.0
+        };
+
+        // g_p = dIp/dVp = dIk/dVp  (Ig doesn't depend on Vp)
+        //     = dIk/dV_eff_arg * C/mu
+        let g_p = (dik_d_veff_arg * C / MU).max(1e-12); // TODO: remove max(1e-12)
+
+        // g_g = dIp/dVg = dIk/dVg - dIg/dVg
+        let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
+        else if vg_eff_arg < -50.0 { 0.0 }
+        else {
+            let e = vg_eff_arg.exp();
+            e / (1.0 + e)
+        };
+
+        let dig_dvg = if ln1p_exp_g > 0.0 {
+            // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
+            GG * E * (vg_eff / ln1p_exp_g) * sigma_g
+        } else {
+            0.0
+        };
+
+        let dik_dvg = dik_d_veff_arg * C;
+        let g_g  = (dik_dvg - dig_dvg).max(1e-12); // TODO: make this max(0.0)
+        let g_ig = dig_dvg.max(1e-12); // TODO: remove max(1e-12)
+
+        State { ip, ig, g_p, g_g, g_ig }
+    }
+
+// The v_eff / ln1p_exp trick in the derivative avoids computing an extra powf(E-1)
+// 
+// since:
+//          v_eff = (ln1p_exp/C)^E
+// we get:
+//         (ln1p_exp/C)^(E-1) = v_eff / (ln1p_exp/C)
+//                            = C * v_eff / ln1p_exp,
+// 
+// absorbing the 1/C factor cleanly.
+//
+// Same trick applies to vg_eff / ln1p_exp_g for the grid derivative.
+// Note that:
+//           g_g = dIp/dVg
+//               = dIk/dVg - dIg/dVg
+//
+// since Ip = Ik - Ig and both depend on Vg, their derivatives subtract.
+// This means g_g can theoretically go negative
+// if grid conduction is very strong relative to the transconductance,
+// which is physically correct but worth guarding against with the max(1e-12).
 }
 
 // pub struct State2 {
@@ -170,114 +284,6 @@ pub struct State {
 //     pub g_g:  [f64; 2],
 //     pub g_ig: [f64; 2],
 // }
-
-pub struct Triode {}
-
-impl Triode {
-    #[inline(always)]
-    pub fn calculate(v_p: f64, v_g: f64) -> State {
-        dempwolf_zolzer::calculate(v_p, v_g)
-    }
-
-    // #[inline(always)]
-    // pub fn calculate2(v_p: [f64; 2], v_g: [f64; 2]) -> State2 {
-    //     use rsd::*;
-
-    //     let g  = [G; 2];
-    //     let mu = [MU; 2];
-    //     let gamma  = [Y; 2];
-    //     let c  = [C; 2];
-
-    //     let gg = [GG; 2];
-    //     let xi  = [E; 2];
-    //     let cg = [CG; 2];
-    //     let ig0 = [IG0; 2];
-        
-    //     // ── Cathode current ───────────────────────────────────────────────────
-
-    //     let v_eff_arg = C * (v_p / MU + v_g);
-
-    //     let ln1p_exp = if v_eff_arg > -50.0 {
-    //         v_eff_arg.exp().ln_1p()
-    //     } else {
-    //         0.0
-    //     };
-
-    //     let v_eff = (ln1p_exp / C).powf(Y);
-    //     let i_k = G * v_eff;
-
-    //     // ── Grid current ──────────────────────────────────────────────────────
-
-    //     let vg_eff_arg = CG * v_g;
-
-    //     let ln1p_exp_g = if vg_eff_arg > -50.0 {
-    //         vg_eff_arg.exp().ln_1p()
-    //     } else {
-    //         0.0
-    //     };
-
-    //     let vg_eff = (ln1p_exp_g / CG).powf(E);
-    //     let ig = GG * vg_eff + IG0;
-
-    //     // ── Plate current ─────────────────────────────────────────────────────
-
-    //     let ip = i_k - ig;
-
-    //     // ── Derivatives ───────────────────────────────────────────────────────
-
-    //     let sigma = if v_eff_arg > -50.0 {
-    //         let e = v_eff_arg.exp();
-    //         e / (1.0 + e)
-    //     } else {
-    //         0.0
-    //     };
-
-    //     let dik_d_veff_arg = if ln1p_exp > 0.0 {
-    //         G * Y * (v_eff / ln1p_exp) * sigma
-    //     } else {
-    //         0.0
-    //     };
-
-    //     let g_p = (dik_d_veff_arg * C / MU).max(1e-12);
-
-    //     let sigma_g = if vg_eff_arg > -50.0 {
-    //         let e = vg_eff_arg.exp();
-    //         e / (1.0 + e)
-    //     } else {
-    //         0.0
-    //     };
-
-    //     let dig_dvg = if ln1p_exp_g > 0.0 {
-    //         GG * E * (vg_eff / ln1p_exp_g) * sigma_g
-    //     } else {
-    //         0.0
-    //     };
-
-    //     let dik_dvg = dik_d_veff_arg * C;
-    //     let g_g  = (dik_dvg - dig_dvg).max(1e-12);
-    //     let g_ig = dig_dvg.max(1e-12);
-
-    //     todo!()
-    // }
-}
-
-// A few things worth noting:
-// 
-// The ln1p_exp overflow guard is important
-// e1_exp_arg can exceed 700 for large plate voltages, causing exp() to return inf.
-// The > 50.0 threshold switches to the asymptotic ln(1+exp(x)) ≈ x well before overflow,
-// with error < 1e-22 at that point.
-// 
-// common_term1 is the logistic sigmoid σ(e1_exp_arg)
-// it appears in both de1_dvp and de1_dvg because both derivatives,
-// share the chain rule factor coming through ln(1+exp(·)).
-// 
-// common_term2 is clamped to zero when e1 ≤ 0 — this is the max(E1, 0) subexpression.
-// When the triode is cut off, dIp/dE1 = 0 so both g_p and g_g correctly collapse,
-// to their floor values rather than producing a spurious nonzero derivative from the clamped region.
-// 
-// The grid conduction threshold VCT = 0.5V matches Dempwolf-Zölzer's corrected model
-// some implementations use 0.6V, check which version you're targeting.
 
 // pub mod simd {
 //     use core::arch::aarch64::*;

@@ -39,15 +39,6 @@ impl<const N: usize> Matrix<N> {
     };
 
     #[inline(always)]
-    pub fn identity() -> Self {
-        let mut m = Self::ZERO;
-        for i in 0..N {
-            m.data[i][i] = 1.0;
-        }
-        m
-    }
-
-    #[inline(always)]
     pub fn from_flat(src: &[f64]) -> Self {
         debug_assert_eq!(src.len(), N * N, "from_flat: expected N*N elements");
         let mut m = Self::ZERO;
@@ -107,14 +98,14 @@ impl<const N: usize> LUMatrix<N> {
         for i in 0..N {
             // ── find pivot in column k at or below diagonal ──
             // let mut max_val = unsafe { self.lu[i].get_unchecked(i).abs() };
-            let mut max_val = 0.0;
+            let mut max_val = self.lu[i][i].abs();
             let mut max_row = i;
 
-            for k in i..N {
-                let v = self.lu[k][i].abs();
+            for j in i + 1..N {
+                let v = self.lu[j][i].abs();
                 if v > max_val {
                     max_val = v;
-                    max_row = k;
+                    max_row = j;
                 }
             }
 
@@ -191,7 +182,7 @@ impl<const N: usize> LUMatrix<N> {
 
                 row.data[k + 1..N].iter_mut()
                     .zip(&pivot_row.data[k + 1..N])
-                    .for_each(|(dst, src)| *dst -= factor * *src);
+                    .for_each(|(dst, src)| *dst -= factor * src);
             }
         }
 
@@ -205,10 +196,8 @@ impl<const N: usize> LUMatrix<N> {
     /// is constant, or after each Newton step if it changes).
     #[inline(always)]
     pub fn solve(&self, residual: &VecF64<N>) -> VecF64<N> {
-        let mut x = VecF64::ZERO;
-
         // ── apply row permutation to x ──
-        x.iter_mut().zip(self.perm.iter()).for_each(|(dst, i)| *dst = residual[*i]);
+        let mut x = self.perm.iter().map(|i| residual[*i]).collect::<VecF64<N>>();
 
         // ── forward substitution: solve L·y = b ──
         for i in 0..N {
@@ -309,7 +298,7 @@ impl<const N: usize> core::ops::Mul for Matrix<N> {
             for k in 0..N {
                 let aik = row_i[k];
                 dst_i.iter_mut().zip(&rhs[k])
-                    .for_each(|(dst, rk_e)| *dst += aik * *rk_e);
+                    .for_each(|(dst, rk_e)| *dst += aik * rk_e);
             }
         }
         output
@@ -321,13 +310,7 @@ impl<const N: usize> core::ops::Mul<VecF64<N>> for Matrix<N> {
 
     #[inline(always)]
     fn mul(self, rhs: VecF64<N>) -> Self::Output {
-        let mut out = crate::vecf64!();
-        out.iter_mut().zip(&self).for_each(|(dst, a)| {
-            *dst = a.iter().zip(&rhs)
-                .map(|(e_a, e_rhs)| *e_a * *e_rhs)
-                .sum();
-        });
-        out
+        self.iter().map(|v| v * rhs).collect()
     }
 }
 
@@ -336,22 +319,14 @@ impl<const N: usize> core::ops::Mul<&VecF64<N>> for Matrix<N> {
 
     #[inline(always)]
     fn mul(self, rhs: &VecF64<N>) -> Self::Output {
-        let mut out = crate::vecf64!();
-        out.iter_mut().zip(&self).for_each(|(dst, a)| {
-            *dst = a.iter().zip(rhs)
-                .map(|(aa, b)| *aa * *b)
-                .sum();
-        });
-        out
+        self.iter().map(|v| v * rhs).collect()
     }
 }
 
 impl<const N: usize> PartialEq for Matrix<N> {
     #[inline(always)]
     fn eq(&self, other: &Self) -> bool {
-        self.iter().zip(other).all(|(arr_i, arr_j)| {
-            arr_i == arr_j
-        })
+        self.iter().zip(other).all(|(a, b)| a == b)
     }
 }
 

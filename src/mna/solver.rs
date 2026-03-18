@@ -20,11 +20,6 @@ pub struct MnaSolver<const NS: usize, const VS: usize, const M: usize> {
     pub lu: LUMatrix<M>,
     pub sample_rate: f64,
 
-    // --- aditional cached data ---
-
-    /// t = 1/sample_rate; t_recip_2 = 2/t
-    // pub t_recip_2: f64,
-
     // --- debug stats ---
     pub m_samples: usize,
     pub converged: usize,
