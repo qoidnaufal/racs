@@ -2,8 +2,8 @@ use amico::*;
 
 fn main() {
     let sample_rate = 48e3;
-    let input_path = "./assets/input3.wav";
-    let output_path = "./assets/rust3_rsd.wav";
+    let input_path = "./assets/input1.wav";
+    let output_path = "./assets/rust1_rsd.wav";
 
     let mut p = mna::Mark2CP::new();
 

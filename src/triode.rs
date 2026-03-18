@@ -36,10 +36,6 @@ pub mod rsd {
     pub const IG0: f64 = 8.025e-8; // additional constant
 }
 
-pub const CGK: f64 = 2.3e-12;  // grid-cathode parasitic capacitances
-pub const CAG: f64 = 2.4e-12;  // plate-grid parasitic capacitances
-pub const CAK: f64 = 0.9e-12;  // plate-cathode parasitic capacitances
-
 pub struct State {
     /// Plate current -> rhs current source
     pub ip:   f64,
@@ -60,8 +56,12 @@ pub struct State {
 pub struct Triode {}
 
 impl Triode {
+    pub const CGK: f64 = 2.3e-12;  // grid-cathode parasitic capacitances
+    pub const CAG: f64 = 2.4e-12;  // plate-grid parasitic capacitances
+    pub const CAK: f64 = 0.9e-12;  // plate-cathode parasitic capacitances
+
     #[inline(always)]
-    pub fn rsd(v_p: f64, v_g: f64) -> State {
+    pub fn original(v_p: f64, v_g: f64) -> State {
         use rsd::*;
 
         // --- Cathode current ---
@@ -148,28 +148,8 @@ impl Triode {
         State { ip, ig, g_p, g_g, g_ig }
     }
 
-// The v_eff / ln1p_exp trick in the derivative avoids computing an extra powf(E-1)
-// 
-// since:
-//          v_eff = (ln1p_exp/C)^E
-// we get:
-//         (ln1p_exp/C)^(E-1) = v_eff / (ln1p_exp/C)
-//                            = C * v_eff / ln1p_exp,
-// 
-// absorbing the 1/C factor cleanly.
-//
-// Same trick applies to vg_eff / ln1p_exp_g for the grid derivative.
-// Note that:
-//           g_g = dIp/dVg
-//               = dIk/dVg - dIg/dVg
-//
-// since Ip = Ik - Ig and both depend on Vg, their derivatives subtract.
-// This means g_g can theoretically go negative
-// if grid conduction is very strong relative to the transconductance,
-// which is physically correct but worth guarding against with the max(1e-12).
-
     #[inline(always)]
-    pub fn ehx(v_p: f64, v_g: f64) -> State {
+    pub fn calulate(v_p: f64, v_g: f64) -> State {
         use ehx::*;
 
         // --- Cathode current ---
@@ -232,7 +212,7 @@ impl Triode {
 
         // g_p = dIp/dVp = dIk/dVp  (Ig doesn't depend on Vp)
         //     = dIk/dV_eff_arg * C/mu
-        let g_p = (dik_d_veff_arg * C / MU).max(1e-12); // TODO: remove max(1e-12)
+        let g_p = dik_d_veff_arg * C / MU;
 
         // g_g = dIp/dVg = dIk/dVg - dIg/dVg
         let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
@@ -250,8 +230,8 @@ impl Triode {
         };
 
         let dik_dvg = dik_d_veff_arg * C;
-        let g_g  = (dik_dvg - dig_dvg).max(1e-12); // TODO: make this max(0.0)
-        let g_ig = dig_dvg.max(1e-12); // TODO: remove max(1e-12)
+        let g_g  = (dik_dvg - dig_dvg).max(0.0);
+        let g_ig = dig_dvg;
 
         State { ip, ig, g_p, g_g, g_ig }
     }

@@ -21,7 +21,8 @@ const VS: usize = 1;
 const M: usize = NS + VS;
 
 crate::sub_circuit!(V1AStage, V1A, 10, 1);
-crate::create_vec!(f64 => Vec7, 7); // TODO: expand to Vec10
+// crate::create_vec!(f64 => Vec7, 7); // TODO: expand to Vec10
+crate::create_vec!(f64 => Vec10, 10); // TODO: expand to Vec10
 
 pub struct V1A {
     pub r1:   f64,
@@ -49,7 +50,8 @@ pub struct V1A {
     // State variables for capacitors (z-domain history)
     // [0] C1, [1] C2, [2] C3, [3] C4, [4] C5, [5] C6, [6] C13B,
     // [7] Cgk, [8] Cag, [9] Cak
-    pub cap_z_state: Vec7,
+    pub cap_z_state: Vec10,
+    // pub cap_z_state: Vec7,
 }
 
 const VE: f64 = 405.0;
@@ -143,9 +145,9 @@ impl ToneStack<NS, VS, M> for V1A {
         mna.stamp_capacitor_a(V_N020, V_N008, self.c13b);
 
         // Stamp the constant, linear part of the triode parasitic capacitances
-        // mna.stamp_capacitor_a(V_N019, V_N033, crate::triode::CGK); // Cgk: grid-cathode
-        // mna.stamp_capacitor_a(V_N004, V_N019, crate::triode::CAG); // Cag: plate-grid
-        // mna.stamp_capacitor_a(V_N004, V_N033, crate::triode::CAK); // Cak: plate-cathode
+        mna.stamp_capacitor_a(V_N019, V_N033, Triode::CGK); // Cgk: grid-cathode
+        mna.stamp_capacitor_a(V_N004, V_N019, Triode::CAG); // Cag: plate-grid
+        mna.stamp_capacitor_a(V_N004, V_N033, Triode::CAK); // Cak: plate-cathode
     }
 
     #[inline(always)]
@@ -163,9 +165,9 @@ impl ToneStack<NS, VS, M> for V1A {
         mna.stamp_capacitor_b(V_N020, V_N008, self.cap_z_state[6]);   // C13B
 
         // Stamp the dynamic history currents of the triode parasitic capacitances
-        // mna.stamp_capacitor_b(V_N019, V_N033, self.cap_z_state[7]); // Cgk
-        // mna.stamp_capacitor_b(V_N004, V_N019, self.cap_z_state[8]); // Cag
-        // mna.stamp_capacitor_b(V_N004, V_N033, self.cap_z_state[9]); // Cak
+        mna.stamp_capacitor_b(V_N019, V_N033, self.cap_z_state[7]); // Cgk
+        mna.stamp_capacitor_b(V_N004, V_N019, self.cap_z_state[8]); // Cag
+        mna.stamp_capacitor_b(V_N004, V_N033, self.cap_z_state[9]); // Cak
 
     }
 
@@ -175,7 +177,7 @@ impl ToneStack<NS, VS, M> for V1A {
         let v_g = x[V_N019];
         let v_c = x[V_N033];
 
-        let ts = Triode::ehx(v_p - v_c, v_g - v_c);
+        let ts = Triode::calulate(v_p - v_c, v_g - v_c);
 
         let i_p_lin = ts.ip - ts.g_p * (v_p - v_c) - ts.g_g * (v_g - v_c);
         mna.stamp_current_source(V_N004, V_N033, i_p_lin);
@@ -208,9 +210,9 @@ impl ToneStack<NS, VS, M> for V1A {
         mna.update_capacitor_state(mna.x[V_N020], mna.x[V_N008], self.c13b, &mut self.cap_z_state[6]);
 
         // Update history state for triode parasitic capacitances
-        // mna.update_capacitor_state(mna.x[V_N019], mna.x[V_N033], crate::triode::CGK, &mut self.cap_z_state[7]); // Cgk
-        // mna.update_capacitor_state(mna.x[V_N004], mna.x[V_N019], crate::triode::CAG, &mut self.cap_z_state[8]); // Cag
-        // mna.update_capacitor_state(mna.x[V_N004], mna.x[V_N033], crate::triode::CAK, &mut self.cap_z_state[9]); // Cak
+        mna.update_capacitor_state(mna.x[V_N019], mna.x[V_N033], Triode::CGK, &mut self.cap_z_state[7]); // Cgk
+        mna.update_capacitor_state(mna.x[V_N004], mna.x[V_N019], Triode::CAG, &mut self.cap_z_state[8]); // Cag
+        mna.update_capacitor_state(mna.x[V_N004], mna.x[V_N033], Triode::CAK, &mut self.cap_z_state[9]); // Cak
 
         mna.x[V_N020]
     }
