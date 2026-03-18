@@ -66,8 +66,7 @@ pub trait ToneStack<const NS: usize, const VS: usize, const M: usize, const LEN:
 
         mna.a.chunks().zip(&mna.b)
             .for_each(|(row, b)| {
-                let dot = row.iter()
-                    .zip(x_guess)
+                let dot = row.iter().zip(x_guess)
                     .fold(0.0, |acc, (&a, &x)| f64::mul_add(a, x, acc));
                 let d = dot - b;
                 out += d * d;

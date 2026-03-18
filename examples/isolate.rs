@@ -9,7 +9,7 @@ fn main() {
     v1a.set_sample_rate(48e3); v1b.set_sample_rate(48e3);
     v2b.set_sample_rate(48e3); v2a.set_sample_rate(48e3);
 
-    let file_path = "./assets/input4.wav";
+    let file_path = "./assets/input2.wav";
     println!("--- WORKING: {} ---", file_path);
 
     let now = std::time::Instant::now();

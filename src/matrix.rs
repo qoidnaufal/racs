@@ -30,13 +30,19 @@ impl<const N: usize, const LEN: usize> Matrix<N, LEN> {
         debug_assert_eq!(src.len(), LEN, "from_flat: expected N*N elements");
         let mut m = Self::ZERO;
         m.data.copy_from_slice(src);
-        // for i in 0..N {
-        //     let dst = &mut m[i];
-        //     for j in 0..N {
-        //         dst[j] = src[i * N + j]
-        //     }
-        // }
         m
+    }
+
+    #[inline(always)]
+    pub fn get(&self, r: usize, c: usize) -> f64 {
+        let row_offset = r * N;
+        self.data[row_offset + c]
+    }
+
+    #[inline(always)]
+    pub fn get_mut(&mut self, r: usize, c: usize) -> &mut f64 {
+        let row_offset = r * N;
+        &mut self.data[row_offset + c]
     }
 
     #[inline(always)]
@@ -119,7 +125,7 @@ impl<const N: usize, const LEN: usize> LUMatrix<N, LEN> {
                 let factor = row_j[i] * pivot_recip;
                 row_j[i] = factor;
 
-                if factor == 0.0 { continue; }
+                // if factor == 0.0 { continue; }
 
                 for k in 0..len {
                     row_j[k] -= factor * row_i[k]
@@ -140,131 +146,26 @@ impl<const N: usize, const LEN: usize> LUMatrix<N, LEN> {
 
         // --- Forward substitution: L ---
         for i in 0..N {
-            let row_i = &self.lu[i];
+            let row_offset = i * N;
             let mut acc = x[i];
-            // Dot product of L's row and current x
             for j in 0..i {
-                acc -= row_i[j] * x[j];
+                acc -= self.lu.data[row_offset + j] * x[j];
             }
             x[i] = acc;
         }
 
         // --- Back substitution: U ---
         for i in (0..N).rev() {
-            let row_i = &self.lu[i];
+            let row_offset = i * N;
             let mut acc = x[i];
             for j in i + 1..N {
-                acc -= row_i[j] * x[j];
+                acc -= self.lu.data[row_offset + j] * x[j];
             }
-            x[i] = acc * row_i[i].recip();
+            x[i] = acc * self.lu.data[row_offset + i].recip();
         }
 
         x
     }
-
-    // #[inline(always)]
-    // pub fn decompose(&mut self, src: &Matrix<N>) -> bool {
-    //     self.lu = *src;
-    //     self.perm.data = core::array::from_fn(|i| i);
-
-    //     for i in 0..N {
-    //         // ── find pivot in column k at or below diagonal ──
-    //         // let mut max_val = unsafe { self.lu[i].get_unchecked(i).abs() };
-    //         let mut max_val = self.lu[i][i].abs();
-    //         let mut max_row = i;
-
-    //         for j in i + 1..N {
-    //             let v = self.lu[j][i].abs();
-    //             if v > max_val {
-    //                 max_val = v;
-    //                 max_row = j;
-    //             }
-    //         }
-
-    //         if max_val < 1e-12 { return false }
-    //         if max_row != i {
-    //             self.lu.data.swap(max_row, i);
-    //             self.perm.swap(max_row, i);
-    //         }
-
-    //         // ── compute multipliers ──
-    //         let pivot = self.lu[i][i].recip();
-    //         let len = N - i - 1;
-
-    //         for j in i + 1..N {
-    //             let (upper, lower) = self.lu.data.split_at_mut(j);
-    //             let row_j = unsafe { lower.get_unchecked_mut(0) };
-    //             let row_i = unsafe { upper.get_unchecked(i) };
-
-    //             let factor = row_j[i] * pivot;
-    //             row_j[i] = factor;
-
-    //             if factor == 0.0 { continue; }
-
-    //             unsafe {
-    //                 let a = row_j.data.as_mut_ptr().add(i + 1);
-    //                 let b = row_i.data.as_ptr().add(i + 1);
-
-    //                 for k in 0..len {
-    //                     *a.add(k) -= factor * *b.add(k);
-    //                 }
-    //             }
-    //         }
-    //     }
-
-    //     true
-    // }
-
-    // Solve A·x = b.
-    //
-    // Does NOT re-factor. Call `factor()` or `factor_in_place` once per matrix change, then
-    // call `solve()` for each RHS (e.g. each audio sample if the matrix
-    // is constant, or after each Newton step if it changes).
-    // #[inline(always)]
-    // pub fn solve(&self, residual: &VecF64<N>) -> VecF64<N> {
-    //     // ── apply row permutation to x ──
-    //     let mut x = unsafe {
-    //         let mut data: [f64; N] = core::mem::zeroed();
-    //         for i in 0..N {
-    //             *data.get_unchecked_mut(i) = residual[*self.perm.data.get_unchecked(i)];
-    //         }
-    //         VecF64 { data }
-    //     };
-
-    //     // ── forward substitution: solve L·y = b ──
-    //     for i in 0..N {
-    //         let row_i = &self.lu[i];
-    //         let mut acc = x[i];
-    //         for j in 0..i {
-    //             acc -= row_i[j] * x[j];
-    //         }
-    //         x[i] = acc;
-    //     }
-
-    //     // ── back substitution: solve U·x = y ──
-    //     for i in (0..N).rev() {
-    //         let row_i = &self.lu[i];
-    //         let mut acc = x[i];
-    //         for j in i + 1..N {
-    //             acc -= row_i[j] * x[j];
-    //         }
-    //         x[i] = acc * row_i[i].recip();
-    //     }
-
-    //     x
-    // }
-
-    // /// Returns true if the factored U has a zero (or near-zero) diagonal,
-    // /// indicating a singular or poorly conditioned matrix.
-    // #[inline(always)]
-    // pub fn is_singular(&self, tol: f64) -> bool {
-    //     for i in 0..N {
-    //         if self.lu[i][i].abs() <= tol {
-    //             return true;
-    //         }
-    //     }
-    //     false
-    // }
 }
 
 impl<const N: usize, const LEN: usize> core::ops::Index<usize> for Matrix<N, LEN> {
