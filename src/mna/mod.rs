@@ -74,6 +74,7 @@ impl Mark2CP {
         out_v2a
     }
 
+    #[cfg(feature = "stats")]
     pub fn reset_stats(&mut self) {
         self.v1a.mna.reset_stats();
         self.v1b.mna.reset_stats();
@@ -81,6 +82,7 @@ impl Mark2CP {
         self.v2a.mna.reset_stats();
     }
 
+    #[cfg(feature = "stats")]
     pub fn print_stats(&self) {
         self.v1a.mna.print_stats("v1a");
         self.v1b.mna.print_stats("v1b");

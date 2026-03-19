@@ -10,6 +10,14 @@ pub enum StampMode {
     B,
 }
 
+#[cfg(feature = "stats")]
+pub struct Stats {
+    pub m_samples: usize,
+    pub converged: usize,
+    pub diverged: usize,
+    pub failed: usize,
+}
+
 pub struct MnaSolver<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
     pub a: Matrix<M, LEN>,
     pub x: VecF64<M>,
@@ -21,10 +29,12 @@ pub struct MnaSolver<const NS: usize, const VS: usize, const M: usize, const LEN
     pub sample_rate: f64,
 
     // --- debug stats ---
-    pub m_samples: usize,
-    pub converged: usize,
-    pub diverged: usize,
-    pub failed: usize,
+    #[cfg(feature = "stats")]
+    pub stats: Stats
+    // pub m_samples: usize,
+    // pub converged: usize,
+    // pub diverged: usize,
+    // pub failed: usize,
 }
 
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
@@ -133,24 +143,55 @@ MnaSolver<NS, VS, M, LEN> {
         lu: LUMatrix::INIT,
         sample_rate: 48e3,
 
-        m_samples: 0,
-        converged: 0,
-        diverged: 0,
-        failed: 0,
+        #[cfg(feature = "stats")]
+        stats: Stats {
+            m_samples: 0,
+            converged: 0,
+            diverged: 0,
+            failed: 0,
+        }
     };
 
+    #[cfg(feature = "stats")]
+    #[inline(always)]
     pub fn reset_stats(&mut self) {
-        self.m_samples = 0;
-        self.converged = 0;
-        self.diverged = 0;
-        self.failed = 0;
+        self.stats.m_samples = 0;
+        self.stats.converged = 0;
+        self.stats.diverged = 0;
+        self.stats.failed = 0;
     }
 
+    #[cfg(feature = "stats")]
+    #[inline(always)]
+    pub fn add_samples(&mut self) {
+        self.stats.m_samples += 1
+    }
+
+    #[cfg(feature = "stats")]
+    #[inline(always)]
+    pub fn converged(&mut self) {
+        self.stats.converged += 1;
+    }
+
+    #[cfg(feature = "stats")]
+    #[inline(always)]
+    pub fn diverged(&mut self) {
+        self.stats.diverged += 1;
+    }
+
+    #[cfg(feature = "stats")]
+    #[inline(always)]
+    pub fn failed(&mut self) {
+        self.stats.failed += 1;
+    }
+
+    #[cfg(feature = "stats")]
+    #[inline(always)]
     pub fn print_stats(&self, name: &str) {
         println!("--- Stats of {name} ---");
-        println!(" > converged : {} => {:.2} %", self.converged, 100.0 * self.converged as f64 / self.m_samples as f64);
-        println!(" > diverged  : {} => {:.2} %", self.diverged, 100.0 * self.diverged as f64 / self.m_samples as f64);
-        println!(" > failed    : {} => {:.2} %", self.failed, 100.0 * self.failed as f64 / self.m_samples as f64);
+        println!(" > converged : {} => {:.2} %", self.stats.converged, 100.0 * self.stats.converged as f64 / self.stats.m_samples as f64);
+        println!(" > diverged  : {} => {:.2} %", self.stats.diverged, 100.0 * self.stats.diverged as f64 / self.stats.m_samples as f64);
+        println!(" > failed    : {} => {:.2} %", self.stats.failed, 100.0 * self.stats.failed as f64 / self.stats.m_samples as f64);
         println!();
     }
 }

@@ -243,51 +243,107 @@ impl ToneStack<NS, VS, M, LEN> for LeadChannel {
         // --- Stamp V1B ---
         if matches!(mode, StampMode::AB) { // Only stamp A matrix when requested
             mna.stamp_conductance(V_N009, V_N027, ts1b.g_p);
-            let a = &mut mna.a;
-            a[V_N009][V_N020] += ts1b.g_g; a[V_N009][V_N027] -= ts1b.g_g;
-            a[V_N027][V_N020] -= ts1b.g_g; a[V_N027][V_N027] += ts1b.g_g;
+            mna.a.add(V_N009, V_N020, ts1b.g_g); mna.a.sub(V_N009, V_N027, ts1b.g_g);
+            mna.a.sub(V_N027, V_N020, ts1b.g_g); mna.a.add(V_N027, V_N027, ts1b.g_g);
             mna.stamp_conductance(V_N020, V_N027, ts1b.g_ig);
         }
 
         let i_p1b_lin = ts1b.ip
-            - ts1b.g_p * (mna.x[V_N009] - mna.x[V_N027])
-            - ts1b.g_g * (mna.x[V_N020] - mna.x[V_N027]);
+            - ts1b.g_p * (x[V_N009] - x[V_N027])
+            - ts1b.g_g * (x[V_N020] - x[V_N027]);
         mna.stamp_current_source(V_N009, V_N027, i_p1b_lin);
-        let i_g1b_lin = ts1b.ig - ts1b.g_ig * (mna.x[V_N020] - mna.x[V_N027]);
+
+        let i_g1b_lin = ts1b.ig - ts1b.g_ig * (x[V_N020] - x[V_N027]);
         mna.stamp_current_source(V_N020, V_N027, i_g1b_lin);
 
         // --- Stamp V3B ---
         if matches!(mode, StampMode::AB) {
             mna.stamp_conductance(V_N017, V_N035, ts3b.g_p);
-            let a = &mut mna.a;
-            a[V_N017][V_N029] += ts3b.g_g; a[V_N017][V_N035] -= ts3b.g_g;
-            a[V_N035][V_N029] -= ts3b.g_g; a[V_N035][V_N035] += ts3b.g_g;
+            mna.a.add(V_N017, V_N029, ts3b.g_g); mna.a.sub(V_N017, V_N035, ts3b.g_g);
+            mna.a.sub(V_N035, V_N029, ts3b.g_g); mna.a.add(V_N035, V_N035, ts3b.g_g);
             mna.stamp_conductance(V_N029, V_N035, ts3b.g_ig);
         }
 
         let i_p3b_lin = ts3b.ip
-            - ts3b.g_p * (mna.x[V_N017] - mna.x[V_N035])
-            - ts3b.g_g * (mna.x[V_N029] - mna.x[V_N035]);
+            - ts3b.g_p * (x[V_N017] - x[V_N035])
+            - ts3b.g_g * (x[V_N029] - x[V_N035]);
         mna.stamp_current_source(V_N017, V_N035, i_p3b_lin);
-        let i_g3b_lin = ts3b.ig - ts3b.g_ig * (mna.x[V_N029] - mna.x[V_N035]);
+
+        let i_g3b_lin = ts3b.ig - ts3b.g_ig * (x[V_N029] - x[V_N035]);
         mna.stamp_current_source(V_N029, V_N035, i_g3b_lin);
 
         // --- Stamp V4A ---
         if matches!(mode, StampMode::AB) {
             mna.stamp_conductance(V_N025, V_N034, ts4a.g_p);
-            let a = &mut mna.a;
-            a[V_N025][V_N030] += ts4a.g_g; a[V_N025][V_N034] -= ts4a.g_g;
-            a[V_N034][V_N030] -= ts4a.g_g; a[V_N034][V_N034] += ts4a.g_g;
+            mna.a.add(V_N025, V_N030, ts4a.g_g); mna.a.sub(V_N025, V_N034, ts4a.g_g);
+            mna.a.sub(V_N034, V_N030, ts4a.g_g); mna.a.add(V_N034, V_N034, ts4a.g_g);
             mna.stamp_conductance(V_N030, V_N034, ts4a.g_ig);
         }
 
         let i_p4a_lin = ts4a.ip
-            - ts4a.g_p * (mna.x[V_N025] - mna.x[V_N034])
-            - ts4a.g_g * (mna.x[V_N030] - mna.x[V_N034]);
+            - ts4a.g_p * (x[V_N025] - x[V_N034])
+            - ts4a.g_g * (x[V_N030] - x[V_N034]);
         mna.stamp_current_source(V_N025, V_N034, i_p4a_lin);
-        let i_g4a_lin = ts4a.ig - ts4a.g_ig * (mna.x[V_N030] - mna.x[V_N034]);
+
+        let i_g4a_lin = ts4a.ig - ts4a.g_ig * (x[V_N030] - x[V_N034]);
         mna.stamp_current_source(V_N030, V_N034, i_g4a_lin);
     }
+
+    // #[inline(always)]
+    // fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M, LEN>, mode: StampMode) {
+    //     // Calculate the state of each triode ONCE.
+    //     let ts1b = Triode::calulate(x[V_N009] - x[V_N027], x[V_N020] - x[V_N027]);
+    //     let ts3b = Triode::calulate(x[V_N017] - x[V_N035], x[V_N029] - x[V_N035]);
+    //     let ts4a = Triode::calulate(x[V_N025] - x[V_N034], x[V_N030] - x[V_N034]);
+
+    //     // --- Stamp V1B ---
+    //     if matches!(mode, StampMode::AB) { // Only stamp A matrix when requested
+    //         mna.stamp_conductance(V_N009, V_N027, ts1b.g_p);
+    //         let a = &mut mna.a;
+    //         a[V_N009][V_N020] += ts1b.g_g; a[V_N009][V_N027] -= ts1b.g_g;
+    //         a[V_N027][V_N020] -= ts1b.g_g; a[V_N027][V_N027] += ts1b.g_g;
+    //         mna.stamp_conductance(V_N020, V_N027, ts1b.g_ig);
+    //     }
+
+    //     let i_p1b_lin = ts1b.ip
+    //         - ts1b.g_p * (mna.x[V_N009] - mna.x[V_N027])
+    //         - ts1b.g_g * (mna.x[V_N020] - mna.x[V_N027]);
+    //     mna.stamp_current_source(V_N009, V_N027, i_p1b_lin);
+    //     let i_g1b_lin = ts1b.ig - ts1b.g_ig * (mna.x[V_N020] - mna.x[V_N027]);
+    //     mna.stamp_current_source(V_N020, V_N027, i_g1b_lin);
+
+    //     // --- Stamp V3B ---
+    //     if matches!(mode, StampMode::AB) {
+    //         mna.stamp_conductance(V_N017, V_N035, ts3b.g_p);
+    //         let a = &mut mna.a;
+    //         a[V_N017][V_N029] += ts3b.g_g; a[V_N017][V_N035] -= ts3b.g_g;
+    //         a[V_N035][V_N029] -= ts3b.g_g; a[V_N035][V_N035] += ts3b.g_g;
+    //         mna.stamp_conductance(V_N029, V_N035, ts3b.g_ig);
+    //     }
+
+    //     let i_p3b_lin = ts3b.ip
+    //         - ts3b.g_p * (mna.x[V_N017] - mna.x[V_N035])
+    //         - ts3b.g_g * (mna.x[V_N029] - mna.x[V_N035]);
+    //     mna.stamp_current_source(V_N017, V_N035, i_p3b_lin);
+    //     let i_g3b_lin = ts3b.ig - ts3b.g_ig * (mna.x[V_N029] - mna.x[V_N035]);
+    //     mna.stamp_current_source(V_N029, V_N035, i_g3b_lin);
+
+    //     // --- Stamp V4A ---
+    //     if matches!(mode, StampMode::AB) {
+    //         mna.stamp_conductance(V_N025, V_N034, ts4a.g_p);
+    //         let a = &mut mna.a;
+    //         a[V_N025][V_N030] += ts4a.g_g; a[V_N025][V_N034] -= ts4a.g_g;
+    //         a[V_N034][V_N030] -= ts4a.g_g; a[V_N034][V_N034] += ts4a.g_g;
+    //         mna.stamp_conductance(V_N030, V_N034, ts4a.g_ig);
+    //     }
+
+    //     let i_p4a_lin = ts4a.ip
+    //         - ts4a.g_p * (mna.x[V_N025] - mna.x[V_N034])
+    //         - ts4a.g_g * (mna.x[V_N030] - mna.x[V_N034]);
+    //     mna.stamp_current_source(V_N025, V_N034, i_p4a_lin);
+    //     let i_g4a_lin = ts4a.ig - ts4a.g_ig * (mna.x[V_N030] - mna.x[V_N034]);
+    //     mna.stamp_current_source(V_N030, V_N034, i_g4a_lin);
+    // }
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) -> f64 {

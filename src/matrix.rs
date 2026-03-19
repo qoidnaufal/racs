@@ -46,6 +46,18 @@ impl<const N: usize, const LEN: usize> Matrix<N, LEN> {
     }
 
     #[inline(always)]
+    pub fn add(&mut self, r: usize, c: usize, val: f64) {
+        let row_offset = r * N;
+        self.data[row_offset + c] += val
+    }
+
+    #[inline(always)]
+    pub fn sub(&mut self, r: usize, c: usize, val: f64) {
+        let row_offset = r * N;
+        self.data[row_offset + c] -= val
+    }
+
+    #[inline(always)]
     pub fn chunks(&self) -> core::slice::ChunksExact<'_, f64> {
         self.data.chunks_exact(N)
     }
@@ -88,6 +100,7 @@ impl<const N: usize, const LEN: usize> LUMatrix<N, LEN> {
 
         for i in 0..N {
             // --- Find pivot ---
+
             let mut max_val = self.lu.data[i * N + i].abs();
             let mut max_row = i;
 
@@ -101,24 +114,24 @@ impl<const N: usize, const LEN: usize> LUMatrix<N, LEN> {
 
             if max_val < 1e-12 { return false; }
 
-            // --- Swap Rows (Contiguous swap is very fast) ---
+            // --- Swap Rows ---
+
             if max_row != i {
                 let (row_i_start, row_max_start) = (i * N, max_row * N);
-                for k in 0..N {
-                    self.lu.data.swap(row_i_start + k, row_max_start + k);
-                }
-                self.perm.data.swap(max_row, i);
+                let row_i = self.lu.data[row_i_start..row_i_start + N].as_mut_ptr();
+                let row_m = self.lu.data[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
             }
 
             // --- Compute multipliers and eliminate ---
+
             let pivot_idx = i * N + i;
             let pivot_recip = self.lu.data[pivot_idx].recip();
-            let len = N - i - 1;
 
             for j in i + 1..N {
-                let row_j_offset = j * N;
                 let row_i_offset = i * N;
-                let (upper, lower) = self.lu.data.split_at_mut(row_j_offset);
+                let (upper, lower) = self.lu.data.split_at_mut(j * N);
                 let row_j = &mut lower[..N];
                 let row_i = &upper[row_i_offset..row_i_offset + N];
             
@@ -127,7 +140,7 @@ impl<const N: usize, const LEN: usize> LUMatrix<N, LEN> {
 
                 // if factor == 0.0 { continue; }
 
-                for k in 0..len {
+                for k in i + 1..N {
                     row_j[k] -= factor * row_i[k]
                 }
             }
@@ -140,16 +153,17 @@ impl<const N: usize, const LEN: usize> LUMatrix<N, LEN> {
         let mut x = VecF64::ZERO;
 
         // --- Apply permutation ---
-        for i in 0..N {
-            x[i] = residual[self.perm[i]];
-        }
+        // for i in 0..N {
+        //     x[i] = residual[self.perm[i]];
+        // }
 
         // --- Forward substitution: L ---
         for i in 0..N {
-            let row_offset = i * N;
-            let mut acc = x[i];
+            let offset = i * N;
+            let row = &self.lu.data[offset..i * N + N];
+            let mut acc = residual[self.perm[i]];
             for j in 0..i {
-                acc -= self.lu.data[row_offset + j] * x[j];
+                acc -= row[j] * x[j];
             }
             x[i] = acc;
         }

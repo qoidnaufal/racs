@@ -9,3 +9,6 @@ opt-level = 3
 lto = true
 
 [dependencies]
+
+[features]
+stats = []

@@ -67,7 +67,7 @@ impl Triode {
 
     #[inline(always)]
     pub fn calulate(v_p: f64, v_g: f64) -> State {
-        use ehx::*;
+        use rsd::*;
 
         // --- Cathode current ---
         //
