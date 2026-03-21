@@ -1,7 +1,7 @@
 #[macro_export]
 macro_rules! sub_circuit {
     ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
-        pub type $name = SubCircuit<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
+        pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
     };
 }
 
@@ -23,14 +23,17 @@ macro_rules! mat {
 
 #[macro_export]
 macro_rules! create_vec {
-    (u => $name:ident, $n:literal) => {
-        type $name = VecU<$n>;
+    ($name:ident => [f64; $n:literal]) => {
+        type $name = VecF64<$n>;
     };
-    (f32 => $name:ident, $n:literal) => {
-        type $name = VecF32<$n>;
+    ($name:ident => [usize; $n:literal]) => {
+        type $name = VecU<$n>;
     };
     (f64 => $name:ident, $n:literal) => {
         type $name = VecF64<$n>;
+    };
+    (usize => $name:ident, $n:literal) => {
+        type $name = VecU<$n>;
     };
 }
 
@@ -57,6 +60,9 @@ macro_rules! vecf64 {
     };
     ($n:literal => $($val:literal),* $(,)?) => {{
         VecF64::<$n> { data: [$($val as f64),*] }
+    }};
+    ($n:literal => $($val:ident),* $(,)?) => {{
+        VecF64::<$n> { data: [$($val),*] }
     }};
 }
 

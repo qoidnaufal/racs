@@ -1,19 +1,18 @@
 use crate::vector::{VecF64, VecU};
 
-/// A square matrix of logical size N×N,
-///
-/// Alignment is 32 bytes (4 × f64) for cache friendliness.
+/// A square Matrix (NxN), stored in a flat array of LEN
+/// where LEN = N*N
 ///
 /// # Examples
 /// 
 /// ```ignore
 /// const N: usize = 7;
-/// type Mat7x7 = Matrix<N>;
+/// const LEN: usize = N * N;
+/// type Mat7x7 = Matrix<N, LEN>;
 ///
 /// let mut g = Mat7x7::ZERO;
-/// let b = vecf64!();
-/// let lu = g.lu_factor();
-/// let x  = lu.solve(&b);
+/// assert_eq!(g.data.len(), LEN);
+/// g.rows().for_each(|row| assert_eq!(row.len(), N));
 /// ```
 #[repr(align(32))]
 #[derive(Clone, Copy)]
@@ -35,35 +34,31 @@ impl<const N: usize, const LEN: usize> Matrix<N, LEN> {
 
     #[inline(always)]
     pub fn get(&self, r: usize, c: usize) -> f64 {
-        let row_offset = r * N;
-        self.data[row_offset + c]
+        self.data[r * N + c]
     }
 
     #[inline(always)]
     pub fn get_mut(&mut self, r: usize, c: usize) -> &mut f64 {
-        let row_offset = r * N;
-        &mut self.data[row_offset + c]
+        &mut self.data[r * N + c]
     }
 
     #[inline(always)]
     pub fn add(&mut self, r: usize, c: usize, val: f64) {
-        let row_offset = r * N;
-        self.data[row_offset + c] += val
+        self.data[r * N + c] += val
     }
 
     #[inline(always)]
     pub fn sub(&mut self, r: usize, c: usize, val: f64) {
-        let row_offset = r * N;
-        self.data[row_offset + c] -= val
+        self.data[r * N + c] -= val
     }
 
     #[inline(always)]
-    pub fn chunks(&self) -> core::slice::ChunksExact<'_, f64> {
+    pub fn rows(&self) -> core::slice::ChunksExact<'_, f64> {
         self.data.chunks_exact(N)
     }
 
     #[inline(always)]
-    pub fn chunks_mut(&mut self) -> core::slice::ChunksExactMut<'_, f64> {
+    pub fn rows_mut(&mut self) -> core::slice::ChunksExactMut<'_, f64> {
         self.data.chunks_exact_mut(N)
     }
 
@@ -73,12 +68,8 @@ impl<const N: usize, const LEN: usize> Matrix<N, LEN> {
     }
 }
 
-/// Result of factoring a `PaddedMatrix`. Stores the combined L\U form
-/// (L strictly lower, U upper including diagonal) together with the
-/// row permutation applied during partial pivoting.
-///
-/// Solving is done directly from the combined storage without extracting
-/// separate L and U matrices, saving two full matrix copies per factor step.
+// --- LU Matrix ---
+
 pub struct LUMatrix<const N: usize, const LEN: usize> {
     /// Combined Doolittle storage: upper triangle (incl. diagonal) = U,
     /// strict lower triangle = L multipliers (L diagonal is implicitly 1).
@@ -209,7 +200,7 @@ impl<'a, const N: usize, const LEN: usize> IntoIterator for &'a Matrix<N, LEN> {
     type IntoIter = core::slice::ChunksExact<'a, f64>;
 
     fn into_iter(self) -> Self::IntoIter {
-        self.chunks()
+        self.rows()
     }
 }
 
@@ -218,7 +209,7 @@ impl<'a, const N: usize, const LEN: usize> IntoIterator for &'a mut Matrix<N, LE
     type IntoIter = core::slice::ChunksExactMut<'a, f64>;
 
     fn into_iter(self) -> Self::IntoIter {
-        self.chunks_mut()
+        self.rows_mut()
     }
 }
 
@@ -228,7 +219,7 @@ impl<const N: usize, const LEN: usize> core::ops::Mul<VecF64<N>> for Matrix<N, L
     #[inline(always)]
     fn mul(self, rhs: VecF64<N>) -> Self::Output {
         let mut out = VecF64::ZERO;
-        self.chunks().zip(&mut out)
+        self.rows().zip(&mut out)
             .for_each(|(row, dst)| {
                 *dst = row.iter().zip(&rhs)
                     .fold(0.0, |acc, (&a, &b)| f64::mul_add(a, b, acc));
@@ -243,7 +234,7 @@ impl<const N: usize, const LEN: usize> core::ops::Mul<&VecF64<N>> for Matrix<N, 
     #[inline(always)]
     fn mul(self, rhs: &VecF64<N>) -> Self::Output {
         let mut out = VecF64::ZERO;
-        self.chunks().zip(&mut out)
+        self.rows().zip(&mut out)
             .for_each(|(row, dst)| {
                 *dst = row.iter().zip(rhs)
                     .fold(0.0, |acc, (&a, &b)| f64::mul_add(a, b, acc));
@@ -255,13 +246,13 @@ impl<const N: usize, const LEN: usize> core::ops::Mul<&VecF64<N>> for Matrix<N, 
 impl<const N: usize, const LEN: usize> PartialEq for Matrix<N, LEN> {
     #[inline(always)]
     fn eq(&self, other: &Self) -> bool {
-        self.chunks().zip(other).all(|(a, b)| a == b)
+        self.rows().zip(other).all(|(a, b)| a == b)
     }
 }
 
 impl<const N: usize, const LEN: usize> std::fmt::Debug for Matrix<N, LEN> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.chunks().try_for_each(|row| {
+        self.rows().try_for_each(|row| {
             f.debug_list().entries(row).finish()
         })?;
         Ok(())

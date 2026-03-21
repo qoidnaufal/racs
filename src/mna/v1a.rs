@@ -3,7 +3,7 @@ use crate::triode::Triode;
 use crate::vecf64;
 
 use super::tonestack::*;
-use super::solver::{MnaSolver, StampMode, GND};
+use super::state::{MnaState, StampMode, GND};
 
 const V_N004: usize = 0;
 const V_N033: usize = 1;
@@ -21,9 +21,14 @@ const VS: usize = 1;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
+const VE: f64 = 405.0;
+const R_VOLUME: f64 = 1e6;
+const R_BASS: f64 = 250e3;
+const R_MIDDLE: f64 = 10e3;
+const R_TREBBLE: f64 = 150e3;
+
 crate::sub_circuit!(V1AStage, V1A, 10, 1);
-// crate::create_vec!(f64 => Vec7, 7); // TODO: expand to Vec10
-crate::create_vec!(f64 => Vec10, 10); // TODO: expand to Vec10
+crate::create_vec!(Vec10 => [f64; 10]);
 
 pub struct V1A {
     pub r1:   f64,
@@ -31,6 +36,10 @@ pub struct V1A {
     pub r4:   f64,
     pub r5:   f64,
     pub r5a:  f64,
+
+    // --- missing:
+    // r3: 15e3, // bass shift
+    // r6: 10e6, // trebble shift
 
     pub c1:   f64,
     pub c2:   f64,
@@ -52,42 +61,9 @@ pub struct V1A {
     // [0] C1, [1] C2, [2] C3, [3] C4, [4] C5, [5] C6, [6] C13B,
     // [7] Cgk, [8] Cag, [9] Cak
     pub cap_z_state: Vec10,
-    // pub cap_z_state: Vec7,
 }
 
-const VE: f64 = 405.0;
-const R_VOLUME: f64 = 1e6;
-const R_BASS: f64 = 250e3;
-const R_MIDDLE: f64 = 10e3;
-const R_TREBBLE: f64 = 150e3;
-
 impl V1A {
-    pub const DEFAULT: Self = Self {
-        r1: 1e6,
-        r2: 1.5e3,
-        r4: 150e3,
-        r5: 100e3,
-        r5a: 100e3,
-        c1: 0.47e-6,
-        c2: 22e-6,
-        c3: 0.047e-6,
-        c4: 0.1e-6,
-        c5: 250e-12,
-        c6: 750e-12,
-        c13b: 180e-12,
-        ra_volume1: R_VOLUME * (1.0 - (0.75 * 0.75)),
-        rc_volume1: R_VOLUME * (0.75 * 0.75),
-        ra_treble: R_TREBBLE * (1.0 - (0.8 * 0.8)),
-        rc_treble: R_TREBBLE * (0.8 * 0.8),
-        ra_bass: R_BASS * (0.25 * 0.25),
-        ra_mid: R_MIDDLE * (0.33 * 0.33),
-        cap_z_state: vecf64!(),
-    };
-
-    pub const fn new() -> Self {
-        Self::DEFAULT
-    }
-
     #[inline(always)]
     pub fn set_volume1(&mut self, volume: f64) {
         let val = volume.powi(2);
@@ -113,11 +89,31 @@ impl V1A {
     }
 }
 
-impl ToneStack<NS, VS, M, LEN> for V1A {
-    const INIT: Self = Self::DEFAULT;
+impl Block<NS, VS, M, LEN> for V1A {
+    const INIT: Self = Self {
+        r1: 1e6,
+        r2: 1.5e3,
+        r4: 150e3,
+        r5: 100e3,
+        r5a: 100e3,
+        c1: 0.47e-6,
+        c2: 22e-6,
+        c3: 0.047e-6,
+        c4: 0.1e-6,
+        c5: 250e-12,
+        c6: 750e-12,
+        c13b: 180e-12,
+        ra_volume1: R_VOLUME * (1.0 - (0.75 * 0.75)),
+        rc_volume1: R_VOLUME * (0.75 * 0.75),
+        ra_treble: R_TREBBLE * (1.0 - (0.8 * 0.8)),
+        rc_treble: R_TREBBLE * (0.8 * 0.8),
+        ra_bass: R_BASS * (0.25 * 0.25),
+        ra_mid: R_MIDDLE * (0.33 * 0.33),
+        cap_z_state: vecf64!(),
+    };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M, LEN>) {
+    fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
 
@@ -152,7 +148,7 @@ impl ToneStack<NS, VS, M, LEN> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         // Stamp the input signal source
         mna.stamp_voltage_source_b(0, v_in);
 
@@ -173,7 +169,7 @@ impl ToneStack<NS, VS, M, LEN> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         let v_p = x[V_N004];
         let v_g = x[V_N019];
         let v_c = x[V_N033];
@@ -199,8 +195,8 @@ impl ToneStack<NS, VS, M, LEN> for V1A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) -> f64 {
-        self.solve(mna, v_in);
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+        mna.solve(self, v_in);
 
         mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c1,   &mut self.cap_z_state[0]);
         mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c2,   &mut self.cap_z_state[1]);

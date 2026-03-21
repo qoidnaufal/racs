@@ -2,7 +2,7 @@ use crate::triode::*;
 use crate::vector::VecF64;
 
 use super::tonestack::*;
-use super::solver::*;
+use super::state::*;
 
 const V_N012: usize = 0; // V2A Plate
 const V_N023: usize = 1; // V2A Grid (Input)
@@ -10,7 +10,6 @@ const V_N031: usize = 2; // V2A Cathode
 const V_N006: usize = 3; // Power Supply Node
 const V_N013: usize = 4; // Intermediate coupling node
 const V_N014: usize = 5; // Final Output node (Master Volume wiper)
-// V-source currents I_Vin and I_Vsupply at indices 6 and 7
 
 const NS: usize = 6;
 const VS: usize = 2;
@@ -18,9 +17,11 @@ const M: usize = NS + VS;
 const LEN: usize = M * M;
 
 crate::sub_circuit!(V2AStage, V2A, 6, 2);
-crate::create_vec!(f64 => Vec6, 6);
+crate::create_vec!(Vec6 => [f64; 6]);
 
 const VC2: f64 = 410.0;
+// const R_MASTER: f64 = 100e3;
+const R_MASTER: f64 = 1e6;
 
 pub struct V2A {
     pub r19: f64,
@@ -32,7 +33,7 @@ pub struct V2A {
     pub c16: f64,
 
     pub ra_master: f64,
-    pub rc_master: f64,
+    pub rc_master: f64, // why this one is not used?
 
     // State variables for capacitors (z-domain history)
     // [0] c15  cathode bypass   V_N031 - GND
@@ -42,19 +43,18 @@ pub struct V2A {
     // [4] Cag  plate(V_N012) - grid(V_N023)
     // [5] Cak  plate(V_N012) - cathode(V_N031)
     pub cap_z_state: Vec6,
-    // pub cap_z_state: Vec3,
 }
 
 impl V2A {
     #[inline(always)]
     pub fn set_master(&mut self, val: f64) {
         let p = val.powi(2);
-        let master = 1e6 * p;
+        let master = R_MASTER * p;
         self.ra_master = master.max(1e-3);
     }
 }
 
-impl ToneStack<NS, VS, M, LEN> for V2A {
+impl Block<NS, VS, M, LEN> for V2A {
     const INIT: Self = Self {
         r19: 120e3,
         r104: 1e3,
@@ -62,13 +62,13 @@ impl ToneStack<NS, VS, M, LEN> for V2A {
         c12: 0.047e-6,
         c15: 15e-6,
         c16: 0.47e-6,
-        ra_master: 1e6 * (0.5 * 0.5),
-        rc_master: 1e-3,
+        ra_master: R_MASTER * (0.5 * 0.5),
+        rc_master: R_MASTER,
         cap_z_state: crate::vecf64!(),
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M, LEN>) {
+    fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         // --- Stamp static parts of Voltage Sources into A_linear ---
         mna.stamp_voltage_source_a(V_N023, GND, 0); // inputVoltage
         mna.stamp_voltage_source_a(V_N006, GND, 1); // VC2
@@ -85,13 +85,13 @@ impl ToneStack<NS, VS, M, LEN> for V2A {
         mna.stamp_capacitor_a(V_N013, V_N012, self.c12);
 
         // Triode parasitic capacitances: plate=V_N012, grid=V_N023, cathode=V_N031
-        mna.stamp_capacitor_a(V_N023, V_N031, Triode::CGK); // Cgk
-        mna.stamp_capacitor_a(V_N012, V_N023, Triode::CAG); // Cag
-        mna.stamp_capacitor_a(V_N012, V_N031, Triode::CAK); // Cak
+        mna.stamp_capacitor_a(V_N023, V_N031, Triode::CGK);
+        mna.stamp_capacitor_a(V_N012, V_N023, Triode::CAG);
+        mna.stamp_capacitor_a(V_N012, V_N031, Triode::CAK);
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         // Set the dynamic input voltage value in the b vector
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC2);
@@ -102,13 +102,13 @@ impl ToneStack<NS, VS, M, LEN> for V2A {
         mna.stamp_capacitor_b(V_N013, V_N012, self.cap_z_state[2]);
 
         // Triode parasitic history currents
-        mna.stamp_capacitor_b(V_N023, V_N031, self.cap_z_state[3]); // Cgk
-        mna.stamp_capacitor_b(V_N012, V_N023, self.cap_z_state[4]); // Cag
-        mna.stamp_capacitor_b(V_N012, V_N031, self.cap_z_state[5]); // Cak
+        mna.stamp_capacitor_b(V_N023, V_N031, self.cap_z_state[3]);
+        mna.stamp_capacitor_b(V_N012, V_N023, self.cap_z_state[4]);
+        mna.stamp_capacitor_b(V_N012, V_N031, self.cap_z_state[5]);
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         // XV2A: Plate=N012, Grid=N023, Cathode=N031
         let v_p = x[V_N012];
         let v_g = x[V_N023];
@@ -131,17 +131,17 @@ impl ToneStack<NS, VS, M, LEN> for V2A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) -> f64 {
-        self.solve(mna, v_in);
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+        mna.solve(self, v_in);
 
         mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c15, &mut self.cap_z_state[0]);
         mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c16, &mut self.cap_z_state[1]);
         mna.update_capacitor_state(mna.x[V_N013], mna.x[V_N012], self.c12, &mut self.cap_z_state[2]);
 
         // Triode parasitic capacitance state updates
-        mna.update_capacitor_state(mna.x[V_N023], mna.x[V_N031], Triode::CGK, &mut self.cap_z_state[3]); // Cgk
-        mna.update_capacitor_state(mna.x[V_N012], mna.x[V_N023], Triode::CAG, &mut self.cap_z_state[4]); // Cag
-        mna.update_capacitor_state(mna.x[V_N012], mna.x[V_N031], Triode::CAK, &mut self.cap_z_state[5]); // Cak
+        mna.update_capacitor_state(mna.x[V_N023], mna.x[V_N031], Triode::CGK, &mut self.cap_z_state[3]);
+        mna.update_capacitor_state(mna.x[V_N012], mna.x[V_N023], Triode::CAG, &mut self.cap_z_state[4]);
+        mna.update_capacitor_state(mna.x[V_N012], mna.x[V_N031], Triode::CAK, &mut self.cap_z_state[5]);
 
         // Final output is the voltage at the master volume wiper
         mna.x[V_N014]

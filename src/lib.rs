@@ -5,7 +5,7 @@ mod matrix;
 mod triode;
 
 pub mod wav;
-pub mod wdf;
 pub mod mna;
+pub mod wdf;
 
-pub use triode::{Triode, rsd, ehx};
+pub use triode::*;

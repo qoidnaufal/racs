@@ -1,7 +1,7 @@
 use crate::triode::Triode;
 use crate::vector::VecF64;
 
-use super::solver::{MnaSolver, StampMode, GND};
+use super::state::{MnaState, StampMode, GND};
 use super::tonestack::*;
 
 const V_N002: usize = 0;     // V2B Grid (Input)
@@ -22,12 +22,11 @@ const LEN: usize = M * M;
 const VC2: f64 = 410.0;
 
 crate::sub_circuit!(V2BStage, V2B, 8, 2);
-// TODO: create a vec4
-crate::create_vec!(f64 => Vec4, 4);
+crate::create_vec!(Vec4 => [f64; 4]);
 
 pub struct V2B {
     pub r12 : f64, pub r13 : f64,
-    pub r16 : f64, pub r46 : f64,
+    pub r16 : f64, pub r46 : f64, // ???
     pub r101: f64, pub r102: f64,
     pub r103: f64, pub r105: f64,
 
@@ -39,10 +38,9 @@ pub struct V2B {
     // [2] Cag  plate(V_N021) - grid(V_N002)
     // [3] Cak  plate(V_N021) - cathode(V_N036)
     pub cap_z_state: Vec4,
-    // pub cap_z_state: f64,
 }
 
-impl ToneStack<NS, VS, M, LEN> for V2B {
+impl Block<NS, VS, M, LEN> for V2B {
     const INIT: Self = Self {
         r12: 2.2e3,
         r13: 100e3,
@@ -58,7 +56,7 @@ impl ToneStack<NS, VS, M, LEN> for V2B {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaSolver<NS, VS, M, LEN>) {
+    fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         mna.stamp_voltage_source_a(V_N002, GND, 0);
         mna.stamp_voltage_source_a(V_N006, GND, 1);
 
@@ -83,7 +81,7 @@ impl ToneStack<NS, VS, M, LEN> for V2B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         // mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state);
         mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state[0]);
@@ -95,7 +93,7 @@ impl ToneStack<NS, VS, M, LEN> for V2B {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaSolver<NS, VS, M, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         let v_p = x[V_N021] - x[V_N036];
         let v_g = x[V_N002] - x[V_N036];
         let ts = Triode::calulate(v_p, v_g);
@@ -116,11 +114,8 @@ impl ToneStack<NS, VS, M, LEN> for V2B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaSolver<NS, VS, M, LEN>, v_in: f64) -> f64 {
-        self.solve(mna, v_in);
-
-        // TODO: remove this with the codes below
-        // mna.update_capacitor_state(mna.x[V_P001], mna.x[V_N021], self.c9, &mut self.cap_z_state);
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+        mna.solve(self, v_in);
         
         // Circuit capacitor state update
         mna.update_capacitor_state(mna.x[V_P001], mna.x[V_N021], self.c9, &mut self.cap_z_state[0]);

@@ -1,19 +1,20 @@
 pub(crate) mod tonestack;
-pub(crate) mod solver;
+pub(crate) mod state;
 
 pub mod v1a;
-pub mod v1b;
+pub mod channel;
 pub mod v2b;
 pub mod v2a;
+pub mod eq_section;
 
 use v1a::V1AStage;
-use v1b::LeadStage;
+use channel::ChannelStage;
 use v2b::V2BStage;
 use v2a::V2AStage;
 
 pub struct Mark2CP {
     pub v1a: V1AStage,
-    pub v1b: LeadStage,
+    pub v1b: ChannelStage,
     pub v2b: V2BStage,
     pub v2a: V2AStage,
 }
@@ -22,7 +23,7 @@ impl Mark2CP {
     pub const fn new() -> Self {
         Self {
             v1a: V1AStage::new(),
-            v1b: LeadStage::new(),
+            v1b: ChannelStage::new(),
             v2b: V2BStage::new(),
             v2a: V2AStage::new(),
         }
@@ -36,32 +37,32 @@ impl Mark2CP {
     }
 
     pub fn set_volume(&mut self, val: f64) {
-        self.v1a.tone_stack.set_volume1(val);
+        self.v1a.block.set_volume1(val);
         self.v1a.set_dirty();
     }
 
     pub fn set_treble(&mut self, val: f64) {
-        self.v1a.tone_stack.set_treble(val);
+        self.v1a.block.set_treble(val);
         self.v1a.set_dirty();
     }
 
     pub fn set_mid(&mut self, val: f64) {
-        self.v1a.tone_stack.set_middle(val);
+        self.v1a.block.set_middle(val);
         self.v1a.set_dirty();
     }
 
     pub fn set_bass(&mut self, val: f64) {
-        self.v1a.tone_stack.set_bass(val);
+        self.v1a.block.set_bass(val);
         self.v1a.set_dirty();
     }
 
     pub fn set_gain(&mut self, val: f64) {
-        self.v1b.tone_stack.set_gain(val);
+        self.v1b.block.set_gain(val);
         self.v1b.set_dirty();
     }
 
     pub fn set_master(&mut self, val: f64) {
-        self.v2a.tone_stack.set_master(val);
+        self.v2a.block.set_master(val);
         self.v2a.set_dirty();
     }
 

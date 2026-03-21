@@ -43,6 +43,11 @@ macro_rules! impl_vec {
             }
 
             #[inline(always)]
+            pub fn chunks_exact(&self, size: usize) -> core::slice::ChunksExact<'_, $ty> {
+                self.data.chunks_exact(size)
+            }
+
+            #[inline(always)]
             pub fn scalar_mul(&self, rhs: $ty) -> Self {
                 let mut out = Self::ZERO;
                 out.iter_mut()
@@ -228,6 +233,12 @@ macro_rules! impl_vec {
             }
         }
     };
+}
+
+impl<const N: usize> core::iter::Sum for VecF64<N> {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::ZERO, |acc, v2| acc + v2)
+    }
 }
 
 // impl_vec!(VecF32 => f32 => 16)
