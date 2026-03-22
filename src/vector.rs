@@ -48,6 +48,11 @@ macro_rules! impl_vec {
             }
 
             #[inline(always)]
+            pub fn chunks_exact_mut(&mut self, size: usize) -> core::slice::ChunksExactMut<'_, $ty> {
+                self.data.chunks_exact_mut(size)
+            }
+
+            #[inline(always)]
             pub fn scalar_mul(&self, rhs: $ty) -> Self {
                 let mut out = Self::ZERO;
                 out.iter_mut()
@@ -70,13 +75,7 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: Self) -> Self::Output {
-                let mut out = 0 as $ty;
-                unsafe {
-                    let a = self.data.as_ptr();
-                    let b = rhs.data.as_ptr();
-                    for i in 0..N { out += *a.add(i) * *b.add(i) }
-                }
-                out
+                self.iter().zip(&rhs).map(|(a, b)| a * b).sum()
             }
         }
 
@@ -85,13 +84,7 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: $name<N>) -> Self::Output {
-                let mut out = 0 as $ty;
-                unsafe {
-                    let a = self.data.as_ptr();
-                    let b = rhs.data.as_ptr();
-                    for i in 0..N { out += *a.add(i) * *b.add(i) }
-                }
-                out
+                self.iter().zip(&rhs).map(|(a, b)| a * b).sum()
             }
         }
 
@@ -100,13 +93,7 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: Self) -> Self::Output {
-                let mut out = 0 as $ty;
-                unsafe {
-                    let a = self.data.as_ptr();
-                    let b = rhs.data.as_ptr();
-                    for i in 0..N { out += *a.add(i) * *b.add(i) }
-                }
-                out
+                self.iter().zip(rhs).map(|(a, b)| a * b).sum()
             }
         }
 
@@ -115,13 +102,7 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn mul(self, rhs: [$ty; N]) -> Self::Output {
-                let mut out = 0 as $ty;
-                unsafe {
-                    let a = self.data.as_ptr();
-                    let b = rhs.as_ptr();
-                    for i in 0..N { out += *a.add(i) * *b.add(i) }
-                }
-                out
+                self.iter().zip(&rhs).map(|(a, b)| a * b).sum()
             }
         }
 
@@ -168,11 +149,8 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn sub(mut self, rhs: Self) -> Self::Output {
-                unsafe {
-                    let a = self.data.as_mut_ptr();
-                    let b = rhs.data.as_ptr();
-                    for i in 0..N { *a.add(i) -= *b.add(i) }
-                }
+                self.iter_mut().zip(&rhs)
+                    .for_each(|(a, b)| *a -= b);
                 self
             }
         }
@@ -207,6 +185,12 @@ macro_rules! impl_vec {
             }
         }
 
+        impl<const N: usize> core::iter::Sum for $name<N> {
+            fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+                iter.fold(Self::ZERO, |acc, v2| acc + v2)
+            }
+        }
+
         // --- Index operations ---
 
         impl<const N: usize> core::ops::Index<usize> for $name<N> {
@@ -235,12 +219,5 @@ macro_rules! impl_vec {
     };
 }
 
-impl<const N: usize> core::iter::Sum for VecF64<N> {
-    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
-        iter.fold(Self::ZERO, |acc, v2| acc + v2)
-    }
-}
-
-// impl_vec!(VecF32 => f32 => 16)
-impl_vec!(VecF64 => f64 => 32);
+impl_vec!(VecF => f64 => 32);
 impl_vec!(VecU => usize => 32);

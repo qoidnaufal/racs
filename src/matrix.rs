@@ -1,4 +1,4 @@
-use crate::vector::{VecF64, VecU};
+use crate::vector::{VecF, VecU};
 
 /// A square Matrix (NxN), stored in a flat array of LEN
 /// where LEN = N*N
@@ -140,8 +140,8 @@ impl<const N: usize, const LEN: usize> LUMatrix<N, LEN> {
     }
 
     #[inline(always)]
-    pub fn solve(&self, residual: &VecF64<N>) -> VecF64<N> {
-        let mut x = VecF64::ZERO;
+    pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
+        let mut x = VecF::ZERO;
 
         // --- Apply permutation ---
         // for i in 0..N {
@@ -213,12 +213,12 @@ impl<'a, const N: usize, const LEN: usize> IntoIterator for &'a mut Matrix<N, LE
     }
 }
 
-impl<const N: usize, const LEN: usize> core::ops::Mul<VecF64<N>> for Matrix<N, LEN> {
-    type Output = VecF64<N>;
+impl<const N: usize, const LEN: usize> core::ops::Mul<VecF<N>> for Matrix<N, LEN> {
+    type Output = VecF<N>;
 
     #[inline(always)]
-    fn mul(self, rhs: VecF64<N>) -> Self::Output {
-        let mut out = VecF64::ZERO;
+    fn mul(self, rhs: VecF<N>) -> Self::Output {
+        let mut out = VecF::ZERO;
         self.rows().zip(&mut out)
             .for_each(|(row, dst)| {
                 *dst = row.iter().zip(&rhs)
@@ -228,12 +228,12 @@ impl<const N: usize, const LEN: usize> core::ops::Mul<VecF64<N>> for Matrix<N, L
     }
 }
 
-impl<const N: usize, const LEN: usize> core::ops::Mul<&VecF64<N>> for Matrix<N, LEN> {
-    type Output = VecF64<N>;
+impl<const N: usize, const LEN: usize> core::ops::Mul<&VecF<N>> for Matrix<N, LEN> {
+    type Output = VecF<N>;
 
     #[inline(always)]
-    fn mul(self, rhs: &VecF64<N>) -> Self::Output {
-        let mut out = VecF64::ZERO;
+    fn mul(self, rhs: &VecF<N>) -> Self::Output {
+        let mut out = VecF::ZERO;
         self.rows().zip(&mut out)
             .for_each(|(row, dst)| {
                 *dst = row.iter().zip(rhs)
@@ -294,7 +294,7 @@ impl<const N: usize, const LEN: usize> std::fmt::Debug for Matrix<N, LEN> {
 #[cfg(test)]
 mod matrix_test {
     use super::*;
-    use crate::{mat, vecf64};
+    use crate::{mat, vecf};
 
     #[test]
     fn matmul() {
@@ -303,9 +303,9 @@ mod matrix_test {
             2, 2, 2,
             3, 3, 3,
         );
-        let v = vecf64!(3 => 2, 2, 2);
+        let v = vecf!(3 => 2, 2, 2);
         let mul = m * v;
-        let exp = vecf64!(3 => 6, 12, 18);
+        let exp = vecf!(3 => 6, 12, 18);
         assert_eq!(mul, exp);
         println!("{m:?}");
     }

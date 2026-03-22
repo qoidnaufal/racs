@@ -1,5 +1,5 @@
 use crate::triode::*;
-use crate::vector::VecF64;
+use crate::vector::VecF;
 
 use super::tonestack::*;
 use super::state::*;
@@ -43,6 +43,7 @@ pub struct V2A {
     // [4] Cag  plate(V_N012) - grid(V_N023)
     // [5] Cak  plate(V_N012) - cathode(V_N031)
     pub cap_z_state: Vec6,
+    pub triode_model: TriodeModel,
 }
 
 impl V2A {
@@ -64,7 +65,8 @@ impl Block<NS, VS, M, LEN> for V2A {
         c16: 0.47e-6,
         ra_master: R_MASTER * (0.5 * 0.5),
         rc_master: R_MASTER,
-        cap_z_state: crate::vecf64!(),
+        cap_z_state: crate::vecf!(),
+        triode_model: TriodeModel::Rsd1,
     };
 
     #[inline(always)]
@@ -108,12 +110,12 @@ impl Block<NS, VS, M, LEN> for V2A {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         // XV2A: Plate=N012, Grid=N023, Cathode=N031
         let v_p = x[V_N012];
         let v_g = x[V_N023];
         let v_c = x[V_N031];
-        let ts = Triode::calulate(v_p - v_c, v_g - v_c);
+        let ts = Triode::calculate(v_p - v_c, v_g - v_c, self.triode_model);
 
         let i_p_lin = ts.ip - ts.g_p * (v_p - v_c) - ts.g_g * (v_g - v_c);
         mna.stamp_current_source(V_N012, V_N031, i_p_lin);

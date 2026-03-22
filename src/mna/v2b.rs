@@ -1,5 +1,5 @@
-use crate::triode::Triode;
-use crate::vector::VecF64;
+use crate::triode::{Triode, TriodeModel};
+use crate::vector::VecF;
 
 use super::state::{MnaState, StampMode, GND};
 use super::tonestack::*;
@@ -38,6 +38,7 @@ pub struct V2B {
     // [2] Cag  plate(V_N021) - grid(V_N002)
     // [3] Cak  plate(V_N021) - cathode(V_N036)
     pub cap_z_state: Vec4,
+    pub triode_model: TriodeModel,
 }
 
 impl Block<NS, VS, M, LEN> for V2B {
@@ -51,8 +52,8 @@ impl Block<NS, VS, M, LEN> for V2B {
         r103: 47e3,
         r105: 47e3,
         c9: 0.047e-6,
-        cap_z_state: crate::vecf64!(),
-        // cap_z_state: 0f64,
+        cap_z_state: crate::vecf!(),
+        triode_model: TriodeModel::Rsd1,
     };
 
     #[inline(always)]
@@ -75,15 +76,15 @@ impl Block<NS, VS, M, LEN> for V2B {
 
         
         // Triode parasitic capacitances: plate=V_N021, grid=V_N002, cathode=V_N036
-        mna.stamp_capacitor_a(V_N002, V_N036, Triode::CGK); // Cgk
-        mna.stamp_capacitor_a(V_N021, V_N002, Triode::CAG); // Cag
-        mna.stamp_capacitor_a(V_N021, V_N036, Triode::CAK); // Cak
+        mna.stamp_capacitor_a(V_N002, V_N036, Triode::CGK);
+        mna.stamp_capacitor_a(V_N021, V_N002, Triode::CAG);
+        mna.stamp_capacitor_a(V_N021, V_N036, Triode::CAK);
     }
 
     #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
-        // mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state);
+
         mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state[0]);
 
         // Triode parasitic history currents
@@ -93,10 +94,10 @@ impl Block<NS, VS, M, LEN> for V2B {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         let v_p = x[V_N021] - x[V_N036];
         let v_g = x[V_N002] - x[V_N036];
-        let ts = Triode::calulate(v_p, v_g);
+        let ts = Triode::calculate(v_p, v_g, self.triode_model);
 
         let i_p_lin = ts.ip - ts.g_p * v_p - ts.g_g * v_g;
         mna.stamp_current_source(V_N021, V_N036, i_p_lin);
@@ -121,9 +122,9 @@ impl Block<NS, VS, M, LEN> for V2B {
         mna.update_capacitor_state(mna.x[V_P001], mna.x[V_N021], self.c9, &mut self.cap_z_state[0]);
 
         // Triode parasitic capacitance state updates
-        mna.update_capacitor_state(mna.x[V_N002], mna.x[V_N036], Triode::CGK, &mut self.cap_z_state[1]); // Cgk
-        mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N002], Triode::CAG, &mut self.cap_z_state[2]); // Cag
-        mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N036], Triode::CAK, &mut self.cap_z_state[3]); // Cak
+        mna.update_capacitor_state(mna.x[V_N002], mna.x[V_N036], Triode::CGK, &mut self.cap_z_state[1]);
+        mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N002], Triode::CAG, &mut self.cap_z_state[2]);
+        mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N036], Triode::CAK, &mut self.cap_z_state[3]);
 
         mna.x[V_N023]
     }

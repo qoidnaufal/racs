@@ -12,6 +12,8 @@ use channel::ChannelStage;
 use v2b::V2BStage;
 use v2a::V2AStage;
 
+use crate::TriodeModel;
+
 pub struct Mark2CP {
     pub v1a: V1AStage,
     pub v1b: ChannelStage,
@@ -34,6 +36,13 @@ impl Mark2CP {
         self.v1b.set_sample_rate(sample_rate);
         self.v2b.set_sample_rate(sample_rate);
         self.v2a.set_sample_rate(sample_rate);
+    }
+
+    pub fn set_triode_model(&mut self, model: TriodeModel) {
+        self.v1a.block.triode_model = model;
+        self.v1b.block.triode_model = model;
+        self.v2b.block.triode_model = model;
+        self.v2a.block.triode_model = model;
     }
 
     pub fn set_volume(&mut self, val: f64) {

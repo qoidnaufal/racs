@@ -37,8 +37,15 @@ where
 pub trait Block<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
     const INIT: Self;
 
+    /// stamp only the linear components (eg: resistor, capacitor)
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>);
+
+    /// stamp the cap-z-state & parasitic capacitance (always change)
     fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64);
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode);
+
+    /// stamp the non-linear components (eg: triodes)
+    fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode);
+
+    /// solve using Newton-Raphson method, and update the cap-z-state
     fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64;
 }

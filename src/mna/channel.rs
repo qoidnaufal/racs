@@ -1,6 +1,6 @@
-use crate::triode::Triode;
-use crate::vector::VecF64;
-use crate::vecf64;
+use crate::triode::{Triode, TriodeModel};
+use crate::vector::VecF;
+use crate::vecf;
 
 use super::state::{MnaState, StampMode, GND};
 use super::tonestack::*;
@@ -81,6 +81,8 @@ pub struct Channel {
     // [20] V4A Cag  plate(V_N025) - grid(V_N030)
     // [21] V4A Cak  plate(V_N025) - cathode(V_N034)
     pub cap_z_state: Vec22,
+
+    pub triode_model: TriodeModel,
 }
 
 impl Channel {
@@ -114,11 +116,14 @@ impl Block<NS, VS, M, LEN> for Channel {
             let p: f64 = 0.5 * 0.5;
             R_VOLUME * (1.0 - p)
         },
+
         rc_lead_drive: {
             let p: f64 = 0.5 * 0.5;
             R_VOLUME * p
         },
-        cap_z_state: vecf64!(),
+
+        cap_z_state: vecf!(),
+        triode_model: TriodeModel::Rsd1,
     };
 
     #[inline(always)]
@@ -127,6 +132,7 @@ impl Block<NS, VS, M, LEN> for Channel {
         mna.stamp_voltage_source_a(V_N020, GND, 0);
         mna.stamp_voltage_source_a(V_N003, GND, 1);
         mna.stamp_voltage_source_a(V_N010, GND, 2);
+
         mna.b_linear[NS + 1] = VE;
         mna.b_linear[NS + 2] = VC;
 
@@ -199,6 +205,7 @@ impl Block<NS, VS, M, LEN> for Channel {
     #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
+
         mna.stamp_capacitor_b(V_N027, GND, self.cap_z_state[0]);
         mna.stamp_capacitor_b(V_N001, V_N009, self.cap_z_state[1]);
         mna.stamp_capacitor_b(V_N002, V_N001, self.cap_z_state[2]);
@@ -214,25 +221,25 @@ impl Block<NS, VS, M, LEN> for Channel {
         mna.stamp_capacitor_b(V_N002, GND, self.cap_z_state[12]);
 
         // V1B parasitic history currents
-        mna.stamp_capacitor_b(V_N020, V_N027, self.cap_z_state[13]); // V1B Cgk
-        mna.stamp_capacitor_b(V_N009, V_N020, self.cap_z_state[14]); // V1B Cag
-        mna.stamp_capacitor_b(V_N009, V_N027, self.cap_z_state[15]); // V1B Cak
+        mna.stamp_capacitor_b(V_N020, V_N027, self.cap_z_state[13]);
+        mna.stamp_capacitor_b(V_N009, V_N020, self.cap_z_state[14]);
+        mna.stamp_capacitor_b(V_N009, V_N027, self.cap_z_state[15]);
         // V3B parasitic history currents
-        mna.stamp_capacitor_b(V_N029, V_N035, self.cap_z_state[16]); // V3B Cgk
-        mna.stamp_capacitor_b(V_N017, V_N029, self.cap_z_state[17]); // V3B Cag
-        mna.stamp_capacitor_b(V_N017, V_N035, self.cap_z_state[18]); // V3B Cak
+        mna.stamp_capacitor_b(V_N029, V_N035, self.cap_z_state[16]);
+        mna.stamp_capacitor_b(V_N017, V_N029, self.cap_z_state[17]);
+        mna.stamp_capacitor_b(V_N017, V_N035, self.cap_z_state[18]);
         // V4A parasitic history currents
-        mna.stamp_capacitor_b(V_N030, V_N034, self.cap_z_state[19]); // V4A Cgk
-        mna.stamp_capacitor_b(V_N025, V_N030, self.cap_z_state[20]); // V4A Cag
-        mna.stamp_capacitor_b(V_N025, V_N034, self.cap_z_state[21]); // V4A Cak
+        mna.stamp_capacitor_b(V_N030, V_N034, self.cap_z_state[19]);
+        mna.stamp_capacitor_b(V_N025, V_N030, self.cap_z_state[20]);
+        mna.stamp_capacitor_b(V_N025, V_N034, self.cap_z_state[21]);
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF64<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         // Calculate the state of each triode ONCE.
-        let ts1b = Triode::calulate(x[V_N009] - x[V_N027], x[V_N020] - x[V_N027]);
-        let ts3b = Triode::calulate(x[V_N017] - x[V_N035], x[V_N029] - x[V_N035]);
-        let ts4a = Triode::calulate(x[V_N025] - x[V_N034], x[V_N030] - x[V_N034]);
+        let ts1b = Triode::calculate(x[V_N009] - x[V_N027], x[V_N020] - x[V_N027], self.triode_model);
+        let ts3b = Triode::calculate(x[V_N017] - x[V_N035], x[V_N029] - x[V_N035], self.triode_model);
+        let ts4a = Triode::calculate(x[V_N025] - x[V_N034], x[V_N030] - x[V_N034], self.triode_model);
 
         // --- Stamp V1B ---
         if matches!(mode, StampMode::AB) { // Only stamp A matrix when requested

@@ -24,13 +24,13 @@ macro_rules! mat {
 #[macro_export]
 macro_rules! create_vec {
     ($name:ident => [f64; $n:literal]) => {
-        type $name = VecF64<$n>;
+        type $name = VecF<$n>;
     };
     ($name:ident => [usize; $n:literal]) => {
         type $name = VecU<$n>;
     };
     (f64 => $name:ident, $n:literal) => {
-        type $name = VecF64<$n>;
+        type $name = VecF<$n>;
     };
     (usize => $name:ident, $n:literal) => {
         type $name = VecU<$n>;
@@ -38,31 +38,18 @@ macro_rules! create_vec {
 }
 
 #[macro_export]
-macro_rules! vecf32 {
+macro_rules! vecf {
     () => {
-        VecF32 { data: [0f32; _] }
+        VecF { data: [0f64; _] }
     };
     (($n:literal)) => {
-        VecF32::<$n> { data: [0f32; $n] }
-    };
-    ($n:literal => $($val:literal),* $(,)?) => {
-        VecF32::<$n> { data: [$($val as f32),*] }
-    };
-}
-
-#[macro_export]
-macro_rules! vecf64 {
-    () => {
-        VecF64 { data: [0f64; _] }
-    };
-    (($n:literal)) => {
-        VecF64::<$n> { data: [0f64; $n] }
+        VecF::<$n> { data: [0f64; $n] }
     };
     ($n:literal => $($val:literal),* $(,)?) => {{
-        VecF64::<$n> { data: [$($val as f64),*] }
+        VecF::<$n> { data: [$($val as f64),*] }
     }};
     ($n:literal => $($val:ident),* $(,)?) => {{
-        VecF64::<$n> { data: [$($val),*] }
+        VecF::<$n> { data: [$($val),*] }
     }};
 }
 
