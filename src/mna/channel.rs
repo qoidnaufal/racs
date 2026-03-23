@@ -82,6 +82,8 @@ pub struct Channel {
     // [21] V4A Cak  plate(V_N025) - cathode(V_N034)
     pub cap_z_state: Vec22,
 
+    pub lead: bool,
+    pub bright_lead: bool,
     pub triode_model: TriodeModel,
 }
 
@@ -123,13 +125,16 @@ impl Block<NS, VS, M, LEN> for Channel {
         },
 
         cap_z_state: vecf!(),
+        lead: true,
+        bright_lead: false,
         triode_model: TriodeModel::Rsd1,
     };
 
     #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         // --- Sources Topology ---
-        mna.stamp_voltage_source_a(V_N020, GND, 0);
+
+        mna.stamp_voltage_source_a(V_N020, GND, 0); // input from previous stage (v1a)
         mna.stamp_voltage_source_a(V_N003, GND, 1);
         mna.stamp_voltage_source_a(V_N010, GND, 2);
 
@@ -137,22 +142,27 @@ impl Block<NS, VS, M, LEN> for Channel {
         mna.b_linear[NS + 2] = VC;
 
         // --- V1B Stage ---
+
         mna.stamp_resistor_linear(V_N027, GND, self.r7);
         mna.stamp_resistor_linear(V_N009, V_N003, self.r8);
         mna.stamp_capacitor_a(V_N027, GND, self.c13);
 
         // --- V1B Output Coupling ---
+
         // C7 AC-couples the plate N009 to the junction node N001. This blocks DC.
         mna.stamp_capacitor_a(V_N001, V_N009, self.c7);
+
         // R9 provides the DC path to ground for N001 and everything connected to it.
         // This forces the DC voltage at N001 (and thus the lead grid) to be 0V.
         mna.stamp_resistor_linear(V_N001, GND, self.r9);
 
         // --- Mixer (Rhythm Path from N001) ---
+
         mna.stamp_resistor_linear(V_N002, V_N001, self.r10);
         mna.stamp_capacitor_a(V_N002, V_N001, self.c10);
 
         // --- Lead Path (Input from N001) ---
+
         mna.stamp_capacitor_a(V_N011, V_N001, self.c21);
         mna.stamp_resistor_linear(V_N011, V_N024, self.r21);
         mna.stamp_resistor_linear(V_N024, V_N029, self.ra_lead_drive);
@@ -160,28 +170,34 @@ impl Block<NS, VS, M, LEN> for Channel {
         mna.stamp_resistor_linear(V_N029, GND, self.r22);
 
         // --- V3B Stage ---
+
         mna.stamp_resistor_linear(V_N017, V_N010, self.r26);
         mna.stamp_resistor_linear(V_N035, GND, self.r23);
         mna.stamp_capacitor_a(V_N035, GND, self.c23);
         mna.stamp_capacitor_a(V_N035, V_N029, self.c22);
 
-        // --- V3B->V4A Coupling ---
+        // --- V3B -> V4A Coupling ---
+
         mna.stamp_capacitor_a(V_N018, V_N017, self.c25);
         mna.stamp_resistor_linear(V_N030, V_N018, self.r25);
         mna.stamp_resistor_linear(V_N030, GND, self.r24);
         mna.stamp_capacitor_a(V_N030, GND, self.c24);
 
         // --- V4A Stage ---
+
         mna.stamp_resistor_linear(V_N025, V_N010, self.r27);
         mna.stamp_resistor_linear(V_N034, GND, self.r30);
         mna.stamp_capacitor_a(V_N034, GND, self.c29);
+        // stamp for r29 (V_N034, GND)
 
-        // --- V4A->Mixer Coupling ---
+        // --- V4A -> Mixer Coupling ---
+
         mna.stamp_capacitor_a(V_N026, V_N025, self.c30);
         mna.stamp_resistor_linear(V_N002, V_N026, self.r31);
         mna.stamp_capacitor_a(V_N002, V_N026, self.c31);
 
         // --- Final Mixer Load on N002 ---
+
         mna.stamp_resistor_linear(V_N002, GND, self.r11);
         mna.stamp_resistor_linear(V_N002, GND, self.r32);
         mna.stamp_capacitor_a(V_N002, GND, self.c11);
@@ -189,14 +205,19 @@ impl Block<NS, VS, M, LEN> for Channel {
 
         // --- Triode parasitic capacitances ---
         // V1B: plate=V_N009, grid=V_N020, cathode=V_N027
+
         mna.stamp_capacitor_a(V_N020, V_N027, Triode::CGK); // V1B Cgk
         mna.stamp_capacitor_a(V_N009, V_N020, Triode::CAG); // V1B Cag
         mna.stamp_capacitor_a(V_N009, V_N027, Triode::CAK); // V1B Cak
+
         // V3B: plate=V_N017, grid=V_N029, cathode=V_N035
+
         mna.stamp_capacitor_a(V_N029, V_N035, Triode::CGK); // V3B Cgk
         mna.stamp_capacitor_a(V_N017, V_N029, Triode::CAG); // V3B Cag
         mna.stamp_capacitor_a(V_N017, V_N035, Triode::CAK); // V3B Cak
+
         // V4A: plate=V_N025, grid=V_N030, cathode=V_N034
+
         mna.stamp_capacitor_a(V_N030, V_N034, Triode::CGK); // V4A Cgk
         mna.stamp_capacitor_a(V_N025, V_N030, Triode::CAG); // V4A Cag
         mna.stamp_capacitor_a(V_N025, V_N034, Triode::CAK); // V4A Cak
@@ -206,32 +227,34 @@ impl Block<NS, VS, M, LEN> for Channel {
     fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
 
-        mna.stamp_capacitor_b(V_N027, GND, self.cap_z_state[0]);
+        mna.stamp_capacitor_b(V_N027, GND,    self.cap_z_state[0]);
         mna.stamp_capacitor_b(V_N001, V_N009, self.cap_z_state[1]);
         mna.stamp_capacitor_b(V_N002, V_N001, self.cap_z_state[2]);
         mna.stamp_capacitor_b(V_N011, V_N001, self.cap_z_state[3]);
-        mna.stamp_capacitor_b(V_N035, GND, self.cap_z_state[4]);
+        mna.stamp_capacitor_b(V_N035, GND,    self.cap_z_state[4]);
         mna.stamp_capacitor_b(V_N035, V_N029, self.cap_z_state[5]);
         mna.stamp_capacitor_b(V_N018, V_N017, self.cap_z_state[6]);
-        mna.stamp_capacitor_b(V_N030, GND, self.cap_z_state[7]);
-        mna.stamp_capacitor_b(V_N034, GND, self.cap_z_state[8]);
+        mna.stamp_capacitor_b(V_N030, GND,    self.cap_z_state[7]);
+        mna.stamp_capacitor_b(V_N034, GND,    self.cap_z_state[8]);
         mna.stamp_capacitor_b(V_N026, V_N025, self.cap_z_state[9]);
         mna.stamp_capacitor_b(V_N002, V_N026, self.cap_z_state[10]);
-        mna.stamp_capacitor_b(V_N002, GND, self.cap_z_state[11]);
-        mna.stamp_capacitor_b(V_N002, GND, self.cap_z_state[12]);
+        mna.stamp_capacitor_b(V_N002, GND,    self.cap_z_state[11]);
+        mna.stamp_capacitor_b(V_N002, GND,    self.cap_z_state[12]);
 
         // V1B parasitic history currents
-        mna.stamp_capacitor_b(V_N020, V_N027, self.cap_z_state[13]);
-        mna.stamp_capacitor_b(V_N009, V_N020, self.cap_z_state[14]);
-        mna.stamp_capacitor_b(V_N009, V_N027, self.cap_z_state[15]);
+        mna.stamp_capacitor_b(V_N020, V_N027, self.cap_z_state[13]); // Cgk
+        mna.stamp_capacitor_b(V_N009, V_N020, self.cap_z_state[14]); // Cag
+        mna.stamp_capacitor_b(V_N009, V_N027, self.cap_z_state[15]); // Cak
+
         // V3B parasitic history currents
-        mna.stamp_capacitor_b(V_N029, V_N035, self.cap_z_state[16]);
-        mna.stamp_capacitor_b(V_N017, V_N029, self.cap_z_state[17]);
-        mna.stamp_capacitor_b(V_N017, V_N035, self.cap_z_state[18]);
+        mna.stamp_capacitor_b(V_N029, V_N035, self.cap_z_state[16]); // Cgk
+        mna.stamp_capacitor_b(V_N017, V_N029, self.cap_z_state[17]); // Cag
+        mna.stamp_capacitor_b(V_N017, V_N035, self.cap_z_state[18]); // Cak
+
         // V4A parasitic history currents
-        mna.stamp_capacitor_b(V_N030, V_N034, self.cap_z_state[19]);
-        mna.stamp_capacitor_b(V_N025, V_N030, self.cap_z_state[20]);
-        mna.stamp_capacitor_b(V_N025, V_N034, self.cap_z_state[21]);
+        mna.stamp_capacitor_b(V_N030, V_N034, self.cap_z_state[19]); // Cgk
+        mna.stamp_capacitor_b(V_N025, V_N030, self.cap_z_state[20]); // Cag
+        mna.stamp_capacitor_b(V_N025, V_N034, self.cap_z_state[21]); // Cak
     }
 
     #[inline(always)]
@@ -305,8 +328,8 @@ impl Block<NS, VS, M, LEN> for Channel {
         mna.update_capacitor_state(mna.x[V_N034], 0.0,           self.c29, &mut self.cap_z_state[8]);
         mna.update_capacitor_state(mna.x[V_N026], mna.x[V_N025], self.c30, &mut self.cap_z_state[9]);
         mna.update_capacitor_state(mna.x[V_N002], mna.x[V_N026], self.c31, &mut self.cap_z_state[10]);
-        mna.update_capacitor_state(mna.x[V_N002], -1.0,          self.c11, &mut self.cap_z_state[11]);
-        mna.update_capacitor_state(mna.x[V_N002], -1.0,          self.c32, &mut self.cap_z_state[12]);
+        mna.update_capacitor_state(mna.x[V_N002], 0.0,           self.c11, &mut self.cap_z_state[11]);
+        mna.update_capacitor_state(mna.x[V_N002], 0.0,           self.c32, &mut self.cap_z_state[12]);
         
         // V1B parasitic capacitance state updates
         mna.update_capacitor_state(mna.x[V_N020], mna.x[V_N027], Triode::CGK, &mut self.cap_z_state[13]);

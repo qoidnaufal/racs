@@ -33,7 +33,6 @@ pub struct V2A {
     pub c16: f64,
 
     pub ra_master: f64,
-    pub rc_master: f64, // why this one is not used?
 
     // State variables for capacitors (z-domain history)
     // [0] c15  cathode bypass   V_N031 - GND
@@ -64,7 +63,6 @@ impl Block<NS, VS, M, LEN> for V2A {
         c15: 15e-6,
         c16: 0.47e-6,
         ra_master: R_MASTER * (0.5 * 0.5),
-        rc_master: R_MASTER,
         cap_z_state: crate::vecf!(),
         triode_model: TriodeModel::Rsd1,
     };
@@ -79,7 +77,7 @@ impl Block<NS, VS, M, LEN> for V2A {
         mna.stamp_resistor_linear(V_N012, V_N006, self.r19);
         mna.stamp_resistor_linear(V_N031, GND, self.r104);
         mna.stamp_resistor_linear(V_N013, V_N014, self.r106);
-        mna.stamp_resistor_linear(V_N014, GND, self.ra_master); // Includes the master volume pot
+        mna.stamp_resistor_linear(V_N014, GND, self.ra_master);
 
         // --- Stamp static (conductance) part of Capacitors ---
         mna.stamp_capacitor_a(V_N031, GND, self.c15);

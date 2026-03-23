@@ -3,10 +3,15 @@ use amico::*;
 fn main() {
     let sample_rate = 48e3;
     let input_path = "./assets/input1.wav";
-    let output_path = "./assets/rust1_ehx_2.wav";
+    let output_path = "./assets/rust_1_rsd_1.wav";
 
     let mut p = mna::Mark2CP::new();
     p.set_sample_rate(sample_rate);
+    p.set_80_hz(0.8);
+    p.set_240_hz(0.5);
+    p.set_750_hz(0.1);
+    p.set_2200_hz(0.55);
+    p.set_6600_hz(0.6);
 
     println!("--- Warming up ---");
     for _ in 0..100_000 { p.process(0.0); }

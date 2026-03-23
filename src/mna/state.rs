@@ -118,6 +118,37 @@ MnaState<NS, VS, M, LEN> {
     }
 
     #[inline(always)]
+    pub fn stamp_inductor_a(&mut self, n1: usize, n2: usize, inductance: f64) {
+        let gl = 1.0 / (2.0 * self.sample_rate * inductance);
+
+        if n1 != GND { self.a_linear.data[n1 * M + n1] += gl }
+        if n2 != GND { self.a_linear.data[n2 * M + n2] += gl }
+        if n1 != GND && n2 != GND {
+            self.a_linear.data[n1 * M + n2] -= gl;
+            self.a_linear.data[n2 * M + n1] -= gl;
+        }
+    }
+
+    #[inline(always)]
+    pub fn stamp_inductor_b(&mut self, n1: usize, n2: usize, z_state: f64) {
+        if n1 != GND { self.b[n1] -= z_state }
+        if n2 != GND { self.b[n2] += z_state }
+    }
+
+    #[inline(always)]
+    pub fn update_inductor_state(
+        &mut self,
+        v_n1: f64,
+        v_n2: f64,
+        inductance: f64,
+        z_state: &mut f64
+    ) {
+        let gl = 1.0 / (2.0 * self.sample_rate * inductance);
+        let vl = v_n1 - v_n2;
+        *z_state += 2.0 * gl * vl;
+    }
+
+    #[inline(always)]
     pub fn stamp_voltage_source_a(&mut self, n_p: usize, n_n: usize, v_idx: usize) {
         let idx = NS + v_idx;
         if n_p != GND {
@@ -150,6 +181,15 @@ MnaState<NS, VS, M, LEN> {
             self.a.data[n1 * M + n2] -= g;
             self.a.data[n2 * M + n1] -= g;
         }
+    }
+
+    #[inline(always)]
+    pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_out: usize, v_idx: usize) {
+        let idx = NS + v_idx;
+
+        if n_p != GND { self.a_linear.data[idx * M + n_p] += 1.0 }
+        if n_n != GND { self.a_linear.data[idx * M + n_n] -= 1.0 }
+        if n_out != GND { self.a_linear.data[n_out * M + idx] += 1.0 }
     }
 }
 

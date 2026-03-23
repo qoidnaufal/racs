@@ -11,6 +11,7 @@ use v1a::V1AStage;
 use channel::ChannelStage;
 use v2b::V2BStage;
 use v2a::V2AStage;
+use eq_section::PostEq;
 
 use crate::TriodeModel;
 
@@ -19,6 +20,7 @@ pub struct Mark2CP {
     pub v1b: ChannelStage,
     pub v2b: V2BStage,
     pub v2a: V2AStage,
+    pub post_eq: PostEq,
 }
 
 impl Mark2CP {
@@ -28,6 +30,7 @@ impl Mark2CP {
             v1b: ChannelStage::new(),
             v2b: V2BStage::new(),
             v2a: V2AStage::new(),
+            post_eq: PostEq::new(),
         }
     }
 
@@ -36,6 +39,7 @@ impl Mark2CP {
         self.v1b.set_sample_rate(sample_rate);
         self.v2b.set_sample_rate(sample_rate);
         self.v2a.set_sample_rate(sample_rate);
+        self.post_eq.set_sample_rate(sample_rate);
     }
 
     pub fn set_triode_model(&mut self, model: TriodeModel) {
@@ -75,13 +79,39 @@ impl Mark2CP {
         self.v2a.set_dirty();
     }
 
+    pub fn set_80_hz(&mut self, val: f64) {
+        self.post_eq.block.set_80_hz(val);
+        self.post_eq.set_dirty();
+    }
+
+    pub fn set_240_hz(&mut self, val: f64) {
+        self.post_eq.block.set_240_hz(val);
+        self.post_eq.set_dirty();
+    }
+
+    pub fn set_750_hz(&mut self, val: f64) {
+        self.post_eq.block.set_750_hz(val);
+        self.post_eq.set_dirty();
+    }
+
+    pub fn set_2200_hz(&mut self, val: f64) {
+        self.post_eq.block.set_2200_hz(val);
+        self.post_eq.set_dirty();
+    }
+
+    pub fn set_6600_hz(&mut self, val: f64) {
+        self.post_eq.block.set_6600_hz(val);
+        self.post_eq.set_dirty();
+    }
+
     pub fn process(&mut self, v_in: f64) -> f64 {
         let out_v1a = self.v1a.process(v_in);
         let out_v1b = self.v1b.process(out_v1a);
         let out_v2b = self.v2b.process(out_v1b);
         let out_v2a = self.v2a.process(out_v2b);
+        let out = self.post_eq.process(out_v2a);
 
-        out_v2a
+        out
     }
 
     #[cfg(feature = "stats")]
@@ -90,6 +120,7 @@ impl Mark2CP {
         self.v1b.mna.reset_stats();
         self.v2b.mna.reset_stats();
         self.v2a.mna.reset_stats();
+        self.post_eq.mna.reset_stats();
     }
 
     #[cfg(feature = "stats")]
@@ -98,5 +129,6 @@ impl Mark2CP {
         self.v1b.mna.print_stats("v1b");
         self.v2b.mna.print_stats("v2b");
         self.v2a.mna.print_stats("v2a");
+        self.post_eq.mna.print_stats("post-eq");
     }
 }

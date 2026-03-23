@@ -12,7 +12,6 @@ const V_P001: usize = 4;     // Output coupling intermediate node
 const V_N022: usize = 5;     // Intermediate node in load network
 const V_N032: usize = 6;     // New node in the final load
 const V_N023: usize = 7;     // New final output node (V2A Grid)
-// V-sources at indices 8 and 9
 
 const NS: usize = 8;
 const VS: usize = 2;
@@ -30,6 +29,8 @@ pub struct V2B {
     pub r101: f64, pub r102: f64,
     pub r103: f64, pub r105: f64,
 
+    pub ra_lead_master: f64,
+
     pub c9: f64,
 
     // State variables for capacitors (z-domain history)
@@ -38,6 +39,7 @@ pub struct V2B {
     // [2] Cag  plate(V_N021) - grid(V_N002)
     // [3] Cak  plate(V_N021) - cathode(V_N036)
     pub cap_z_state: Vec4,
+    pub lead_master: bool,
     pub triode_model: TriodeModel,
 }
 
@@ -51,8 +53,10 @@ impl Block<NS, VS, M, LEN> for V2B {
         r102: 150e3,
         r103: 47e3,
         r105: 47e3,
+        ra_lead_master: 250e3,
         c9: 0.047e-6,
         cap_z_state: crate::vecf!(),
+        lead_master: false,
         triode_model: TriodeModel::Rsd1,
     };
 
@@ -84,7 +88,6 @@ impl Block<NS, VS, M, LEN> for V2B {
     #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
-
         mna.stamp_capacitor_b(V_P001, V_N021, self.cap_z_state[0]);
 
         // Triode parasitic history currents

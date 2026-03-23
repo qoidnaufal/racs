@@ -12,8 +12,9 @@
 //! Ig = GG * (log (1 + exp(CG * Vg)) * 1/CG)^E + IG0
 //! Ia = Ik - Ig
 
-#[derive(Clone, Copy)]
+#[derive(Default, Clone, Copy)]
 pub enum TriodeModel {
+    #[default]
     Rsd1,
     Rsd2,
     Ehx

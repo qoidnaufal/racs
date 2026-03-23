@@ -30,6 +30,13 @@ const R_TREBBLE: f64 = 150e3;
 crate::sub_circuit!(V1AStage, V1A, 10, 1);
 crate::create_vec!(Vec10 => [f64; 10]);
 
+#[derive(Clone, Copy)]
+pub enum Channel {
+    Ch1,
+    Ch2,
+    Ch3,
+}
+
 pub struct V1A {
     pub r1:   f64,
     pub r2:   f64,
@@ -38,8 +45,9 @@ pub struct V1A {
     pub r5a:  f64,
 
     // --- missing:
-    // r3: 15e3, // bass shift
-    // r6: 10e6, // trebble shift
+    // r3: 15e3,    // bass shift
+    // r6: 10e6,    // trebble shift
+    // c8: 180e-12, // bright switch
 
     pub c1:   f64,
     pub c2:   f64,
@@ -49,43 +57,56 @@ pub struct V1A {
     pub c6:   f64,
     pub c13b: f64,
     
-    // Potentiometers
+    // --- Potentiometers ---
+
+    /// Rtop = R * (1 - k)
     pub ra_volume1: f64,
+    /// Rbot = R * k
     pub rc_volume1: f64,
+
+    /// Rtop = R * (1 - k)
     pub ra_treble:  f64,
+    /// Rbot = R * k
     pub rc_treble:  f64,
-    pub ra_bass:    f64,
-    pub ra_mid:     f64,
+    pub r_bass:    f64,
+    pub r_mid:     f64,
     
     // State variables for capacitors (z-domain history)
     // [0] C1, [1] C2, [2] C3, [3] C4, [4] C5, [5] C6, [6] C13B,
     // [7] Cgk, [8] Cag, [9] Cak
     pub cap_z_state: Vec10,
 
+    pub bass_shift: bool,
+    pub treble_shift: bool,
+    pub bright: bool,
     pub triode_model: TriodeModel,
 }
 
 impl V1A {
+    /// val between 0-1
     #[inline(always)]
     pub fn set_volume1(&mut self, volume: f64) {
-        let val = volume.powi(2);
+        let val = volume * volume;
         self.ra_volume1 = R_VOLUME * (1.0 - val);
         self.rc_volume1 = R_VOLUME * val;
     }
 
+    /// val between 0-1
     #[inline(always)]
     pub fn set_bass(&mut self, bass: f64) {
-        self.ra_bass = R_BASS * bass.powi(2);
+        self.r_bass = R_BASS * (bass * bass);
     }
 
+    /// val between 0-1
     #[inline(always)]
     pub fn set_middle(&mut self, middle: f64) {
-        self.ra_mid = R_MIDDLE * middle.powi(2);
+        self.r_mid = R_MIDDLE * (middle * middle);
     }
 
+    /// val between 0-1
     #[inline(always)]
     pub fn set_treble(&mut self, treble: f64) {
-        let val = treble.powi(2);
+        let val = treble * treble;
         self.ra_treble = R_TREBBLE * (1.0 - val);
         self.rc_treble = R_TREBBLE * val;
     }
@@ -109,9 +130,12 @@ impl Block<NS, VS, M, LEN> for V1A {
         rc_volume1: R_VOLUME * (0.75 * 0.75),
         ra_treble: R_TREBBLE * (1.0 - (0.8 * 0.8)),
         rc_treble: R_TREBBLE * (0.8 * 0.8),
-        ra_bass: R_BASS * (0.25 * 0.25),
-        ra_mid: R_MIDDLE * (0.33 * 0.33),
+        r_bass: R_BASS * (0.25 * 0.25),
+        r_mid: R_MIDDLE * (0.33 * 0.33),
         cap_z_state: vecf!(),
+        bass_shift: false,
+        treble_shift: false,
+        bright: false,
         triode_model: TriodeModel::Rsd1,
     };
 
@@ -119,27 +143,28 @@ impl Block<NS, VS, M, LEN> for V1A {
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
+        // mna.stamp_voltage_source_a(V_N003, GND, 1); // new
 
-        // Stamp all resistors, as they only change when a pot moves.
-        // The power supply contribution is also linear.
+        // mna.b_linear[NS + 1] = VE;
+        mna.b_linear[V_N004] = VE / self.r4;
+
         mna.stamp_resistor_linear(V_N004, GND, self.r4);
-
-        mna.b_linear[V_N004 as usize] += VE / self.r4;
-
-        mna.stamp_resistor_linear(V_N033, GND, self.r2);
-        mna.stamp_resistor_linear(V_N019, GND, self.r1);
+        mna.stamp_resistor_linear(V_N033, GND,    self.r2);
+        mna.stamp_resistor_linear(V_N019, GND,    self.r1);
         mna.stamp_resistor_linear(V_N004, V_N015, self.r5);
         mna.stamp_resistor_linear(V_N008, V_N007, self.r5a);
         mna.stamp_resistor_linear(V_N020, V_N008, self.ra_volume1);
-        mna.stamp_resistor_linear(GND, V_N020, self.rc_volume1);
+        mna.stamp_resistor_linear(GND,    V_N020, self.rc_volume1);
         mna.stamp_resistor_linear(V_N005, V_N007, self.ra_treble);
         mna.stamp_resistor_linear(V_N007, V_N016, self.rc_treble);
-        mna.stamp_resistor_linear(V_N016, V_N028, self.ra_bass);
-        mna.stamp_resistor_linear(V_N028, GND, self.ra_mid);
+        mna.stamp_resistor_linear(V_N016, V_N028, self.r_bass);
+        mna.stamp_resistor_linear(V_N028, GND,    self.r_mid);
+
+        // if active -> (V_N033 - ???) * C2, (??? - GND) * R3
 
         // Stamp the constant, linear part of the capacitors
-        mna.stamp_capacitor_a(V_N033, GND, self.c1);
-        mna.stamp_capacitor_a(V_N033, GND, self.c2);
+        mna.stamp_capacitor_a(V_N033, GND,    self.c1);
+        mna.stamp_capacitor_a(V_N033, GND,    self.c2);
         mna.stamp_capacitor_a(V_N028, V_N015, self.c3);
         mna.stamp_capacitor_a(V_N016, V_N015, self.c4);
         mna.stamp_capacitor_a(V_N005, V_N004, self.c5);
