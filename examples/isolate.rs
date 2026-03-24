@@ -75,7 +75,7 @@ fn main() {
             #[cfg(feature = "stats")]
             {
                 v1a.mna.print_stats("v1a");
-                v1b.mna.print_stats("v1b");
+                v1b.mna.print_stats("lead-and-mixer");
                 v2b.mna.print_stats("v2b");
                 v2a.mna.print_stats("v2a");
                 post_eq.mna.print_stats("post-eq");

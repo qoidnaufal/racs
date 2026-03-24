@@ -263,13 +263,11 @@ impl Block<NS, VS, M, LEN> for GraphEq {
         for &node in &opamp_outputs {
             let v = x[node];
         
-            // Transparency: Set the limit higher than your max tube swing (141V).
-            // This ensures the EQ only "shapes" the sound, never "clips" it.
-            let limit = 200.0; 
+            let limit = 13.5; 
         
             if v.abs() > limit {
                 let overshoot = v - (limit * v.signum());
-                let g_clamp = 1.0; // Harder clamp for safety
+                let g_clamp = 0.5;
 
                 mna.stamp_current_source(node, GND, overshoot * g_clamp);
 

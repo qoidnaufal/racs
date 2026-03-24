@@ -34,13 +34,13 @@ pub struct V2A {
 
     pub ra_master: f64,
 
-    // State variables for capacitors (z-domain history)
-    // [0] c15  cathode bypass   V_N031 - GND
-    // [1] c16  cathode bypass   V_N031 - GND
-    // [2] c12  plate coupling   V_N013 - V_N012
-    // [3] Cgk  grid(V_N023)  - cathode(V_N031)
-    // [4] Cag  plate(V_N012) - grid(V_N023)
-    // [5] Cak  plate(V_N012) - cathode(V_N031)
+    /// State variables for capacitors (z-domain history)
+    /// [[0]] c15  cathode bypass   V_N031 - GND
+    /// [[1]] c16  cathode bypass   V_N031 - GND
+    /// [[2]] c12  plate coupling   V_N013 - V_N012
+    /// [[3]] Cgk  grid(V_N023)  - cathode(V_N031)
+    /// [[4]] Cag  plate(V_N012) - grid(V_N023)
+    /// [[5]] Cak  plate(V_N012) - cathode(V_N031)
     pub cap_z_state: Vec6,
     pub triode_model: TriodeModel,
 }
@@ -48,7 +48,7 @@ pub struct V2A {
 impl V2A {
     #[inline(always)]
     pub fn set_master(&mut self, val: f64) {
-        let p = val.powi(2);
+        let p = val * val;
         let master = R_MASTER * p;
         self.ra_master = master.max(1e-3);
     }
@@ -62,7 +62,7 @@ impl Block<NS, VS, M, LEN> for V2A {
         c12: 0.047e-6,
         c15: 15e-6,
         c16: 0.47e-6,
-        ra_master: R_MASTER * (0.5 * 0.5),
+        ra_master: R_MASTER * 0.45,
         cap_z_state: crate::vecf!(),
         triode_model: TriodeModel::Rsd1,
     };

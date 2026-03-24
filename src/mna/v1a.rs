@@ -71,9 +71,9 @@ pub struct V1A {
     pub r_bass:    f64,
     pub r_mid:     f64,
     
-    // State variables for capacitors (z-domain history)
-    // [0] C1, [1] C2, [2] C3, [3] C4, [4] C5, [5] C6, [6] C13B,
-    // [7] Cgk, [8] Cag, [9] Cak
+    /// State variables for capacitors (z-domain history)
+    /// [[0]] C1, [[1]] C2, [[2]] C3, [[3]] C4, [[4]] C5, [[5]] C6, [[6]] C13B,
+    /// [[7]] Cgk, [[8]] Cag, [[9]] Cak
     pub cap_z_state: Vec10,
 
     pub bass_shift: bool,
@@ -86,29 +86,27 @@ impl V1A {
     /// val between 0-1
     #[inline(always)]
     pub fn set_volume1(&mut self, volume: f64) {
-        let val = volume * volume;
-        self.ra_volume1 = R_VOLUME * (1.0 - val);
-        self.rc_volume1 = R_VOLUME * val;
+        self.ra_volume1 = R_VOLUME * (1.0 - volume);
+        self.rc_volume1 = R_VOLUME * volume;
+    }
+
+    /// val between 0-1
+    #[inline(always)]
+    pub fn set_treble(&mut self, trebble: f64) {
+        self.ra_treble = R_TREBBLE * (1.0 - trebble);
+        self.rc_treble = R_TREBBLE * trebble;
     }
 
     /// val between 0-1
     #[inline(always)]
     pub fn set_bass(&mut self, bass: f64) {
-        self.r_bass = R_BASS * (bass * bass);
+        self.r_bass = R_BASS * bass;
     }
 
     /// val between 0-1
     #[inline(always)]
     pub fn set_middle(&mut self, middle: f64) {
-        self.r_mid = R_MIDDLE * (middle * middle);
-    }
-
-    /// val between 0-1
-    #[inline(always)]
-    pub fn set_treble(&mut self, treble: f64) {
-        let val = treble * treble;
-        self.ra_treble = R_TREBBLE * (1.0 - val);
-        self.rc_treble = R_TREBBLE * val;
+        self.r_mid = R_MIDDLE * middle;
     }
 }
 
@@ -126,12 +124,12 @@ impl Block<NS, VS, M, LEN> for V1A {
         c5: 250e-12,
         c6: 750e-12,
         c13b: 180e-12,
-        ra_volume1: R_VOLUME * (1.0 - (0.75 * 0.75)),
-        rc_volume1: R_VOLUME * (0.75 * 0.75),
-        ra_treble: R_TREBBLE * (1.0 - (0.8 * 0.8)),
-        rc_treble: R_TREBBLE * (0.8 * 0.8),
-        r_bass: R_BASS * (0.25 * 0.25),
-        r_mid: R_MIDDLE * (0.33 * 0.33),
+        ra_volume1: R_VOLUME * (1.0 - 0.5),
+        rc_volume1: R_VOLUME * 0.5,
+        ra_treble: R_TREBBLE * (1.0 - 0.7),
+        rc_treble: R_TREBBLE * 0.7,
+        r_bass: R_BASS * 0.25,
+        r_mid: R_MIDDLE * 0.45,
         cap_z_state: vecf!(),
         bass_shift: false,
         treble_shift: false,
@@ -143,12 +141,10 @@ impl Block<NS, VS, M, LEN> for V1A {
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
-        // mna.stamp_voltage_source_a(V_N003, GND, 1); // new
 
-        // mna.b_linear[NS + 1] = VE;
         mna.b_linear[V_N004] = VE / self.r4;
 
-        mna.stamp_resistor_linear(V_N004, GND, self.r4);
+        mna.stamp_resistor_linear(V_N004, GND,    self.r4);
         mna.stamp_resistor_linear(V_N033, GND,    self.r2);
         mna.stamp_resistor_linear(V_N019, GND,    self.r1);
         mna.stamp_resistor_linear(V_N004, V_N015, self.r5);

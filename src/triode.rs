@@ -1,4 +1,4 @@
-//! # Dempwolf-Zolzer equation
+//! # Dempwolf-Zolzer's model
 //!
 //! ### Smoothing function
 //! h(x) = log(1 + e^(C*x)) * 1/C
@@ -12,6 +12,54 @@
 //! Ig = GG * (log (1 + exp(CG * Vg)) * 1/CG)^E + IG0
 //! Ia = Ik - Ig
 
+pub struct Triode {
+    g:   f64, // cathode perveance
+    mu:  f64, // amplification factor
+    y:   f64, // cathode exponent (γ)
+    c:   f64, // cathode adaptation factor
+
+    gg:  f64, // grid perveance
+    e:   f64, // grid exponent (ξ)
+    cg:  f64, // grid adaptation factor
+    ig0: f64, // grid offset current
+}
+
+/// Sovtek 12AX7 (RSD-1)
+pub const RSD1: Triode = Triode {
+    g:   2.242e-3,
+    mu:  103.2,
+    y:   1.26,
+    c:   3.4,
+    gg:  6.177e-4,
+    e:   1.314,
+    cg:  9.901,
+    ig0: 8.025e-8,
+};
+
+/// Sovtek 12AX7 (RSD-2)
+pub const RSD2: Triode = Triode {
+    g:   2.173e-3,
+    mu:  100.2,
+    y:   1.28,
+    c:   3.19,
+    gg:  5.911e-4,
+    e:   1.358,
+    cg:  11.76,
+    ig0: 4.527e-8,
+};
+
+/// Electro-Harmonix 12AX7
+pub const EHX: Triode = Triode {
+    g:   1.371e-3,
+    mu:  86.9,
+    y:   1.349,
+    c:   4.56,
+    gg:  3.263e-4,
+    e:   1.156,
+    cg:  11.99,
+    ig0: 3.917e-8,
+};
+
 #[derive(Default, Clone, Copy)]
 pub enum TriodeModel {
     #[default]
@@ -20,297 +68,14 @@ pub enum TriodeModel {
     Ehx
 }
 
-pub mod rsd_1 {
-    pub const G :  f64 = 2.242e-3; // cathode perveance
-    pub const MU:  f64 = 103.2;    // amplification factor
-    pub const Y :  f64 = 1.26;     // cathode exponent (𝛄)
-    pub const C :  f64 = 3.4;      // cathode adaptation factor
-
-    pub const GG:  f64 = 6.177e-4; // grid perveance
-    pub const E :  f64 = 1.314;    // grid exponent (ξ)
-    pub const CG:  f64 = 9.901;    // grid adaptation factor
-    pub const IG0: f64 = 8.025e-8; // additional constant
-
+impl TriodeModel {
     #[inline(always)]
-    pub fn calculate(v_p: f64, v_g: f64) -> super::State {
-        // --- Cathode current ---
-        //
-        // V_eff_arg = C * (Vp/mu + Vg)
-        // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y
-
-        let v_eff_arg = C * (v_p / MU + v_g);
-
-        let ln1p_exp = if v_eff_arg > 50.0 { v_eff_arg }
-        else if v_eff_arg < -50.0 { 0.0 }
-        else { v_eff_arg.exp().ln_1p() };
-
-        let v_eff = (ln1p_exp / C).powf(Y);
-        let i_k = G * v_eff;
-
-        // --- Grid current ---
-        //
-        // Vg_eff_arg = CG * Vg
-        // Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
-
-        let vg_eff_arg = CG * v_g;
-
-        let ln1p_exp_g = if vg_eff_arg > 50.0 { vg_eff_arg }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else { vg_eff_arg.exp().ln_1p() };
-
-        let vg_eff = (ln1p_exp_g / CG).powf(E);
-        let ig = GG * vg_eff + IG0;
-
-        // --- Plate current ---
-
-        let ip = i_k - ig;
-
-        // --- Derivatives ---
-        //
-        // Let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)
-        // Let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)
-        //
-        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ
-        //                = G * Y * v_eff / s   * σ          ← avoids extra pow
-        //
-        // Chain rule:
-        //             dV_eff_arg/dVp = C/mu
-        //             dV_eff_arg/dVg = C
-
-        let sigma = if v_eff_arg > 50.0 { 1.0 }
-        else if v_eff_arg < -50.0 { 0.0 }
-        else {
-            let e = v_eff_arg.exp();
-            e / (1.0 + e)
-        };
-
-        // dIk/dV_eff_arg — guard against ln1p_exp == 0 (deep cutoff)
-        let dik_d_veff_arg = if ln1p_exp > 0.0 {
-            G * Y * (v_eff / ln1p_exp) * sigma
-        } else {
-            0.0
-        };
-
-        // g_p = dIp/dVp = dIk/dVp  (Ig doesn't depend on Vp)
-        //     = dIk/dV_eff_arg * C/mu
-        let g_p = dik_d_veff_arg * C / MU; // no longer use max(1e-12)
-
-        // g_g = dIp/dVg = dIk/dVg - dIg/dVg
-        let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else {
-            let e = vg_eff_arg.exp();
-            e / (1.0 + e)
-        };
-
-        let dig_dvg = if ln1p_exp_g > 0.0 {
-            // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
-            GG * E * (vg_eff / ln1p_exp_g) * sigma_g
-        } else {
-            0.0
-        };
-
-        let dik_dvg = dik_d_veff_arg * C;
-        let g_g  = (dik_dvg - dig_dvg).max(0.0); // no longer use max(1e-12)
-        let g_ig = dig_dvg; // no longer use max(1e-12)
-
-        super::State { ip, ig, g_p, g_g, g_ig }
-    }
-}
-
-pub mod rsd_2 {
-    pub const G :  f64 = 2.173e-3; // cathode perveance
-    pub const MU:  f64 = 100.2;    // amplification factor
-    pub const Y :  f64 = 1.28;     // cathode exponent (𝛄)
-    pub const C :  f64 = 3.19;      // cathode adaptation factor
-
-    pub const GG:  f64 = 5.911e-4; // grid perveance
-    pub const E :  f64 = 1.358;    // grid exponent (ξ)
-    pub const CG:  f64 = 11.76;    // grid adaptation factor
-    pub const IG0: f64 = 4.527e-8; // additional constant
-
-    #[inline(always)]
-    pub fn calculate(v_p: f64, v_g: f64) -> super::State {
-        // --- Cathode current ---
-        //
-        // V_eff_arg = C * (Vp/mu + Vg)
-        // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y
-
-        let v_eff_arg = C * (v_p / MU + v_g);
-
-        let ln1p_exp = if v_eff_arg > 50.0 { v_eff_arg }
-        else if v_eff_arg < -50.0 { 0.0 }
-        else { v_eff_arg.exp().ln_1p() };
-
-        let v_eff = (ln1p_exp / C).powf(Y);
-        let i_k = G * v_eff;
-
-        // --- Grid current ---
-        //
-        // Vg_eff_arg = CG * Vg
-        // Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
-
-        let vg_eff_arg = CG * v_g;
-
-        let ln1p_exp_g = if vg_eff_arg > 50.0 { vg_eff_arg }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else { vg_eff_arg.exp().ln_1p() };
-
-        let vg_eff = (ln1p_exp_g / CG).powf(E);
-        let ig = GG * vg_eff + IG0;
-
-        // --- Plate current ---
-
-        let ip = i_k - ig;
-
-        // --- Derivatives ---
-        //
-        // Let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)
-        // Let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)
-        //
-        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ
-        //                = G * Y * v_eff / s   * σ          ← avoids extra pow
-        //
-        // Chain rule:
-        //             dV_eff_arg/dVp = C/mu
-        //             dV_eff_arg/dVg = C
-
-        let sigma = if v_eff_arg > 50.0 { 1.0 }
-        else if v_eff_arg < -50.0 { 0.0 }
-        else {
-            let e = v_eff_arg.exp();
-            e / (1.0 + e)
-        };
-
-        // dIk/dV_eff_arg — guard against ln1p_exp == 0 (deep cutoff)
-        let dik_d_veff_arg = if ln1p_exp > 0.0 {
-            G * Y * (v_eff / ln1p_exp) * sigma
-        } else {
-            0.0
-        };
-
-        // g_p = dIp/dVp = dIk/dVp  (Ig doesn't depend on Vp)
-        //     = dIk/dV_eff_arg * C/mu
-        let g_p = dik_d_veff_arg * C / MU; // no longer use max(1e-12)
-
-        // g_g = dIp/dVg = dIk/dVg - dIg/dVg
-        let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else {
-            let e = vg_eff_arg.exp();
-            e / (1.0 + e)
-        };
-
-        let dig_dvg = if ln1p_exp_g > 0.0 {
-            // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
-            GG * E * (vg_eff / ln1p_exp_g) * sigma_g
-        } else {
-            0.0
-        };
-
-        let dik_dvg = dik_d_veff_arg * C;
-        let g_g  = (dik_dvg - dig_dvg).max(0.0); // no longer use max(1e-12)
-        let g_ig = dig_dvg; // no longer use max(1e-12)
-
-        super::State { ip, ig, g_p, g_g, g_ig }
-    }
-}
-
-pub mod ehx {
-    pub const G :  f64 = 1.371e-3; // cathode perveance
-    pub const MU:  f64 = 86.9;     // amplification factor
-    pub const Y :  f64 = 1.349;    // cathode exponent (𝛄)
-    pub const C :  f64 = 4.56;     // cathode adaptation factor
-
-    pub const GG:  f64 = 3.263e-4; // grid perveance
-    pub const E :  f64 = 1.156;    // grid exponent (ξ)
-    pub const CG:  f64 = 11.99;    // grid adaptation factor
-    pub const IG0: f64 = 3.917e-8; // additional constant
-
-    #[inline(always)]
-    pub fn calculate(v_p: f64, v_g: f64) -> super::State {
-        // --- Cathode current ---
-        //
-        // V_eff_arg = C * (Vp/mu + Vg)
-        // Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y
-
-        let v_eff_arg = C * (v_p / MU + v_g);
-
-        let ln1p_exp = if v_eff_arg > 50.0 { v_eff_arg }
-        else if v_eff_arg < -50.0 { 0.0 }
-        else { v_eff_arg.exp().ln_1p() };
-
-        let v_eff = (ln1p_exp / C).powf(Y);
-        let i_k = G * v_eff;
-
-        // --- Grid current ---
-        //
-        // Vg_eff_arg = CG * Vg
-        // Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
-
-        let vg_eff_arg = CG * v_g;
-
-        let ln1p_exp_g = if vg_eff_arg > 50.0 { vg_eff_arg }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else { vg_eff_arg.exp().ln_1p() };
-
-        let vg_eff = (ln1p_exp_g / CG).powf(E);
-        let ig = GG * vg_eff + IG0;
-
-        // --- Plate current ---
-
-        let ip = i_k - ig;
-
-        // --- Derivatives ---
-        //
-        // Let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)
-        // Let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)
-        //
-        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ
-        //                = G * Y * v_eff / s   * σ          ← avoids extra pow
-        //
-        // Chain rule:
-        //             dV_eff_arg/dVp = C/mu
-        //             dV_eff_arg/dVg = C
-
-        let sigma = if v_eff_arg > 50.0 { 1.0 }
-        else if v_eff_arg < -50.0 { 0.0 }
-        else {
-            let e = v_eff_arg.exp();
-            e / (1.0 + e)
-        };
-
-        // dIk/dV_eff_arg — guard against ln1p_exp == 0 (deep cutoff)
-        let dik_d_veff_arg = if ln1p_exp > 0.0 {
-            G * Y * (v_eff / ln1p_exp) * sigma
-        } else {
-            0.0
-        };
-
-        // g_p = dIp/dVp = dIk/dVp  (Ig doesn't depend on Vp)
-        //     = dIk/dV_eff_arg * C/mu
-        let g_p = dik_d_veff_arg * C / MU; // no longer use max(1e-12)
-
-        // g_g = dIp/dVg = dIk/dVg - dIg/dVg
-        let sigma_g = if vg_eff_arg > 50.0 { 1.0 }
-        else if vg_eff_arg < -50.0 { 0.0 }
-        else {
-            let e = vg_eff_arg.exp();
-            e / (1.0 + e)
-        };
-
-        let dig_dvg = if ln1p_exp_g > 0.0 {
-            // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
-            GG * E * (vg_eff / ln1p_exp_g) * sigma_g
-        } else {
-            0.0
-        };
-
-        let dik_dvg = dik_d_veff_arg * C;
-        let g_g  = (dik_dvg - dig_dvg).max(0.0); // no longer use max(1e-12)
-        let g_ig = dig_dvg; // no longer use max(1e-12)
-
-        super::State { ip, ig, g_p, g_g, g_ig }
+    const fn params(self) -> &'static Triode {
+        match self {
+            TriodeModel::Rsd1 => &RSD1,
+            TriodeModel::Rsd2 => &RSD2,
+            TriodeModel::Ehx => &EHX,
+        }
     }
 }
 
@@ -331,8 +96,6 @@ pub struct State {
     pub g_ig: f64,
 }
 
-pub struct Triode {}
-
 impl Triode {
     /// grid-cathode parasitic capacitances
     pub const CGK: f64 = 2.3e-12;
@@ -345,11 +108,96 @@ impl Triode {
 
     #[inline(always)]
     pub fn calculate(v_p: f64, v_g: f64, model: TriodeModel) -> State {
-        match model {
-            TriodeModel::Rsd1 => rsd_1::calculate(v_p, v_g),
-            TriodeModel::Rsd2 => rsd_2::calculate(v_p, v_g),
-            TriodeModel::Ehx => ehx::calculate(v_p, v_g),
-        }
+        model.params().calc(v_p, v_g)
+    }
+
+    #[inline(always)]
+    fn calc(&self, v_p: f64, v_g: f64) -> State {
+        // ------------------------------------------------------------------ //
+        // Cathode current                                                    //
+        //   V_eff_arg = C * (Vp/mu + Vg)                                     //
+        //   Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y                          //
+        // ------------------------------------------------------------------ //
+
+        let v_eff_arg = self.c * (v_p / self.mu + v_g);
+
+        let ln1p_exp = softplus(v_eff_arg);
+        let v_eff = (ln1p_exp / self.c).powf(self.y);
+        let i_k = self.g * v_eff;
+
+        // ------------------------------------------------------------------ //
+        // Grid current                                                       //
+        //   Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0                    //
+        // ------------------------------------------------------------------ //
+
+        let vg_eff_arg = self.cg * v_g;
+
+        let ln1p_exp_g = softplus(vg_eff_arg);
+        let vg_eff = (ln1p_exp_g / self.cg).powf(self.e);
+        let ig = self.gg * vg_eff + self.ig0;
+
+        // --- Plate current ---
+
+        let ip = i_k - ig;
+
+        // ------------------------------------------------------------------ //
+        // Derivatives                                                        //
+        //                                                                    //
+        // let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)            //
+        // let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)                //
+        //                                                                    //
+        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ                   //
+        //                = G * Y * v_eff / s   * σ <- avoids extra pow       //
+        //                                                                    //
+        // Chain rule:                                                        //
+        //       dV_eff_arg/dVp = C/mu                                        //
+        //       dV_eff_arg/dVg = C                                           //
+        //                                                                    //
+        // g_p = dIp/dVp                                                      //
+        //     = dIk/dVp  (Ig doesn't depend on Vp)                           //
+        //     = dIk/dV_eff_arg * C/mu                                        //
+        //                                                                    //
+        // g_g = dIp/dVg                                                      //
+        //     = dIk/dVg - dIg/dVg                                            //
+        // ------------------------------------------------------------------ //
+
+        let sigma_k = sigmoid(v_eff_arg);
+        let sigma_g = sigmoid(vg_eff_arg);
+
+        let dik_d_veff_arg = if ln1p_exp > 0.0
+            { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
+            else { 0.0 };
+
+        let g_p = dik_d_veff_arg * self.c / self.mu;
+
+        // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
+        let dig_dvg = if ln1p_exp_g > 0.0
+            { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
+            else { 0.0 };
+
+        let g_g  = (dik_d_veff_arg * self.c - dig_dvg).max(0.0);
+        let g_ig = dig_dvg;
+
+        super::State { ip, ig, g_p, g_g, g_ig }
+    }
+}
+
+/// ln(1 + exp(x))  — clamped to avoid overflow / underflow
+#[inline(always)]
+fn softplus(x: f64) -> f64 {
+    if      x >  50.0 { x }
+    else if x < -50.0 { 0.0 }
+    else              { x.exp().ln_1p() }
+}
+
+/// σ(x) = exp(x) / (1 + exp(x))  — clamped
+#[inline(always)]
+fn sigmoid(x: f64) -> f64 {
+    if      x >  50.0 { 1.0 }
+    else if x < -50.0 { 0.0 }
+    else {
+        let e = x.exp();
+        e / (1.0 + e)
     }
 }
 

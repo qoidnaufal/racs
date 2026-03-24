@@ -29,15 +29,15 @@ pub struct V2B {
     pub r101: f64, pub r102: f64,
     pub r103: f64, pub r105: f64,
 
-    pub ra_lead_master: f64,
+    pub ra_lead_master: f64, // needs to be stamped
 
     pub c9: f64,
 
-    // State variables for capacitors (z-domain history)
-    // [0] c9   plate coupling  V_P001 - V_N021
-    // [1] Cgk  grid(V_N002)  - cathode(V_N036)
-    // [2] Cag  plate(V_N021) - grid(V_N002)
-    // [3] Cak  plate(V_N021) - cathode(V_N036)
+    /// State variables for capacitors (z-domain history)
+    /// [[0]] c9   plate coupling  V_P001 - V_N021
+    /// [[1]] Cgk  grid(V_N002)  - cathode(V_N036)
+    /// [[2]] Cag  plate(V_N021) - grid(V_N002)
+    /// [[3]] Cak  plate(V_N021) - cathode(V_N036)
     pub cap_z_state: Vec4,
     pub lead_master: bool,
     pub triode_model: TriodeModel,

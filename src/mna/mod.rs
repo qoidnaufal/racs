@@ -21,6 +21,7 @@ pub struct Mark2CP {
     pub v2b: V2BStage,
     pub v2a: V2AStage,
     pub post_eq: PostEq,
+    pub bypass_post_eq: bool,
 }
 
 impl Mark2CP {
@@ -31,6 +32,7 @@ impl Mark2CP {
             v2b: V2BStage::new(),
             v2a: V2AStage::new(),
             post_eq: PostEq::new(),
+            bypass_post_eq: false,
         }
     }
 
@@ -109,9 +111,12 @@ impl Mark2CP {
         let out_v1b = self.v1b.process(out_v1a);
         let out_v2b = self.v2b.process(out_v1b);
         let out_v2a = self.v2a.process(out_v2b);
-        let out = self.post_eq.process(out_v2a);
 
-        out
+        if self.bypass_post_eq {
+            out_v2a
+        } else {
+            self.post_eq.process(out_v2a)
+        }
     }
 
     #[cfg(feature = "stats")]
@@ -126,9 +131,11 @@ impl Mark2CP {
     #[cfg(feature = "stats")]
     pub fn print_stats(&self) {
         self.v1a.mna.print_stats("v1a");
-        self.v1b.mna.print_stats("v1b");
+        self.v1b.mna.print_stats("lead-and-mixer");
         self.v2b.mna.print_stats("v2b");
         self.v2a.mna.print_stats("v2a");
-        self.post_eq.mna.print_stats("post-eq");
+        if !self.bypass_post_eq {
+            self.post_eq.mna.print_stats("post-eq");
+        }
     }
 }
