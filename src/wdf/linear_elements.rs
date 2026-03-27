@@ -1,13 +1,18 @@
 // --- Resistor ---
 
 pub struct Resistor {
-    pub value: f64
+    pub r: f64
 }
 
 impl Resistor {
     #[inline(always)]
-    pub const fn new(value: f64) -> Self {
-        Self { value }
+    pub const fn new(r: f64) -> Self {
+        Self { r }
+    }
+
+    #[inline(always)]
+    pub const fn reflected(&self) -> f64 {
+        0.0
     }
 }
 
@@ -16,20 +21,35 @@ impl Resistor {
 /// `b[n] = z^(-1) a[n]` (prev incident wave becomes current reflected)
 /// `Rp = 1 / (2 * fs * C)`
 pub struct Capacitor {
-    pub value: f64,
+    pub c: f64,
     pub r_port: f64,
-    /// z^(-1) of incident wave
+    /// reflected wave: z^(-1) of incident wave
     pub state: f64,
 }
 
 impl Capacitor {
     #[inline(always)]
-    pub const fn new(value: f64, sample_rate: f64) -> Self {
+    pub const fn new(c: f64, sample_rate: f64) -> Self {
         Self {
-            value,
-            r_port: (2.0 * sample_rate * value).recip(),
+            c,
+            r_port: (2.0 * sample_rate * c).recip(),
             state: 0.0,
         }
+    }
+
+    #[inline(always)]
+    pub fn set_sample_rate(&mut self, sample_rate: f64) {
+        self.r_port = (2.0 * sample_rate * self.c).recip();
+    }
+
+    #[inline(always)]
+    pub fn set_incident(&mut self, a: f64) {
+        self.state = a;
+    }
+
+    #[inline(always)]
+    pub const fn reflected(&self) -> f64 {
+        self.state
     }
 }
 
@@ -38,19 +58,34 @@ impl Capacitor {
 /// `b[n] = z^(-1) a[n]`
 /// `Rp = 2 * fs * L`
 pub struct Inductor {
-    pub value: f64,
+    pub l: f64,
     pub r_port: f64,
     pub state: f64,
 }
 
 impl Inductor {
     #[inline(always)]
-    pub const fn new(value: f64, sample_rate: f64) -> Self {
+    pub const fn new(l: f64, sample_rate: f64) -> Self {
         Self {
-            value,
-            r_port: 2.0 * sample_rate * value,
+            l,
+            r_port: 2.0 * sample_rate * l,
             state: 0.0,
         }
+    }
+
+    #[inline(always)]
+    pub fn set_sample_rate(&mut self, sample_rate: f64) {
+        self.r_port = 2.0 * sample_rate * self.l
+    }
+
+    #[inline(always)]
+    pub fn set_incident(&mut self, a: f64) {
+        self.state = a;
+    }
+
+    #[inline(always)]
+    pub const fn reflected(&self) -> f64 {
+        -self.state
     }
 }
 
@@ -59,16 +94,21 @@ impl Inductor {
 /// `b = 2 * Vs - a` where Vs is the source voltage
 /// Port resistance set to a small value (near-ideal source)
 pub struct VoltageSource {
-    pub value: f64,
+    pub v: f64,
     pub r_port: f64,
 }
 
 impl VoltageSource {
     pub fn new(r_port: f64) -> Self {
         Self {
-            value: 0.0,
+            v: 0.0,
             r_port,
         }
+    }
+
+    #[inline(always)]
+    pub const fn reflected(&self) -> f64 {
+        2.0 * self.v
     }
 }
 

@@ -7,6 +7,6 @@ mod triode;
 
 pub mod wav;
 pub mod mna;
-// pub mod wdf;
+pub mod wdf;
 
 pub use triode::*;

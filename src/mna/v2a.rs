@@ -19,7 +19,7 @@ const LEN: usize = M * M;
 crate::sub_circuit!(V2AStage, V2A, 6, 2);
 crate::create_vec!(Vec6 => [f64; 6]);
 
-const VC2: f64 = 410.0;
+const VC2: f64 = 397.0;
 // const R_MASTER: f64 = 100e3;
 const R_MASTER: f64 = 1e6;
 
@@ -50,7 +50,7 @@ impl V2A {
     pub fn set_master(&mut self, val: f64) {
         let p = val * val;
         let master = R_MASTER * p;
-        self.ra_master = master.max(1e-3);
+        self.ra_master = master.max(1e-12);
     }
 }
 
@@ -123,10 +123,10 @@ impl Block<NS, VS, M, LEN> for V2A {
         if matches!(mode, StampMode::AB) {
             mna.stamp_conductance(V_N012, V_N031, ts.g_p);
             mna.stamp_conductance(V_N023, V_N031, ts.g_ig);
-            mna.a[V_N012][V_N023] += ts.g_g;
-            mna.a[V_N012][V_N031] -= ts.g_g;
-            mna.a[V_N031][V_N023] -= ts.g_g;
-            mna.a[V_N031][V_N031] += ts.g_g;
+            mna.a[V_N012 * M + V_N023] += ts.g_g;
+            mna.a[V_N012 * M + V_N031] -= ts.g_g;
+            mna.a[V_N031 * M + V_N023] -= ts.g_g;
+            mna.a[V_N031 * M + V_N031] += ts.g_g;
         }
     }
 

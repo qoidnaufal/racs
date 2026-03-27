@@ -164,18 +164,18 @@ impl Triode {
         let sigma_k = sigmoid(v_eff_arg);
         let sigma_g = sigmoid(vg_eff_arg);
 
-        let dik_d_veff_arg = if ln1p_exp > 0.0
+        let dik_d_veff_arg = if ln1p_exp > 1e-15
             { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
-            else { 0.0 };
+            else { 1e-15 };
 
-        let g_p = dik_d_veff_arg * self.c / self.mu;
+        let g_p = (dik_d_veff_arg * self.c / self.mu).max(1e-15);
 
         // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
-        let dig_dvg = if ln1p_exp_g > 0.0
+        let dig_dvg = if ln1p_exp_g > 1e-15
             { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
-            else { 0.0 };
+            else { 1e-15 };
 
-        let g_g  = (dik_d_veff_arg * self.c - dig_dvg).max(0.0);
+        let g_g  = dik_d_veff_arg * self.c - dig_dvg;
         let g_ig = dig_dvg;
 
         super::State { ip, ig, g_p, g_g, g_ig }
@@ -186,7 +186,7 @@ impl Triode {
 #[inline(always)]
 fn softplus(x: f64) -> f64 {
     if      x >  50.0 { x }
-    else if x < -50.0 { 0.0 }
+    else if x < -50.0 { 1e-12 }
     else              { x.exp().ln_1p() }
 }
 
@@ -194,7 +194,7 @@ fn softplus(x: f64) -> f64 {
 #[inline(always)]
 fn sigmoid(x: f64) -> f64 {
     if      x >  50.0 { 1.0 }
-    else if x < -50.0 { 0.0 }
+    else if x < -50.0 { 1e-12 }
     else {
         let e = x.exp();
         e / (1.0 + e)

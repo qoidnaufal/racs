@@ -3,9 +3,9 @@ use amico::*;
 fn main() {
     let sample_rate = 48e3;
     let input_path = "./assets/input5.wav";
-    let output_path = "./assets/rsd_5.wav";
+    let output_path = "./assets/rust5.wav";
 
-    let mut p = mna::Mark2CP::new();
+    let mut p = mna::version1::Mark2CP::new();
     p.set_sample_rate(sample_rate);
     p.bypass_post_eq = true;
     // p.set_80_hz(0.5 + 0.5 * 6.0 / 12.0);

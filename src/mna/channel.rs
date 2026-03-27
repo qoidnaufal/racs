@@ -2,7 +2,7 @@ use crate::triode::{Triode, TriodeModel};
 use crate::vector::VecF;
 use crate::vecf;
 
-use super::state::{MnaState, StampMode, GND};
+use super::state::*;
 use super::tonestack::*;
 
 const V_N020: usize = 0;
@@ -21,18 +21,18 @@ const V_N025: usize = 12;
 const V_N034: usize = 13;
 const V_N026: usize = 14;
 const V_N002: usize = 15;
-const V_N011: usize = 16;
+// const V_N011: usize = 16;
 
-const NS: usize = 17;
+const NS: usize = 16;
 const VS: usize = 3;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-const R_VOLUME: f64 = 1e6;
-const VE: f64 = 405.0;
-const VC: f64 = 410.0;
+const R_GAIN: f64 = 1e6;
+const VE: f64 = 382.0;
+const VC: f64 = 397.0;
 
-crate::sub_circuit!(ChannelStage, LeadChannel, 17, 3);
+crate::sub_circuit!(ChannelStage, LeadChannel, 16, 3);
 crate::create_vec!(Vec21 => [f64; 21]);
 
 pub struct LeadChannel {
@@ -42,11 +42,7 @@ pub struct LeadChannel {
     pub r22: f64, pub r23: f64, pub r24: f64,
     pub r25: f64, pub r26: f64, pub r27: f64,
     pub r30: f64, pub r31: f64, pub r32: f64,
-    pub r29: f64,
-
-    // --- missing:
-    // r29: 6.8e3, // pull bright
-    // channel_select
+    // pub r29: f64,
 
     // --- Capacitors ---
     pub c7 : f64, pub c10: f64, pub c11: f64,
@@ -88,9 +84,10 @@ pub struct LeadChannel {
 
 impl LeadChannel {
     #[inline(always)]
-    pub fn set_gain(&mut self, val: f64) {
-        self.ra_lead_drive = R_VOLUME * (1.0 - val);
-        self.rc_lead_drive = R_VOLUME * val;
+    pub fn set_gain(&mut self, gain: f64) {
+        let val = gain * gain;
+        self.ra_lead_drive = R_GAIN * (1.0 - val);
+        self.rc_lead_drive = R_GAIN * val;
 
         if self.ra_lead_drive < 1.0 { self.ra_lead_drive = 1.0 }
         if self.rc_lead_drive < 1.0 { self.rc_lead_drive = 1.0 }
@@ -104,20 +101,20 @@ impl Block<NS, VS, M, LEN> for LeadChannel {
         r22: 475e3, r23: 1.5e3, r24: 68e3,
         r25: 270e3, r26: 82e3,  r27: 270e3,
         r30: 3.3e3, r31: 220e3, r32: 100e3,
-        r29: 15e3,
+        // r29: 15e3,
 
         c7 : 0.047e-6, c10: 10e-12,   c11: 47e-12,
         c13: 15e-6,    c22: 120e-12,  c23: 2.2e-6,
         c24: 1000e-12, c25: 0.022e-6, c29: 0.22e-6,
         c30: 0.047e-6, c31: 250e-12,  c32: 500e-12,
 
-        ra_lead_drive: R_VOLUME * (1.0 - 0.6),
-        rc_lead_drive: R_VOLUME * 0.6,
+        ra_lead_drive: R_GAIN * (1.0 - (0.6 * 0.6)),
+        rc_lead_drive: R_GAIN * (0.6 * 0.6),
 
         cap_z_state: vecf!(),
         lead: true,
         bright_lead: true,
-        triode_model: TriodeModel::Rsd1,
+        triode_model: TriodeModel::Ehx,
     };
 
     #[inline(always)]
@@ -133,8 +130,8 @@ impl Block<NS, VS, M, LEN> for LeadChannel {
 
         // --- V1B Stage ---
 
-        mna.stamp_resistor_linear(V_N009, V_N003, self.r8);
         mna.stamp_resistor_linear(V_N027, GND, self.r7);
+        mna.stamp_resistor_linear(V_N009, V_N003, self.r8);
         mna.stamp_capacitor_a(V_N027, GND, self.c13);
 
         // --- V1B Output Coupling ---
@@ -176,13 +173,7 @@ impl Block<NS, VS, M, LEN> for LeadChannel {
 
         mna.stamp_resistor_linear(V_N025, V_N010, self.r27);
         mna.stamp_resistor_linear(V_N034, GND, self.r30);
-
-        if self.bright_lead {
-            mna.stamp_resistor_linear(V_N011, GND, self.r29);
-            mna.stamp_capacitor_a(V_N034, V_N011, self.c29);
-        } else {
-            mna.stamp_capacitor_a(V_N034, GND, self.c29);
-        }
+        mna.stamp_capacitor_a(V_N034, GND, self.c29);
 
         // --- V4A -> Mixer Coupling ---
 
@@ -198,6 +189,7 @@ impl Block<NS, VS, M, LEN> for LeadChannel {
         mna.stamp_capacitor_a(V_N002, GND, self.c32);
 
         // --- Triode parasitic capacitances ---
+
         // V1B: plate=V_N009, grid=V_N020, cathode=V_N027
 
         mna.stamp_capacitor_a(V_N020, V_N027, Triode::CGK); // V1B Cgk
@@ -220,23 +212,15 @@ impl Block<NS, VS, M, LEN> for LeadChannel {
     #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
-        // mna.stamp_voltage_source_b(1, VE);
-        // mna.stamp_voltage_source_b(2, VC);
 
-        mna.stamp_capacitor_b(V_N027, GND,    self.cap_z_state[0]); // c13
-        mna.stamp_capacitor_b(V_N001, V_N009, self.cap_z_state[1]); // c7
-        mna.stamp_capacitor_b(V_N002, V_N001, self.cap_z_state[2]); // c10
-        mna.stamp_capacitor_b(V_N035, GND,    self.cap_z_state[3]); // c23
-        mna.stamp_capacitor_b(V_N035, V_N029, self.cap_z_state[4]); // c22
-        mna.stamp_capacitor_b(V_N018, V_N017, self.cap_z_state[5]); // c25
-        mna.stamp_capacitor_b(V_N030, GND,    self.cap_z_state[6]); // c24
-
-        if self.bright_lead {
-            mna.stamp_capacitor_b(V_N034, V_N011, self.cap_z_state[7]); // c29
-        } else {
-            mna.stamp_capacitor_b(V_N034, GND,    self.cap_z_state[7]); // c29
-        }
-
+        mna.stamp_capacitor_b(V_N027, GND,    self.cap_z_state[0]);  // c13
+        mna.stamp_capacitor_b(V_N001, V_N009, self.cap_z_state[1]);  // c7
+        mna.stamp_capacitor_b(V_N002, V_N001, self.cap_z_state[2]);  // c10
+        mna.stamp_capacitor_b(V_N035, GND,    self.cap_z_state[3]);  // c23
+        mna.stamp_capacitor_b(V_N035, V_N029, self.cap_z_state[4]);  // c22
+        mna.stamp_capacitor_b(V_N018, V_N017, self.cap_z_state[5]);  // c25
+        mna.stamp_capacitor_b(V_N030, GND,    self.cap_z_state[6]);  // c24
+        mna.stamp_capacitor_b(V_N034, GND,    self.cap_z_state[7]);  // c29
         mna.stamp_capacitor_b(V_N026, V_N025, self.cap_z_state[8]);  // c30
         mna.stamp_capacitor_b(V_N002, V_N026, self.cap_z_state[9]);  // c31
         mna.stamp_capacitor_b(V_N002, GND,    self.cap_z_state[10]); // c11
@@ -336,11 +320,7 @@ impl Block<NS, VS, M, LEN> for LeadChannel {
         mna.update_capacitor_state(mna.x[V_N035], mna.x[V_N029], self.c22, &mut self.cap_z_state[4]);
         mna.update_capacitor_state(mna.x[V_N018], mna.x[V_N017], self.c25, &mut self.cap_z_state[5]);
         mna.update_capacitor_state(mna.x[V_N030], 0.0,           self.c24, &mut self.cap_z_state[6]);
-        if self.bright_lead {
-            mna.update_capacitor_state(mna.x[V_N034], mna.x[V_N011], self.c29, &mut self.cap_z_state[7]);
-        } else {
-            mna.update_capacitor_state(mna.x[V_N034], 0.0,           self.c29, &mut self.cap_z_state[7]);
-        }
+        mna.update_capacitor_state(mna.x[V_N034], 0.0,           self.c29, &mut self.cap_z_state[7]);
         mna.update_capacitor_state(mna.x[V_N026], mna.x[V_N025], self.c30, &mut self.cap_z_state[8]);
         mna.update_capacitor_state(mna.x[V_N002], mna.x[V_N026], self.c31, &mut self.cap_z_state[9]);
         mna.update_capacitor_state(mna.x[V_N002], 0.0,           self.c11, &mut self.cap_z_state[10]);

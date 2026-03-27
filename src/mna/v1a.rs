@@ -3,31 +3,31 @@ use crate::triode::{Triode, TriodeModel};
 use crate::vecf;
 
 use super::tonestack::*;
-use super::state::{MnaState, StampMode, GND};
+use super::state::*;
 
 const V_N004: usize = 0;
 const V_N033: usize = 1;
 const V_N015: usize = 2;
 const V_N005: usize = 3;
-const V_N008: usize = 4;
-const V_N007: usize = 5;
-const V_N016: usize = 6;
-const V_N028: usize = 7;
-const V_N020: usize = 8;
-const V_N019: usize = 9;
+const V_N007: usize = 4;
+const V_N016: usize = 5;
+const V_N028: usize = 6;
+const V_N020: usize = 7;
+const V_N019: usize = 8;
+const V_N003: usize = 9;
 
 const NS: usize = 10;
-const VS: usize = 1;
+const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-const VE: f64 = 405.0;
+const VE: f64 = 382.0;
 const R_VOLUME: f64 = 1e6;
 const R_BASS: f64 = 250e3;
 const R_MIDDLE: f64 = 10e3;
-const R_TREBBLE: f64 = 150e3;
+const R_TREBBLE: f64 = 250e3;
 
-crate::sub_circuit!(V1AStage, V1A, 10, 1);
+crate::sub_circuit!(V1AStage, V1A, 10, 2);
 crate::create_vec!(Vec10 => [f64; 10]);
 
 #[derive(Clone, Copy)]
@@ -42,20 +42,20 @@ pub struct V1A {
     pub r2:   f64,
     pub r4:   f64,
     pub r5:   f64,
-    pub r5a:  f64,
+    // pub r5a:  f64,
 
     // --- missing:
     // r3: 15e3,    // bass shift
     // r6: 10e6,    // trebble shift
     // c8: 180e-12, // bright switch
 
-    pub c1:   f64,
-    pub c2:   f64,
-    pub c3:   f64,
-    pub c4:   f64,
-    pub c5:   f64,
-    pub c6:   f64,
-    pub c13b: f64,
+    pub c1: f64,
+    pub c2: f64,
+    pub c3: f64,
+    pub c4: f64,
+    pub c5: f64,
+    pub c6: f64,
+    pub c8: f64,
     
     // --- Potentiometers ---
 
@@ -86,27 +86,31 @@ impl V1A {
     /// val between 0-1
     #[inline(always)]
     pub fn set_volume1(&mut self, volume: f64) {
-        self.ra_volume1 = R_VOLUME * (1.0 - volume);
-        self.rc_volume1 = R_VOLUME * volume;
+        let val = volume * volume;
+        self.ra_volume1 = (R_VOLUME * (1.0 - val)).max(1e-12);
+        self.rc_volume1 = (R_VOLUME * val).max(1e-12);
     }
 
     /// val between 0-1
     #[inline(always)]
     pub fn set_treble(&mut self, trebble: f64) {
-        self.ra_treble = R_TREBBLE * (1.0 - trebble);
-        self.rc_treble = R_TREBBLE * trebble;
+        let val = trebble * trebble;
+        self.ra_treble = (R_TREBBLE * (1.0 - val)).max(1e-12);
+        self.rc_treble = (R_TREBBLE * val).max(1e-12);
     }
 
     /// val between 0-1
     #[inline(always)]
     pub fn set_bass(&mut self, bass: f64) {
-        self.r_bass = R_BASS * bass;
+        let val = bass * bass;
+        self.r_bass = (R_BASS * val).max(1e-12);
     }
 
     /// val between 0-1
     #[inline(always)]
     pub fn set_middle(&mut self, middle: f64) {
-        self.r_mid = R_MIDDLE * middle;
+        let val = middle * middle;
+        self.r_mid = (R_MIDDLE * val).max(1e-12);
     }
 }
 
@@ -116,47 +120,45 @@ impl Block<NS, VS, M, LEN> for V1A {
         r2: 1.5e3,
         r4: 150e3,
         r5: 100e3,
-        r5a: 100e3,
+        // r5a: 100e3,
         c1: 0.47e-6,
-        c2: 22e-6,
+        c2: 15e-6,
         c3: 0.047e-6,
         c4: 0.1e-6,
         c5: 250e-12,
         c6: 750e-12,
-        c13b: 180e-12,
-        ra_volume1: R_VOLUME * (1.0 - 0.5),
-        rc_volume1: R_VOLUME * 0.5,
-        ra_treble: R_TREBBLE * (1.0 - 0.7),
-        rc_treble: R_TREBBLE * 0.7,
-        r_bass: R_BASS * 0.25,
-        r_mid: R_MIDDLE * 0.45,
+        c8: 180e-12,
+        ra_volume1: R_VOLUME * (1.0 - (0.5 * 0.5)),
+        rc_volume1: R_VOLUME * (0.5 * 0.5),
+        ra_treble: R_TREBBLE * (1.0 - (0.7 * 0.7)),
+        rc_treble: R_TREBBLE * (0.7 * 0.7),
+        r_bass: R_BASS * (0.2 * 0.2),
+        r_mid: R_MIDDLE * (0.45 * 0.45),
         cap_z_state: vecf!(),
         bass_shift: false,
         treble_shift: false,
         bright: false,
-        triode_model: TriodeModel::Rsd1,
+        triode_model: TriodeModel::Ehx,
     };
 
     #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         // Stamp the input signal source
         mna.stamp_voltage_source_a(V_N019, GND, 0);
+        mna.stamp_voltage_source_a(V_N003, GND, 1);
 
-        mna.b_linear[V_N004] = VE / self.r4;
+        mna.b_linear[NS + 1] = VE;
 
-        mna.stamp_resistor_linear(V_N004, GND,    self.r4);
+        mna.stamp_resistor_linear(V_N004, V_N003, self.r4);
         mna.stamp_resistor_linear(V_N033, GND,    self.r2);
         mna.stamp_resistor_linear(V_N019, GND,    self.r1);
         mna.stamp_resistor_linear(V_N004, V_N015, self.r5);
-        mna.stamp_resistor_linear(V_N008, V_N007, self.r5a);
-        mna.stamp_resistor_linear(V_N020, V_N008, self.ra_volume1);
+        mna.stamp_resistor_linear(V_N020, V_N007, self.ra_volume1);
         mna.stamp_resistor_linear(GND,    V_N020, self.rc_volume1);
         mna.stamp_resistor_linear(V_N005, V_N007, self.ra_treble);
         mna.stamp_resistor_linear(V_N007, V_N016, self.rc_treble);
         mna.stamp_resistor_linear(V_N016, V_N028, self.r_bass);
         mna.stamp_resistor_linear(V_N028, GND,    self.r_mid);
-
-        // if active -> (V_N033 - ???) * C2, (??? - GND) * R3
 
         // Stamp the constant, linear part of the capacitors
         mna.stamp_capacitor_a(V_N033, GND,    self.c1);
@@ -165,7 +167,7 @@ impl Block<NS, VS, M, LEN> for V1A {
         mna.stamp_capacitor_a(V_N016, V_N015, self.c4);
         mna.stamp_capacitor_a(V_N005, V_N004, self.c5);
         mna.stamp_capacitor_a(V_N005, V_N004, self.c6);
-        mna.stamp_capacitor_a(V_N020, V_N008, self.c13b);
+        mna.stamp_capacitor_a(V_N020, V_N007, self.c8);
 
         // Stamp the constant, linear part of the triode parasitic capacitances
         mna.stamp_capacitor_a(V_N019, V_N033, Triode::CGK);
@@ -185,7 +187,7 @@ impl Block<NS, VS, M, LEN> for V1A {
         mna.stamp_capacitor_b(V_N016, V_N015, self.cap_z_state[3]);   // C4
         mna.stamp_capacitor_b(V_N005, V_N004, self.cap_z_state[4]);   // C5
         mna.stamp_capacitor_b(V_N005, V_N004, self.cap_z_state[5]);   // C6
-        mna.stamp_capacitor_b(V_N020, V_N008, self.cap_z_state[6]);   // C13B
+        mna.stamp_capacitor_b(V_N020, V_N007, self.cap_z_state[6]);   // C8
 
         // Stamp the dynamic history currents of the triode parasitic capacitances
         mna.stamp_capacitor_b(V_N019, V_N033, self.cap_z_state[7]); // Cgk
@@ -212,11 +214,11 @@ impl Block<NS, VS, M, LEN> for V1A {
             mna.stamp_conductance(V_N004, V_N033, ts.g_p);
             mna.stamp_conductance(V_N019, V_N033, ts.g_ig);
 
-            mna.a[V_N004][V_N019] += ts.g_g;
-            mna.a[V_N004][V_N033] -= ts.g_g;
+            mna.a[V_N004 * M + V_N019] += ts.g_g;
+            mna.a[V_N004 * M + V_N033] -= ts.g_g;
 
-            mna.a[V_N033][V_N019] -= ts.g_g;
-            mna.a[V_N033][V_N033] += ts.g_g;
+            mna.a[V_N033 * M + V_N019] -= ts.g_g;
+            mna.a[V_N033 * M + V_N033] += ts.g_g;
         }
     }
 
@@ -224,13 +226,13 @@ impl Block<NS, VS, M, LEN> for V1A {
     fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in);
 
-        mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c1,   &mut self.cap_z_state[0]);
-        mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c2,   &mut self.cap_z_state[1]);
-        mna.update_capacitor_state(mna.x[V_N028], mna.x[V_N015], self.c3,   &mut self.cap_z_state[2]);
-        mna.update_capacitor_state(mna.x[V_N016], mna.x[V_N015], self.c4,   &mut self.cap_z_state[3]);
-        mna.update_capacitor_state(mna.x[V_N005], mna.x[V_N004], self.c5,   &mut self.cap_z_state[4]);
-        mna.update_capacitor_state(mna.x[V_N005], mna.x[V_N004], self.c6,   &mut self.cap_z_state[5]);
-        mna.update_capacitor_state(mna.x[V_N020], mna.x[V_N008], self.c13b, &mut self.cap_z_state[6]);
+        mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c1, &mut self.cap_z_state[0]);
+        mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c2, &mut self.cap_z_state[1]);
+        mna.update_capacitor_state(mna.x[V_N028], mna.x[V_N015], self.c3, &mut self.cap_z_state[2]);
+        mna.update_capacitor_state(mna.x[V_N016], mna.x[V_N015], self.c4, &mut self.cap_z_state[3]);
+        mna.update_capacitor_state(mna.x[V_N005], mna.x[V_N004], self.c5, &mut self.cap_z_state[4]);
+        mna.update_capacitor_state(mna.x[V_N005], mna.x[V_N004], self.c6, &mut self.cap_z_state[5]);
+        mna.update_capacitor_state(mna.x[V_N020], mna.x[V_N007], self.c8, &mut self.cap_z_state[6]);
 
         // Update history state for triode parasitic capacitances
         mna.update_capacitor_state(mna.x[V_N019], mna.x[V_N033], Triode::CGK, &mut self.cap_z_state[7]);

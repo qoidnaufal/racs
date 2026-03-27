@@ -1,6 +1,5 @@
 use crate::vector::*;
-
-use super::state::{MnaState, StampMode};
+use super::state::*;
 
 pub struct ToneStack<T, const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
     pub block: T,

@@ -1,7 +1,7 @@
 use crate::triode::{Triode, TriodeModel};
 use crate::vector::VecF;
 
-use super::state::{MnaState, StampMode, GND};
+use super::state::*;
 use super::tonestack::*;
 
 const V_N002: usize = 0;     // V2B Grid (Input)
@@ -18,7 +18,7 @@ const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-const VC2: f64 = 410.0;
+const VC2: f64 = 397.0;
 
 crate::sub_circuit!(V2BStage, V2B, 8, 2);
 crate::create_vec!(Vec4 => [f64; 4]);
@@ -110,10 +110,10 @@ impl Block<NS, VS, M, LEN> for V2B {
         if matches!(mode, StampMode::AB) {
             mna.stamp_conductance(V_N021, V_N036, ts.g_p);
             mna.stamp_conductance(V_N002, V_N036, ts.g_ig);
-            mna.a[V_N021][V_N002] += ts.g_g;
-            mna.a[V_N021][V_N036] -= ts.g_g;
-            mna.a[V_N036][V_N002] -= ts.g_g;
-            mna.a[V_N036][V_N036] += ts.g_g;
+            mna.a[V_N021 * M + V_N002] += ts.g_g;
+            mna.a[V_N021 * M + V_N036] -= ts.g_g;
+            mna.a[V_N036 * M + V_N002] -= ts.g_g;
+            mna.a[V_N036 * M + V_N036] += ts.g_g;
         }
     }
 

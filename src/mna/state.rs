@@ -77,11 +77,11 @@ MnaState<NS, VS, M, LEN> {
     #[inline(always)]
     pub fn stamp_resistor_linear(&mut self, n1: usize, n2: usize, r: f64) {
         let conductance = r.recip();
-        if n1 != GND { self.a_linear.data[n1 * M + n1] += conductance }
-        if n2 != GND { self.a_linear.data[n2 * M + n2] += conductance }
+        if n1 != GND { self.a_linear[n1 * M + n1] += conductance }
+        if n2 != GND { self.a_linear[n2 * M + n2] += conductance }
         if n1 != GND && n2 != GND {
-            self.a_linear.data[n1 * M + n2] -= conductance;
-            self.a_linear.data[n2 * M + n1] -= conductance;
+            self.a_linear[n1 * M + n2] -= conductance;
+            self.a_linear[n2 * M + n1] -= conductance;
         }
     }
 
@@ -89,11 +89,11 @@ MnaState<NS, VS, M, LEN> {
     pub fn stamp_capacitor_a(&mut self, n1: usize, n2: usize, capacitance: f64) {
         let gc = 2.0 * self.sample_rate * capacitance;
 
-        if n1 != GND { self.a_linear.data[n1 * M + n1] += gc }
-        if n2 != GND { self.a_linear.data[n2 * M + n2] += gc }
+        if n1 != GND { self.a_linear[n1 * M + n1] += gc }
+        if n2 != GND { self.a_linear[n2 * M + n2] += gc }
         if n1 != GND && n2 != GND {
-            self.a_linear.data[n1 * M + n2] -= gc;
-            self.a_linear.data[n2 * M + n1] -= gc;
+            self.a_linear[n1 * M + n2] -= gc;
+            self.a_linear[n2 * M + n1] -= gc;
         }
     }
 
@@ -123,11 +123,11 @@ MnaState<NS, VS, M, LEN> {
     pub fn stamp_inductor_a(&mut self, n1: usize, n2: usize, inductance: f64) {
         let gl = 1.0 / (2.0 * self.sample_rate * inductance);
 
-        if n1 != GND { self.a_linear.data[n1 * M + n1] += gl }
-        if n2 != GND { self.a_linear.data[n2 * M + n2] += gl }
+        if n1 != GND { self.a_linear[n1 * M + n1] += gl }
+        if n2 != GND { self.a_linear[n2 * M + n2] += gl }
         if n1 != GND && n2 != GND {
-            self.a_linear.data[n1 * M + n2] -= gl;
-            self.a_linear.data[n2 * M + n1] -= gl;
+            self.a_linear[n1 * M + n2] -= gl;
+            self.a_linear[n2 * M + n1] -= gl;
         }
     }
 
@@ -154,12 +154,12 @@ MnaState<NS, VS, M, LEN> {
     pub fn stamp_voltage_source_a(&mut self, n_p: usize, n_n: usize, v_idx: usize) {
         let idx = NS + v_idx;
         if n_p != GND {
-            self.a_linear.data[n_p * M + idx] += 1.0;
-            self.a_linear.data[idx * M + n_p] += 1.0;
+            self.a_linear[n_p * M + idx] += 1.0;
+            self.a_linear[idx * M + n_p] += 1.0;
         }
         if n_n != GND {
-            self.a_linear.data[n_n * M + idx] -= 1.0;
-            self.a_linear.data[idx * M + n_n] -= 1.0;
+            self.a_linear[n_n * M + idx] -= 1.0;
+            self.a_linear[idx * M + n_n] -= 1.0;
         }
     }
 
@@ -177,11 +177,11 @@ MnaState<NS, VS, M, LEN> {
 
     #[inline(always)]
     pub fn stamp_conductance(&mut self, n1: usize, n2: usize, g: f64) {
-        if n1 != GND { self.a.data[n1 * M + n1] += g }
-        if n2 != GND { self.a.data[n2 * M + n2] += g }
+        if n1 != GND { self.a[n1 * M + n1] += g }
+        if n2 != GND { self.a[n2 * M + n2] += g }
         if n1 != GND && n2 != GND {
-            self.a.data[n1 * M + n2] -= g;
-            self.a.data[n2 * M + n1] -= g;
+            self.a[n1 * M + n2] -= g;
+            self.a[n2 * M + n1] -= g;
         }
     }
 
@@ -189,16 +189,16 @@ MnaState<NS, VS, M, LEN> {
     pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_out: usize, v_idx: usize) {
         let idx = NS + v_idx;
 
-        if n_p != GND { self.a_linear.data[idx * M + n_p] += 1.0 }
-        if n_n != GND { self.a_linear.data[idx * M + n_n] -= 1.0 }
-        if n_out != GND { self.a_linear.data[n_out * M + idx] += 1.0 }
+        if n_p != GND { self.a_linear[idx * M + n_p] += 1.0 }
+        if n_n != GND { self.a_linear[idx * M + n_n] -= 1.0 }
+        if n_out != GND { self.a_linear[n_out * M + idx] += 1.0 }
     }
 }
 
+#[cfg(target_feature = "neon")]
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
 MnaState<NS, VS, M, LEN> {
     #[inline(always)]
-    #[cfg(target_feature = "neon")]
     pub fn calculate_residual_norm<T: Block<NS, VS, M, LEN>>(
         &mut self,
         block: &T,
@@ -211,23 +211,28 @@ MnaState<NS, VS, M, LEN> {
         block.stamp_non_linear(x_guess, self, StampMode::AB);
 
         self.a.rows().zip(&self.b).map(|(row, b)| {
-            let mut r_chunk = row.chunks_exact(4);
-            let mut x_chunk = x_guess.chunks_exact(4);
-            let dot = r_chunk.by_ref().zip(x_chunk.by_ref()).map(|(a, x)| unsafe {
-                let a0 = vld1q_f64(a[0..2].as_ptr());
-                let a2 = vld1q_f64(a[2..4].as_ptr());
-                let x0 = vld1q_f64(x[0..2].as_ptr());
-                let x2 = vld1q_f64(x[2..4].as_ptr());
-                let mut dot = vmulq_f64(a0, x0);
-                dot = vfmaq_f64(dot, a2, x2);
-                vaddvq_f64(dot)
-            })
-            .sum::<f64>();
+            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
+            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+            let mut k = 0;
 
-            let rem = r_chunk.remainder().iter().zip(x_chunk.remainder())
-                .map(|(a, b)| a * b).sum::<f64>();
+            while k + 4 <= M {
+                unsafe {
+                    let av = vld1q_f64_x2(row.as_ptr().add(k));
+                    let xv = vld1q_f64_x2(x_guess.data.as_ptr().add(k));
+                    acc0 = vfmaq_f64(acc0, av.0, xv.0);
+                    acc1 = vfmaq_f64(acc1, av.1, xv.1);
+                }
+                k += 4;
+            }
 
-            let d = dot + rem - b;
+            let mut dot = unsafe { vaddvq_f64(vaddq_f64(acc0, acc1)) };
+
+            while k < M {
+                dot += row[k] * x_guess[k];
+                k += 1;
+            }
+
+            let d = dot - b;
             
             d * d
         })
@@ -235,7 +240,6 @@ MnaState<NS, VS, M, LEN> {
     }
 
     #[inline(always)]
-    #[cfg(target_feature = "neon")]
     pub fn solve<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
         #[cfg(feature = "stats")] self.add_sample_count();
 
@@ -275,27 +279,27 @@ MnaState<NS, VS, M, LEN> {
             // --- Step 2 ---
 
             let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut residual)
-                .map(|((row, b), res)| {
-                    let mut r_chunk = row.chunks_exact(4);
-                    let mut x_chunk = self.x.chunks_exact(4);
+                .map(|((row, b), res)| unsafe {
+                    let mut acc0 = vdupq_n_f64(0.0);
+                    let mut acc1 = vdupq_n_f64(0.0);
+                    let mut k = 0;
 
-                    let dot = r_chunk.by_ref().zip(x_chunk.by_ref())
-                        .map(|(a, x)| unsafe {
-                            let a0 = vld1q_f64(a[0..2].as_ptr());
-                            let a2 = vld1q_f64(a[2..4].as_ptr());
-                            let x0 = vld1q_f64(x[0..2].as_ptr());
-                            let x2 = vld1q_f64(x[2..4].as_ptr());
-                            let mut dot = vmulq_f64(a0, x0);
-                            dot = vfmaq_f64(dot, a2, x2);
-                            vaddvq_f64(dot)
-                        })
-                        .sum::<f64>();
+                    while k + 4 <= M {
+                        let av = vld1q_f64_x2(row.as_ptr().add(k));
+                        let xv = vld1q_f64_x2(self.x.data.as_ptr().add(k));
+                        acc0 = vfmaq_f64(acc0, av.0, xv.0);
+                        acc1 = vfmaq_f64(acc1, av.1, xv.1);
+                        k += 4;
+                    }
 
-                    let rem = r_chunk.remainder().iter()
-                        .zip(x_chunk.remainder())
-                        .map(|(a, b)| a * b).sum::<f64>();
+                    let mut dot = vaddvq_f64(vaddq_f64(acc0, acc1));
 
-                    let d = dot + rem - b;
+                    while k < M {
+                        dot += row[k] * self.x[k];
+                        k += 1;
+                    }
+
+                    let d = dot - b;
                     *res = d;
                     d * d
                 })
@@ -308,63 +312,61 @@ MnaState<NS, VS, M, LEN> {
             let mut scale = 1f64;
             let mut improved = false;
 
+            let nxp = next_x.data.as_mut_ptr();
+            let sxp = self.x.data.as_ptr();
+            let dxp = delta_x.data.as_ptr();
+
             for _ in 0..5 {
-                let mut next_x_chunks = next_x.chunks_exact_mut(4);
-                let mut x_chunk = self.x.chunks_exact(4);
-                let mut delta_x_chunks = delta_x.chunks_exact(4);
+                let v_scale = unsafe { vdupq_n_f64(-scale) };
+                let mut j = 0;
 
-                next_x_chunks.by_ref().zip(x_chunk.by_ref()).zip(delta_x_chunks.by_ref())
-                    .for_each(|((nx, x), dx)| unsafe {
-                        let scv = vdupq_n_f64(-scale);
-                        let mut x02 = vld1q_f64(x[0..2].as_ptr());
-                        let mut x24 = vld1q_f64(x[2..4].as_ptr());
-                        let dx02 = vld1q_f64(dx[0..2].as_ptr());
-                        let dx24 = vld1q_f64(dx[2..4].as_ptr());
-                        x02 = vfmaq_f64(x02, dx02, scv);
-                        x24 = vfmaq_f64(x24, dx24, scv);
-                        vst1q_f64(nx[0..2].as_mut_ptr(), x02);
-                        vst1q_f64(nx[2..4].as_mut_ptr(), x24);
-                    });
+                while j + 4 <= M {
+                    unsafe {
+                        let sxv = vld1q_f64_x2(sxp.add(j));
+                        let dxv = vld1q_f64_x2(dxp.add(j));
+                        vst1q_f64_x2(nxp.add(j), float64x2x2_t(
+                            vfmaq_f64(sxv.0, v_scale, dxv.0),
+                            vfmaq_f64(sxv.1, v_scale, dxv.1)
+                        ));
+                    }
+                    j += 4;
+                }
 
-                next_x_chunks.into_remainder().iter_mut()
-                    .zip(x_chunk.remainder())
-                    .zip(delta_x_chunks.remainder())
-                    .for_each(|((nx, x), dx)| {
-                        *nx = x - scale * dx
-                    });
+                while j < M {
+                    next_x[j] = self.x[j] - scale * delta_x[j];
+                    j += 1;
+                }
 
                 if self.calculate_residual_norm(block, &next_x, input) < initial_error_sq {
                     improved = true;
                     break
                 }
+
                 scale *= 0.5;
             }
 
             if !improved { recompute_jacobian = true }
 
             // --- Step 4: Check convergence ---
-            
+
             let mut x_chunks = self.x.chunks_exact(4);
             let mut nx_chunks = next_x.chunks_exact(4);
 
             let VecF { data: [mut delta_norm_sq, mut x_norm_sq] } = x_chunks.by_ref()
                 .zip(nx_chunks.by_ref())
                 .map(|(x, nx)| unsafe {
-                    let x0 = vld1q_f64(x[0..2].as_ptr());
-                    let x2 = vld1q_f64(x[2..4].as_ptr());
-                    let nx0 = vld1q_f64(nx[0..2].as_ptr());
-                    let nx2 = vld1q_f64(nx[2..4].as_ptr());
-
-                    let d0 = vsubq_f64(nx0, x0);
-                    let d2 = vsubq_f64(nx2, x2);
-                    let d_sq0 = vmulq_f64(d0, d0);
-                    let d_sq2 = vmulq_f64(d2, d2);
-                    let nx_sq0 = vmulq_f64(nx0, nx0);
-                    let nx_sq2 = vmulq_f64(nx2, nx2);
-
-                    let d_add = vaddq_f64(d_sq0, d_sq2);
-                    let nx_add = vaddq_f64(nx_sq0, nx_sq2);
-
+                    let xv = vld1q_f64_x2(x.as_ptr());
+                    let nxv = vld1q_f64_x2(nx.as_ptr());
+                    let dxsq = float64x2x2_t(
+                        vmulq_f64(vsubq_f64(nxv.0, xv.0), vsubq_f64(nxv.0, xv.0)),
+                        vmulq_f64(vsubq_f64(nxv.1, xv.1), vsubq_f64(nxv.1, xv.1))
+                    );
+                    let nxsq = float64x2x2_t(
+                        vmulq_f64(nxv.0, nxv.0),
+                        vmulq_f64(nxv.1, nxv.1)
+                    );
+                    let d_add = vaddq_f64(dxsq.0, dxsq.1);
+                    let nx_add = vaddq_f64(nxsq.0, nxsq.1);
                     let delta_norm_sq = vaddvq_f64(d_add);
                     let x_norm_sq = vaddvq_f64(nx_add);
 
@@ -392,10 +394,10 @@ MnaState<NS, VS, M, LEN> {
     }
 }
 
+#[cfg(not(target_feature = "neon"))]
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
 MnaState<NS, VS, M, LEN> {
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
     pub fn calculate_residual_norm<T: Block<NS, VS, M, LEN>>(
         &mut self,
         block: &T,
@@ -420,7 +422,6 @@ MnaState<NS, VS, M, LEN> {
 
     /// non-linear adpative line search
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
     pub fn solve<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
         #[cfg(feature = "stats")] self.add_sample_count();
 
