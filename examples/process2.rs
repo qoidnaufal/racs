@@ -7,11 +7,11 @@ fn main() {
 
     let mut p = mna::version2::Mark2CP::new();
     p.set_sample_rate(sample_rate);
-    // p.set_80_hz(0.5 + 0.5 * 6.0 / 12.0);
-    // p.set_240_hz(0.5 + 0.5 * 5.5 / 12.0);
-    // p.set_750_hz(0.5 + 0.5 * -5.0 / 12.0);
-    // p.set_2200_hz(0.5 + 0.5 * 3.0 / 12.0);
-    // p.set_6600_hz(0.5 + 0.5 * 4.0 / 12.0);
+    p.set_80_hz(0.5 + 0.5 * 6.0 / 12.0);
+    p.set_240_hz(0.5 + 0.5 * 5.5 / 12.0);
+    p.set_750_hz(0.5 + 0.5 * -5.0 / 12.0);
+    p.set_2200_hz(0.5 + 0.5 * 3.0 / 12.0);
+    p.set_6600_hz(0.5 + 0.5 * 4.0 / 12.0);
 
     println!("--- Warming up ---");
     for _ in 0..100_000 { p.process(0.0); }
@@ -28,7 +28,7 @@ fn main() {
             if out > max { max = out }
             if out < min { min = out }
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
-            out / 440.0
+            out / 410.0
         })
     {
         Ok(_) => {

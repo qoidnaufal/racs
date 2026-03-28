@@ -63,7 +63,7 @@ fn main() {
         v2b.mna.reset_stats();
     }
 
-    let file_path = "./assets/input6.wav";
+    let file_path = "./assets/input0.wav";
     println!("--- WORKING: {:?} ---", file_path);
 
     #[cfg(feature = "stats")]
@@ -129,7 +129,7 @@ fn main() {
             #[cfg(feature = "stats")]
             {
                 v1a.mna.print_stats("v1a");
-                pge.mna.print_stats("pg");
+                pge.mna.print_stats("pre");
                 v1b.mna.print_stats("v1b");
                 v3b.mna.print_stats("v3b");
                 v4a.mna.print_stats("v4a");

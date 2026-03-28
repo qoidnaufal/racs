@@ -313,7 +313,7 @@ pub mod version2 {
             let mix1 = self.v4a.process(input);
             let input = self.mixer.process(mix0 + mix1);
             let output = self.v2b.process(input);
-            // let output = self.post_eq.process(output);
+            let output = self.post_eq.process(output);
             output
         }
 
@@ -327,7 +327,7 @@ pub mod version2 {
             self.v4a.mna.reset_stats();
             self.mixer.mna.reset_stats();
             self.v2b.mna.reset_stats();
-            // self.post_eq.mna.reset_stats();
+            self.post_eq.mna.reset_stats();
         }
 
         #[cfg(feature = "stats")]
@@ -340,7 +340,7 @@ pub mod version2 {
             self.v4a.mna.print_stats("v4a");
             self.mixer.mna.print_stats("v2a");
             self.v2b.mna.print_stats("v2b");
-            // self.post_eq.mna.print_stats("post-gain-eq");
+            self.post_eq.mna.print_stats("post-gain-eq");
         }
     }
 }
