@@ -5,3 +5,59 @@ version = 4
 [[package]]
 name = "amico"
 version = "0.1.0"
+dependencies = [
+ "math",
+ "mk2cp",
+ "wav",
+]
+
+[[package]]
+name = "components"
+version = "0.1.0"
+
+[[package]]
+name = "isolate2"
+version = "0.1.0"
+dependencies = [
+ "mk2cp",
+ "wav",
+]
+
+[[package]]
+name = "math"
+version = "0.1.0"
+
+[[package]]
+name = "mk2cp"
+version = "0.1.0"
+dependencies = [
+ "components",
+ "math",
+ "mna",
+]
+
+[[package]]
+name = "mna"
+version = "0.1.0"
+dependencies = [
+ "math",
+]
+
+[[package]]
+name = "process2"
+version = "0.1.0"
+dependencies = [
+ "mk2cp",
+ "wav",
+]
+
+[[package]]
+name = "wav"
+version = "0.1.0"
+
+[[package]]
+name = "wdf"
+version = "0.1.0"
+dependencies = [
+ "math",
+]

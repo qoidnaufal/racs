@@ -1,0 +1,8 @@
+[package]
+name = "wdf"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[dependencies]
+math.workspace = true

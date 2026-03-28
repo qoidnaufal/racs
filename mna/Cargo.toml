@@ -1,0 +1,11 @@
+[package]
+name = "mna"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[dependencies]
+math.workspace = true
+
+[features]
+stats = []
