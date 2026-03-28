@@ -98,15 +98,14 @@ MnaState<NS, VS, M, LEN> {
         }
     }
 
+    /// Current flows from n2 to n1.
     #[inline(always)]
     pub fn stamp_capacitor_b(&mut self, n1: usize, n2: usize, z_state: f64) {
-        // The z_state *is* the history current source I_eq.
-        // Current flows from n2 to n1.
         if n1 != GND { self.b[n1] += z_state }
         if n2 != GND { self.b[n2] -= z_state }
     }
 
-    // Updates the capacitor's history state 'z' for the next time step.
+    /// Updates the capacitor's history state 'z' for the next time step.
     #[inline(always)]
     pub fn update_capacitor_state(
         &mut self,
@@ -116,7 +115,7 @@ MnaState<NS, VS, M, LEN> {
         z_state: &mut f64,
     ) {
         let gc = 2.0 * self.sample_rate * capacitance;
-        let vc = v_n1 - v_n2; // Current voltage across the capacitor
+        let vc = v_n1 - v_n2;
         *z_state = 2.0 * gc * vc - *z_state;
     }
 
@@ -166,7 +165,6 @@ MnaState<NS, VS, M, LEN> {
 
     #[inline(always)]
     pub fn stamp_voltage_source_b(&mut self, v_idx: usize, voltage: f64) {
-        // Use '=' instead of '+=' as it's the only source here
         self.b[NS + v_idx] = voltage;
     }
 
@@ -517,9 +515,9 @@ MnaState<NS, VS, M, LEN> {
     }
 }
 
+#[cfg(feature = "stats")]
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
 MnaState<NS, VS, M, LEN> {
-    #[cfg(feature = "stats")]
     #[inline(always)]
     pub fn reset_stats(&mut self) {
         self.stats.m_samples = 0;
@@ -528,37 +526,35 @@ MnaState<NS, VS, M, LEN> {
         self.stats.failed = 0;
     }
 
-    #[cfg(feature = "stats")]
     #[inline(always)]
     pub fn add_sample_count(&mut self) {
         self.stats.m_samples += 1
     }
 
-    #[cfg(feature = "stats")]
     #[inline(always)]
     pub fn converged(&mut self) {
         self.stats.converged += 1;
     }
 
-    #[cfg(feature = "stats")]
     #[inline(always)]
     pub fn diverged(&mut self) {
         self.stats.diverged += 1;
     }
 
-    #[cfg(feature = "stats")]
     #[inline(always)]
     pub fn failed(&mut self) {
         self.stats.failed += 1;
     }
 
-    #[cfg(feature = "stats")]
     #[inline(always)]
     pub fn print_stats(&self, name: &str) {
+        let converged_pct = 100.0 * self.stats.converged as f64 / self.stats.m_samples as f64;
+        let diverged_pct = 100.0 * self.stats.diverged as f64 / self.stats.m_samples as f64;
+        let failed_pct = 100.0 * self.stats.failed as f64 / self.stats.m_samples as f64;
         println!("--- Stats of {name} ---");
-        println!(" > converged : {} => {:.2} %", self.stats.converged, 100.0 * self.stats.converged as f64 / self.stats.m_samples as f64);
-        println!(" > diverged  : {} => {:.2} %", self.stats.diverged, 100.0 * self.stats.diverged as f64 / self.stats.m_samples as f64);
-        println!(" > failed    : {} => {:.2} %", self.stats.failed, 100.0 * self.stats.failed as f64 / self.stats.m_samples as f64);
+        println!(" > converged : {} => {converged_pct:.2} %", self.stats.converged);
+        println!(" > diverged  : {} => {diverged_pct:.2} %", self.stats.diverged);
+        println!(" > failed    : {} => {failed_pct:.2} %", self.stats.failed);
         println!();
     }
 }

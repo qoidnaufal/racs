@@ -24,6 +24,8 @@ pub struct Rhythm {
 }
 
 impl Block<NS, VS, M, LEN> for Rhythm {
+    const IS_LINEAR: bool = true;
+
     const INIT: Self = Self {
         r10: 3.3e6,
         r11: 680e3,

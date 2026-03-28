@@ -1,22 +1,25 @@
 use mk2cp::pre_amp::Mark2CP;
+use mk2cp::OversamplingMode;
 
 fn main() {
     let sample_rate = 48e3;
+    let mode = OversamplingMode::X4;
+
     let input_path = "./assets/input5.wav";
-    let output_path = "./assets/version2_5b.wav";
+    let output_path = "./assets/version2_5c.wav";
 
     let mut p = Mark2CP::new();
-    p.set_sample_rate(sample_rate);
+    p.set_oversampling(mode, sample_rate);
     p.set_80_hz(0.5 + 0.5 * 6.0 / 12.0);
-    p.set_240_hz(0.5 + 0.5 * 5.5 / 12.0);
-    p.set_750_hz(0.5 + 0.5 * -5.0 / 12.0);
+    p.set_240_hz(0.5 + 0.5 * 5.0 / 12.0);
+    p.set_750_hz(0.5 + 0.5 * -7.0 / 12.0);
     p.set_2200_hz(0.5 + 0.5 * 3.0 / 12.0);
     p.set_6600_hz(0.5 + 0.5 * 4.0 / 12.0);
 
     println!("--- Warming up ---");
     for _ in 0..100_000 { p.process(0.0); }
 
-    // p.reset_stats();
+    #[cfg(feature = "stats")] p.reset_stats();
     println!("--- Working on: {input_path:?} -> {output_path:?} ---");
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
@@ -40,9 +43,10 @@ fn main() {
             {
                 p.print_stats();
 
-                let time_per_sample = end.div_f64(p.v1a.mna.stats.m_samples as f64);
+                let sample_count = p.v1a.mna.stats.m_samples / mode.factor();
+                let time_per_sample = end.div_f64(sample_count as f64);
 
-                println!(" > samples: {}", p.v1a.mna.stats.m_samples);
+                println!(" > samples: {sample_count}");
                 println!(" > time taken: {end:?}");
                 println!(" > time per sample: {time_per_sample:?}");
                 println!(" > time per cycle: {:.2?}", time_per_sample * 48000);

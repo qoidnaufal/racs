@@ -1,3 +1,5 @@
+use mna::block::OversamplingMode;
+
 use crate::stage1::{
     v1a::V1AStage,
     pre_eq::PreGainEq,
@@ -59,15 +61,28 @@ impl Mark2CP {
         }
     }
 
-    pub fn set_sample_rate(&mut self, sample_rate: f64) {
-        self.v1a.set_sample_rate(sample_rate);
-        self.pre_eq.set_sample_rate(sample_rate);
-        self.v1b.set_sample_rate(sample_rate);
-        self.rhythm.set_sample_rate(sample_rate);
-        self.v3b.set_sample_rate(sample_rate);
-        self.v4a.set_sample_rate(sample_rate);
-        self.mixer.set_sample_rate(sample_rate);
-        self.v2b.set_sample_rate(sample_rate);
+    // pub fn set_sample_rate(&mut self, sample_rate: f64) {
+    //     self.v1a.set_sample_rate(sample_rate);
+    //     self.pre_eq.set_sample_rate(sample_rate);
+    //     self.v1b.set_sample_rate(sample_rate);
+    //     self.rhythm.set_sample_rate(sample_rate);
+    //     self.v3b.set_sample_rate(sample_rate);
+    //     self.v4a.set_sample_rate(sample_rate);
+    //     self.mixer.set_sample_rate(sample_rate);
+    //     self.v2b.set_sample_rate(sample_rate);
+    //     self.post_eq.set_sample_rate(sample_rate);
+    // }
+
+    pub fn set_oversampling(&mut self, mode: OversamplingMode, sample_rate: f64) {
+        self.v1a.set_oversampling(mode, sample_rate);
+        self.pre_eq.set_oversampling(mode, sample_rate);
+        self.v1b.set_oversampling(mode, sample_rate);
+        self.rhythm.set_oversampling(mode, sample_rate);
+        self.v3b.set_oversampling(mode, sample_rate);
+        self.v4a.set_oversampling(mode, sample_rate);
+        self.mixer.set_oversampling(mode, sample_rate);
+        self.v2b.set_oversampling(mode, sample_rate);
+        self.post_eq.set_oversampling(mode, sample_rate);
     }
 
     pub fn set_volume(&mut self, val: f64) {
@@ -168,16 +183,18 @@ impl Mark2CP {
     }
 
     pub fn process(&mut self, input: f64) -> f64 {
-        let input = self.v1a.process(input);
-        let input = self.pre_eq.process(input);
-        let v1b_out = self.v1b.process(input);
-        let mix0 = self.rhythm.process(v1b_out);
-        let input = self.v3b.process(v1b_out);
-        let mix1 = self.v4a.process(input);
-        let input = self.mixer.process(mix0 + mix1);
-        let output = self.v2b.process(input);
-        let output = self.post_eq.process(output);
-        output
+        // unsafe {
+            let input = self.v1a.process(input);
+            let input = self.pre_eq.process(input);
+            let v1b_out = self.v1b.process(input);
+            let mix0 = self.rhythm.process(v1b_out);
+            let input = self.v3b.process(v1b_out);
+            let mix1 = self.v4a.process(input);
+            let input = self.mixer.process(mix0 + mix1);
+            let output = self.v2b.process(input);
+            let output = self.post_eq.process(output);
+            output
+        // }
     }
 
     #[cfg(feature = "stats")]

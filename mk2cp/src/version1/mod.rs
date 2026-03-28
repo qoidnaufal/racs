@@ -12,6 +12,8 @@ use crate::post_eq::PostEq;
 use components::triode::TriodeModel;
 
 pub mod version1 {
+    use mna::block::OversamplingMode;
+
     use super::*;
     
     pub struct Mark2CP {
@@ -21,6 +23,7 @@ pub mod version1 {
         pub v2b: V2BStage,
         pub post_eq: PostEq,
         pub bypass_post_eq: bool,
+        pub oversampling: usize,
     }
 
     impl Mark2CP {
@@ -32,16 +35,25 @@ pub mod version1 {
                 v2a: V2AStage::new(),
                 post_eq: PostEq::new(),
                 bypass_post_eq: false,
+                oversampling: 1,
             }
         }
 
-        pub fn set_sample_rate(&mut self, sample_rate: f64) {
-            self.v1a.set_sample_rate(sample_rate);
-            self.v1b.set_sample_rate(sample_rate);
-            self.v2a.set_sample_rate(sample_rate);
-            self.v2b.set_sample_rate(sample_rate);
-            self.post_eq.set_sample_rate(sample_rate);
+        pub fn set_oversampling(&mut self, mode: OversamplingMode, sample_rate: f64) {
+            self.v1a.set_oversampling(mode, sample_rate);
+            self.v1b.set_oversampling(mode, sample_rate);
+            self.v2a.set_oversampling(mode, sample_rate);
+            self.v2b.set_oversampling(mode, sample_rate);
+            self.post_eq.set_oversampling(mode, sample_rate);
         }
+
+        // pub fn set_sample_rate(&mut self, sample_rate: f64) {
+        //     self.v1a.set_sample_rate(sample_rate);
+        //     self.v1b.set_sample_rate(sample_rate);
+        //     self.v2a.set_sample_rate(sample_rate);
+        //     self.v2b.set_sample_rate(sample_rate);
+        //     self.post_eq.set_sample_rate(sample_rate);
+        // }
 
         pub fn set_triode_model(&mut self, model: TriodeModel) {
             self.v1a.block.triode_model = model;
@@ -106,16 +118,18 @@ pub mod version1 {
         }
 
         pub fn process(&mut self, v_in: f64) -> f64 {
-            let out_v1a = self.v1a.process(v_in);
-            let out_v1b = self.v1b.process(out_v1a);
-            let out_v2a = self.v2a.process(out_v1b);
-            let out_v2b = self.v2b.process(out_v2a);
+            // unsafe {
+                let out_v1a = self.v1a.process(v_in);
+                let out_v1b = self.v1b.process(out_v1a);
+                let out_v2a = self.v2a.process(out_v1b);
+                let out_v2b = self.v2b.process(out_v2a);
 
-            if self.bypass_post_eq {
-                out_v2b
-            } else {
-                self.post_eq.process(out_v2b)
-            }
+                if self.bypass_post_eq {
+                    out_v2b
+                } else {
+                    self.post_eq.process(out_v2b)
+                }
+            // }
         }
 
         #[cfg(feature = "stats")]

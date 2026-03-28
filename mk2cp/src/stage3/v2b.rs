@@ -51,8 +51,8 @@ impl V2B {
     }
 
     pub fn set_master(&mut self, val: f64) {
-        let k = val * val;
-        self.r_master = (R_MASTER * k).max(1e-15)
+        // let val = val * val;
+        self.r_master = (R_MASTER * val).max(1e-15)
     }
 }
 
@@ -62,7 +62,7 @@ impl Block<NS, VS, M, LEN> for V2B {
         r104: 1e3,
         r19: 120e3,
         r106: 15e3,
-        r_master: R_MASTER * (0.5 * 0.5),
+        r_master: R_MASTER * 0.5,
         r_deep: 1.0,
         c15: 15e-6,
         c16: 0.47e-6,

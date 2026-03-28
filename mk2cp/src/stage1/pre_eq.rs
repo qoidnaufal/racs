@@ -51,31 +51,31 @@ const R_TREBBLE: f64 = 250e3;
 impl ToneControl {
     /// val between 0-1
     #[inline(always)]
-    pub fn set_volume1(&mut self, volume: f64) {
-        let val = volume * volume;
+    pub fn set_volume1(&mut self, val: f64) {
+        // let val = val * val;
         self.rtop_vol1 = (R_VOL1 * (1.0 - val)).max(1e-12);
         self.rbot_vol1 = (R_VOL1 * val).max(1e-12);
     }
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_treble(&mut self, trebble: f64) {
-        let val = trebble * trebble;
+    pub fn set_treble(&mut self, val: f64) {
+        let val = val * val;
         self.rtop_treble = (R_TREBBLE * (1.0 - val)).max(1e-12);
         self.rbot_treble = (R_TREBBLE * val).max(1e-12);
     }
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_bass(&mut self, bass: f64) {
-        let val = bass * bass;
+    pub fn set_bass(&mut self, val: f64) {
+        // let val = val * val;
         self.r_bass = (R_BASS * val).max(1e-12);
     }
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_middle(&mut self, middle: f64) {
-        let val = middle * middle;
+    pub fn set_middle(&mut self, val: f64) {
+        // let val = val * val;
         self.r_mid = (R_MIDDLE * val).max(1e-12);
     }
 
@@ -99,17 +99,19 @@ impl ToneControl {
 }
 
 impl Block<NS, VS, M, LEN> for ToneControl {
+    const IS_LINEAR: bool = true;
+
     const INIT: Self = Self {
         r5: 100e3,
         r6: 10e6,
         r_trebble_shift: 1.0,
         r_bright: 1e12,
-        rtop_vol1: R_VOL1 * (1.0 - (0.75 * 0.75)),
-        rbot_vol1: R_VOL1 * (0.75 * 0.75),
-        rtop_treble: R_TREBBLE * (1.0 - (0.6 * 0.6)),
-        rbot_treble: R_TREBBLE * (0.6 * 0.6),
-        r_bass: R_BASS * (0.25 * 0.25),
-        r_mid: R_MIDDLE * (0.45 * 0.45),
+        rtop_vol1: R_VOL1 * (1.0 - 0.75),
+        rbot_vol1: R_VOL1 * 0.75,
+        rtop_treble: R_TREBBLE * (1.0 - 0.6),
+        rbot_treble: R_TREBBLE * 0.6,
+        r_bass: R_BASS * 0.25,
+        r_mid: R_MIDDLE * 0.45,
         c3: 0.047e-6,
         c4: 0.1e-6,
         c5: 250e-12,

@@ -2,7 +2,7 @@ use mk2cp::{
     stage1::{v1a::*, pre_eq::*, v1b::*},
     stage2::{rtm::*, v3b::*, v4a::*},
     stage3::{v2a::*, v2b::*},
-    // post_eq::*,
+    OversamplingMode,
 };
 
 fn main() {
@@ -16,15 +16,16 @@ fn main() {
     let mut v2b = V2BStage::new();
 
     let sample_rate: f64 = 48e3;
+    let mode = OversamplingMode::X4;
 
-    v1a.set_sample_rate(sample_rate);
-    pge.set_sample_rate(sample_rate);
-    v1b.set_sample_rate(sample_rate);
-    v3b.set_sample_rate(sample_rate);
-    v4a.set_sample_rate(sample_rate);
-    rtm.set_sample_rate(sample_rate);
-    v2a.set_sample_rate(sample_rate);
-    v2b.set_sample_rate(sample_rate);
+    v1a.set_oversampling(mode, sample_rate);
+    pge.set_oversampling(mode, sample_rate);
+    v1b.set_oversampling(mode, sample_rate);
+    v3b.set_oversampling(mode, sample_rate);
+    v4a.set_oversampling(mode, sample_rate);
+    rtm.set_oversampling(mode, sample_rate);
+    v2a.set_oversampling(mode, sample_rate);
+    v2b.set_oversampling(mode, sample_rate);
 
     println!("--- Warming up ---");
     for _ in 0..100_000 {
@@ -123,9 +124,10 @@ fn main() {
                 v2a.mna.print_stats("v2a");
                 v2b.mna.print_stats("v2b");
 
-                let time_per_sample = end.div_f64(v1a.mna.stats.m_samples as f64);
+                let sample_count = v1a.mna.stats.m_samples / mode.factor();
+                let time_per_sample = end.div_f64(sample_count as f64);
 
-                println!(" > samples: {}", v1a.mna.stats.m_samples);
+                println!(" > samples: {}", sample_count);
                 println!(" > time taken: {end:?}");
                 println!(" > time per sample: {time_per_sample:?}");
                 println!(" > time per cycle: {:.2?}\n", time_per_sample * 48000);
