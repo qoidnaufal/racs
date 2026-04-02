@@ -16,6 +16,7 @@ fn main() {
     let mut v2b = V2BStage::new();
 
     let sample_rate: f64 = 48e3;
+    // let sample_rate: f64 = 44.1e3;
     let mode = OversamplingMode::X4;
 
     v1a.set_oversampling(mode, sample_rate);

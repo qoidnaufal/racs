@@ -3,7 +3,6 @@ use math::vector::VecF;
 use crate::state::{MnaState, StampMode};
 
 pub trait Block<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
-    const IS_LINEAR: bool = false;
     const INIT: Self;
 
     /// stamp only the linear components (eg: resistor, capacitor)

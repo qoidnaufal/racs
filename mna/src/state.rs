@@ -8,11 +8,6 @@ use crate::block::Block;
 
 pub const GND: usize = usize::MAX;
 
-const MAX_ITER: usize = 60; // maybe can be lower?
-const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
-const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
-const JACOBIAN_REFRESH_INTERVAL: usize = 7;
-
 #[derive(Clone, Copy)]
 pub enum StampMode {
     AB,
@@ -28,13 +23,13 @@ pub struct Stats {
 }
 
 pub struct MnaState<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
-    pub a: Matrix<M, LEN>,
+    pub a: Matrix<LEN, M>,
     pub x: VecF<M>,
     pub b: VecF<M>,
-    pub a_linear: Matrix<M, LEN>,
+    pub a_linear: Matrix<LEN, M>,
     pub b_linear: VecF<M>,
     pub is_dirty: bool,
-    pub lu: LUMatrix<M, LEN>,
+    pub lu: LUMatrix<LEN, M>,
     pub sample_rate: f64,
 
     // --- debug stats ---
@@ -194,6 +189,11 @@ MnaState<NS, VS, M, LEN> {
     }
 }
 
+const MAX_ITER: usize = 60; // 60
+const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
+const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
+const JACOBIAN_REFRESH_INTERVAL: usize = 7; // 7
+
 #[cfg(target_feature = "neon")]
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
 MnaState<NS, VS, M, LEN> {
@@ -262,7 +262,7 @@ MnaState<NS, VS, M, LEN> {
                 block.stamp_dynamic(self, input);
                 let x = &self.x as *const VecF<M>;
                 unsafe { block.stamp_non_linear(&*x, self, StampMode::AB) }
-                if !self.lu.decompose(&self.a) {
+                if !self.lu.decompose_square(&self.a) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] self.failed();
                     return;
@@ -391,6 +391,32 @@ MnaState<NS, VS, M, LEN> {
 
         #[cfg(feature = "stats")] self.diverged();
     }
+
+    #[inline(always)]
+    pub fn solve_linear<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
+        #[cfg(feature = "stats")] self.add_sample_count();
+
+        if self.is_dirty {
+            self.a_linear = mat!();
+            self.b_linear = VecF::ZERO;
+            block.stamp_linear(self);
+            self.is_dirty = false;
+        }
+
+        self.a = self.a_linear;
+        self.b = self.b_linear;
+
+        block.stamp_dynamic(self, input);
+
+        if !self.lu.decompose_square(&self.a) {
+            self.x = VecF::ZERO;
+            #[cfg(feature = "stats")] self.failed();
+            return;
+        }
+
+        self.x = self.lu.solve(&self.b);
+        #[cfg(feature = "stats")] self.converged();
+    }
 }
 
 #[cfg(not(target_feature = "neon"))]
@@ -512,6 +538,32 @@ MnaState<NS, VS, M, LEN> {
         }
 
         #[cfg(feature = "stats")] self.diverged();
+    }
+
+    #[inline(always)]
+    pub fn solve_linear<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
+        #[cfg(feature = "stats")] self.add_sample_count();
+
+        if self.is_dirty {
+            self.a_linear = mat!();
+            self.b_linear = VecF::ZERO;
+            block.stamp_linear(self);
+            self.is_dirty = false;
+        }
+
+        self.a = self.a_linear;
+        self.b = self.b_linear;
+
+        block.stamp_dynamic(self, input);
+
+        if !self.lu.decompose(&self.a) {
+            self.x = VecF::ZERO;
+            #[cfg(feature = "stats")] self.failed();
+            return;
+        }
+
+        self.x = self.lu.solve(&self.b);
+        #[cfg(feature = "stats")] self.converged();
     }
 }
 

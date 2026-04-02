@@ -6,3 +6,5 @@ description.workspace = true
 
 [dependencies]
 math.workspace = true
+mna = { path = "../mna" }
+components = { path = "../components" }

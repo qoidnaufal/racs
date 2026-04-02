@@ -101,18 +101,18 @@ impl Block<NS, VS, M, LEN> for V2A {
         let v_g = x[V_N002] - x[V_N036];
         let ts = Triode::calculate(v_p, v_g, self.triode_model);
 
-        let i_p_lin = ts.ip - ts.g_p * v_p - ts.g_g * v_g;
+        let i_p_lin = ts.ip - ts.g_plate * v_p - ts.g_trans * v_g;
         mna.stamp_current_source(V_N021, V_N036, i_p_lin);
-        let i_g_lin = ts.ig - ts.g_ig * v_g;
+        let i_g_lin = ts.ig - ts.g_grid * v_g;
         mna.stamp_current_source(V_N002, V_N036, i_g_lin);
 
         if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(V_N021, V_N036, ts.g_p);
-            mna.stamp_conductance(V_N002, V_N036, ts.g_ig);
-            mna.a[V_N021 * M + V_N002] += ts.g_g;
-            mna.a[V_N021 * M + V_N036] -= ts.g_g;
-            mna.a[V_N036 * M + V_N002] -= ts.g_g;
-            mna.a[V_N036 * M + V_N036] += ts.g_g;
+            mna.stamp_conductance(V_N021, V_N036, ts.g_plate);
+            mna.stamp_conductance(V_N002, V_N036, ts.g_grid);
+            mna.a[V_N021 * M + V_N002] += ts.g_trans;
+            mna.a[V_N021 * M + V_N036] -= ts.g_trans;
+            mna.a[V_N036 * M + V_N002] -= ts.g_trans;
+            mna.a[V_N036 * M + V_N036] += ts.g_trans;
         }
     }
 

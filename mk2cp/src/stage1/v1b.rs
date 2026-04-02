@@ -4,6 +4,8 @@ use math::vecf;
 use mna::block::*;
 use mna::state::*;
 
+use crate::VE;
+
 const V_N020: usize = 0;
 const V_N009: usize = 1;
 const V_N027: usize = 2;
@@ -28,13 +30,13 @@ pub struct V1B {
     pub triode: TriodeModel,
 }
 
-const VE: f64 = 405.0;
-
 impl Block<NS, VS, M, LEN> for V1B {
     const INIT: Self = Self {
         r7: 1.5e3,
         r8: 100e3,
         r9: 100e3,
+        // c7: 0.1e-6,
+        // c13: 22e-6,
         c7: 0.047e-6,
         c13: 15e-6,
         cap_z_state: vecf!(),
@@ -78,29 +80,31 @@ impl Block<NS, VS, M, LEN> for V1B {
         let v_k = x[V_N027];
         let ts = Triode::calculate(v_p - v_k, v_g - v_k, self.triode);
 
-        let i_p_lin = ts.ip - ts.g_p * (v_p - v_k) - ts.g_g * (v_g - v_k);
+        let i_p_lin = ts.ip - ts.g_plate * (v_p - v_k) - ts.g_trans * (v_g - v_k);
         mna.stamp_current_source(V_N009, V_N027, i_p_lin);
 
-        let i_g_lin = ts.ig - ts.g_ig * (v_g - v_k);
+        let i_g_lin = ts.ig - ts.g_grid * (v_g - v_k);
         mna.stamp_current_source(V_N020, V_N027, i_g_lin);
 
         if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(V_N009, V_N027, ts.g_p);
-            mna.stamp_conductance(V_N020, V_N027, ts.g_ig);
+            mna.stamp_conductance(V_N009, V_N027, ts.g_plate);
+            mna.stamp_conductance(V_N020, V_N027, ts.g_grid);
 
-            mna.a[V_N009 * M + V_N020] += ts.g_g;
-            mna.a[V_N009 * M + V_N027] -= ts.g_g;
+            mna.a[V_N009 * M + V_N020] += ts.g_trans;
+            mna.a[V_N009 * M + V_N027] -= ts.g_trans;
 
-            mna.a[V_N027 * M + V_N020] -= ts.g_g;
-            mna.a[V_N027 * M + V_N027] += ts.g_g;
+            mna.a[V_N027 * M + V_N020] -= ts.g_trans;
+            mna.a[V_N027 * M + V_N027] += ts.g_trans;
         }
     }
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in);
+
         mna.update_capacitor_state(mna.x[V_N027], 0.0, self.c13, &mut self.cap_z_state[0]);
         mna.update_capacitor_state(mna.x[V_N009], mna.x[V_N001], self.c7, &mut self.cap_z_state[1]);
+
         mna.update_capacitor_state(mna.x[V_N020], mna.x[V_N027], Triode::CGK, &mut self.cap_z_state[2]);
         mna.update_capacitor_state(mna.x[V_N009], mna.x[V_N020], Triode::CAG, &mut self.cap_z_state[3]);
         mna.update_capacitor_state(mna.x[V_N009], mna.x[V_N027], Triode::CAK, &mut self.cap_z_state[4]);

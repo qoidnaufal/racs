@@ -87,13 +87,13 @@ pub struct State {
     pub ig:   f64,
 
     /// Plate conductance (dIp / dVp) -> [A] matrix stamp
-    pub g_p:  f64,
+    pub g_plate:  f64,
 
     /// Transconductance (dIp / dVg)  -> [A] matrix stamp
-    pub g_g:  f64,
+    pub g_trans:  f64,
 
     /// Grid conductance (dIg / dVg)  -> [A] matrix stamp
-    pub g_ig: f64,
+    pub g_grid: f64,
 }
 
 impl Triode {
@@ -168,17 +168,16 @@ impl Triode {
             { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
             else { 1e-15 };
 
-        let g_p = (dik_d_veff_arg * self.c / self.mu).max(1e-15);
+        let g_plate = (dik_d_veff_arg * self.c / self.mu).max(1e-15);
 
-        // CG cancels: d/dVg of (ln1p_exp_g/CG)^EG = EG*(...)^(EG-1) * sigma_g
         let dig_dvg = if ln1p_exp_g > 1e-15
             { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
             else { 1e-15 };
 
-        let g_g  = dik_d_veff_arg * self.c - dig_dvg;
-        let g_ig = dig_dvg;
+        let g_trans = dik_d_veff_arg * self.c - dig_dvg;
+        let g_grid = dig_dvg;
 
-        State { ip, ig, g_p, g_g, g_ig }
+        State { ip, ig, g_plate, g_trans, g_grid }
     }
 }
 

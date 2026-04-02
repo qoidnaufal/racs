@@ -8,6 +8,7 @@ description.workspace = true
 math.workspace = true
 components.workspace = true
 mna = { path = "../mna" }
+wdf = { path = "../wdf" }
 
 [features]
 stats = ["mna/stats"]

@@ -4,6 +4,8 @@ use math::vecf;
 use mna::block::*;
 use mna::state::*;
 
+use crate::VC;
+
 const V_N001: usize = 0;
 const V_N024: usize = 1;
 const V_N029: usize = 2;
@@ -44,8 +46,8 @@ pub struct V3B {
 
 impl V3B {
     #[inline(always)]
-    pub fn set_gain(&mut self, gain: f64) {
-        let val = gain * gain;
+    pub fn set_gain(&mut self, val: f64) {
+        // let val = val * val;
         self.rtop_gain = R_GAIN * (1.0 - val);
         self.rbot_gain = R_GAIN * val;
 
@@ -54,7 +56,6 @@ impl V3B {
     }
 }
 
-const VC: f64 = 410.0;
 const R_GAIN: f64 = 1e6;
 
 impl Block<NS, VS, M, LEN> for V3B {
@@ -65,8 +66,8 @@ impl Block<NS, VS, M, LEN> for V3B {
         r24: 68e3,
         r25: 270e3,
         r26: 82e3,
-        rtop_gain: R_GAIN * (1.0 - (0.5 * 0.5)),
-        rbot_gain: R_GAIN * (0.5 * 0.5),
+        rtop_gain: R_GAIN * (1.0 - 0.5),
+        rbot_gain: R_GAIN * 0.5,
         c22: 120e-12,
         c23: 2.2e-6,
         c24: 1000e-12,
@@ -123,18 +124,18 @@ impl Block<NS, VS, M, LEN> for V3B {
         let ts3b = Triode::calculate(v_p - v_k, v_g - v_k, self.triode);
 
         if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(V_N017, V_N035, ts3b.g_p);
-            mna.a.add(V_N017, V_N029, ts3b.g_g); mna.a.sub(V_N017, V_N035, ts3b.g_g);
-            mna.a.sub(V_N035, V_N029, ts3b.g_g); mna.a.add(V_N035, V_N035, ts3b.g_g);
-            mna.stamp_conductance(V_N029, V_N035, ts3b.g_ig);
+            mna.stamp_conductance(V_N017, V_N035, ts3b.g_plate);
+            mna.a.add(V_N017, V_N029, ts3b.g_trans); mna.a.sub(V_N017, V_N035, ts3b.g_trans);
+            mna.a.sub(V_N035, V_N029, ts3b.g_trans); mna.a.add(V_N035, V_N035, ts3b.g_trans);
+            mna.stamp_conductance(V_N029, V_N035, ts3b.g_grid);
         }
 
         let i_p3b_lin = ts3b.ip
-            - ts3b.g_p * (v_p - v_k)
-            - ts3b.g_g * (v_g - v_k);
+            - ts3b.g_plate * (v_p - v_k)
+            - ts3b.g_trans * (v_g - v_k);
         mna.stamp_current_source(V_N017, V_N035, i_p3b_lin);
 
-        let i_g3b_lin = ts3b.ig - ts3b.g_ig * (v_g - v_k);
+        let i_g3b_lin = ts3b.ig - ts3b.g_grid * (v_g - v_k);
         mna.stamp_current_source(V_N029, V_N035, i_g3b_lin);
     }
 

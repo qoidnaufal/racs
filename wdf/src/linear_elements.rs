@@ -1,30 +1,62 @@
-// --- Resistor ---
+//! Linear electircal components
+
+use crate::tree::WdfPort;
+
+// ================================================================
+// Resistor
+// ================================================================
 
 pub struct Resistor {
-    pub r: f64
+    pub r: f64,
+    pub a: f64,
 }
 
 impl Resistor {
     #[inline(always)]
     pub const fn new(r: f64) -> Self {
-        Self { r }
-    }
-
-    #[inline(always)]
-    pub const fn reflected(&self) -> f64 {
-        0.0
+        Self { r, a: 0.0 }
     }
 }
 
-// --- Capacitor ---
+impl WdfPort for Resistor {
+    #[inline(always)]
+    fn port_resistance(&self) -> f64 {
+        self.r
+    }
 
-/// `b[n] = z^(-1) a[n]` (prev incident wave becomes current reflected)
-/// `Rp = 1 / (2 * fs * C)`
+    #[inline(always)]
+    fn reflected(&mut self) -> f64 {
+        0.0
+    }
+
+    #[inline(always)]
+    fn set_incident(&mut self, a_parent: f64) {
+        self.a = a_parent
+    }
+
+    #[inline(always)]
+    fn update(&mut self) {}
+
+    #[inline(always)]
+    fn voltage(&self) -> f64 {
+        self.a * 0.5
+    }
+
+    #[inline(always)]
+    fn current(&self) -> f64 {
+        self.a * (0.5 * self.r.recip())
+    }
+}
+
+// ================================================================
+// Capacitor
+// ================================================================
+
 pub struct Capacitor {
     pub c: f64,
     pub r_port: f64,
-    /// reflected wave: z^(-1) of incident wave
-    pub state: f64,
+    pub a: f64,
+    pub b: f64,
 }
 
 impl Capacitor {
@@ -33,7 +65,8 @@ impl Capacitor {
         Self {
             c,
             r_port: (2.0 * sample_rate * c).recip(),
-            state: 0.0,
+            a: 0.0,
+            b: 0.0,
         }
     }
 
@@ -41,26 +74,48 @@ impl Capacitor {
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.r_port = (2.0 * sample_rate * self.c).recip();
     }
+}
 
+impl WdfPort for Capacitor {
     #[inline(always)]
-    pub fn set_incident(&mut self, a: f64) {
-        self.state = a;
+    fn port_resistance(&self) -> f64 {
+        self.r_port
     }
 
     #[inline(always)]
-    pub const fn reflected(&self) -> f64 {
-        self.state
+    fn reflected(&mut self) -> f64 {
+        self.b = self.a;
+        self.b
+    }
+
+    #[inline(always)]
+    fn set_incident(&mut self, a_parent: f64) {
+        self.a = a_parent;
+    }
+
+    #[inline(always)]
+    fn update(&mut self) {}
+
+    #[inline(always)]
+    fn voltage(&self) -> f64 {
+        (self.a + self.b) * 0.5
+    }
+
+    #[inline(always)]
+    fn current(&self) -> f64 {
+        (self.a - self.b) * (0.5 * self.r_port.recip())
     }
 }
 
-// --- Inductor ---
+// ================================================================
+// Inductor
+// ================================================================
 
-/// `b[n] = z^(-1) a[n]`
-/// `Rp = 2 * fs * L`
 pub struct Inductor {
     pub l: f64,
     pub r_port: f64,
-    pub state: f64,
+    pub a: f64,
+    pub b: f64,
 }
 
 impl Inductor {
@@ -69,7 +124,8 @@ impl Inductor {
         Self {
             l,
             r_port: 2.0 * sample_rate * l,
-            state: 0.0,
+            a: 0.0,
+            b: 0.0,
         }
     }
 
@@ -77,33 +133,66 @@ impl Inductor {
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.r_port = 2.0 * sample_rate * self.l
     }
+}
 
+impl WdfPort for Inductor {
     #[inline(always)]
-    pub fn set_incident(&mut self, a: f64) {
-        self.state = a;
+    fn port_resistance(&self) -> f64 {
+        self.r_port
     }
 
     #[inline(always)]
-    pub const fn reflected(&self) -> f64 {
-        -self.state
+    fn reflected(&mut self) -> f64 {
+        self.b = -self.a;
+        self.b
+    }
+
+    #[inline(always)]
+    fn set_incident(&mut self, a_parent: f64) {
+        self.a = a_parent
+    }
+
+    #[inline(always)]
+    fn update(&mut self) {}
+
+    #[inline(always)]
+    fn voltage(&self) -> f64 {
+        (self.a + self.b) * 0.5
+    }
+
+    #[inline(always)]
+    fn current(&self) -> f64 {
+        (self.a - self.b) * (0.5 * self.r_port.recip())
     }
 }
 
-// --- Voltage Source ---
+// ================================================================
+// Voltage Source
+// ================================================================
 
 /// `b = 2 * Vs - a` where Vs is the source voltage
 /// Port resistance set to a small value (near-ideal source)
 pub struct VoltageSource {
     pub v: f64,
     pub r_port: f64,
+    pub a: f64,
+    pub b: f64,
 }
 
 impl VoltageSource {
-    pub fn new(r_port: f64) -> Self {
+    #[inline(always)]
+    pub const fn new(r_port: f64) -> Self {
         Self {
             v: 0.0,
             r_port,
+            a: 0.0,
+            b: 0.0,
         }
+    }
+
+    #[inline(always)]
+    pub fn set_voltage(&mut self, v: f64) {
+        self.v = v;
     }
 
     #[inline(always)]
@@ -112,30 +201,32 @@ impl VoltageSource {
     }
 }
 
-// --- Power Supply ---
+impl WdfPort for VoltageSource {
+    fn port_resistance(&self) -> f64 {
+        self.r_port
+    }
+
+    fn reflected(&mut self) -> f64 {
+        self.b = 2.0 * self.v;
+        self.b
+    }
+
+    fn set_incident(&mut self, a_parent: f64) {
+        self.a = a_parent
+    }
+
+    fn update(&mut self) {}
+}
+
+// ================================================================
+// Power Supply
+// ================================================================
 
 pub enum RectifierType {
     Tube,
     SolidState
 }
 
-/// Models the real electrical phenomenon, where the B+ supply voltage drops ("sags")
-/// when the output stage draws more current than the supply can deliver instantly.
-/// The power supply has output impedance from:
-/// - Rectifier forward voltage drop (tube: ~40-80 V, solid-state: ~1-2 V)
-/// - Transformer winding resistance
-/// - Filter capacitor ESR (equivalent series resistance)
-///
-/// The instantaneous sagged voltage is:
-///    `V_sagged = V_nominal - I_draw * Z_output`
-///
-/// The filter capacitor provides energy storage that smooths the sag,
-/// creating the characteristic "spongy" compression feel. The RC time
-/// constant (Z_output * C_filter) determines how quickly the voltage
-/// recovers after a transient
-///
-/// This is what distinguishes a Marshall Plexi (tube rectifier, high sag, spongy feel)
-/// from a Mesa Boogie (solid-state rectifier, stiff response)
 pub struct PowerSupply {
     /// Nominal (no-load) supply voltage (V)
     pub nominal_voltage: f64,
@@ -146,15 +237,12 @@ pub struct PowerSupply {
     /// Filter capacitance (F) - determines sag recovery time constant
     pub filter_cap: f64,
 
-    /// Current cap voltage - trancks the RC charge/discharge state
+    /// Current cap voltage - tracks the RC charge/discharge state
     pub cap_voltage: f64,
 
     /// Reciprocal of sample rate * capacitance (precomputed for efficiency)
     /// This is dt/C where dt = 1/fs
     pub dt_over_c: f64,
-
-    /// Sample rate (Hz)
-    pub sample_rate: f64,
 
     /// Rectifier type (affects static voltage drop model)
     pub rectifier: RectifierType,
@@ -175,34 +263,17 @@ impl PowerSupply {
             filter_cap,
             cap_voltage: nominal_voltage,
             dt_over_c: (sample_rate * filter_cap).recip(),
-            sample_rate,
             rectifier,
         }
     }
 
     /// Process one sample: given the instantaneous current draw (A),
     /// returns the sagged supply voltage.
-    ///
-    /// The model works as follows:
-    /// 1. The rectifier charges the filter cap toward V_nominal through Z_output.
-    /// 2. The load draws current from the cap, discharging it.
-    /// 3. The cap voltage is the actual supply voltage seen by the circuit.
-    ///
-    /// The differential equation is:
-    ///   `C * dVcap/dt = (V_nominal - V_cap) / Z_output - I_load`
-    ///
-    /// Discretized (forward Euler):
-    ///   `V_cap[n+1] = V_cap[n] + dt/C * ((V_nominal - V_cap[n]) / Z_output - I_load)`
-    /// 
     #[inline(always)]
     pub fn tick(&mut self, current_draw: f64) -> f64 {
-        // Rectifier charging current: (V_nominal - V_cap) / Z_output
-        // This is the current flowing from the rectifier into the filter cap.
-        // When V_cap < V_nominal, current flows in to recharge
         let charge_current = (self.nominal_voltage - self.cap_voltage) / self.impedance;
         let net_current = charge_current - current_draw;
 
-        // Update cap voltage: dV = I * dt/C
         self.cap_voltage += net_current * self.dt_over_c;
         self.cap_voltage = self.cap_voltage.clamp(0.0, self.nominal_voltage);
 
@@ -216,21 +287,16 @@ impl PowerSupply {
 
     #[inline(always)]
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
-        self.sample_rate = sample_rate;
         self.dt_over_c = (sample_rate * self.filter_cap).recip();
     }
 
-    /// Get the steady-state output voltage at no load
-    ///
-    /// This accounts for the rectifier static voltage drop
-    /// that is always preset, even with zero current draw.
-    /// The cap charges to nominal voltage, but the output
-    /// seen by the circuit is always reduced by the rectifier
-    /// forward voltage drop (tube: ~10V, solid-state: ~1.4V)
-    ///
+    #[inline(always)]
+    pub fn reset(&mut self) {
+        self.cap_voltage = self.nominal_voltage
+    }
+
     /// Use this to initialize `set_supply_voltage()` so the first audio
     /// sample sees the same voltage the PSU will produce at idle.
-    /// 
     #[inline(always)]
     pub fn steady_state_voltage(&self) -> f64 {
         let static_drop = match self.rectifier {

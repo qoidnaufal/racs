@@ -261,50 +261,50 @@ impl Block<NS, VS, M, LEN> for LeadChannel {
 
         // --- Stamp V1B ---
         if matches!(mode, StampMode::AB) { // Only stamp A matrix when requested
-            mna.stamp_conductance(V_N009, V_N027, ts1b.g_p);
-            mna.a.add(V_N009, V_N020, ts1b.g_g); mna.a.sub(V_N009, V_N027, ts1b.g_g);
-            mna.a.sub(V_N027, V_N020, ts1b.g_g); mna.a.add(V_N027, V_N027, ts1b.g_g);
-            mna.stamp_conductance(V_N020, V_N027, ts1b.g_ig);
+            mna.stamp_conductance(V_N009, V_N027, ts1b.g_plate);
+            mna.a.add(V_N009, V_N020, ts1b.g_trans); mna.a.sub(V_N009, V_N027, ts1b.g_trans);
+            mna.a.sub(V_N027, V_N020, ts1b.g_trans); mna.a.add(V_N027, V_N027, ts1b.g_trans);
+            mna.stamp_conductance(V_N020, V_N027, ts1b.g_grid);
         }
 
         let i_p1b_lin = ts1b.ip
-            - ts1b.g_p * (vp_v1b - vk_v1b)
-            - ts1b.g_g * (vg_v1b - vk_v1b);
+            - ts1b.g_plate * (vp_v1b - vk_v1b)
+            - ts1b.g_trans * (vg_v1b - vk_v1b);
         mna.stamp_current_source(V_N009, V_N027, i_p1b_lin);
 
-        let i_g1b_lin = ts1b.ig - ts1b.g_ig * (vg_v1b - vk_v1b);
+        let i_g1b_lin = ts1b.ig - ts1b.g_grid * (vg_v1b - vk_v1b);
         mna.stamp_current_source(V_N020, V_N027, i_g1b_lin);
 
         // --- Stamp V3B ---
         if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(V_N017, V_N035, ts3b.g_p);
-            mna.a.add(V_N017, V_N029, ts3b.g_g); mna.a.sub(V_N017, V_N035, ts3b.g_g);
-            mna.a.sub(V_N035, V_N029, ts3b.g_g); mna.a.add(V_N035, V_N035, ts3b.g_g);
-            mna.stamp_conductance(V_N029, V_N035, ts3b.g_ig);
+            mna.stamp_conductance(V_N017, V_N035, ts3b.g_plate);
+            mna.a.add(V_N017, V_N029, ts3b.g_trans); mna.a.sub(V_N017, V_N035, ts3b.g_trans);
+            mna.a.sub(V_N035, V_N029, ts3b.g_trans); mna.a.add(V_N035, V_N035, ts3b.g_trans);
+            mna.stamp_conductance(V_N029, V_N035, ts3b.g_grid);
         }
 
         let i_p3b_lin = ts3b.ip
-            - ts3b.g_p * (vp_v3b - vk_v3b)
-            - ts3b.g_g * (vg_v3b - vk_v3b);
+            - ts3b.g_plate * (vp_v3b - vk_v3b)
+            - ts3b.g_trans * (vg_v3b - vk_v3b);
         mna.stamp_current_source(V_N017, V_N035, i_p3b_lin);
 
-        let i_g3b_lin = ts3b.ig - ts3b.g_ig * (vg_v3b - vk_v3b);
+        let i_g3b_lin = ts3b.ig - ts3b.g_grid * (vg_v3b - vk_v3b);
         mna.stamp_current_source(V_N029, V_N035, i_g3b_lin);
 
         // --- Stamp V4A ---
         if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(V_N025, V_N034, ts4a.g_p);
-            mna.a.add(V_N025, V_N030, ts4a.g_g); mna.a.sub(V_N025, V_N034, ts4a.g_g);
-            mna.a.sub(V_N034, V_N030, ts4a.g_g); mna.a.add(V_N034, V_N034, ts4a.g_g);
-            mna.stamp_conductance(V_N030, V_N034, ts4a.g_ig);
+            mna.stamp_conductance(V_N025, V_N034, ts4a.g_plate);
+            mna.a.add(V_N025, V_N030, ts4a.g_trans); mna.a.sub(V_N025, V_N034, ts4a.g_trans);
+            mna.a.sub(V_N034, V_N030, ts4a.g_trans); mna.a.add(V_N034, V_N034, ts4a.g_trans);
+            mna.stamp_conductance(V_N030, V_N034, ts4a.g_grid);
         }
 
         let i_p4a_lin = ts4a.ip
-            - ts4a.g_p * (vp_v4a - vk_v4a)
-            - ts4a.g_g * (vg_v4a - vk_v4a);
+            - ts4a.g_plate * (vp_v4a - vk_v4a)
+            - ts4a.g_trans * (vg_v4a - vk_v4a);
         mna.stamp_current_source(V_N025, V_N034, i_p4a_lin);
 
-        let i_g4a_lin = ts4a.ig - ts4a.g_ig * (vg_v4a - vk_v4a);
+        let i_g4a_lin = ts4a.ig - ts4a.g_grid * (vg_v4a - vk_v4a);
         mna.stamp_current_source(V_N030, V_N034, i_g4a_lin);
     }
 

@@ -60,7 +60,7 @@ impl ToneControl {
     /// val between 0-1
     #[inline(always)]
     pub fn set_treble(&mut self, val: f64) {
-        let val = val * val;
+        // let val = val * val;
         self.rtop_treble = (R_TREBBLE * (1.0 - val)).max(1e-12);
         self.rbot_treble = (R_TREBBLE * val).max(1e-12);
     }
@@ -99,8 +99,6 @@ impl ToneControl {
 }
 
 impl Block<NS, VS, M, LEN> for ToneControl {
-    const IS_LINEAR: bool = true;
-
     const INIT: Self = Self {
         r5: 100e3,
         r6: 10e6,
@@ -110,7 +108,7 @@ impl Block<NS, VS, M, LEN> for ToneControl {
         rbot_vol1: R_VOL1 * 0.75,
         rtop_treble: R_TREBBLE * (1.0 - 0.6),
         rbot_treble: R_TREBBLE * 0.6,
-        r_bass: R_BASS * 0.25,
+        r_bass: R_BASS * 0.3,
         r_mid: R_MIDDLE * 0.45,
         c3: 0.047e-6,
         c4: 0.1e-6,
@@ -160,7 +158,7 @@ impl Block<NS, VS, M, LEN> for ToneControl {
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
-        mna.solve(self, v_in);
+        mna.solve_linear(self, v_in);
 
         mna.update_capacitor_state(mna.x[V_N004], mna.x[V_N005], self.c5, &mut self.cap_z_state[0]);
         mna.update_capacitor_state(mna.x[V_N004], mna.x[V_N008], self.c6, &mut self.cap_z_state[1]);

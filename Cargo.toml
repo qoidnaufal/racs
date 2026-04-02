@@ -22,10 +22,6 @@ members = [
   "examples/process2",
 ]
 
-[workspace.profile.release]
-opt-level = 3
-lto = true
-
 [profile.release]
 opt-level = 3
 lto = true

@@ -3,15 +3,18 @@ macro_rules! mat {
     () => {
         Matrix::ZERO
     };
-    ($n:literal) => {{
-        Matrix::<$n, { $n * $n }>::ZERO
-    }};
-    ($n:literal => $($val:literal),* $(,)?) => {{
-        Matrix::<$n, { $n * $n }> { data: [$($val as f64),*] }
-    }};
-    ($n:literal => $arr:expr) => {{
-        Matrix::<$n, { $n * $n }> { data: $arr }
-    }}
+    ($n:literal) => {
+        Matrix::<{ $n * $n }, $n, $n>::ZERO
+    };
+    ($row:literal, $col:literal) => {
+        Matrix::<{ $row * $col }, $row, $col>::ZERO
+    };
+    ($n:literal => $($val:literal),* $(,)?) => {
+        Matrix::<{ $n * $n }, $n, $n> { data: [$($val as f64),*] }
+    };
+    ($n:literal => $arr:expr) => {
+        Matrix::<{ $n * $n }, $n, $n> { data: $arr }
+    }
 }
 
 #[macro_export]
@@ -22,12 +25,6 @@ macro_rules! create_vec {
     ($name:ident => [usize; $n:literal]) => {
         type $name = VecU<$n>;
     };
-    (f64 => $name:ident, $n:literal) => {
-        type $name = VecF<$n>;
-    };
-    (usize => $name:ident, $n:literal) => {
-        type $name = VecU<$n>;
-    };
 }
 
 #[macro_export]
@@ -35,15 +32,18 @@ macro_rules! vecf {
     () => {
         VecF { data: [0f64; _] }
     };
-    (($n:literal)) => {
-        VecF::<$n> { data: [0f64; $n] }
+    ([$val:literal; $n:literal]) => {
+        VecF { data: [$val as f64; $n] }
     };
-    ($n:literal => $($val:literal),* $(,)?) => {{
+    ($n:literal => $($val:literal),* $(,)?) => {
         VecF::<$n> { data: [$($val as f64),*] }
-    }};
-    ($n:literal => $($val:ident),* $(,)?) => {{
+    };
+    ($n:literal => $($val:ident),* $(,)?) => {
         VecF::<$n> { data: [$($val),*] }
-    }};
+    };
+    ($arr:expr) => {
+        VecF { data: $arr }
+    };
 }
 
 #[macro_export]

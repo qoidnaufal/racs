@@ -4,6 +4,8 @@ use math::vecf;
 use mna::block::*;
 use mna::state::*;
 
+use crate::VE;
+
 const V_N019: usize = 0;
 const V_N033: usize = 1;
 const V_N004: usize = 2;
@@ -32,8 +34,6 @@ pub struct V1A {
     pub triode: TriodeModel,
 }
 
-const VE: f64 = 405.0;
-
 impl V1A {
     #[inline(always)]
     pub fn bass_shift(&mut self, active: bool) {
@@ -53,6 +53,7 @@ impl Block<NS, VS, M, LEN> for V1A {
         r4: 150e3,
         r_bass_shift: 1e12,
         c1: 0.47e-6,
+        // c2: 22e-6,
         c2: 15e-6,
         cap_z_state: vecf!(),
         triode: TriodeModel::Ehx,
@@ -98,21 +99,21 @@ impl Block<NS, VS, M, LEN> for V1A {
 
         let ts = Triode::calculate(v_p - v_k, v_g - v_k, self.triode);
 
-        let i_p_lin = ts.ip - ts.g_p * (v_p - v_k) - ts.g_g * (v_g - v_k);
+        let i_p_lin = ts.ip - ts.g_plate * (v_p - v_k) - ts.g_trans * (v_g - v_k);
         mna.stamp_current_source(V_N004, V_N033, i_p_lin);
 
-        let i_g_lin = ts.ig - ts.g_ig * (v_g - v_k);
+        let i_g_lin = ts.ig - ts.g_grid * (v_g - v_k);
         mna.stamp_current_source(V_N019, V_N033, i_g_lin);
 
         if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(V_N004, V_N033, ts.g_p);
-            mna.stamp_conductance(V_N019, V_N033, ts.g_ig);
+            mna.stamp_conductance(V_N004, V_N033, ts.g_plate);
+            mna.stamp_conductance(V_N019, V_N033, ts.g_grid);
 
-            mna.a[V_N004 * M + V_N019] += ts.g_g;
-            mna.a[V_N004 * M + V_N033] -= ts.g_g;
+            mna.a[V_N004 * M + V_N019] += ts.g_trans;
+            mna.a[V_N004 * M + V_N033] -= ts.g_trans;
 
-            mna.a[V_N033 * M + V_N019] -= ts.g_g;
-            mna.a[V_N033 * M + V_N033] += ts.g_g;
+            mna.a[V_N033 * M + V_N019] -= ts.g_trans;
+            mna.a[V_N033 * M + V_N033] += ts.g_trans;
         }
     }
 

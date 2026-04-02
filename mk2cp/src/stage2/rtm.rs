@@ -24,8 +24,6 @@ pub struct Rhythm {
 }
 
 impl Block<NS, VS, M, LEN> for Rhythm {
-    const IS_LINEAR: bool = true;
-
     const INIT: Self = Self {
         r10: 3.3e6,
         r11: 680e3,
@@ -58,7 +56,7 @@ impl Block<NS, VS, M, LEN> for Rhythm {
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
-        mna.solve(self, v_in);
+        mna.solve_linear(self, v_in);
         mna.update_capacitor_state(mna.x[V_N001], mna.x[V_N002], self.c10, &mut self.cap_z_state[0]);
         mna.update_capacitor_state(mna.x[V_N002], 0.0,           self.c10, &mut self.cap_z_state[1]);
         mna.x[V_N002]

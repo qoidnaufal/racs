@@ -4,6 +4,8 @@ use math::vecf;
 use mna::block::*;
 use mna::state::*;
 
+use crate::VC;
+
 const V_N002: usize = 0;
 const V_N021: usize = 1;
 const V_N036: usize = 2;
@@ -39,8 +41,6 @@ pub struct V2A {
     pub cap_z_state: VecF4,
     pub triode: TriodeModel,
 }
-
-const VC: f64 = 410.0;
 const R_LEAD_MASTER: f64 = 250e3;
 
 impl V2A {
@@ -53,8 +53,7 @@ impl V2A {
     }
 
     pub fn lead_master(&mut self, val: f64) {
-        let k = val * val;
-        self.r_lead_master = (R_LEAD_MASTER * k).max(1e-12);
+        self.r_lead_master = (R_LEAD_MASTER * val).max(1e-12);
     }
 }
 
@@ -67,7 +66,7 @@ impl Block<NS, VS, M, LEN> for V2A {
         r101: 4.7e3,
         r12: 2.2e3,
         r103: 47e3,
-        r_lead_master: R_LEAD_MASTER * (0.5 * 0.5),
+        r_lead_master: R_LEAD_MASTER * 0.5,
         r_switch: 1.0,
         c9: 0.047e-6,
         cap_z_state: vecf!(),
@@ -76,7 +75,6 @@ impl Block<NS, VS, M, LEN> for V2A {
 
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         mna.stamp_voltage_source_a(V_N002, GND, 0);
-        // mna.stamp_voltage_source_a(V_N002, GND, 1);
         mna.stamp_voltage_source_a(V_N006, GND, 1);
 
         mna.stamp_resistor_linear(V_N036, GND, self.r16);
@@ -109,18 +107,18 @@ impl Block<NS, VS, M, LEN> for V2A {
         let v_g = x[V_N002] - x[V_N036];
         let ts = Triode::calculate(v_p, v_g, self.triode);
 
-        let i_p_lin = ts.ip - ts.g_p * v_p - ts.g_g * v_g;
+        let i_p_lin = ts.ip - ts.g_plate * v_p - ts.g_trans * v_g;
         mna.stamp_current_source(V_N021, V_N036, i_p_lin);
-        let i_g_lin = ts.ig - ts.g_ig * v_g;
+        let i_g_lin = ts.ig - ts.g_grid * v_g;
         mna.stamp_current_source(V_N002, V_N036, i_g_lin);
 
         if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(V_N021, V_N036, ts.g_p);
-            mna.stamp_conductance(V_N002, V_N036, ts.g_ig);
-            mna.a[V_N021 * M + V_N002] += ts.g_g;
-            mna.a[V_N021 * M + V_N036] -= ts.g_g;
-            mna.a[V_N036 * M + V_N002] -= ts.g_g;
-            mna.a[V_N036 * M + V_N036] += ts.g_g;
+            mna.stamp_conductance(V_N021, V_N036, ts.g_plate);
+            mna.stamp_conductance(V_N002, V_N036, ts.g_grid);
+            mna.a[V_N021 * M + V_N002] += ts.g_trans;
+            mna.a[V_N021 * M + V_N036] -= ts.g_trans;
+            mna.a[V_N036 * M + V_N002] -= ts.g_trans;
+            mna.a[V_N036 * M + V_N036] += ts.g_trans;
         }
     }
 

@@ -34,6 +34,7 @@ dependencies = [
  "components",
  "math",
  "mna",
+ "wdf",
 ]
 
 [[package]]
@@ -59,5 +60,7 @@ version = "0.1.0"
 name = "wdf"
 version = "0.1.0"
 dependencies = [
+ "components",
  "math",
+ "mna",
 ]
