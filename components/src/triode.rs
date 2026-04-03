@@ -1,27 +1,40 @@
-//! # Dempwolf-Zolzer's model
+//! # Model
+//! The triode being modeled is the 12ax7, using Dempwolf-Zolzer's model
+//! based on the following equations:
 //!
 //! ### Smoothing function
 //! h(x) = log(1 + e^(C*x)) * 1/C
 //!
 //! ### Cathode & Grid current
-//! V_eff_arg = C * (Vp/mu + Vg);              Vg_eff_arg = CG * Vg
-//! Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y;   Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
+//! V_eff_arg = C * (Vp/mu + Vg);
+//! Vg_eff_arg = CG * Vg
+//! 
+//! Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y;
+//! Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
 //! 
 //! ### Final equations
 //! Ik = GK * (log (1 + exp(C  * (1/MU * Va + Vg))) * 1/CK)^Y
 //! Ig = GG * (log (1 + exp(CG * Vg)) * 1/CG)^E + IG0
+//! 
 //! Ia = Ik - Ig
 
 pub struct Triode {
-    g:   f64, // cathode perveance
-    mu:  f64, // amplification factor
-    y:   f64, // cathode exponent (γ)
-    c:   f64, // cathode adaptation factor
-
-    gg:  f64, // grid perveance
-    e:   f64, // grid exponent (ξ)
-    cg:  f64, // grid adaptation factor
-    ig0: f64, // grid offset current
+    /// cathode perveance
+    g: f64,
+    /// amplification factor
+    mu: f64,
+    /// cathode exponent (γ)
+    y: f64,
+    /// cathode adaptation factor -> Thermal voltage
+    c: f64,
+    /// grid perveance
+    gg: f64,
+    /// grid exponent (ξ)
+    e: f64,
+    /// grid adaptation factor
+    cg: f64,
+    /// grid offset current
+    ig0: f64,
 }
 
 /// Sovtek 12AX7 (RSD-1)
@@ -86,13 +99,13 @@ pub struct State {
     /// Grid current -> rhs current source
     pub ig:   f64,
 
-    /// Plate conductance (dIp / dVp) -> [A] matrix stamp
+    /// Plate conductance (dIp / dVp)
     pub g_plate:  f64,
 
-    /// Transconductance (dIp / dVg)  -> [A] matrix stamp
-    pub g_trans:  f64,
+    /// Transconductance (dIp / dVg)
+    pub g_m:  f64,
 
-    /// Grid conductance (dIg / dVg)  -> [A] matrix stamp
+    /// Grid conductance (dIg / dVg)
     pub g_grid: f64,
 }
 
@@ -164,58 +177,50 @@ impl Triode {
         let sigma_k = sigmoid(v_eff_arg);
         let sigma_g = sigmoid(vg_eff_arg);
 
-        let dik_d_veff_arg = if ln1p_exp > 1e-15
-            { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
-            else { 1e-15 };
+        // let dik_d_veff_arg = if ln1p_exp > 1e-12
+        //     { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
+        //     else { 1e-12 };
 
-        let g_plate = (dik_d_veff_arg * self.c / self.mu).max(1e-15);
+        // let g_plate = (dik_d_veff_arg * self.c / self.mu).max(1e-12);
 
-        let dig_dvg = if ln1p_exp_g > 1e-15
-            { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
-            else { 1e-15 };
+        // let dig_dvg = if ln1p_exp_g > 1e-12
+        //     { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
+        //     else { 1e-12 };
 
-        let g_trans = dik_d_veff_arg * self.c - dig_dvg;
+        let dik_d_veff_arg = self.g * self.y * (v_eff / ln1p_exp.max(1e-12)) * sigma_k;
+        let g_plate = dik_d_veff_arg * self.c / self.mu;
+        let dig_dvg = self.gg * self.e * (vg_eff / ln1p_exp_g.max(1e-12)) * sigma_g;
+
+        let g_m = dik_d_veff_arg * self.c - dig_dvg;
         let g_grid = dig_dvg;
 
-        State { ip, ig, g_plate, g_trans, g_grid }
+        State { ip, ig, g_plate, g_m, g_grid }
     }
 }
 
-/// ln(1 + exp(x))  — clamped to avoid overflow / underflow
+/// `ln(1 + exp(x))` -> clamped to avoid overflow / underflow
 #[inline(always)]
 fn softplus(x: f64) -> f64 {
-    if      x >  50.0 { x }
-    else if x < -50.0 { 1e-12 }
-    else              { x.exp().ln_1p() }
+    if x > 20.0 { // 50.0
+        x
+    } else if x < -20.0 { // 50.0
+        0.0
+        // 1e-12
+    } else {
+        x.exp().ln_1p()
+    }
 }
 
-/// σ(x) = exp(x) / (1 + exp(x))  — clamped
+/// `σ(x) = exp(x) / (1 + exp(x))` -> clamped for efficiency
 #[inline(always)]
 fn sigmoid(x: f64) -> f64 {
-    if      x >  50.0 { 1.0 }
-    else if x < -50.0 { 1e-12 }
-    else {
+    if x > 20.0 { // 50.0
+        1.0
+    } else if x < -20.0 { // 50.0
+        0.0
+        // 1e-12
+    } else {
         let e = x.exp();
         e / (1.0 + e)
     }
 }
-
-// The v_eff / ln1p_exp trick in the derivative avoids computing an extra powf(E-1)
-// 
-// since:
-//          v_eff = (ln1p_exp/C)^E
-// we get:
-//         (ln1p_exp/C)^(E-1) = v_eff / (ln1p_exp/C)
-//                            = C * v_eff / ln1p_exp,
-// 
-// absorbing the 1/C factor cleanly.
-//
-// Same trick applies to vg_eff / ln1p_exp_g for the grid derivative.
-// Note that:
-//           g_g = dIp/dVg
-//               = dIk/dVg - dIg/dVg
-//
-// since Ip = Ik - Ig and both depend on Vg, their derivatives subtract.
-// This means g_g can theoretically go negative
-// if grid conduction is very strong relative to the transconductance,
-// which is physically correct but worth guarding against with the max(1e-12).

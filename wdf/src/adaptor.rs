@@ -4,7 +4,7 @@ use math::{vecf, mat};
 use mna::state::MnaState;
 use components::triode::Triode;
 
-use crate::tree::{WdfPort, RTypeMembers};
+use crate::tree::{WdfPort, ChildrenPorts};
 
 // ================================================================
 // Series Adaptor
@@ -278,9 +278,9 @@ impl<C: WdfPort> WdfPort for SelectorSwitch<C> {
 // ================================================================
 
 /// last col & row is for parent -> less arithmetic involved compared to col & row 0
-pub struct RTypeAdaptor<const NP: usize, const LEN: usize, C: RTypeMembers<NP, LEN>> {
+pub struct RTypeAdaptor<const NP: usize, const LEN: usize, C: ChildrenPorts<NP>> {
     /// this adaptor's port resistance
-    pub r_port: f64,
+    pub r: f64,
     /// scattering matrix
     pub s: Matrix<LEN, NP>,
     /// a to be sent to the children
@@ -288,17 +288,22 @@ pub struct RTypeAdaptor<const NP: usize, const LEN: usize, C: RTypeMembers<NP, L
     /// cached b received from children
     pub b: VecF<NP>,
     /// cached children's r_port
-    pub child_r_ports: VecF<NP>,
+    pub r_ports: VecF<NP>,
     pub children: C,
+}
+
+pub fn r_type<const NP: usize, const LEN: usize>(children: impl ChildrenPorts<NP>) -> impl WdfPort {
+    RTypeAdaptor::<NP, LEN, _>::new(children)
 }
 
 impl<const NP: usize, const LEN: usize, C> RTypeAdaptor<NP, LEN, C>
 where
-    C: RTypeMembers<NP, LEN>
+    C: ChildrenPorts<NP>
 {
     #[inline(always)]
     pub fn new(children: C) -> Self {
-        let r_ports = children.port_resistances();
+        let mut r_ports = vecf!();
+        children.port_resistances(&mut r_ports);
         let r_total: f64 = r_ports.iter().sum();
         let mut s = mat!();
 
@@ -315,11 +320,11 @@ where
         }
 
         Self {
-            r_port: r_ports[NP - 1],
+            r: r_ports[NP - 1],
             s,
             a: vecf!(),
             b: vecf!(),
-            child_r_ports: r_ports,
+            r_ports,
             children,
         }
     }
@@ -329,7 +334,8 @@ where
         mna: &MnaState<NS, VS, NP, LEN>,
         children: C,
     ) -> Self {
-        let r_ports = children.port_resistances();
+        let mut r_ports = vecf!();
+        children.port_resistances(&mut r_ports);
         let mut g_p: Matrix<LEN, NP> = mat!();
         let mut a_linear: Matrix<LEN, NP> = mna.a_linear;
 
@@ -353,11 +359,11 @@ where
         }
 
         Self {
-            r_port: r_ports[0],
+            r: r_ports[0],
             s,
             a: vecf!(),
             b: vecf!(),
-            child_r_ports: r_ports,
+            r_ports,
             children,
         }
     }
@@ -378,20 +384,20 @@ where
 
 impl<const NP: usize, const LEN: usize, C> WdfPort for RTypeAdaptor<NP, LEN, C>
 where
-    C: RTypeMembers<NP, LEN>
+    C: ChildrenPorts<NP>
 {
     fn port_resistance(&self) -> f64 {
-        self.r_port
+        self.r
     }
 
     fn reflected(&mut self) -> f64 {
-        self.b = self.children.reflected_waves();
-        let mut b_parent = 0.0;
+        self.children.reflected_waves(&mut self.b);
+        let mut b = 0.0;
         let last_offset = (NP - 1) * NP;
         for i in 0..NP - 1 {
-            b_parent += self.s[last_offset + i] * self.b[i];
+            b += self.s[last_offset + i] * self.b[i];
         }
-        b_parent
+        b
     }
 
     fn set_incident(&mut self, a_parent: f64) {
@@ -407,8 +413,9 @@ where
     }
 
     fn update(&mut self) {
-        self.children.update_members(&mut self.child_r_ports);
-        self.r_port = self.child_r_ports[NP - 1];
+        self.children.update_members();
+        self.children.port_resistances(&mut self.r_ports);
+        self.r = self.r_ports[NP - 1];
     }
 }
 
@@ -513,11 +520,11 @@ impl<const NP: usize, const LEN: usize> TriodeAdaptor<NP, LEN> {
     /// 
     /// Transconductance (dIp / dVg)
     #[inline(always)]
-    pub fn stamp_transconductances(&mut self, np: usize, ng: usize, nk: usize, gtrans: f64) {
-        self.j[np * NP + ng] += gtrans;
-        self.j[np * NP + nk] -= gtrans;
-        self.j[nk * NP + ng] -= gtrans;
-        self.j[nk * NP + nk] += gtrans;
+    pub fn stamp_transconductances(&mut self, np: usize, ng: usize, nk: usize, g_m: f64) {
+        self.j[np * NP + ng] += g_m;
+        self.j[np * NP + nk] -= g_m;
+        self.j[nk * NP + ng] -= g_m;
+        self.j[nk * NP + nk] += g_m;
     }
 }
 

@@ -14,17 +14,21 @@ resolver = "3"
 members = [
   "mna",
   "math",
-  "mk2cp",
+  "mk2cp_lib",
   "components",
   "wav",
   "wdf",
   "examples/isolate2",
   "examples/process2",
+  "examples/isolate",
+  "plugins/mk2cp",
 ]
 
 [profile.release]
+codegen-units = 1
 opt-level = 3
 lto = true
+strip = "symbols"
 
 [workspace.dependencies]
 math = { path = "./math" }
@@ -34,7 +38,7 @@ wav = { path = "./wav" }
 [dependencies]
 math.workspace = true
 wav.workspace = true
-mk2cp = { path = "./mk2cp" }
+mk2cp_lib = { path = "./mk2cp_lib" }
 
 [features]
-stats = ["mk2cp/stats"]
+stats = ["mk2cp_lib/stats"]

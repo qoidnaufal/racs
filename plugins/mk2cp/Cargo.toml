@@ -1,0 +1,16 @@
+[package]
+name = "mk2cp"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/BillyDM/nih-plug.git", branch = "main" }
+nih_plug_iced = { git = "https://github.com/BillyDM/nih-plug.git", branch = "main" }
+log = { version = "0.4", features = ["max_level_debug"] }
+tracing = { version = "0.1.44", default-features = true, features = [
+    "max_level_info",
+] }

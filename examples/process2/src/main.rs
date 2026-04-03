@@ -1,5 +1,5 @@
-use mk2cp::pre_amp::Mark2CP;
-use mk2cp::OversamplingMode;
+use mk2cp_lib::pre_amp::Mark2CP;
+use mk2cp_lib::OversamplingMode;
 
 fn main() {
     let sample_rate = 48e3;

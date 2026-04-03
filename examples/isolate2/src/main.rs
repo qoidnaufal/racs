@@ -1,17 +1,18 @@
-use mk2cp::{
+use mk2cp_lib::{
     stage1::{v1a::*, pre_eq::*, v1b::*},
-    stage2::{rtm::*, v3b::*, v4a::*},
+    // stage2::rtm::*,
+    stage2::{v3b::*, v4a::*},
     stage3::{v2a::*, v2b::*},
     OversamplingMode,
 };
 
 fn main() {
     let mut v1a = V1AStage::new();
-    let mut pge = PreGainEq::new();
+    let mut pre = PreGainEq::new();
     let mut v1b = V1BStage::new();
     let mut v3b = V3BStage::new();
     let mut v4a = V4AStage::new();
-    let mut rtm = RhythmChannel::new();
+    // let mut rtm = RhythmChannel::new();
     let mut v2a = MixerStage::new();
     let mut v2b = V2BStage::new();
 
@@ -20,34 +21,35 @@ fn main() {
     let mode = OversamplingMode::X4;
 
     v1a.set_oversampling(mode, sample_rate);
-    pge.set_oversampling(mode, sample_rate);
+    pre.set_oversampling(mode, sample_rate);
     v1b.set_oversampling(mode, sample_rate);
     v3b.set_oversampling(mode, sample_rate);
     v4a.set_oversampling(mode, sample_rate);
-    rtm.set_oversampling(mode, sample_rate);
+    // rtm.set_oversampling(mode, sample_rate);
     v2a.set_oversampling(mode, sample_rate);
     v2b.set_oversampling(mode, sample_rate);
 
     println!("--- Warming up ---");
     for _ in 0..100_000 {
         let out1 = v1a.process(0.0);
-        let out2 = pge.process(out1);
+        let out2 = pre.process(out1);
         let out3 = v1b.process(out2);
         let out4 = v3b.process(out3);
-        let mix0 = v4a.process(out4);
-        let mix1 = rtm.process(out3);
-        let out5 = v2a.process(mix0 + mix1);
+        let v4a_out = v4a.process(out4);
+        let rtm_out = (v1b.mna.x[5] + v3b.mna.x[8]) * 0.5;
+        // let rtm_out = rtm.process(out3);
+        let out5 = v2a.process(v4a_out + rtm_out);
         let _ = v2b.process(out5);
     }
 
     #[cfg(feature = "stats")]
     {
         v1a.mna.reset_stats();
-        pge.mna.reset_stats();
+        pre.mna.reset_stats();
         v1b.mna.reset_stats();
         v3b.mna.reset_stats();
         v4a.mna.reset_stats();
-        rtm.mna.reset_stats();
+        // rtm.mna.reset_stats();
         v2a.mna.reset_stats();
         v2b.mna.reset_stats();
     }
@@ -60,7 +62,7 @@ fn main() {
 
     let mut in_min = 1.0; let mut in_max = -1.0;
     let mut v1a_min = 1.0; let mut v1a_max = -1.0;
-    let mut pge_min = 1.0; let mut pge_max = -1.0;
+    let mut pre_min = 1.0; let mut pre_max = -1.0;
     let mut v1b_min = 1.0; let mut v1b_max = -1.0;
     let mut v3b_min = 1.0; let mut v3b_max = -1.0;
     let mut v4a_min = 1.0; let mut v4a_max = -1.0;
@@ -77,11 +79,11 @@ fn main() {
             if v1a_out > v1a_max { v1a_max = v1a_out }
             if v1a_out < v1a_min { v1a_min = v1a_out }
 
-            let pge_out = pge.process(v1a_out);
-            if pge_out > pge_max { pge_max = pge_out }
-            if pge_out < pge_min { pge_min = pge_out }
+            let pre_out = pre.process(v1a_out);
+            if pre_out > pre_max { pre_max = pre_out }
+            if pre_out < pre_min { pre_min = pre_out }
 
-            let v1b_out = v1b.process(pge_out);
+            let v1b_out = v1b.process(pre_out);
             if v1b_out > v1b_max { v1b_max = v1b_out }
             if v1b_out < v1b_min { v1b_min = v1b_out }
 
@@ -93,7 +95,8 @@ fn main() {
             if v4a_out > v4a_max { v4a_max = v4a_out }
             if v4a_out < v4a_min { v4a_min = v4a_out }
 
-            let rtm_out = rtm.process(v1b_out);
+        let rtm_out = (v1b.mna.x[5] + v3b.mna.x[8]) * 0.5;
+            // let rtm_out = rtm.process(v1b_out);
             if rtm_out > rtm_max { rtm_max = rtm_out }
             if rtm_out < rtm_min { rtm_min = rtm_out }
 
@@ -117,11 +120,11 @@ fn main() {
             #[cfg(feature = "stats")]
             {
                 v1a.mna.print_stats("v1a");
-                pge.mna.print_stats("pre");
+                pre.mna.print_stats("pre");
                 v1b.mna.print_stats("v1b");
                 v3b.mna.print_stats("v3b");
                 v4a.mna.print_stats("v4a");
-                rtm.mna.print_stats("rtm");
+                // rtm.mna.print_stats("rtm");
                 v2a.mna.print_stats("v2a");
                 v2b.mna.print_stats("v2b");
 
@@ -136,7 +139,7 @@ fn main() {
 
             println!("input_min: {in_min:.2} input_max: {in_max:.2}");
             println!("v1a_min: {v1a_min:.2} v1a_max: {v1a_max:.2}");
-            println!("pge_min: {pge_min:.2} pge_max: {pge_max:.2}");
+            println!("pre_min: {pre_min:.2} pre_max: {pre_max:.2}");
             println!("v1b_min: {v1b_min:.2} v1b_max: {v1b_max:.2}");
             println!("v3b_min: {v3b_min:.2} v3b_max: {v3b_max:.2}");
             println!("v4a_min: {v4a_min:.2} v4a_max: {v4a_max:.2}");

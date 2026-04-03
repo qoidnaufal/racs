@@ -1,5 +1,5 @@
 [package]
-name = "mk2cp"
+name = "mk2cp_lib"
 version.workspace = true
 edition.workspace = true
 description.workspace = true

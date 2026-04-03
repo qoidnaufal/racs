@@ -4,8 +4,7 @@ pub mod stage3;
 pub mod post_eq;
 pub mod pre_amp;
 
-pub mod version1;
-pub mod version3;
+pub mod coupling;
 
 pub mod wdf;
 

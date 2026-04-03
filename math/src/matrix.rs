@@ -92,11 +92,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn iter(&self) -> core::slice::Iter<'_, f64> {
-        self.data.iter()
-    }
-
-    #[inline(always)]
     pub fn transpose<const T_LEN: usize>(&self) -> Matrix<T_LEN, COL, ROW> {
         debug_assert_eq!(T_LEN, COL * ROW);
         let mut out = Matrix::<T_LEN, COL, ROW>::ZERO;

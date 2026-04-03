@@ -99,6 +99,8 @@ impl ToneControl {
 }
 
 impl Block<NS, VS, M, LEN> for ToneControl {
+    const NEED_OVERSAMPLING: bool = false;
+
     const INIT: Self = Self {
         r5: 100e3,
         r6: 10e6,

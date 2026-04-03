@@ -6,7 +6,7 @@ use crate::stage1::{
     v1b::V1BStage,
 };
 use crate::stage2::{
-    rtm::RhythmChannel,
+    // rtm::RhythmChannel,
     v3b::V3BStage,
     v4a::V4AStage,
 };
@@ -21,7 +21,7 @@ pub struct Mark2CP {
     pub pre_eq: PreGainEq,
     pub v1b: V1BStage,
 
-    pub rhythm: RhythmChannel,
+    // pub rhythm: RhythmChannel,
     pub v3b: V3BStage,
     pub v4a: V4AStage,
 
@@ -45,7 +45,7 @@ impl Mark2CP {
             v1a: V1AStage::new(),
             pre_eq: PreGainEq::new(),
             v1b: V1BStage::new(),
-            rhythm: RhythmChannel::new(),
+            // rhythm: RhythmChannel::new(),
             v3b: V3BStage::new(),
             v4a: V4AStage::new(),
             mixer: MixerStage::new(),
@@ -77,7 +77,7 @@ impl Mark2CP {
         self.v1a.set_oversampling(mode, sample_rate);
         self.pre_eq.set_oversampling(mode, sample_rate);
         self.v1b.set_oversampling(mode, sample_rate);
-        self.rhythm.set_oversampling(mode, sample_rate);
+        // self.rhythm.set_oversampling(mode, sample_rate);
         self.v3b.set_oversampling(mode, sample_rate);
         self.v4a.set_oversampling(mode, sample_rate);
         self.mixer.set_oversampling(mode, sample_rate);
@@ -187,10 +187,11 @@ impl Mark2CP {
             let input = self.v1a.process(input);
             let input = self.pre_eq.process(input);
             let v1b_out = self.v1b.process(input);
-            let mix0 = self.rhythm.process(v1b_out);
+            // let mix0 = self.rhythm.process(v1b_out);
             let input = self.v3b.process(v1b_out);
-            let mix1 = self.v4a.process(input);
-            let input = self.mixer.process(mix0 + mix1);
+            let v4a_out = self.v4a.process(input);
+            let rtm_out = self.v3b.mna.x[8];
+            let input = self.mixer.process(rtm_out + v4a_out);
             let output = self.v2b.process(input);
             let output = self.post_eq.process(output);
             output
@@ -202,7 +203,7 @@ impl Mark2CP {
         self.v1a.mna.reset_stats();
         self.pre_eq.mna.reset_stats();
         self.v1b.mna.reset_stats();
-        self.rhythm.mna.reset_stats();
+        // self.rhythm.mna.reset_stats();
         self.v3b.mna.reset_stats();
         self.v4a.mna.reset_stats();
         self.mixer.mna.reset_stats();
@@ -215,7 +216,7 @@ impl Mark2CP {
         self.v1a.mna.print_stats("v1a");
         self.pre_eq.mna.print_stats("pre-eq");
         self.v1b.mna.print_stats("v1b");
-        self.rhythm.mna.print_stats("rtm");
+        // self.rhythm.mna.print_stats("rtm");
         self.v3b.mna.print_stats("v3b");
         self.v4a.mna.print_stats("v4a");
         self.mixer.mna.print_stats("v2a");

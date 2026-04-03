@@ -112,22 +112,21 @@ impl Block<NS, VS, M, LEN> for V4A {
     fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         let v_p = x[V_N025];
         let v_g = x[V_N030];
-        let vk_v4a = x[V_N034];
-        let ts = Triode::calculate(v_p - vk_v4a, v_g - vk_v4a, self.triode);
+        let v_k = x[V_N034];
+        let ts = Triode::calculate(v_p - v_k, v_g - v_k, self.triode);
 
         if matches!(mode, StampMode::AB) {
             mna.stamp_conductance(V_N025, V_N034, ts.g_plate);
-            mna.a.add(V_N025, V_N030, ts.g_trans); mna.a.sub(V_N025, V_N034, ts.g_trans);
-            mna.a.sub(V_N034, V_N030, ts.g_trans); mna.a.add(V_N034, V_N034, ts.g_trans);
             mna.stamp_conductance(V_N030, V_N034, ts.g_grid);
+            mna.stamp_transconductance(V_N025, V_N030, V_N034, ts.g_m);
         }
 
         let i_p4a_lin = ts.ip
-            - ts.g_plate * (v_p - vk_v4a)
-            - ts.g_trans * (v_g - vk_v4a);
+            - ts.g_plate * (v_p - v_k)
+            - ts.g_m * (v_g - v_k);
         mna.stamp_current_source(V_N025, V_N034, i_p4a_lin);
 
-        let i_g4a_lin = ts.ig - ts.g_grid * (v_g - vk_v4a);
+        let i_g4a_lin = ts.ig - ts.g_grid * (v_g - v_k);
         mna.stamp_current_source(V_N030, V_N034, i_g4a_lin);
     }
 

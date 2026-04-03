@@ -24,6 +24,8 @@ pub struct Rhythm {
 }
 
 impl Block<NS, VS, M, LEN> for Rhythm {
+    const NEED_OVERSAMPLING: bool = false;
+
     const INIT: Self = Self {
         r10: 3.3e6,
         r11: 680e3,

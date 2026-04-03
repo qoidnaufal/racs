@@ -12,13 +12,27 @@ const V_N027: usize = 2;
 const V_N001: usize = 3;
 const V_N003: usize = 4;
 
-const NS: usize = 5;
+// const NS: usize = 5;
+// const VS: usize = 2;
+// const M: usize = NS + VS;
+// const LEN: usize = M * M;
+
+// math::create_vec!(CapZState => [f64; 5]);
+// mna::sub_circuit!(V1BStage, V1B, 5, 2);
+
+// ================================================================
+// New: rhythm path
+// ================================================================
+
+const V_N002: usize = 5;
+
+const NS: usize = 6;
 const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-math::create_vec!(VecF5 => [f64; 5]);
-mna::sub_circuit!(V1BStage, V1B, 5, 2);
+math::create_vec!(CapZState => [f64; 7]);
+mna::sub_circuit!(V1BStage, V1B, 6, 2);
 
 pub struct V1B {
     pub r7: f64,
@@ -26,8 +40,17 @@ pub struct V1B {
     pub r9: f64,
     pub c7: f64,
     pub c13: f64,
-    pub cap_z_state: VecF5,
-    pub triode: TriodeModel,
+    pub cap_z_state: CapZState,
+    pub triode_v1b: TriodeModel,
+    pub r10: f64,
+    pub r11: f64,
+
+    // ============================
+    // New: rhythm path
+    // ============================
+
+    pub c10: f64,
+    pub c11: f64,
 }
 
 impl Block<NS, VS, M, LEN> for V1B {
@@ -40,7 +63,16 @@ impl Block<NS, VS, M, LEN> for V1B {
         c7: 0.047e-6,
         c13: 15e-6,
         cap_z_state: vecf!(),
-        triode: TriodeModel::Ehx,
+        triode_v1b: TriodeModel::Ehx,
+
+        // ============================
+        // New: rhythm path
+        // ============================
+
+        r10: 3.3e6,
+        r11: 680e3,
+        c10: 10e-12,
+        c11: 47e-12,
     };
 
     #[inline(always)]
@@ -58,6 +90,15 @@ impl Block<NS, VS, M, LEN> for V1B {
         mna.stamp_capacitor_a(V_N020, V_N027, Triode::CGK);
         mna.stamp_capacitor_a(V_N009, V_N020, Triode::CAG);
         mna.stamp_capacitor_a(V_N009, V_N027, Triode::CAK);
+
+        // ================================================================
+        // New: rhythm path
+        // ================================================================
+
+        mna.stamp_resistor_linear(V_N001, V_N002, self.r10);
+        mna.stamp_resistor_linear(V_N002, GND, self.r11);
+        mna.stamp_capacitor_a(V_N001, V_N002, self.c10);
+        mna.stamp_capacitor_a(V_N002, GND, self.c11);
     }
 
     #[inline(always)]
@@ -71,6 +112,13 @@ impl Block<NS, VS, M, LEN> for V1B {
         mna.stamp_capacitor_b(V_N020, V_N027, self.cap_z_state[2]);
         mna.stamp_capacitor_b(V_N009, V_N020, self.cap_z_state[3]);
         mna.stamp_capacitor_b(V_N009, V_N027, self.cap_z_state[4]);
+
+        // ================================================================
+        // New: rhythm path
+        // ================================================================
+
+        mna.stamp_capacitor_b(V_N001, V_N002, self.cap_z_state[5]);
+        mna.stamp_capacitor_b(V_N002, GND, self.cap_z_state[6]);
     }
 
     #[inline(always)]
@@ -78,9 +126,9 @@ impl Block<NS, VS, M, LEN> for V1B {
         let v_p = x[V_N009];
         let v_g = x[V_N020];
         let v_k = x[V_N027];
-        let ts = Triode::calculate(v_p - v_k, v_g - v_k, self.triode);
+        let ts = Triode::calculate(v_p - v_k, v_g - v_k, self.triode_v1b);
 
-        let i_p_lin = ts.ip - ts.g_plate * (v_p - v_k) - ts.g_trans * (v_g - v_k);
+        let i_p_lin = ts.ip - ts.g_plate * (v_p - v_k) - ts.g_m * (v_g - v_k);
         mna.stamp_current_source(V_N009, V_N027, i_p_lin);
 
         let i_g_lin = ts.ig - ts.g_grid * (v_g - v_k);
@@ -89,12 +137,7 @@ impl Block<NS, VS, M, LEN> for V1B {
         if matches!(mode, StampMode::AB) {
             mna.stamp_conductance(V_N009, V_N027, ts.g_plate);
             mna.stamp_conductance(V_N020, V_N027, ts.g_grid);
-
-            mna.a[V_N009 * M + V_N020] += ts.g_trans;
-            mna.a[V_N009 * M + V_N027] -= ts.g_trans;
-
-            mna.a[V_N027 * M + V_N020] -= ts.g_trans;
-            mna.a[V_N027 * M + V_N027] += ts.g_trans;
+            mna.stamp_transconductance(V_N009, V_N020, V_N027, ts.g_m);
         }
     }
 
@@ -108,6 +151,13 @@ impl Block<NS, VS, M, LEN> for V1B {
         mna.update_capacitor_state(mna.x[V_N020], mna.x[V_N027], Triode::CGK, &mut self.cap_z_state[2]);
         mna.update_capacitor_state(mna.x[V_N009], mna.x[V_N020], Triode::CAG, &mut self.cap_z_state[3]);
         mna.update_capacitor_state(mna.x[V_N009], mna.x[V_N027], Triode::CAK, &mut self.cap_z_state[4]);
+
+        // ================================================================
+        // New: rhythm path
+        // ================================================================
+        mna.update_capacitor_state(mna.x[V_N001], mna.x[V_N002], self.c10, &mut self.cap_z_state[5]);
+        mna.update_capacitor_state(mna.x[V_N002], 0.0, self.c11, &mut self.cap_z_state[6]);
+
         mna.x[V_N001]
     }
 }

@@ -70,6 +70,10 @@ MnaState<NS, VS, M, LEN> {
         self.is_dirty = true;
     }
 
+    // ================================================================
+    // Linear stamps
+    // ================================================================
+
     #[inline(always)]
     pub fn stamp_resistor_linear(&mut self, n1: usize, n2: usize, r: f64) {
         let conductance = r.recip();
@@ -93,27 +97,6 @@ MnaState<NS, VS, M, LEN> {
         }
     }
 
-    /// Current flows from n2 to n1.
-    #[inline(always)]
-    pub fn stamp_capacitor_b(&mut self, n1: usize, n2: usize, z_state: f64) {
-        if n1 != GND { self.b[n1] += z_state }
-        if n2 != GND { self.b[n2] -= z_state }
-    }
-
-    /// Updates the capacitor's history state 'z' for the next time step.
-    #[inline(always)]
-    pub fn update_capacitor_state(
-        &mut self,
-        v_n1: f64,
-        v_n2: f64,
-        capacitance: f64,
-        z_state: &mut f64,
-    ) {
-        let gc = 2.0 * self.sample_rate * capacitance;
-        let vc = v_n1 - v_n2;
-        *z_state = 2.0 * gc * vc - *z_state;
-    }
-
     #[inline(always)]
     pub fn stamp_inductor_a(&mut self, n1: usize, n2: usize, inductance: f64) {
         let gl = 1.0 / (2.0 * self.sample_rate * inductance);
@@ -124,25 +107,6 @@ MnaState<NS, VS, M, LEN> {
             self.a_linear[n1 * M + n2] -= gl;
             self.a_linear[n2 * M + n1] -= gl;
         }
-    }
-
-    #[inline(always)]
-    pub fn stamp_inductor_b(&mut self, n1: usize, n2: usize, z_state: f64) {
-        if n1 != GND { self.b[n1] -= z_state }
-        if n2 != GND { self.b[n2] += z_state }
-    }
-
-    #[inline(always)]
-    pub fn update_inductor_state(
-        &mut self,
-        v_n1: f64,
-        v_n2: f64,
-        inductance: f64,
-        z_state: &mut f64
-    ) {
-        let gl = 1.0 / (2.0 * self.sample_rate * inductance);
-        let vl = v_n1 - v_n2;
-        *z_state += 2.0 * gl * vl;
     }
 
     #[inline(always)]
@@ -159,9 +123,39 @@ MnaState<NS, VS, M, LEN> {
     }
 
     #[inline(always)]
+    pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_o: usize, v_idx: usize) {
+        let idx = NS + v_idx;
+
+        if n_p != GND { self.a_linear[idx * M + n_p] += 1.0 }
+        if n_n != GND { self.a_linear[idx * M + n_n] -= 1.0 }
+        if n_o != GND { self.a_linear[n_o * M + idx] += 1.0 }
+    }
+
+    // ================================================================
+    // Dynamic stamps
+    // ================================================================
+
+    #[inline(always)]
     pub fn stamp_voltage_source_b(&mut self, v_idx: usize, voltage: f64) {
         self.b[NS + v_idx] = voltage;
     }
+
+    /// Current flows from n2 to n1.
+    #[inline(always)]
+    pub fn stamp_capacitor_b(&mut self, n1: usize, n2: usize, z_state: f64) {
+        if n1 != GND { self.b[n1] += z_state }
+        if n2 != GND { self.b[n2] -= z_state }
+    }
+
+    #[inline(always)]
+    pub fn stamp_inductor_b(&mut self, n1: usize, n2: usize, z_state: f64) {
+        if n1 != GND { self.b[n1] -= z_state }
+        if n2 != GND { self.b[n2] += z_state }
+    }
+
+    // ================================================================
+    // Non-linear stamps
+    // ================================================================
 
     #[inline(always)]
     pub fn stamp_current_source(&mut self, n1: usize, n2: usize, i: f64) {
@@ -180,19 +174,86 @@ MnaState<NS, VS, M, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_out: usize, v_idx: usize) {
-        let idx = NS + v_idx;
+    pub fn stamp_transconductance(&mut self, np: usize, ng: usize, nk: usize, g_m: f64) {
+        self.a[np * M + ng] += g_m;
+        self.a[np * M + nk] -= g_m;
+        self.a[nk * M + ng] -= g_m;
+        self.a[nk * M + nk] += g_m;
+    }
 
-        if n_p != GND { self.a_linear[idx * M + n_p] += 1.0 }
-        if n_n != GND { self.a_linear[idx * M + n_n] -= 1.0 }
-        if n_out != GND { self.a_linear[n_out * M + idx] += 1.0 }
+    // ================================================================
+    // Z-state update
+    // ================================================================
+
+    /// Updates the capacitor's history state 'z' for the next time step.
+    #[inline(always)]
+    pub fn update_capacitor_state(
+        &mut self,
+        v_n1: f64,
+        v_n2: f64,
+        capacitance: f64,
+        z_state: &mut f64,
+    ) {
+        let gc = 2.0 * self.sample_rate * capacitance;
+        let vc = v_n1 - v_n2;
+        *z_state = 2.0 * gc * vc - *z_state;
+    }
+
+    #[inline(always)]
+    pub fn update_inductor_state(
+        &mut self,
+        v_n1: f64,
+        v_n2: f64,
+        inductance: f64,
+        z_state: &mut f64
+    ) {
+        let gl = 1.0 / (2.0 * self.sample_rate * inductance);
+        let vl = v_n1 - v_n2;
+        *z_state += 2.0 * gl * vl;
     }
 }
 
-const MAX_ITER: usize = 60; // 60
+// ================================================================
+// Solve linear
+// ================================================================
+
+impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
+MnaState<NS, VS, M, LEN> {
+    #[inline(always)]
+    pub fn solve_linear<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
+        #[cfg(feature = "stats")] self.add_sample_count();
+
+        if self.is_dirty {
+            self.a_linear = mat!();
+            self.b_linear = VecF::ZERO;
+            block.stamp_linear(self);
+            self.is_dirty = false;
+        }
+
+        self.a = self.a_linear;
+        self.b = self.b_linear;
+
+        block.stamp_dynamic(self, input);
+
+        if !self.lu.decompose_square(&self.a) {
+            self.x = VecF::ZERO;
+            #[cfg(feature = "stats")] self.failed();
+            return;
+        }
+
+        self.x = self.lu.solve(&self.b);
+        #[cfg(feature = "stats")] self.converged();
+    }
+}
+
+const MAX_ITER: usize = 60;
 const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
 const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
-const JACOBIAN_REFRESH_INTERVAL: usize = 7; // 7
+const JACOBIAN_REFRESH_INTERVAL: usize = 5;
+
+// ================================================================
+// Solve non-linear (Neon)
+// ================================================================
 
 #[cfg(target_feature = "neon")]
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
@@ -250,18 +311,19 @@ MnaState<NS, VS, M, LEN> {
         }
 
         let mut recompute_jacobian = true;
-        let mut next_x = vecf!();
-        let mut residual = vecf!();
+        let mut next_x = self.x;
+        let mut residual = self.x;
 
         for i in 0..MAX_ITER {
-            // --- Step 1: adaptive Jacobian update ---
+            // ================================================================
+            // Step 1: adaptive Jacobian update
+            // ================================================================
             
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 self.a = self.a_linear;
                 self.b = self.b_linear;
                 block.stamp_dynamic(self, input);
-                let x = &self.x as *const VecF<M>;
-                unsafe { block.stamp_non_linear(&*x, self, StampMode::AB) }
+                block.stamp_non_linear(&next_x, self, StampMode::AB);
                 if !self.lu.decompose_square(&self.a) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] self.failed();
@@ -271,11 +333,12 @@ MnaState<NS, VS, M, LEN> {
             } else {
                 self.b = self.b_linear;
                 block.stamp_dynamic(self, input);
-                let x = &self.x as *const VecF<M>;
-                unsafe { block.stamp_non_linear(&*x, self, StampMode::B) }
+                block.stamp_non_linear(&next_x, self, StampMode::B);
             }
 
-            // --- Step 2 ---
+            // ================================================================
+            // Step 2
+            // ================================================================
 
             let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut residual)
                 .map(|((row, b), res)| unsafe {
@@ -306,7 +369,9 @@ MnaState<NS, VS, M, LEN> {
 
             let delta_x = self.lu.solve(&residual);
 
-            // --- Step 3: Backtracking line search ---
+            // ================================================================
+            // Step 3: Backtracking line search
+            // ================================================================
 
             let mut scale = 1f64;
             let mut improved = false;
@@ -346,39 +411,43 @@ MnaState<NS, VS, M, LEN> {
 
             if !improved { recompute_jacobian = true }
 
-            // --- Step 4: Check convergence ---
+            // ================================================================
+            // Step 4: Check convergence
+            // ================================================================
 
             let mut x_chunks = self.x.chunks_exact(4);
             let mut nx_chunks = next_x.chunks_exact(4);
 
-            let VecF { data: [mut delta_norm_sq, mut x_norm_sq] } = x_chunks.by_ref()
-                .zip(nx_chunks.by_ref())
-                .map(|(x, nx)| unsafe {
-                    let xv = vld1q_f64_x2(x.as_ptr());
-                    let nxv = vld1q_f64_x2(nx.as_ptr());
-                    let dxsq = float64x2x2_t(
-                        vmulq_f64(vsubq_f64(nxv.0, xv.0), vsubq_f64(nxv.0, xv.0)),
-                        vmulq_f64(vsubq_f64(nxv.1, xv.1), vsubq_f64(nxv.1, xv.1))
-                    );
-                    let nxsq = float64x2x2_t(
-                        vmulq_f64(nxv.0, nxv.0),
-                        vmulq_f64(nxv.1, nxv.1)
-                    );
-                    let d_add = vaddq_f64(dxsq.0, dxsq.1);
-                    let nx_add = vaddq_f64(nxsq.0, nxsq.1);
-                    let delta_norm_sq = vaddvq_f64(d_add);
-                    let x_norm_sq = vaddvq_f64(nx_add);
+            let mut d0 = unsafe { vdupq_n_f64(0.0) };
+            let mut d1 = unsafe { vdupq_n_f64(0.0) };
+            let mut n0 = unsafe { vdupq_n_f64(0.0) };
+            let mut n1 = unsafe { vdupq_n_f64(0.0) };
 
-                    vecf!(2 => delta_norm_sq, x_norm_sq)
-                })
-                .sum::<VecF::<2>>();
+            x_chunks.by_ref()
+                .zip(nx_chunks.by_ref())
+                .for_each(|(x, nx)| unsafe {
+                    let xv  = vld1q_f64_x2(x.as_ptr());
+                    let nxv = vld1q_f64_x2(nx.as_ptr());
+                    let dx0 = vsubq_f64(nxv.0, xv.0);
+                    let dx1 = vsubq_f64(nxv.1, xv.1);
+
+                    d0 = vfmaq_f64(d0, dx0, dx0);
+                    d1 = vfmaq_f64(d1, dx1, dx1);
+                    n0 = vfmaq_f64(n0, nxv.0, nxv.0);
+                    n1 = vfmaq_f64(n1, nxv.1, nxv.1);
+                });
+
+            let d = unsafe { vaddq_f64(d0, d1) };
+            let n = unsafe { vaddq_f64(n0, n1) };
+            let mut delta_norm_sq = unsafe { vaddvq_f64(d) };
+            let mut x_norm_sq = unsafe { vaddvq_f64(n) };
 
             x_chunks.remainder().iter()
                 .zip(nx_chunks.remainder())
                 .for_each(|(x, nx)| {
                     let d = nx - x;
-                    delta_norm_sq += d * d;
-                    x_norm_sq += nx * nx;
+                    delta_norm_sq = d.mul_add(d, delta_norm_sq);
+                    x_norm_sq = nx.mul_add(*nx, x_norm_sq);
                 });
 
             self.x = next_x;
@@ -391,33 +460,11 @@ MnaState<NS, VS, M, LEN> {
 
         #[cfg(feature = "stats")] self.diverged();
     }
-
-    #[inline(always)]
-    pub fn solve_linear<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
-        #[cfg(feature = "stats")] self.add_sample_count();
-
-        if self.is_dirty {
-            self.a_linear = mat!();
-            self.b_linear = VecF::ZERO;
-            block.stamp_linear(self);
-            self.is_dirty = false;
-        }
-
-        self.a = self.a_linear;
-        self.b = self.b_linear;
-
-        block.stamp_dynamic(self, input);
-
-        if !self.lu.decompose_square(&self.a) {
-            self.x = VecF::ZERO;
-            #[cfg(feature = "stats")] self.failed();
-            return;
-        }
-
-        self.x = self.lu.solve(&self.b);
-        #[cfg(feature = "stats")] self.converged();
-    }
 }
+
+// ================================================================
+// Solve non-linear (non-NEON)
+// ================================================================
 
 #[cfg(not(target_feature = "neon"))]
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
@@ -458,19 +505,20 @@ MnaState<NS, VS, M, LEN> {
         }
 
         let mut recompute_jacobian = true;
-        let mut next_x = vecf!();
-        let mut residual = vecf!();
+        let mut next_x = self.x;
+        let mut residual = self.x;
 
         for i in 0..MAX_ITER {
-            // --- Step 1: adaptive Jacobian update ---
+            // ================================================================
+            // Step 1: adaptive Jacobian update
+            // ================================================================
             
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 self.a = self.a_linear;
                 self.b = self.b_linear;
                 block.stamp_dynamic(self, input);
-                let x = &self.x as *const VecF<M>;
-                unsafe { block.stamp_non_linear(&*x, self, StampMode::AB) }
-                if !self.lu.decompose(&self.a) {
+                block.stamp_non_linear(&next_x, self, StampMode::AB);
+                if !self.lu.decompose_square(&self.a) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] self.failed();
                     return;
@@ -479,11 +527,12 @@ MnaState<NS, VS, M, LEN> {
             } else {
                 self.b = self.b_linear;
                 block.stamp_dynamic(self, input);
-                let x = &self.x as *const VecF<M>;
-                unsafe { block.stamp_non_linear(&*x, self, StampMode::B) }
+                block.stamp_non_linear(&next_x, self, StampMode::B);
             }
 
-            // --- Step 2 ---
+            // ================================================================
+            // Step 2
+            // ================================================================
 
             let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut residual)
                 .map(|((row, b), res)| {
@@ -499,7 +548,9 @@ MnaState<NS, VS, M, LEN> {
 
             let delta_x = self.lu.solve(&residual);
 
-            // --- Step 3: Backtracking line search ---
+            // ================================================================
+            // Step 3: Backtracking line search
+            // ================================================================
 
             let mut scale = 1f64;
             let mut improved = false;
@@ -518,7 +569,9 @@ MnaState<NS, VS, M, LEN> {
 
             if !improved { recompute_jacobian = true }
 
-            // --- Step 4: Check convergence ---
+            // ================================================================
+            // Step 4: Check convergence
+            // ================================================================
             
             let mut delta_norm_sq = 0.0;
             let mut x_norm_sq = 0.0;
@@ -539,33 +592,11 @@ MnaState<NS, VS, M, LEN> {
 
         #[cfg(feature = "stats")] self.diverged();
     }
-
-    #[inline(always)]
-    pub fn solve_linear<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
-        #[cfg(feature = "stats")] self.add_sample_count();
-
-        if self.is_dirty {
-            self.a_linear = mat!();
-            self.b_linear = VecF::ZERO;
-            block.stamp_linear(self);
-            self.is_dirty = false;
-        }
-
-        self.a = self.a_linear;
-        self.b = self.b_linear;
-
-        block.stamp_dynamic(self, input);
-
-        if !self.lu.decompose(&self.a) {
-            self.x = VecF::ZERO;
-            #[cfg(feature = "stats")] self.failed();
-            return;
-        }
-
-        self.x = self.lu.solve(&self.b);
-        #[cfg(feature = "stats")] self.converged();
-    }
 }
+
+// ================================================================
+// Stats
+// ================================================================
 
 #[cfg(feature = "stats")]
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>

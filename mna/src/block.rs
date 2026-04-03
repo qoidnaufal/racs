@@ -2,7 +2,19 @@ use math::vector::VecF;
 
 use crate::state::{MnaState, StampMode};
 
+#[macro_export]
+macro_rules! sub_circuit {
+    ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
+        pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
+    };
+}
+
+// ================================================================
+// Block
+// ================================================================
+
 pub trait Block<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
+    const NEED_OVERSAMPLING: bool = true;
     const INIT: Self;
 
     /// stamp only the linear components (eg: resistor, capacitor)
@@ -18,12 +30,9 @@ pub trait Block<const NS: usize, const VS: usize, const M: usize, const LEN: usi
     fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64;
 }
 
-#[macro_export]
-macro_rules! sub_circuit {
-    ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
-        pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
-    };
-}
+// ================================================================
+// AllPass Filter
+// ================================================================
 
 #[derive(Default, Clone, Copy)]
 pub struct AllPass {
@@ -43,6 +52,10 @@ impl AllPass {
         out
     }
 }
+
+// ================================================================
+// Decimator 2x
+// ================================================================
 
 #[derive(Clone, Copy)]
 pub struct Decimator2x {
@@ -80,6 +93,10 @@ impl Decimator2x {
     }
 }
 
+// ================================================================
+// Oversampling mode
+// ================================================================
+
 #[derive(Debug, Clone, Copy, Default)]
 pub enum OversamplingMode {
     #[default]
@@ -98,6 +115,10 @@ impl OversamplingMode {
         }
     }
 }
+
+// ================================================================
+// Oversampler
+// ================================================================
 
 pub struct FixedOversampler {
     pub mode: OversamplingMode,
@@ -121,10 +142,14 @@ impl FixedOversampler {
     }
 }
 
+// ================================================================
+// ToneStack
+// ================================================================
+
 pub struct ToneStack<T, const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
     pub block: T,
     pub mna: MnaState<NS, VS, M, LEN>,
-    sample_rate: f64,
+    pub sample_rate: f64,
     pub oversampler: FixedOversampler,
     pub prev_in: f64,
 }
@@ -209,49 +234,3 @@ where
         }
     }
 }
-
-// pub struct ToneStack<T, const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
-//     pub prev: f64,
-//     pub block: T,
-//     pub mna: MnaState<NS, VS, M, LEN>
-// }
-
-// impl<T, const NS: usize, const VS: usize, const M: usize, const LEN: usize>
-// ToneStack<T, NS, VS, M, LEN>
-// where
-//     T: Block<NS, VS, M, LEN>
-// {
-//     pub const fn new() -> Self {
-//         Self {
-//             prev: 0.0,
-//             block: T::INIT,
-//             mna: MnaState::DEFAULT,
-//         }
-//     }
-
-//     pub fn set_sample_rate(&mut self, sample_rate: f64) {
-//         self.mna.set_sample_rate(sample_rate);
-//     }
-
-//     #[inline(always)]
-//     pub fn set_dirty(&mut self) {
-//         self.mna.is_dirty = true;
-//     }
-
-//     #[inline(always)]
-//     pub fn process(&mut self, input: f64, oversampling: usize) -> f64 {
-//         if oversampling > 1 {
-//             let mut acc = 0.0;
-//             for i in 0..oversampling {
-//                 let alpha = i as f64 / 2.0;
-//                 let sub_sample_in = self.prev + alpha * (input  - self.prev);
-//                 let sub_sample_out = self.block.process(&mut self.mna, sub_sample_in);
-//                 acc += sub_sample_out;
-//             }
-//             self.prev = input;
-//             acc / oversampling as f64
-//         } else {
-//             self.block.process(&mut self.mna, input)
-//         }
-//     }
-// }
