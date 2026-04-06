@@ -108,7 +108,7 @@ impl Block<NS, VS, M, LEN> for V3BV4A {
         r10: 3.3e6,
         r11: 680e3,
         c7: 0.047e-6,
-        c10: 10e-12,
+        c10: 20e-12,
         c11: 47e-11,
 
         // ============================
@@ -210,15 +210,15 @@ impl Block<NS, VS, M, LEN> for V3BV4A {
 
         mna.stamp_capacitor_b(N013, N015, self.cap_z_state[0]); // self.c7
         mna.stamp_capacitor_b(N015, N026, self.cap_z_state[1]); // self.c10
-        mna.stamp_capacitor_b(N026, GND, self.cap_z_state[2]); // self.c11
+        mna.stamp_capacitor_b(N026, GND, self.cap_z_state[2]);  // self.c11
 
         // ================================================================
         // Lead path
         // ================================================================
 
         mna.stamp_capacitor_b(N017, N018, self.cap_z_state[3]); // self.c22
-        mna.stamp_capacitor_b(N018, GND, self.cap_z_state[4]); // self.c23
-        mna.stamp_capacitor_b(N021, GND, self.cap_z_state[5]); // self.c24
+        mna.stamp_capacitor_b(N018, GND, self.cap_z_state[4]);  // self.c23
+        mna.stamp_capacitor_b(N021, GND, self.cap_z_state[5]);  // self.c24
         mna.stamp_capacitor_b(N019, N020, self.cap_z_state[6]); // self.c25
         mna.stamp_capacitor_b(N022, N024, self.cap_z_state[7]); // self.c29
         mna.stamp_capacitor_b(N023, N025, self.cap_z_state[8]); // self.c30

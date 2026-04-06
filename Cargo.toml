@@ -21,6 +21,7 @@ members = [
   "examples/isolate2",
   "examples/process2",
   "examples/isolate",
+  "examples/process",
   "plugins/mk2cp",
 ]
 

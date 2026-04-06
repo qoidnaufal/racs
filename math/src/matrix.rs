@@ -289,31 +289,11 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> std::fmt::Debug
     for Matrix<LEN, ROW, COL>
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Compute the widest integer-part digit count for column alignment.
-        let mut max_width = 1usize;
-        for v in self.data.iter() {
-            if v.abs() >= 1.0 {
-                let digits = v.abs().log10().floor() as usize + 1;
-                if digits > max_width {
-                    max_width = digits;
-                }
-            }
-        }
-        let col_width = max_width + 4; // sign + digits + '.' + 2 decimals + 1 gap
-
         writeln!(f, "Matrix2<{ROW}×{COL}>")?;
-        for r in 0..ROW {
-            let mut row_str = String::with_capacity(2 + COL * col_width + 4);
-            row_str.push('│');
-            for c in 0..COL {
-                let val = self.data[r * COL + c];
-                let sign_adj = if val.is_sign_negative() { 1 } else { 0 };
-                use std::fmt::Write;
-                write!(row_str, " {:>width$.2}", val, width = col_width - sign_adj).ok();
-            }
-            row_str.push_str("  │\n");
-            f.write_str(&row_str)?;
-        }
+        self.rows().try_for_each(|row| {
+            f.debug_list().entries(row).finish()?;
+            writeln!(f)
+        })?;
         Ok(())
     }
 }
@@ -487,25 +467,15 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 
     /// Solve A·x = b.
-    ///
-    /// Returns `(x, residual_norm)`:
-    /// - Square / wide: `residual_norm` is always `0.0`.
-    /// - Tall: `residual_norm ≈ 0.0` confirms consistency; non-zero means
-    ///   `b` is not in the column space of A — the returned `x` is still
-    ///   the best exact-equation solution for the first COL rows.
-    ///
-    /// Wide case: free variables `x[rank..COL]` are set to zero (basic solution).
     #[inline(always)]
     pub fn solve_generic(&self, b: &VecF<ROW>) -> (VecF<COL>, f64) {
         let k = ROW.min(COL);
 
         // z is the intermediate K-dimensional vector (L·z = P·b).
         // We use a COL-sized buffer since COL >= K always.
-        let mut z = [0.0f64; COL];
+        let mut z: VecF<COL> = crate::vecf!();
 
         // --- Forward substitution: L · z = P · b ---
-        // L is ROW×K lower unit trapezoidal.
-        // Rows 0..K determine z; rows K..ROW (tall only) check consistency.
         for i in 0..k {
             let i_offset = i * COL;
             let mut acc = b[self.perm[i]];
@@ -516,7 +486,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
         }
 
         // --- Consistency residual for tall case (ROW > COL) ---
-        // Each row i in K..ROW contributes: (P·b)[i] - L[i, 0..K]·z
         let mut residual_sq = 0.0f64;
         for i in k..ROW {
             let i_offset = i * COL;
@@ -528,14 +497,11 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
         }
 
         // --- Back substitution: U · x = z ---
-        // U is K×COL upper trapezoidal.
-        // Wide case: x[K..COL] stay zero (set by VecF::ZERO) — basic solution.
         let mut x = VecF::<COL>::ZERO;
 
         for i in (0..k).rev() {
             let i_offset = i * COL;
             let mut acc = z[i];
-            // Free variables x[k..COL] are zero, so only sum i+1..k.
             for j in i + 1..k {
                 acc -= self.lu[i_offset + j] * x[j];
             }
@@ -560,7 +526,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         for i in 0..N {
             let i_offset = i * N;
 
-            // --- Find pivot ---
+            // =================================================================
+            // Find pivot
+            // =================================================================
 
             let mut max_val = self.lu[i_offset + i].abs();
             let mut max_row = i;
@@ -575,7 +543,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             if max_val < 1e-12 { return false; }
 
-            // --- Swap Rows ---
+            // =================================================================
+            // Swap rows
+            // =================================================================
 
             if max_row != i {
                 let row_max_start = max_row * N;
@@ -585,33 +555,36 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 self.perm.swap(max_row, i);
             }
 
-            // --- Compute multipliers and eliminate ---
+            // =================================================================
+            // get multipliers & eliminate
+            // =================================================================
 
             let pivot = self.lu[i_offset + i].recip();
 
             for j in i + 1..N {
-                let (upper, lower) = self.lu.split_at_mut(j * N);
-                let row_j = &mut lower[..N];
-                let row_i = &upper[i_offset..i_offset + N];
+                let (left, right) = self.lu.split_at_mut(j * N);
+                let lower = &mut right[..N];
+                let upper = &left[i_offset..i_offset + N];
             
-                let factor = row_j[i] * pivot;
-                row_j[i] = factor;
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
 
-                let v_factor = unsafe { vdupq_n_f64(-factor) };
-                let rj = &mut row_j[i + 1..N];
-                let ri = &row_i[i + 1..N];
-                let len = rj.len();
+                let factor_v = unsafe { vdupq_n_f64(-factor) };
+                let rlo = &mut lower[i + 1..N];
+                let rup = &upper[i + 1..N];
+
+                let len = rlo.len();
                 let mut k = 0;
 
                 while k + 4 <= len {
                     unsafe {
-                        let rjp = rj.as_mut_ptr().add(k);
-                        let rip = ri.as_ptr().add(k);
-                        let rjv = vld1q_f64_x2(rjp);
-                        let riv = vld1q_f64_x2(rip);
-                        vst1q_f64_x2(rjp, float64x2x2_t(
-                            vfmaq_f64(rjv.0, v_factor, riv.0),
-                            vfmaq_f64(rjv.1, v_factor, riv.1)
+                        let rlo_p = rlo.as_mut_ptr().add(k);
+                        let rup_p = rup.as_ptr().add(k);
+                        let rlo_v = vld1q_f64_x2(rlo_p);
+                        let rup_v = vld1q_f64_x2(rup_p);
+                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                            vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
+                            vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
                         ));
                     }
 
@@ -619,7 +592,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
 
                 while k < len {
-                    rj[k] -= factor * ri[k];
+                    rlo[k] -= factor * rup[k];
                     k += 1;
                 }
             }
@@ -636,7 +609,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         for i in 0..N {
             let i_offset = i * N;
 
-            // --- Find pivot ---
+            // =================================================================
+            // Find pivot
+            // =================================================================
 
             let mut max_val = self.lu[i_offset + i].abs();
             let mut max_row = i;
@@ -651,7 +626,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             if max_val < 1e-12 { return false; }
 
-            // --- Swap Rows ---
+            // =================================================================
+            // Swap rows
+            // =================================================================
 
             if max_row != i {
                 let row_max_start = max_row * N;
@@ -661,20 +638,22 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 self.perm.swap(max_row, i);
             }
 
-            // --- Compute multipliers and eliminate ---
+            // =================================================================
+            // get multipliers & eliminate
+            // =================================================================
 
             let pivot = self.lu[i_offset + i].recip();
 
             for j in i + 1..N {
-                let (upper, lower) = self.lu.split_at_mut(j * N);
-                let row_j = &mut lower[..N];
-                let row_i = &upper[i_offset..i_offset + N];
+                let (left, right) = self.lu.split_at_mut(j * N);
+                let lower = &mut right[..N];
+                let upper = &left[i_offset..i_offset + N];
             
-                let factor = row_j[i] * pivot;
-                row_j[i] = factor;
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
 
                 for k in i + 1..N {
-                    row_j[k] -= factor * row_i[k]
+                    lower[k] -= factor * upper[k]
                 }
             }
         }
@@ -709,10 +688,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         x
     }
 
-    /// Solve A·x = b in-place (`x` holds b on entry, solution on exit).
     #[inline(always)]
     pub fn solve_in_place(&self, x: &mut VecF<N>) {
-        let b = *x; // copy original RHS to avoid aliasing
+        let b = *x;
 
         // Forward: L · y = P · b
         for i in 0..N {

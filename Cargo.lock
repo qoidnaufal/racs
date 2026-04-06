@@ -1846,6 +1846,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "process"
+version = "0.1.0"
+dependencies = [
+ "mk2cp_lib",
+ "wav",
+]
+
+[[package]]
 name = "process2"
 version = "0.1.0"
 dependencies = [

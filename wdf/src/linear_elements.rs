@@ -194,11 +194,6 @@ impl VoltageSource {
     pub fn set_voltage(&mut self, v: f64) {
         self.v = v;
     }
-
-    #[inline(always)]
-    pub const fn reflected(&self) -> f64 {
-        2.0 * self.v
-    }
 }
 
 impl WdfPort for VoltageSource {

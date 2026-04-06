@@ -14,6 +14,9 @@ macro_rules! mat {
     };
     ($n:literal => $arr:expr) => {
         Matrix::<{ $n * $n }, $n, $n> { data: $arr }
+    };
+    (($len:ident, $n:ident) => $arr:expr) => {
+        Matrix::<$len, $n, $n> { data: $arr }
     }
 }
 

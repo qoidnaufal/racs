@@ -1,0 +1,12 @@
+[package]
+name = "process"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[dependencies]
+wav.workspace = true
+mk2cp_lib = { path = "../../mk2cp_lib" }
+
+[features]
+stats = ["mk2cp_lib/stats"]

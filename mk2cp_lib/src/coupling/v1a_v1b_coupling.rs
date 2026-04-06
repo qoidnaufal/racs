@@ -176,11 +176,12 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         mna.stamp_resistor_linear(N011, GND, self.rbot_vol1);
         mna.stamp_resistor_linear(N006, N007, self.rtop_treble);
         mna.stamp_resistor_linear(N007, N008, self.rbot_treble);
+        mna.stamp_resistor_linear(N008, N009, self.r_bass);
+        mna.stamp_resistor_linear(N009, GND, self.r_mid);
 
         mna.stamp_resistor_linear(N003, GND, self.r_bass_shift);
         mna.stamp_resistor_linear(N005, N006, self.r_trebble_shift);
         mna.stamp_resistor_linear(N010, N011, self.r_bright);
-        mna.stamp_resistor_linear(N009, GND, self.r_mid);
 
         mna.stamp_capacitor_a(N001, GND, self.c1);
         mna.stamp_capacitor_a(N001, N003, self.c2);

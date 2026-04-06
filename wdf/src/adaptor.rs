@@ -1,10 +1,10 @@
-use math::matrix::{Matrix, LUMatrix};
+use core::arch::aarch64::*;
+
+use math::matrix::Matrix;
 use math::vector::VecF;
 use math::{vecf, mat};
-use mna::state::MnaState;
-use components::triode::Triode;
 
-use crate::tree::{WdfPort, ChildrenPorts};
+use crate::tree::WdfPort;
 
 // ================================================================
 // Series Adaptor
@@ -277,402 +277,494 @@ impl<C: WdfPort> WdfPort for SelectorSwitch<C> {
 // R-type Adaptor
 // ================================================================
 
-/// last col & row is for parent -> less arithmetic involved compared to col & row 0
-pub struct RTypeAdaptor<const NP: usize, const LEN: usize, C: ChildrenPorts<NP>> {
+pub struct RTypeAdaptor<const LEN: usize, const NP: usize> {
     /// this adaptor's port resistance
     pub r: f64,
+    pub a: f64,
+    pub b: f64,
+    /// a to be sent to the children
+    pub a_children: VecF<NP>,
+    /// cached b received from children
+    pub b_children: VecF<NP>,
     /// scattering matrix
     pub s: Matrix<LEN, NP>,
-    /// a to be sent to the children
-    pub a: VecF<NP>,
-    /// cached b received from children
-    pub b: VecF<NP>,
-    /// cached children's r_port
-    pub r_ports: VecF<NP>,
-    pub children: C,
 }
 
-pub fn r_type<const NP: usize, const LEN: usize>(children: impl ChildrenPorts<NP>) -> impl WdfPort {
-    RTypeAdaptor::<NP, LEN, _>::new(children)
-}
-
-impl<const NP: usize, const LEN: usize, C> RTypeAdaptor<NP, LEN, C>
-where
-    C: ChildrenPorts<NP>
-{
+impl<const LEN: usize, const NP: usize> RTypeAdaptor<LEN, NP> {
     #[inline(always)]
-    pub fn new(children: C) -> Self {
-        let mut r_ports = vecf!();
-        children.port_resistances(&mut r_ports);
-        let r_total: f64 = r_ports.iter().sum();
-        let mut s = mat!();
-
-        for i in 0..NP - 1 {
-            for j in 0..NP - 1 {
-                let factor = if i == j { 1.0 } else { 0.0 };
-                s[i * NP + j] = 2.0 * r_ports[j] / r_total - factor;
-            }
+    pub fn new(mut r_ports: VecF<NP>, y: Matrix<LEN, NP>) -> Self {
+        if r_ports[0] == 0.0 {
+            r_ports[0] = adapted_root_resistance(&r_ports, &y)
         }
 
-        let mut g: Matrix<NP, NP> = mat!();
-        for i in 0..NP {
-            g[i * NP + i] = r_ports[i].recip();
-        }
-
-        Self {
-            r: r_ports[NP - 1],
-            s,
-            a: vecf!(),
-            b: vecf!(),
-            r_ports,
-            children,
-        }
-    }
-
-    #[inline(always)]
-    pub fn from_mna<const NS: usize, const VS: usize>(
-        mna: &MnaState<NS, VS, NP, LEN>,
-        children: C,
-    ) -> Self {
-        let mut r_ports = vecf!();
-        children.port_resistances(&mut r_ports);
-        let mut g_p: Matrix<LEN, NP> = mat!();
-        let mut a_linear: Matrix<LEN, NP> = mna.a_linear;
-
-        for i in 0..NP {
-            let g_port = r_ports[i].recip();
-            g_p[i * NP + i] = g_port;
-            a_linear[i * NP + i] += g_port
-        }
-
-        let mut lu = math::matrix::LUMatrix::INIT;
-        if !lu.decompose_square(&a_linear) { panic!("singularity detected") }
-        let temp_mat = lu.solve_mat(&g_p);
-
-        let mut s: Matrix<LEN, NP> = mat!();
-        for i in 0..NP {
-            for j in 0..NP {
-                let idx = i * NP + j;
-                s[idx] = 2.0 * temp_mat[idx];
-                if i == j { s[idx] -= 1.0 }
-            }
-        }
+        let s = build_scattering_matrix(&r_ports, &y);
 
         Self {
             r: r_ports[0],
+            a: 0.0,
+            b: 0.0,
+            a_children: vecf!(),
+            b_children: vecf!(),
             s,
-            a: vecf!(),
-            b: vecf!(),
-            r_ports,
-            children,
         }
     }
 
     #[inline(always)]
-    pub fn scatter_all(&self, b_all: &VecF<NP>) -> VecF<NP> {
-        let mut a = vecf!();
-        for i in 0..NP {
-            let mut sum = 0.0;
-            for j in 0..NP {
-                sum += self.s[i * NP + j] * b_all[j];
-            }
-            a[i] = sum;
+    pub fn set_child_b(&mut self, i: usize, b_child: f64) {
+        self.b_children[i + 1] = b_child;
+    }
+
+    #[inline(always)]
+    pub fn scatter(&mut self) {
+        self.b_children[0] = self.a;
+        self.a_children = self.s * self.b_children;
+        self.b = self.a_children[0];
+    }
+
+    #[inline(always)]
+    pub fn child_a(&self, i: usize) -> f64 {
+        self.a_children[i + 1]
+    }
+
+    #[inline(always)]
+    pub fn child_b(&self, i: usize) -> f64 {
+        self.b_children[i]
+    }
+
+    /// Recompute scattering matrix when circuit parameters change (e.g. pot sweep).
+    #[inline(always)]
+    pub fn update_admittance(&mut self, mut r_ports: VecF<NP>, y: Matrix<LEN, NP>) {
+        if r_ports[0] == 0.0 {
+            r_ports[0] = adapted_root_resistance(&r_ports, &y)
         }
-        a
+        self.s = build_scattering_matrix(&r_ports, &y);
+        self.r = r_ports[0];
     }
 }
 
-impl<const NP: usize, const LEN: usize, C> WdfPort for RTypeAdaptor<NP, LEN, C>
-where
-    C: ChildrenPorts<NP>
-{
+impl<const LEN: usize, const NP: usize> WdfPort for RTypeAdaptor<LEN, NP> {
+    #[inline(always)]
     fn port_resistance(&self) -> f64 {
         self.r
     }
 
+    #[inline(always)]
     fn reflected(&mut self) -> f64 {
-        self.children.reflected_waves(&mut self.b);
-        let mut b = 0.0;
-        let last_offset = (NP - 1) * NP;
-        for i in 0..NP - 1 {
-            b += self.s[last_offset + i] * self.b[i];
-        }
-        b
+        self.b_children[0] = self.a;
+        self.b = self.s[0..NP].iter()
+            .zip(&self.b_children)
+            .map(|(s, a)| s * a)
+            .sum();
+        self.b
     }
 
+    #[inline(always)]
     fn set_incident(&mut self, a_parent: f64) {
-        for i in 0..NP - 1 {
-            let row_offset = i * NP;
-            let mut a_i = self.s[row_offset + NP - 1] * a_parent;
-            for j in 0..NP - 1 {
-                a_i += self.s[row_offset + j] * self.b[j];
-            }
-            self.a[i] = a_i;
-        }
-        self.children.set_members_incident(&self.a);
-    }
-
-    fn update(&mut self) {
-        self.children.update_members();
-        self.children.port_resistances(&mut self.r_ports);
-        self.r = self.r_ports[NP - 1];
-    }
-}
-
-// ================================================================
-// R-type adaptor with Triode as root
-// ================================================================
-
-/// NP: number of ports, LEN: internal len of matrix => NP * NP
-pub struct TriodeAdaptor<const NP: usize, const LEN: usize> {
-    // ===============================
-    // Mna State: J * x = k
-    // ===============================
-
-    pub j: Matrix<NP, LEN>,
-    pub j_linear: Matrix<NP, LEN>,
-    pub x: VecF<NP>,
-    pub k: VecF<NP>,
-    pub k_linear: VecF<NP>,
-    pub lu: LUMatrix<NP, LEN>,
-
-    // ===============================
-    // Triode parasitic history
-    // ===============================
-    pub g_caps: VecF<NP>,
-    pub hist: VecF<NP>,
-
-    // ===============================
-    // Wdf State
-    // ===============================
-
-    pub a: VecF<NP>,
-    pub b: VecF<NP>,
-    pub g_ports: VecF<NP>,
-}
-
-impl<const NP: usize, const LEN: usize> TriodeAdaptor<NP, LEN> {
-    #[inline(always)]
-    pub fn new(g_ports: VecF<NP>, b: VecF<NP>) -> Self {
-        let mut j_linear = mat!();
-        for i in 0..NP { j_linear[i * NP + i] = g_ports[i] }
-
-        let mut k_linear = vecf!();
-        g_ports.iter().zip(&b).zip(&mut k_linear)
-            .for_each(|((g, b), k)| *k = g * b);
-
-        Self {
-            j: mat!(),
-            j_linear,
-            x: vecf!(),
-            k: vecf!(),
-            k_linear,
-            lu: LUMatrix::INIT,
-            g_caps: vecf!(),
-            hist: vecf!(),
-            a: vecf!(),
-            b,
-            g_ports,
-        }
-    }
-
-    #[inline(always)]
-    pub fn set_sample_rate(&mut self, sample_rate: f64) {
-        let tr = sample_rate.recip();
-        self.g_caps.chunks_exact_mut(3).for_each(|g_caps| {
-            g_caps[0] = 2.0 * Triode::CAG * tr;
-            g_caps[1] = 2.0 * Triode::CGK * tr;
-            g_caps[2] = 2.0 * Triode::CAK * tr;
-        });
-    }
-
-    #[inline(always)]
-    pub fn set_incident(&mut self, b: VecF<NP>) {
-        self.b = b;
-
+        self.a = a_parent;
+        self.b_children[0] = a_parent;
         for i in 0..NP {
-            self.k[i] = self.k_linear[i] + (self.b[i] * self.g_ports[i])
+            self.a_children[i] = (0..NP)
+                .map(|j| self.s[i * NP + j] * self.b_children[j])
+                .sum();
         }
+        self.b = self.a_children[0];
     }
 
-    /// i_p = triode.ip - g_plate * (v_p - v_k) - g_trans * (v_g - v_k);
-    /// i_g = triode.ig - g_grid * (v_g - v_k);
-    pub fn stamp_current_source<const IC: usize>(&mut self, n1: usize, n2: usize, i: f64) {
-        self.k[n1] -= i;
-        self.k[n2] += i;
-    }
-
-    /// [0] p, [1] g, [2] k
-    /// [3] p, [4] g, [5] k <- if there are 2 triodes as root
-    /// 
-    /// Plate conductance (dIp / dVp)
-    /// Grid conductance (dIg / dVg)
     #[inline(always)]
-    pub fn stamp_conductances(&mut self, n1: usize, nk: usize, g: f64) {
-        self.j[n1 * NP + n1] += g;
-        self.j[n1 * NP + nk] -= g;
-        self.j[nk * NP + n1] -= g;
-        self.j[nk * NP + nk] += g;
+    /// do this manually
+    fn update(&mut self) {}
+
+    #[inline(always)]
+    fn voltage(&self) -> f64 {
+        (self.a + self.b) * 0.5
     }
 
-    /// [0] p, [1] g, [2] k
-    /// [3] p, [4] g, [5] k <- if there are 2 triodes as root
-    /// 
-    /// Transconductance (dIp / dVg)
     #[inline(always)]
-    pub fn stamp_transconductances(&mut self, np: usize, ng: usize, nk: usize, g_m: f64) {
-        self.j[np * NP + ng] += g_m;
-        self.j[np * NP + nk] -= g_m;
-        self.j[nk * NP + ng] -= g_m;
-        self.j[nk * NP + nk] += g_m;
+    fn current(&self) -> f64 {
+        (self.a - self.b) / (2.0 * self.r)
     }
 }
 
-// impl TriodeAdaptor<3, 9> {
-//     pub fn new<P1, P2, P3>(p_port: &mut P1, g_port: &mut P2, k_port: &mut P3) -> Self
-//     where
-//         P1: WdfPort,
-//         P2: WdfPort,
-//         P3: WdfPort,
-//     {
-//         let gp = p_port.port_resistance().recip();
-//         let gg = g_port.port_resistance().recip();
-//         let gk = k_port.port_resistance().recip();
-
-//         let bp = p_port.reflected();
-//         let bg = g_port.reflected();
-//         let bk = k_port.reflected();
-
-//         let j_linear = mat!(3 => [
-//             gp, 0.0, 0.0,
-//             0.0, gg, 0.0,
-//             0.0, 0.0, gk,
-//         ]);
-
-//         let k_linear = vecf!([bp * gp, bg * gg, bk * gk]);
-
-//         Self {
-//             j: mat!(),
-//             j_linear,
-//             x: vecf!(),
-//             k: vecf!(),
-//             k_linear,
-//             lu: LUMatrix::INIT,
-//             g_caps: vecf!(),
-//             hist: vecf!(),
-//             a: vecf!(),
-//             b: vecf!([bp, bg, bk]),
-//             g_ports: vecf!([gp, gg, gk]),
-//         }
-//     }
-
-//     #[inline(always)]
-//     pub fn stamp_conductances(&mut self, g_plate: f64, g_trans: f64, g_grid: f64) {
-//         self.j[0 * 3 + 0] += g_plate;
-//         self.j[0 * 3 + 2] -= g_plate;
-//         self.j[2 * 3 + 0] -= g_plate;
-//         self.j[2 * 3 + 2] += g_plate;
-
-//         self.j[1 * 3 + 1] += g_grid;
-//         self.j[1 * 3 + 2] -= g_grid;
-//         self.j[2 * 3 + 1] -= g_grid;
-//         self.j[2 * 3 + 2] += g_grid;
-
-//         self.j[0 * 3 + 1] += g_trans;
-//         self.j[0 * 3 + 2] -= g_trans;
-//         self.j[2 * 3 + 1] -= g_trans;
-//         self.j[2 * 3 + 2] += g_trans;
-//     }
-
-//     /// This MUST be called every sample before the solver starts
-//     pub fn prepare_sample(&mut self, bp: f64, bg: f64, bk: f64) {
-//         self.b[0] = bp;
-//         self.b[1] = bg;
-//         self.b[2] = bk;
-
-//         // Refresh the RHS vector (Norton Currents: J = b / R)
-//         self.k[0] = self.k_linear[0] + (bp * self.g_ports[0]);
-//         self.k[1] = self.k_linear[1] + (bg * self.g_ports[1]);
-//         self.k[2] = self.k_linear[2] + (bk * self.g_ports[2]);
-//     }
-
-//     pub fn init_parasitics(&mut self, sample_rate: f64) {
-//         let t = 1.0 / sample_rate;
-//         self.g_caps[0] = (2.0 * Triode::CAG) / t;
-//         self.g_caps[1] = (2.0 * Triode::CGK) / t;
-//         self.g_caps[2] = (2.0 * Triode::CAK) / t;
-
-//         // Stamp these into j_linear once
-//         let VecF { data: [g_ag, g_gk, g_ak] } = self.g_caps;
-        
-//         // C_ag (Node 0 to 1)
-//         self.j_linear[0*3+0] += g_ag; self.j_linear[0*3+1] -= g_ag;
-//         self.j_linear[1*3+0] -= g_ag; self.j_linear[1*3+1] += g_ag;
-        
-//         // C_gk (Node 1 to 2)
-//         self.j_linear[1*3+1] += g_gk; self.j_linear[1*3+2] -= g_gk;
-//         self.j_linear[2*3+1] -= g_gk; self.j_linear[2*3+2] += g_gk;
-        
-//         // C_ak (Node 0 to 2)
-//         self.j_linear[0*3+0] += g_ak; self.j_linear[0*3+2] -= g_ak;
-//         self.j_linear[2*3+0] -= g_ak; self.j_linear[2*3+2] += g_ak;
-//     }
-
-//     pub fn prepare_sample_with_parasitics(&mut self, bp: f64, bg: f64, bk: f64) {
-//         // 1. Standard WDF Norton currents
-//         self.prepare_sample(bp, bg, bk); 
-
-//         // 2. Add Capacitor Norton currents (History)
-//         let i_ag = self.g_caps[0] * self.hist[0]; // v_ag
-//         let i_gk = self.g_caps[1] * self.hist[1]; // v_gk
-//         let i_ak = self.g_caps[2] * self.hist[2]; // v_ak
-
-//         // Node 0 (Plate): receives from C_ag and C_ak
-//         self.k[0] += i_ag + i_ak;
-//         // Node 1 (Grid): receives from C_gk and sends to C_ag
-//         self.k[1] += i_gk - i_ag;
-//         // Node 2 (Cathode): sends to C_gk and C_ak
-//         self.k[2] -= i_gk + i_ak;
-//     }
-
-//     pub fn update_history(&mut self, v_p: f64, v_g: f64, v_k: f64) {
-//         // Store current voltages for the next sample's Norton source
-//         self.hist[0] = v_p - v_g;
-//         self.hist[1] = v_g - v_k;
-//         self.hist[2] = v_p - v_k;
-//     }
-
-//     pub fn process(&mut self) {
-//         let vgk = self.x[1] - self.x[2];
-//         let vak = self.x[0] - self.x[2];
-//     }
-
-//     pub fn stamp_triode_iteration(&mut self, v_p: f64, v_g: f64, v_k: f64, model: TriodeModel) {
-//         let state = Triode::calculate(v_p - v_k, v_g - v_k, model);
-
-//         self.j[0*3 + 0] += state.g_plate; // dIp/dVp
-//         self.j[0*3 + 1] += state.g_trans; // dIp/dVg
-//         self.j[0*3 + 2] -= (state.g_plate + state.g_trans); // dIp/dVk
-
-//         self.j[1*3 + 1] += state.g_grid;  // dIg/dVg
-//         self.j[1*3 + 2] -= state.g_grid;  // dIg/dVk
-
-//         self.j[2*3 + 0] -= state.g_plate;
-//         self.j[2*3 + 1] -= (state.g_trans + state.g_grid);
-//         self.j[2*3 + 2] += (state.g_plate + state.g_trans + state.g_grid);
-
-//         self.k[0] += state.ip;
-//         self.k[1] += state.ig;
-//         self.k[2] -= (state.ip + state.ig);
-//     }
-// }
-
-// ================================================================
-// Helper function
-// ================================================================
-
-/// v = (a + b) / 2.0
+/// S = (I + R·Y)⁻¹ · (I - R·Y)
+/// A = I + R·Y,
+/// B = I - R·Y
 #[inline(always)]
-pub fn get_a(v: f64, b: f64) -> f64 {
-     2.0 * v - b
+fn build_scattering_matrix<const LEN: usize, const NP: usize>(
+    port_r: &VecF<NP>,
+    y: &Matrix<LEN, NP>,
+) -> Matrix<LEN, NP> {
+    let mut a_mat = mat!();
+    let mut b_mat = mat!();
+
+    for i in 0..NP {
+        for j in 0..NP {
+            let ry = port_r[i] * y[i * NP + j];
+            a_mat[i * NP + j] = if i == j { 1.0 + ry } else { ry };
+            b_mat[i * NP + j] = if i == j { 1.0 - ry } else { -ry };
+        }
+    }
+
+    mat_solve_columns(a_mat, b_mat)
+}
+
+#[inline(always)]
+#[cfg(target_feature = "neon")]
+fn adapted_root_resistance<const LEN: usize, const NP: usize>(
+    port_r: &VecF<NP>,
+    y: &Matrix<LEN, NP>,
+) -> f64 {
+    let y00 = y[0];
+    if NP == 1 { return 1.0 / y00.max(1e-15); }
+
+    let mut ysub: Matrix<LEN, NP>= mat!();
+    for i in 0..(NP-1) {
+        unsafe {
+            let y_p = y.data.as_ptr().add((i + 1) * NP + 1);
+            let ysub_p = ysub.data.as_mut_ptr().add(i * NP);
+            core::ptr::copy_nonoverlapping(y_p, ysub_p, NP - 1);
+        }
+        ysub[i * NP + i] += 1.0 / port_r[i+1].max(1e-15);
+    }
+
+    let mut y01: VecF<NP> = vecf!();
+    let y_p = y.data.as_ptr();
+    let y01_p = y01.data.as_mut_ptr();
+    unsafe { core::ptr::copy_nonoverlapping(y_p.add(1), y01_p, NP - 1) }
+
+    let x = mat_vec_solve(&ysub, &y01);
+
+    let mut correction = 0.0;
+    unsafe {
+        let mut j = 0;
+        let mut acc0 = vdupq_n_f64(0.0);
+        let mut acc1 = vdupq_n_f64(0.0);
+        while j + 4 <= NP - 1 {
+            let y01_v = vld1q_f64_x2(y01.data.as_ptr().add(j));
+            let x_v = vld1q_f64_x2(x.data.as_ptr().add(j));
+            acc0 = vfmaq_f64(acc0, y01_v.0, x_v.0);
+            acc1 = vfmaq_f64(acc1, y01_v.1, x_v.1);
+            j += 4;
+        }
+        let acc = vaddq_f64(acc0, acc1);
+        correction += vaddvq_f64(acc);
+        while j < NP - 1 {
+            correction += y01[j] * x[j];
+            j += 1;
+        }
+    }
+
+    let y_in = y00 - correction;
+    1.0 / y_in.max(1e-15)
+}
+
+#[inline(always)]
+#[cfg(not(target_feature = "neon"))]
+fn adapted_root_resistance<const LEN: usize, const NP: usize>(
+    port_r: &VecF<NP>,
+    y: &Matrix<LEN, NP>,
+) -> f64 {
+    let y00 = y[0];
+    if NP == 1 { return 1.0 / y00.max(1e-15); }
+
+    let mut ysub: Matrix<LEN, NP>= mat!();
+    for i in 0..(NP-1) {
+        unsafe {
+            let y_p = y.data.as_ptr().add((i + 1) * NP + 1);
+            let ysub_p = ysub.data.as_mut_ptr().add(i * NP);
+            core::ptr::copy_nonoverlapping(y_p, ysub_p, NP - 1);
+        }
+        ysub[i * NP + i] += 1.0 / port_r[i+1].max(1e-15);
+    }
+
+    let mut y01: VecF<NP> = vecf!();
+    let y_p = y.data.as_ptr();
+    let y01_p = y01.data.as_mut_ptr();
+    unsafe { core::ptr::copy_nonoverlapping(y_p.add(1), y01_p, NP - 1) }
+
+    let x = mat_vec_solve(&ysub, &y01);
+
+    let mut correction = 0.0;
+    for j in 0..(NP-1) { correction += y01[j] * x[j]; }
+
+    let y_in = y00 - correction;
+    1.0 / y_in.max(1e-15)
+}
+
+#[inline(always)]
+#[cfg(target_feature = "neon")]
+fn mat_solve_columns<const LEN: usize, const NP: usize>(
+    mut a: Matrix<LEN, NP>,
+    mut b: Matrix<LEN, NP>,
+) -> Matrix<LEN, NP> {
+    for col in 0..NP {
+        let col_offset = col * NP;
+
+        let mut max_row = col;
+        let mut max_val = a[col_offset + col].abs();
+        for row in (col+1)..NP {
+            let v = a[row * NP + col].abs();
+            if v > max_val {
+                max_val = v;
+                max_row = row;
+            }
+        }
+
+        let max_row_offset = max_row * NP;
+
+        let a_col_p = a[col_offset..col_offset + NP].as_mut_ptr();
+        let a_max_row_p = a[max_row_offset..max_row_offset + NP].as_mut_ptr();
+        unsafe { core::ptr::swap_nonoverlapping(a_col_p, a_max_row_p, NP) };
+
+        let b_col_p = b[col_offset..col_offset + NP].as_mut_ptr();
+        let b_max_row_p = b[max_row_offset..max_row_offset + NP].as_mut_ptr();
+        unsafe { core::ptr::swap_nonoverlapping(b_col_p, b_max_row_p, NP) };
+
+        let inv_pivot = 1.0 / a[col * NP + col];
+
+        let pivot_v = unsafe { vdupq_n_f64(inv_pivot) };
+        let a_mut = &mut a[col_offset..col_offset + NP];
+        let b_mut = &mut b[col_offset..col_offset + NP];
+        let mut j = 0;
+        while j + 4 <= NP {
+            unsafe {
+                let ap_p = a_mut.as_mut_ptr().add(j);
+                let bp_p = b_mut.as_mut_ptr().add(j);
+                let ap_v = vld1q_f64_x2(ap_p);
+                let bp_v = vld1q_f64_x2(bp_p);
+                vst1q_f64_x2(ap_p, float64x2x2_t(
+                    vmulq_f64(ap_v.0, pivot_v),
+                    vmulq_f64(ap_v.1, pivot_v)
+                ));
+                vst1q_f64_x2(bp_p, float64x2x2_t(
+                    vmulq_f64(bp_v.0, pivot_v),
+                    vmulq_f64(bp_v.1, pivot_v)
+                ));
+            }
+            j += 4;
+        }
+        while j < NP {
+            a_mut[j] *= inv_pivot;
+            b_mut[j] *= inv_pivot;
+            j += 1;
+        }
+
+        for row in 0..NP {
+            if row == col { continue; }
+            let row_offset = row * NP;
+
+            let factor = a[row_offset + col];
+            let factor_v = unsafe { vdupq_n_f64(-factor) };
+
+            let a_col_p = a[col_offset..col_offset + NP].as_ptr();
+            let a_row_mut = &mut a[row_offset..row_offset + NP];
+
+            let b_col_p = b[col_offset..col_offset + NP].as_ptr();
+            let b_row_mut = &mut b[row_offset..row_offset + NP];
+
+            let mut j = 0;
+            while j + 4 <= NP {
+                unsafe {
+                    let a_row_p = a_row_mut.as_mut_ptr().add(j);
+                    let b_row_p = b_row_mut.as_mut_ptr().add(j);
+                    let a_row_v = vld1q_f64_x2(a_row_p);
+                    let b_row_v = vld1q_f64_x2(b_row_p);
+                    let a_col_v = vld1q_f64_x2(a_col_p.add(j));
+                    let b_col_v = vld1q_f64_x2(b_col_p.add(j));
+
+                    vst1q_f64_x2(a_row_p, float64x2x2_t(
+                        vfmaq_f64(a_row_v.0, factor_v, a_col_v.0),
+                        vfmaq_f64(a_row_v.1, factor_v, a_col_v.1),
+                    ));
+                    vst1q_f64_x2(b_row_p, float64x2x2_t(
+                        vfmaq_f64(b_row_v.0, factor_v, b_col_v.0),
+                        vfmaq_f64(b_row_v.1, factor_v, b_col_v.1),
+                    ));
+                }
+                j += 4;
+            }
+            while j < NP {
+                unsafe {
+                    a_row_mut[j] -= factor * *a_col_p.add(j);
+                    b_row_mut[j] -= factor * *b_col_p.add(j);
+                }
+                j += 1;
+            }
+        }
+    }
+    b
+}
+
+#[inline(always)]
+#[cfg(not(target_feature = "neon"))]
+fn mat_solve_columns<const LEN: usize, const NP: usize>(
+    mut a: Matrix<LEN, NP>,
+    mut b: Matrix<LEN, NP>,
+) -> Matrix<LEN, NP> {
+    for col in 0..NP {
+        let col_offset = col * NP;
+
+        let mut max_row = col;
+        let mut max_val = a[col_offset + col].abs();
+        for row in (col+1)..NP {
+            let v = a[row * NP + col].abs();
+            if v > max_val {
+                max_val = v;
+                max_row = row;
+            }
+        }
+
+        let max_row_offset = max_row * NP;
+
+        let a_col_p = a[col_offset..col_offset + NP].as_mut_ptr();
+        let a_max_row_p = a[max_row_offset..max_row_offset + NP].as_mut_ptr();
+        unsafe { core::ptr::swap_nonoverlapping(a_col_p, a_max_row_p, NP) };
+
+        let b_col_p = b[col_offset..col_offset + NP].as_mut_ptr();
+        let b_max_row_p = b[max_row_offset..max_row_offset + NP].as_mut_ptr();
+        unsafe { core::ptr::swap_nonoverlapping(b_col_p, b_max_row_p, NP) };
+
+        let inv_pivot = 1.0 / a[col * NP + col];
+        for j in 0..NP {
+            a[col_offset + j] *= inv_pivot;
+            b[col_offset + j] *= inv_pivot;
+        }
+
+        for row in 0..NP {
+            let row_offset = row * NP;
+            if row == col { continue; }
+            let factor = a[row_offset + col];
+            for j in 0..NP {
+                a[row_offset + j] -= factor * a[col_offset + j];
+                b[row_offset + j] -= factor * b[col_offset + j];
+            }
+        }
+    }
+    b
+}
+
+#[inline(always)]
+#[cfg(target_feature = "neon")]
+fn mat_vec_solve<const LEN: usize, const NP: usize>(
+    a: &Matrix<LEN, NP>,
+    b: &VecF<NP>,
+) -> VecF<NP> {
+    let mut aug: Matrix<LEN, NP> = *a;
+    let mut rhs = *b;
+
+    for col in 0..NP {
+        let col_offset = col * NP;
+        let mut max_row = col;
+        let mut max_val = aug[col_offset + col].abs();
+        for row in col + 1..NP {
+            let v = aug[row * NP + col].abs();
+            if v > max_val {
+                max_val = v;
+                max_row = row;
+            }
+        }
+
+        if max_row != col {
+            let max_offset = max_row * NP;
+            let col_p = aug[col_offset..col_offset + NP].as_mut_ptr();
+            let max_p = aug[max_offset..max_offset + NP].as_mut_ptr();
+            unsafe { core::ptr::swap_nonoverlapping(col_p, max_p, NP) }
+            rhs.swap(col, max_row);
+        }
+
+        let inv = 1.0 / aug[col_offset + col];
+        let aug_col_p = aug[col_offset..col_offset + NP].as_mut_ptr();
+
+        let mut j = 0;
+        while j + 4 <= NP {
+            unsafe {
+                let aug_col_v = vld1q_f64_x2(aug_col_p.add(j));
+                vst1q_f64_x2(aug_col_p.add(j), float64x2x2_t(
+                    vmulq_n_f64(aug_col_v.0, inv),
+                    vmulq_n_f64(aug_col_v.1, inv)
+                ));
+            }
+            j += 4;
+        }
+        while j < NP {
+            aug[col_offset + j] *= inv;
+            j += 1;
+        }
+        rhs[col] *= inv;
+
+        for row in 0..NP {
+            if row == col { continue; }
+            let row_offset = row * NP;
+            let factor = aug[row_offset + col];
+            let factor_v = unsafe { vdupq_n_f64(-factor) };
+            let aug_row_p = aug[row_offset..row_offset + NP].as_mut_ptr();
+            let mut j = 0;
+            while j + 4 <= NP {
+                unsafe {
+                    let aug_row_v = vld1q_f64_x2(aug_row_p.add(j));
+                    let aug_col_v = vld1q_f64_x2(aug_col_p.add(j));
+                    vst1q_f64_x2(aug_row_p.add(j), float64x2x2_t(
+                        vfmaq_f64(aug_row_v.0, factor_v, aug_col_v.0),
+                        vfmaq_f64(aug_row_v.1, factor_v, aug_col_v.1)
+                    ));
+                }
+                j += 4;
+            }
+            while j < NP {
+                aug[row_offset + j] -= factor * aug[col_offset + j];
+                j += 1;
+            }
+
+            rhs[row] -= factor * rhs[col];
+        }
+    }
+    rhs
+}
+
+#[inline(always)]
+#[cfg(not(target_feature = "neon"))]
+fn mat_vec_solve<const LEN: usize, const NP: usize>(
+    a: &Matrix<LEN, NP>,
+    b: &VecF<NP>,
+) -> VecF<NP> {
+    let mut aug: Matrix<LEN, NP> = *a;
+    let mut rhs = *b;
+
+    for col in 0..NP {
+        let col_offset = col * NP;
+
+        let mut max_row = col;
+        let mut max_val = aug[col_offset + col].abs();
+        for row in (col + 1)..NP {
+            let v = aug[row * NP + col].abs();
+            if v > max_val {
+                max_val = v;
+                max_row = row;
+            }
+        }
+
+        if max_row != col {
+            let max_offset = max_row * NP;
+            let col_p = aug[col_offset..col_offset + NP].as_mut_ptr();
+            let max_p = aug[max_offset..max_offset + NP].as_mut_ptr();
+            unsafe { core::ptr::swap_nonoverlapping(col_p, max_p, NP) };
+            rhs.data.swap(col, max_row);
+        }
+
+        let inv = 1.0 / aug[col_offset + col];
+        for j in 0..NP {
+            aug[col_offset + j] *= inv;
+        }
+        rhs[col] *= inv;
+
+        for row in 0..NP {
+            if row == col { continue; }
+            let row_offset = row * NP;
+            let factor = aug[row_offset + col];
+            for j in 0..NP {
+                aug[row_offset + j] -= factor * aug[col_offset + j];
+            }
+            rhs[row] -= factor * rhs[col];
+        }
+    }
+    rhs
 }

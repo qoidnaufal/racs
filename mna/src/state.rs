@@ -312,7 +312,7 @@ MnaState<NS, VS, M, LEN> {
 
         let mut recompute_jacobian = true;
         let mut next_x = self.x;
-        let mut residual = self.x;
+        let mut delta_x = vecf!();
 
         for i in 0..MAX_ITER {
             // ================================================================
@@ -340,8 +340,8 @@ MnaState<NS, VS, M, LEN> {
             // Step 2
             // ================================================================
 
-            let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut residual)
-                .map(|((row, b), res)| unsafe {
+            let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut delta_x)
+                .map(|((row, b), dx)| unsafe {
                     let mut acc0 = vdupq_n_f64(0.0);
                     let mut acc1 = vdupq_n_f64(0.0);
                     let mut k = 0;
@@ -362,12 +362,12 @@ MnaState<NS, VS, M, LEN> {
                     }
 
                     let d = dot - b;
-                    *res = d;
+                    *dx = d;
                     d * d
                 })
                 .sum::<f64>();
 
-            let delta_x = self.lu.solve(&residual);
+            self.lu.solve_in_place(&mut delta_x);
 
             // ================================================================
             // Step 3: Backtracking line search
@@ -388,6 +388,7 @@ MnaState<NS, VS, M, LEN> {
                     unsafe {
                         let sxv = vld1q_f64_x2(sxp.add(j));
                         let dxv = vld1q_f64_x2(dxp.add(j));
+
                         vst1q_f64_x2(nxp.add(j), float64x2x2_t(
                             vfmaq_f64(sxv.0, v_scale, dxv.0),
                             vfmaq_f64(sxv.1, v_scale, dxv.1)
@@ -423,8 +424,7 @@ MnaState<NS, VS, M, LEN> {
             let mut n0 = unsafe { vdupq_n_f64(0.0) };
             let mut n1 = unsafe { vdupq_n_f64(0.0) };
 
-            x_chunks.by_ref()
-                .zip(nx_chunks.by_ref())
+            x_chunks.by_ref().zip(nx_chunks.by_ref())
                 .for_each(|(x, nx)| unsafe {
                     let xv  = vld1q_f64_x2(x.as_ptr());
                     let nxv = vld1q_f64_x2(nx.as_ptr());
@@ -437,10 +437,8 @@ MnaState<NS, VS, M, LEN> {
                     n1 = vfmaq_f64(n1, nxv.1, nxv.1);
                 });
 
-            let d = unsafe { vaddq_f64(d0, d1) };
-            let n = unsafe { vaddq_f64(n0, n1) };
-            let mut delta_norm_sq = unsafe { vaddvq_f64(d) };
-            let mut x_norm_sq = unsafe { vaddvq_f64(n) };
+            let mut delta_norm_sq = unsafe { vaddvq_f64(vaddq_f64(d0, d1)) };
+            let mut x_norm_sq = unsafe { vaddvq_f64(vaddq_f64(n0, n1)) };
 
             x_chunks.remainder().iter()
                 .zip(nx_chunks.remainder())
