@@ -1,9 +1,3 @@
-[package]
-name = "amico"
-version.workspace = true
-edition.workspace = true
-description.workspace = true
-
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
@@ -30,16 +24,3 @@ codegen-units = 1
 opt-level = 3
 lto = true
 strip = "symbols"
-
-[workspace.dependencies]
-math = { path = "./math" }
-components = { path = "./components" }
-wav = { path = "./wav" }
-
-[dependencies]
-math.workspace = true
-wav.workspace = true
-mk2cp_lib = { path = "./mk2cp_lib" }
-
-[features]
-stats = ["mk2cp_lib/stats"]

@@ -83,7 +83,7 @@ pub enum TriodeModel {
 
 impl TriodeModel {
     #[inline(always)]
-    const fn params(self) -> &'static Triode {
+    const fn params<'a>(self) -> &'a Triode {
         match self {
             TriodeModel::Rsd1 => &RSD1,
             TriodeModel::Rsd2 => &RSD2,
@@ -94,31 +94,48 @@ impl TriodeModel {
 
 /// Triode state, produced from a calculation
 /// using Dempwolf-Zolzer's model
+#[derive(Debug, Clone, Copy)]
 pub struct State {
+    /// Grid current
+    pub ig:   f64,
+
     /// Plate current
     pub ip:   f64,
 
-    /// Grid current
-    pub ig:   f64,
+    /// Grid conductance (dIg / dVg)
+    pub g_grid: f64,
 
     /// Plate conductance (dIp / dVp)
     pub g_plate:  f64,
 
     /// Transconductance (dIp / dVg)
     pub g_m:  f64,
-
-    /// Grid conductance (dIg / dVg)
-    pub g_grid: f64,
 }
 
 impl State {
+    // pub const INIT: Self = Self {
+    //     ig: 0.0,
+    //     ip: 0.0,
+    //     g_grid: 1e-12,
+    //     g_plate: 1e-12,
+    //     g_m: 1e-12,
+    // };
+
     pub const INIT: Self = Self {
-        ip: 0.0,
-        ig: 0.0,
-        g_plate: 1e-12,
-        g_m: 1e-12,
-        g_grid: 1e-12,
+        ig:      0.0,
+        ip:      1.0e-3,
+        g_grid:  1.0e-6,
+        g_plate: 12.5e-6,
+        g_m:     1.25e-3,
     };
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct WdfOutput {
+    pub state: State,
+    pub v_g: f64,
+    pub v_p: f64,
+    pub v_k: f64,
 }
 
 impl Triode {
@@ -138,22 +155,22 @@ impl Triode {
 
     #[inline(always)]
     fn calc(&self, v_p: f64, v_g: f64) -> State {
-        // ------------------------------------------------------------------ //
-        // Cathode current                                                    //
-        //   V_eff_arg = C * (Vp/mu + Vg)                                     //
-        //   Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y                          //
-        // ------------------------------------------------------------------ //
+        // ==================================================================
+        // Cathode current
+        //   V_eff_arg = C * (Vp/mu + Vg)
+        //   Ik = G * (ln(1 + exp(V_eff_arg)) / C)^Y
+        // ==================================================================
 
-        let v_eff_arg = self.c * (v_p / self.mu + v_g);
+        let vk_eff_arg = self.c * (v_p / self.mu + v_g);
 
-        let ln1p_exp = softplus(v_eff_arg);
-        let v_eff = (ln1p_exp / self.c).powf(self.y);
-        let i_k = self.g * v_eff;
+        let ln1p_exp_k = softplus(vk_eff_arg);
+        let vk_eff = (ln1p_exp_k / self.c).powf(self.y);
+        let ik = self.g * vk_eff;
 
-        // ------------------------------------------------------------------ //
-        // Grid current                                                       //
-        //   Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0                    //
-        // ------------------------------------------------------------------ //
+        // ==================================================================
+        // Grid current
+        //   Ig = GG * (ln(1 + exp(CG * Vg)) / CG)^E + IG0
+        // ==================================================================
 
         let vg_eff_arg = self.cg * v_g;
 
@@ -163,150 +180,137 @@ impl Triode {
 
         // --- Plate current ---
 
-        let ip = i_k - ig;
+        let ip = ik - ig;
 
-        // ------------------------------------------------------------------ //
-        // Derivatives                                                        //
-        //                                                                    //
-        // let s  = ln(1+exp(V_eff_arg)),  σ  = sigmoid(V_eff_arg)            //
-        // let sg = ln(1+exp(CG*Vg)),      σg = sigmoid(CG*Vg)                //
-        //                                                                    //
-        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ                   //
-        //                = G * Y * v_eff / s   * σ <- avoids extra pow       //
-        //                                                                    //
-        // Chain rule:                                                        //
-        //       dV_eff_arg/dVp = C/mu                                        //
-        //       dV_eff_arg/dVg = C                                           //
-        //                                                                    //
-        // g_p = dIp/dVp                                                      //
-        //     = dIk/dVp  (Ig doesn't depend on Vp)                           //
-        //     = dIk/dV_eff_arg * C/mu                                        //
-        //                                                                    //
-        // g_g = dIp/dVg                                                      //
-        //     = dIk/dVg - dIg/dVg                                            //
-        // ------------------------------------------------------------------ //
+        // ==================================================================
+        // Derivatives
+        //
+        // s  = ln(1+exp(V_eff_arg)),      σ  = sigmoid(V_eff_arg)
+        // sg = ln(1+exp(CG*Vg)),          σg = sigmoid(CG*Vg)
+        //
+        // dIk/dV_eff_arg = G * Y * (s/C)^(E-1) * (1/C) * σ
+        //                = G * Y * v_eff / s   * σ <- avoids extra pow
+        //
+        // ==================================================================
 
-        let sigma_k = sigmoid(v_eff_arg);
+        let sigma_k = sigmoid(vk_eff_arg);
         let sigma_g = sigmoid(vg_eff_arg);
 
-        // let dik_d_veff_arg = if ln1p_exp > 1e-12
-        //     { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
-        //     else { 1e-12 };
-
-        // let g_plate = (dik_d_veff_arg * self.c / self.mu).max(1e-12);
-
-        // let dig_dvg = if ln1p_exp_g > 1e-12
-        //     { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
-        //     else { 1e-12 };
-
-        // let dik_d_veff_arg = self.g * self.y * (v_eff / ln1p_exp.max(1e-12)) * sigma_k;
-        // let g_plate = dik_d_veff_arg * self.c / self.mu;
-        // let dig_dvg = self.gg * self.e * (vg_eff / ln1p_exp_g.max(1e-12)) * sigma_g;
-
-        let dik_d_veff_arg = self.g * self.y * (v_eff / ln1p_exp) * sigma_k;
-        let g_plate = dik_d_veff_arg * self.c / self.mu;
+        let dik_d_veff_arg = self.g * self.y * (vk_eff / ln1p_exp_k) * sigma_k;
         let dig_dvg = self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g;
 
+        let g_plate = dik_d_veff_arg * self.c / self.mu;
         let g_m = dik_d_veff_arg * self.c - dig_dvg;
         let g_grid = dig_dvg;
 
-        State { ip, ig, g_plate, g_m, g_grid }
+        State { ig, ip, g_grid, g_plate, g_m }
     }
 
     #[inline(always)]
     pub fn solve_newton_raphson(
-        a_g: f64, a_k: f64, a_p: f64,
-        r_g: f64, r_k: f64, r_p: f64,
-        model: TriodeModel
-    ) -> State {
-        model.params().newton_raphson(a_g, a_k, a_p, r_g, r_k, r_p)
+        b: &[f64; 6],
+        r: &[f64; 6],
+        model: TriodeModel,
+    ) -> WdfOutput {
+        model.params().newton_raphson(b, r)
     }
 
-    /// Solves KCL at all 3 triode ports simultaneously.
-    /// a_g, a_k, a_p: incident waves from grid/cathode/anode subtrees
-    /// r_g, r_k, r_p: port resistances
     #[inline(always)]
-    pub fn newton_raphson(
-        &self,
-        a_g: f64, a_k: f64, a_p: f64,
-        r_g: f64, r_k: f64, r_p: f64,
-    ) -> State {
-        let g_g = 1.0 / r_g;
-        let g_k = 1.0 / r_k;
-        let g_p = 1.0 / r_p;
+    pub fn newton_raphson(&self, b: &[f64; 6], r: &[f64; 6]) -> WdfOutput {
+        let (b_g, b_p, b_k) = (b[0], b[1], b[2]);
+        let (b_cgk, b_cag, b_cak) = (b[3], b[4], b[5]);
 
-        // Initial guess: port voltage ≈ incident wave
-        let mut v_g = a_g;
-        let mut v_k = a_k;
-        let mut v_p = a_p;
+        let (g_g, g_p, g_k)       = (1.0/r[0], 1.0/r[1], 1.0/r[2]);
+        let (g_cgk, g_cag, g_cak) = (1.0/r[3], 1.0/r[4], 1.0/r[5]);
+
+        let rhs_g = b_g * g_g + b_cgk * g_cgk - b_cag * g_cag;
+        let rhs_p = b_p * g_p + b_cag * g_cag + b_cak * g_cak;
+        let rhs_k = b_k * g_k - b_cgk * g_cgk - b_cak * g_cak;
+
+        let ge_g = g_g + g_cgk + g_cag;
+        let ge_p = g_p + g_cag + g_cak;
+        let ge_k = g_k + g_cgk + g_cak;
+
+        // Initial guess
+        let mut v_g = b_g;
+        let mut v_k = b_k;
+        let mut v_p = b_p;
 
         for _ in 0..16 {
             let state = self.calc(v_p - v_k, v_g - v_k);
 
-            // KCL residues: i_device + (v - a) / R = 0
-            let f_g = state.ig  + (v_g - a_g) * g_g;
-            let f_p = state.ip  + (v_p - a_p) * g_p;
-            let f_k = -(state.ig + state.ip) + (v_k - a_k) * g_k;
+            let f_g = state.ig + v_g * ge_g - v_k * g_cgk - v_p * g_cag - rhs_g;
+            let f_p = state.ip + v_p * ge_p - v_g * g_cag - v_k * g_cak - rhs_p;
+            let f_k = -(state.ig + state.ip) + v_k*ge_k - v_g*g_cgk - v_p*g_cak - rhs_k;
 
             if f_g.abs() < 1e-9 && f_p.abs() < 1e-9 && f_k.abs() < 1e-9 {
-                return state;
+                return WdfOutput {
+                    state,
+                    v_g,
+                    v_p,
+                    v_k,
+                }
+                // return state;
             }
 
-            // Jacobian (3×3):
-            //   df_g/dv_g = g_grid + g_g,   df_g/dv_k = -g_grid,     df_g/dv_p = 0
-            //   df_p/dv_g = g_m,             df_p/dv_k = -g_m - g_p,  df_p/dv_p = ... wait
+            let j_gg = state.g_grid + ge_g;
+            let j_gk = -state.g_grid - g_cgk;
+            let j_gp = -g_cag;
+
+            let j_pg = state.g_m - g_cag;
+            let j_pk = -(state.g_m + state.g_plate) - g_cak;
+            let j_pp = state.g_plate + ge_p;
+
+            let j_kg = -(state.g_grid + state.g_m) - g_cgk;
+            let j_kk =  (state.g_grid + state.g_m + state.g_plate) + ge_k;
+            let j_kp = -state.g_plate - g_cak;
+
+            // ===============================================
+            // Gaussian elimination — full 3×3
+            //
+            //  │ j_gg  j_gk  j_gp │   │dv_g│   │-f_g│
+            //  │ j_pg  j_pk  j_pp │ * │dv_k│ = │-f_p│
+            //  │ j_kg  j_kk  j_kp │   │dv_p│   │-f_k│
             // 
-            // calc() takes (v_pk, v_gk), so derivatives are w.r.t. differential voltages.
-            // Chain rule: d/dv_g = d/dv_gk, d/dv_k = -d/dv_gk - d/dv_pk, d/dv_p = d/dv_pk
+            // ===============================================
 
-            let j_gg = state.g_grid + g_g;
-            let j_gk = -state.g_grid;
-            // j_gp = 0
-
-            let j_pg = state.g_m;
-            let j_pk = -(state.g_m + state.g_plate) - g_p;  // -g_p from port, -(gm+gp) from chain rule on v_k
-            let j_pp = state.g_plate + g_p;
-
-            // ik = -(ig + ip), so:
-            // df_k/dv_g = -(g_grid + g_m)
-            // df_k/dv_k =  (g_grid + g_m + g_plate) + g_k
-            // df_k/dv_p = -g_plate
-            let j_kg = -(state.g_grid + state.g_m);
-            let j_kk =  (state.g_grid + state.g_m + state.g_plate) + g_k;
-            let j_kp = -state.g_plate;
-
-            // Solve 3×3 system via Gaussian elimination
-            // [ j_gg  j_gk   0  ] [dv_g]   [-f_g]
-            // [ j_pg  j_pk  j_pp] [dv_k] = [-f_p]
-            // [ j_kg  j_kk  j_kp] [dv_p]   [-f_k]
-            let inv_gg = 1.0 / j_gg;
+            let inv_gg  = 1.0 / j_gg;
             let f0 = j_pg * inv_gg;
             let f1 = j_kg * inv_gg;
 
-            let r1_k = j_pk - f0 * j_gk;
-            let r1_p = j_pp;
+            // Eliminate column 0 from rows 1 and 2
+            let r1_k   = j_pk - f0 * j_gk;
+            let r1_p   = j_pp - f0 * j_gp;
             let r1_rhs = -f_p + f0 * f_g;
 
-            let r2_k = j_kk - f1 * j_gk;
-            let r2_p = j_kp;
+            let r2_k   = j_kk - f1 * j_gk;
+            let r2_p   = j_kp - f1 * j_gp;
             let r2_rhs = -f_k + f1 * f_g;
 
+            // Eliminate column 1 from row 2
             let inv_r1k = 1.0 / r1_k;
             let f2 = r2_k * inv_r1k;
 
-            let r3_p = r2_p - f2 * r1_p;
+            let r3_p   = r2_p   - f2 * r1_p;
             let r3_rhs = r2_rhs - f2 * r1_rhs;
 
+            // Back substitution
             let dv_p = r3_rhs / r3_p;
             let dv_k = (r1_rhs - r1_p * dv_p) * inv_r1k;
-            let dv_g = (-f_g - j_gk * dv_k) * inv_gg;
+            let dv_g = (-f_g - j_gk * dv_k - j_gp * dv_p) * inv_gg;
 
             v_g += dv_g;
             v_k += dv_k;
             v_p += dv_p;
         }
 
-        self.calc(v_p - v_k, v_g - v_k)
+        let state = self.calc(v_p - v_k, v_g - v_k);
+        WdfOutput {
+            state,
+            v_g,
+            v_p,
+            v_k,
+        }
     }
 }
 
@@ -340,3 +344,17 @@ fn sigmoid(x: f64) -> f64 {
         e / (1.0 + e)
     }
 }
+
+        // let dik_d_veff_arg = if ln1p_exp > 1e-12
+        //     { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
+        //     else { 1e-12 };
+
+        // let g_plate = (dik_d_veff_arg * self.c / self.mu).max(1e-12);
+
+        // let dig_dvg = if ln1p_exp_g > 1e-12
+        //     { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
+        //     else { 1e-12 };
+
+        // let dik_d_veff_arg = self.g * self.y * (v_eff / ln1p_exp.max(1e-12)) * sigma_k;
+        // let g_plate = dik_d_veff_arg * self.c / self.mu;
+        // let dig_dvg = self.gg * self.e * (vg_eff / ln1p_exp_g.max(1e-12)) * sigma_g;

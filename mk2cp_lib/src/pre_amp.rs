@@ -183,19 +183,16 @@ impl Mark2CP {
     }
 
     pub fn process(&mut self, input: f64) -> f64 {
-        // unsafe {
-            let input = self.v1a.process(input);
-            let input = self.pre_eq.process(input);
-            let v1b_out = self.v1b.process(input);
-            // let mix0 = self.rhythm.process(v1b_out);
-            let input = self.v3b.process(v1b_out);
-            let v4a_out = self.v4a.process(input);
-            let rtm_out = self.v3b.mna.x[8];
-            let input = self.mixer.process(rtm_out + v4a_out);
-            let output = self.v2b.process(input);
-            let output = self.post_eq.process(output);
-            output
-        // }
+        let input = self.v1a.process(input);
+        let input = self.pre_eq.process(input);
+        let v1b_out = self.v1b.process(input);
+        let input = self.v3b.process(v1b_out);
+        let v4a_out = self.v4a.process(input);
+        let rtm_out = self.v3b.mna.x[8];
+        let input = self.mixer.process(rtm_out + v4a_out);
+        let output = self.v2b.process(input);
+        let output = self.post_eq.process(output);
+        output
     }
 
     #[cfg(feature = "stats")]
@@ -203,7 +200,6 @@ impl Mark2CP {
         self.v1a.mna.reset_stats();
         self.pre_eq.mna.reset_stats();
         self.v1b.mna.reset_stats();
-        // self.rhythm.mna.reset_stats();
         self.v3b.mna.reset_stats();
         self.v4a.mna.reset_stats();
         self.mixer.mna.reset_stats();
@@ -216,7 +212,6 @@ impl Mark2CP {
         self.v1a.mna.print_stats("v1a");
         self.pre_eq.mna.print_stats("pre-eq");
         self.v1b.mna.print_stats("v1b");
-        // self.rhythm.mna.print_stats("rtm");
         self.v3b.mna.print_stats("v3b");
         self.v4a.mna.print_stats("v4a");
         self.mixer.mna.print_stats("v2a");

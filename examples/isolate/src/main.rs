@@ -6,15 +6,14 @@ use mk2cp_lib::{
 };
 
 fn main() {
+    let file_path = "./assets/input5.wav";
+    let sample_rate: f64 = 48e3;
+    let mode4 = OversamplingMode::X4;
+
     let mut stage1 = Stage1::new();
     let mut stage2 = Stage2::new();
     let mut v2a = MixerStage::new();
     let mut v2b = V2BStage::new();
-
-    let sample_rate: f64 = 48e3;
-    // let sample_rate: f64 = 44.1e3;
-    let mode4 = OversamplingMode::X4;
-    // let mode2 = OversamplingMode::X2;
 
     stage1.set_oversampling(mode4, sample_rate);
     stage2.set_oversampling(mode4, sample_rate);
@@ -29,6 +28,8 @@ fn main() {
         let _ = v2b.process(out3);
     }
 
+    // println!("output at plate: {}", stage1.mna.x[2]);
+
     #[cfg(feature = "stats")]
     {
         stage1.mna.reset_stats();
@@ -37,7 +38,6 @@ fn main() {
         v2b.mna.reset_stats();
     }
 
-    let file_path = "./assets/input5.wav";
     println!("--- WORKING: {:?} ---", file_path);
 
     #[cfg(feature = "stats")]

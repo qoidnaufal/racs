@@ -1,4 +1,4 @@
-use math::vector::VecF;
+// use math::vector::VecF;
 
 // ================================================================
 // Trait: WdfPort
@@ -17,94 +17,94 @@ pub trait WdfPort {
 // Trait: ChildrenPorts
 // ================================================================
 
-pub trait ChildrenPorts<const NP: usize> {
-    fn port_resistances(&self, r_ports: &mut VecF<NP>);
-    fn reflected_waves(&mut self, b: &mut VecF<NP>);
-    fn set_members_incident(&mut self, a_parent: &VecF<NP>);
-    fn update_members(&mut self);
-}
+// pub trait ChildrenPorts<const NP: usize> {
+//     fn port_resistances(&self, r_ports: &mut VecF<NP>);
+//     fn reflected_waves(&mut self, b: &mut VecF<NP>);
+//     fn set_members_incident(&mut self, a_parent: &VecF<NP>);
+//     fn update_members(&mut self);
+// }
 
 // ================================================================
 // Macros
 // ================================================================
 
-macro_rules! impl_tuple_macro {
-    ($macro:ident, $next:tt $(,)?) => {
-        $macro!{$next}
-    };
-    ($macro:ident, $next:tt, $($rest:tt),* $(,)?) => {
-        $macro!{$next, $($rest),*}
-        impl_tuple_macro!{$macro, $($rest),*}
-    };
-}
+// macro_rules! impl_tuple_macro {
+//     ($macro:ident, $next:tt $(,)?) => {
+//         $macro!{$next}
+//     };
+//     ($macro:ident, $next:tt, $($rest:tt),* $(,)?) => {
+//         $macro!{$next, $($rest),*}
+//         impl_tuple_macro!{$macro, $($rest),*}
+//     };
+// }
 
-macro_rules! impl_children_ports {
-    ($($name:ident),*) => {
-        impl<const NP: usize, $($name: WdfPort),*> ChildrenPorts<NP>
-        for ($($name,)*) {
-            #[inline(always)]
-            fn port_resistances(&self, r_ports: &mut VecF<NP>) {
-                #[allow(non_snake_case)]
-                let ($($name,)*) = self;
-                let mut count = 0;
+// macro_rules! impl_children_ports {
+//     ($($name:ident),*) => {
+//         impl<const NP: usize, $($name: WdfPort),*> ChildrenPorts<NP>
+//         for ($($name,)*) {
+//             #[inline(always)]
+//             fn port_resistances(&self, r_ports: &mut VecF<NP>) {
+//                 #[allow(non_snake_case)]
+//                 let ($($name,)*) = self;
+//                 let mut count = 0;
 
-                ($({
-                    r_ports[count] = $name.port_resistance();
-                    count += 1;
-                },)*);
+//                 ($({
+//                     r_ports[count] = $name.port_resistance();
+//                     count += 1;
+//                 },)*);
 
-                let _ = count;
-            }
+//                 let _ = count;
+//             }
 
-            #[inline(always)]
-            fn reflected_waves(&mut self, b: &mut VecF<NP>) {
-                #[allow(non_snake_case)]
-                let ($($name,)*) = self;
-                let mut count = 0;
+//             #[inline(always)]
+//             fn reflected_waves(&mut self, b: &mut VecF<NP>) {
+//                 #[allow(non_snake_case)]
+//                 let ($($name,)*) = self;
+//                 let mut count = 0;
 
-                ($({
-                    b[count] = $name.reflected();
-                    count += 1;
-                },)*);
+//                 ($({
+//                     b[count] = $name.reflected();
+//                     count += 1;
+//                 },)*);
 
-                let _ = count;
-            }
+//                 let _ = count;
+//             }
 
-            #[inline(always)]
-            fn set_members_incident(&mut self, a_parent: &VecF<NP>) {
-                #[allow(non_snake_case)]
-                let ($($name,)*) = self;
-                let mut count = 0;
+//             #[inline(always)]
+//             fn set_members_incident(&mut self, a_parent: &VecF<NP>) {
+//                 #[allow(non_snake_case)]
+//                 let ($($name,)*) = self;
+//                 let mut count = 0;
 
-                ($({
-                    let a = a_parent[count];
-                    count += 1;
-                    $name.set_incident(a);
-                },)*);
+//                 ($({
+//                     let a = a_parent[count];
+//                     count += 1;
+//                     $name.set_incident(a);
+//                 },)*);
 
-                let _ = count;
-            }
+//                 let _ = count;
+//             }
 
-            #[inline(always)]
-            fn update_members(&mut self) {
-                #[allow(non_snake_case)]
-                let ($($name,)*) = self;
+//             #[inline(always)]
+//             fn update_members(&mut self) {
+//                 #[allow(non_snake_case)]
+//                 let ($($name,)*) = self;
 
-                ($($name.update(),)*);
-            }
-        }
-    };
-}
+//                 ($($name.update(),)*);
+//             }
+//         }
+//     };
+// }
 
-impl_tuple_macro!(
-    impl_children_ports,
-    A, B, C, D, E,
-    F, G, H, I, J,
-    K, L, M, N, O,
-    P, Q, R, S, T,
-    U, V, W, X, Y,
-    Z,
-);
+// impl_tuple_macro!(
+//     impl_children_ports,
+//     A, B, C, D, E,
+//     F, G, H, I, J,
+//     K, L, M, N, O,
+//     P, Q, R, S, T,
+//     U, V, W, X, Y,
+//     Z,
+// );
 
 #[cfg(test)]
 mod mna_test {

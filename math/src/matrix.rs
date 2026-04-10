@@ -282,17 +282,33 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> PartialEq
 }
 
 // =============================================================================
-// Debug
+// Debug: this is highly inefficient but whatever
 // =============================================================================
 
 impl<const LEN: usize, const ROW: usize, const COL: usize> std::fmt::Debug
     for Matrix<LEN, ROW, COL>
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "Matrix2<{ROW}×{COL}>")?;
-        self.rows().try_for_each(|row| {
-            f.debug_list().entries(row).finish()?;
-            writeln!(f)
+        writeln!(f, "Matrix<{ROW}×{COL}>")?;
+        let mut max_len = 0;
+        let s = self.rows().map(|row| {
+            row.iter().map(|val| {
+                let space = if val.is_sign_negative() { 0 } else { 1 };
+                let st = format!(" {:space$}{val:.2e} ", "");
+                let len = st.len();
+                if len > max_len { max_len = len }
+                st
+            })
+            .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+        s.iter().try_for_each(|row| {
+            write!(f, " │")?;
+            row.iter().try_for_each(|val| {
+                let len = max_len - val.len();
+                write!(f, "{val}{:len$}", "")
+            })?;
+            writeln!(f, " │")
         })?;
         Ok(())
     }

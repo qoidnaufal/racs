@@ -197,20 +197,34 @@ impl VoltageSource {
 }
 
 impl WdfPort for VoltageSource {
+    #[inline(always)]
     fn port_resistance(&self) -> f64 {
         self.r_port
     }
 
+    #[inline(always)]
     fn reflected(&mut self) -> f64 {
-        self.b = 2.0 * self.v;
+        self.b = 2.0 * self.v - self.a;
         self.b
     }
 
+    #[inline(always)]
     fn set_incident(&mut self, a_parent: f64) {
         self.a = a_parent
     }
 
+    #[inline(always)]
     fn update(&mut self) {}
+
+    #[inline(always)]
+    fn voltage(&self) -> f64 {
+        (self.a + self.b) * 0.5
+    }
+    
+    #[inline(always)]
+    fn current(&self) -> f64 {
+        (self.a - self.b) * (0.5 * self.r_port.recip())
+    }
 }
 
 // ================================================================
@@ -223,10 +237,13 @@ pub enum RectifierType {
 }
 
 pub struct PowerSupply {
+    pub a: f64,
+    pub b: f64,
+
     /// Nominal (no-load) supply voltage (V)
     pub nominal_voltage: f64,
 
-    /// Total supply output impedance (Ohm): rectifier + transformer + ESR
+    /// Total supply output impedance (Ohm)
     pub impedance: f64,
 
     /// Filter capacitance (F) - determines sag recovery time constant
@@ -235,8 +252,7 @@ pub struct PowerSupply {
     /// Current cap voltage - tracks the RC charge/discharge state
     pub cap_voltage: f64,
 
-    /// Reciprocal of sample rate * capacitance (precomputed for efficiency)
-    /// This is dt/C where dt = 1/fs
+    /// dt/C where dt = 1/fs
     pub dt_over_c: f64,
 
     /// Rectifier type (affects static voltage drop model)
@@ -253,6 +269,8 @@ impl PowerSupply {
         sample_rate: f64
     ) -> Self {
         Self {
+            a: 0.0,
+            b: 0.0,
             nominal_voltage,
             impedance,
             filter_cap,
@@ -299,5 +317,39 @@ impl PowerSupply {
             RectifierType::SolidState => 1.4,
         };
         (self.nominal_voltage - static_drop).max(0.0)
+    }
+}
+
+impl WdfPort for PowerSupply {
+    #[inline(always)]
+    fn port_resistance(&self) -> f64 {
+        self.impedance
+    }
+
+    #[inline(always)]
+    fn reflected(&mut self) -> f64 {
+        let i_draw = (self.a - self.b) * (0.5 * self.impedance.recip());
+        let vs = self.tick(i_draw.max(0.0));
+        self.b = 2.0 * vs - self.a;
+        self.b
+    }
+
+    #[inline(always)]
+    fn set_incident(&mut self, a_parent: f64) {
+        self.a = a_parent;
+    }
+
+    #[inline(always)]
+    fn update(&mut self) {}
+
+    
+    #[inline(always)]
+    fn voltage(&self) -> f64 {
+        (self.a + self.b) * 0.5
+    }
+
+    #[inline(always)]
+    fn current(&self) -> f64 {
+        (self.a - self.b) * (0.5 * self.impedance.recip())
     }
 }

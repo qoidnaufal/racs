@@ -274,56 +274,50 @@ impl<C: WdfPort> WdfPort for SelectorSwitch<C> {
 }
 
 // ================================================================
-// R-type Adaptor
+// Root R-type Adaptor
 // ================================================================
 
-pub struct RTypeAdaptor<const LEN: usize, const NP: usize> {
-    /// this adaptor's port resistance
-    pub r: f64,
-    pub a: f64,
-    pub b: f64,
-    /// a to be sent to the children
+pub struct RootRTypeAdaptor<const LEN: usize, const NP: usize> {
     pub a_children: VecF<NP>,
-    /// cached b received from children
     pub b_children: VecF<NP>,
-    /// scattering matrix
     pub s: Matrix<LEN, NP>,
 }
 
-impl<const LEN: usize, const NP: usize> RTypeAdaptor<LEN, NP> {
-    #[inline(always)]
-    pub fn new(mut r_ports: VecF<NP>, y: Matrix<LEN, NP>) -> Self {
-        if r_ports[0] == 0.0 {
-            r_ports[0] = adapted_root_resistance(&r_ports, &y)
-        }
-
-        let s = build_scattering_matrix(&r_ports, &y);
-
+impl<const LEN: usize, const NP: usize> RootRTypeAdaptor<LEN, NP> {
+    pub fn new(r_ports: &VecF<NP>, y: Matrix<LEN, NP>) -> Self {
         Self {
-            r: r_ports[0],
-            a: 0.0,
-            b: 0.0,
             a_children: vecf!(),
             b_children: vecf!(),
-            s,
+            s: build_scattering_matrix(r_ports, &y),
         }
     }
 
     #[inline(always)]
     pub fn set_child_b(&mut self, i: usize, b_child: f64) {
-        self.b_children[i + 1] = b_child;
+        self.b_children[i] = b_child;
     }
 
     #[inline(always)]
     pub fn scatter(&mut self) {
-        self.b_children[0] = self.a;
         self.a_children = self.s * self.b_children;
-        self.b = self.a_children[0];
+    }
+
+    #[inline(always)]
+    pub fn scatter_with_i_offset(&mut self, i0: VecF<NP>) {
+        self.a_children.iter_mut()
+            .zip(self.s.rows())
+            .zip(&i0)
+            .for_each(|((a, row), i)| {
+                let dot = row.iter().zip(&self.b_children)
+                    .map(|(s, b)| s * b).sum::<f64>();
+                *a = dot + i
+            });
+        // self.a_children = self.s * self.b_children;
     }
 
     #[inline(always)]
     pub fn child_a(&self, i: usize) -> f64 {
-        self.a_children[i + 1]
+        self.a_children[i]
     }
 
     #[inline(always)]
@@ -331,66 +325,22 @@ impl<const LEN: usize, const NP: usize> RTypeAdaptor<LEN, NP> {
         self.b_children[i]
     }
 
-    /// Recompute scattering matrix when circuit parameters change (e.g. pot sweep).
     #[inline(always)]
-    pub fn update_admittance(&mut self, mut r_ports: VecF<NP>, y: Matrix<LEN, NP>) {
-        if r_ports[0] == 0.0 {
-            r_ports[0] = adapted_root_resistance(&r_ports, &y)
-        }
-        self.s = build_scattering_matrix(&r_ports, &y);
-        self.r = r_ports[0];
+    pub fn update_admittance(&mut self, r_ports: &VecF<NP>, y: Matrix<LEN, NP>) {
+        self.s = build_scattering_matrix(r_ports, &y);
     }
 }
 
-impl<const LEN: usize, const NP: usize> WdfPort for RTypeAdaptor<LEN, NP> {
-    #[inline(always)]
-    fn port_resistance(&self) -> f64 {
-        self.r
-    }
-
-    #[inline(always)]
-    fn reflected(&mut self) -> f64 {
-        self.b_children[0] = self.a;
-        self.b = self.s[0..NP].iter()
-            .zip(&self.b_children)
-            .map(|(s, a)| s * a)
-            .sum();
-        self.b
-    }
-
-    #[inline(always)]
-    fn set_incident(&mut self, a_parent: f64) {
-        self.a = a_parent;
-        self.b_children[0] = a_parent;
-        for i in 0..NP {
-            self.a_children[i] = (0..NP)
-                .map(|j| self.s[i * NP + j] * self.b_children[j])
-                .sum();
-        }
-        self.b = self.a_children[0];
-    }
-
-    #[inline(always)]
-    /// do this manually
-    fn update(&mut self) {}
-
-    #[inline(always)]
-    fn voltage(&self) -> f64 {
-        (self.a + self.b) * 0.5
-    }
-
-    #[inline(always)]
-    fn current(&self) -> f64 {
-        (self.a - self.b) / (2.0 * self.r)
-    }
-}
+// ================================================================
+// Helper: scattering matrix
+// ================================================================
 
 /// S = (I + R·Y)⁻¹ · (I - R·Y)
 /// A = I + R·Y,
 /// B = I - R·Y
 #[inline(always)]
 fn build_scattering_matrix<const LEN: usize, const NP: usize>(
-    port_r: &VecF<NP>,
+    r_ports: &VecF<NP>,
     y: &Matrix<LEN, NP>,
 ) -> Matrix<LEN, NP> {
     let mut a_mat = mat!();
@@ -398,101 +348,18 @@ fn build_scattering_matrix<const LEN: usize, const NP: usize>(
 
     for i in 0..NP {
         for j in 0..NP {
-            let ry = port_r[i] * y[i * NP + j];
+            let ry = y[i * NP + j] * r_ports[i];
             a_mat[i * NP + j] = if i == j { 1.0 + ry } else { ry };
             b_mat[i * NP + j] = if i == j { 1.0 - ry } else { -ry };
         }
     }
 
-    mat_solve_columns(a_mat, b_mat)
+    solve(a_mat, b_mat)
 }
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
-fn adapted_root_resistance<const LEN: usize, const NP: usize>(
-    port_r: &VecF<NP>,
-    y: &Matrix<LEN, NP>,
-) -> f64 {
-    let y00 = y[0];
-    if NP == 1 { return 1.0 / y00.max(1e-15); }
-
-    let mut ysub: Matrix<LEN, NP>= mat!();
-    for i in 0..(NP-1) {
-        unsafe {
-            let y_p = y.data.as_ptr().add((i + 1) * NP + 1);
-            let ysub_p = ysub.data.as_mut_ptr().add(i * NP);
-            core::ptr::copy_nonoverlapping(y_p, ysub_p, NP - 1);
-        }
-        ysub[i * NP + i] += 1.0 / port_r[i+1].max(1e-15);
-    }
-
-    let mut y01: VecF<NP> = vecf!();
-    let y_p = y.data.as_ptr();
-    let y01_p = y01.data.as_mut_ptr();
-    unsafe { core::ptr::copy_nonoverlapping(y_p.add(1), y01_p, NP - 1) }
-
-    let x = mat_vec_solve(&ysub, &y01);
-
-    let mut correction = 0.0;
-    unsafe {
-        let mut j = 0;
-        let mut acc0 = vdupq_n_f64(0.0);
-        let mut acc1 = vdupq_n_f64(0.0);
-        while j + 4 <= NP - 1 {
-            let y01_v = vld1q_f64_x2(y01.data.as_ptr().add(j));
-            let x_v = vld1q_f64_x2(x.data.as_ptr().add(j));
-            acc0 = vfmaq_f64(acc0, y01_v.0, x_v.0);
-            acc1 = vfmaq_f64(acc1, y01_v.1, x_v.1);
-            j += 4;
-        }
-        let acc = vaddq_f64(acc0, acc1);
-        correction += vaddvq_f64(acc);
-        while j < NP - 1 {
-            correction += y01[j] * x[j];
-            j += 1;
-        }
-    }
-
-    let y_in = y00 - correction;
-    1.0 / y_in.max(1e-15)
-}
-
-#[inline(always)]
-#[cfg(not(target_feature = "neon"))]
-fn adapted_root_resistance<const LEN: usize, const NP: usize>(
-    port_r: &VecF<NP>,
-    y: &Matrix<LEN, NP>,
-) -> f64 {
-    let y00 = y[0];
-    if NP == 1 { return 1.0 / y00.max(1e-15); }
-
-    let mut ysub: Matrix<LEN, NP>= mat!();
-    for i in 0..(NP-1) {
-        unsafe {
-            let y_p = y.data.as_ptr().add((i + 1) * NP + 1);
-            let ysub_p = ysub.data.as_mut_ptr().add(i * NP);
-            core::ptr::copy_nonoverlapping(y_p, ysub_p, NP - 1);
-        }
-        ysub[i * NP + i] += 1.0 / port_r[i+1].max(1e-15);
-    }
-
-    let mut y01: VecF<NP> = vecf!();
-    let y_p = y.data.as_ptr();
-    let y01_p = y01.data.as_mut_ptr();
-    unsafe { core::ptr::copy_nonoverlapping(y_p.add(1), y01_p, NP - 1) }
-
-    let x = mat_vec_solve(&ysub, &y01);
-
-    let mut correction = 0.0;
-    for j in 0..(NP-1) { correction += y01[j] * x[j]; }
-
-    let y_in = y00 - correction;
-    1.0 / y_in.max(1e-15)
-}
-
-#[inline(always)]
-#[cfg(target_feature = "neon")]
-fn mat_solve_columns<const LEN: usize, const NP: usize>(
+fn solve<const LEN: usize, const NP: usize>(
     mut a: Matrix<LEN, NP>,
     mut b: Matrix<LEN, NP>,
 ) -> Matrix<LEN, NP> {
@@ -501,7 +368,7 @@ fn mat_solve_columns<const LEN: usize, const NP: usize>(
 
         let mut max_row = col;
         let mut max_val = a[col_offset + col].abs();
-        for row in (col+1)..NP {
+        for row in col + 1..NP {
             let v = a[row * NP + col].abs();
             if v > max_val {
                 max_val = v;
@@ -596,7 +463,7 @@ fn mat_solve_columns<const LEN: usize, const NP: usize>(
 
 #[inline(always)]
 #[cfg(not(target_feature = "neon"))]
-fn mat_solve_columns<const LEN: usize, const NP: usize>(
+fn solve<const LEN: usize, const NP: usize>(
     mut a: Matrix<LEN, NP>,
     mut b: Matrix<LEN, NP>,
 ) -> Matrix<LEN, NP> {
@@ -642,6 +509,208 @@ fn mat_solve_columns<const LEN: usize, const NP: usize>(
     b
 }
 
+// ================================================================
+// R-type Adaptor
+// ================================================================
+
+pub struct RTypeAdaptor<const LEN: usize, const NP: usize> {
+    /// this adaptor's port resistance
+    pub r: f64,
+    pub a: f64,
+    pub b: f64,
+    /// a to be sent to the children
+    pub a_children: VecF<NP>,
+    /// cached b received from children
+    pub b_children: VecF<NP>,
+    /// scattering matrix
+    pub s: Matrix<LEN, NP>,
+}
+
+impl<const LEN: usize, const NP: usize> RTypeAdaptor<LEN, NP> {
+    #[inline(always)]
+    /// if you use adapted port, put in r_ports[0]
+    pub fn new(mut r_ports: VecF<NP>, y: Matrix<LEN, NP>) -> Self {
+        if r_ports[0] == 0.0 {
+            r_ports[0] = adapted_root_resistance(&r_ports, &y)
+        }
+
+        let s = build_scattering_matrix(&r_ports, &y);
+
+        Self {
+            r: r_ports[0],
+            a: 0.0,
+            b: 0.0,
+            a_children: vecf!(),
+            b_children: vecf!(),
+            s,
+        }
+    }
+
+    #[inline(always)]
+    pub fn set_child_b(&mut self, i: usize, b_child: f64) {
+        self.b_children[i] = b_child;
+    }
+
+    #[inline(always)]
+    /// use this when r-type adaptor is at the top of the tree.
+    /// eg: has triode as it's root
+    pub fn scatter(&mut self) {
+        self.a_children = self.s * self.b_children;
+        // self.b_children[0] = self.a;
+        // self.a_children = self.s * self.b_children;
+        // self.b = self.a_children[0];
+    }
+
+    #[inline(always)]
+    pub fn child_a(&self, i: usize) -> f64 {
+        self.a_children[i]
+    }
+
+    #[inline(always)]
+    pub fn child_b(&self, i: usize) -> f64 {
+        self.b_children[i]
+    }
+
+    #[inline(always)]
+    pub fn update_admittance(&mut self, mut r_ports: VecF<NP>, y: Matrix<LEN, NP>) {
+        if r_ports[0] == 0.0 {
+            r_ports[0] = adapted_root_resistance(&r_ports, &y)
+        }
+        self.s = build_scattering_matrix(&r_ports, &y);
+        self.r = r_ports[0];
+    }
+}
+
+impl<const LEN: usize, const NP: usize> WdfPort for RTypeAdaptor<LEN, NP> {
+    #[inline(always)]
+    fn port_resistance(&self) -> f64 {
+        self.r
+    }
+
+    #[inline(always)]
+    fn reflected(&mut self) -> f64 {
+        self.b_children[0] = self.a;
+        self.b = self.s[0..NP].iter()
+            .zip(&self.b_children)
+            .map(|(s, a)| s * a)
+            .sum();
+        self.b
+    }
+
+    #[inline(always)]
+    fn set_incident(&mut self, a_parent: f64) {
+        self.a = a_parent;
+        self.b_children[0] = a_parent;
+        for i in 0..NP {
+            self.a_children[i] = (0..NP)
+                .map(|j| self.s[i * NP + j] * self.b_children[j])
+                .sum();
+        }
+        self.b = self.a_children[0];
+    }
+
+    #[inline(always)]
+    /// do this manually
+    fn update(&mut self) {}
+
+    #[inline(always)]
+    fn voltage(&self) -> f64 {
+        (self.a + self.b) * 0.5
+    }
+
+    #[inline(always)]
+    fn current(&self) -> f64 {
+        (self.a - self.b) / (2.0 * self.r)
+    }
+}
+
+// ================================================================
+// Helper: adapted r_port
+// ================================================================
+
+#[inline(always)]
+#[cfg(target_feature = "neon")]
+fn adapted_root_resistance<const LEN: usize, const NP: usize>(
+    r_ports: &VecF<NP>,
+    y: &Matrix<LEN, NP>,
+) -> f64 {
+    let y00 = y[0];
+    if NP == 1 { return 1.0 / y00.max(1e-15); }
+
+    let mut ysub: Matrix<LEN, NP>= mat!();
+    for i in 0..(NP-1) {
+        unsafe {
+            let y_p = y.data.as_ptr().add((i + 1) * NP + 1);
+            let ysub_p = ysub.data.as_mut_ptr().add(i * NP);
+            core::ptr::copy_nonoverlapping(y_p, ysub_p, NP - 1);
+        }
+        ysub[i * NP + i] += 1.0 / r_ports[i+1].max(1e-15);
+    }
+
+    let mut first_row: VecF<NP> = vecf!();
+    let y_p = y.data.as_ptr();
+    let fr_p = first_row.data.as_mut_ptr();
+    unsafe { core::ptr::copy_nonoverlapping(y_p.add(1), fr_p, NP - 1) }
+
+    let x = mat_vec_solve(&ysub, &first_row);
+
+    let mut correction = 0.0;
+    unsafe {
+        let mut j = 0;
+        let mut acc0 = vdupq_n_f64(0.0);
+        let mut acc1 = vdupq_n_f64(0.0);
+        while j + 4 <= NP - 1 {
+            let fc_v = vld1q_f64_x2(first_row.data.as_ptr().add(j));
+            let x_v = vld1q_f64_x2(x.data.as_ptr().add(j));
+            acc0 = vfmaq_f64(acc0, fc_v.0, x_v.0);
+            acc1 = vfmaq_f64(acc1, fc_v.1, x_v.1);
+            j += 4;
+        }
+        let acc = vaddq_f64(acc0, acc1);
+        correction += vaddvq_f64(acc);
+        while j < NP - 1 {
+            correction += first_row[j] * x[j];
+            j += 1;
+        }
+    }
+
+    let y_in = y00 - correction;
+    1.0 / y_in.max(1e-15)
+}
+
+#[inline(always)]
+#[cfg(not(target_feature = "neon"))]
+fn adapted_root_resistance2<const LEN: usize, const NP: usize>(
+    r_ports: &VecF<NP>,
+    y: &Matrix<LEN, NP>,
+) -> f64 {
+    let y00 = y[0];
+    if NP == 1 { return 1.0 / y00.max(1e-15); }
+
+    let mut ysub: Matrix<LEN, NP>= mat!();
+    for i in 0..NP - 1 {
+        unsafe {
+            let y_p = y.data.as_ptr().add((i + 1) * NP + 1);
+            let ysub_p = ysub.data.as_mut_ptr().add(i * NP);
+            core::ptr::copy_nonoverlapping(y_p, ysub_p, NP - 1);
+        }
+        ysub[i * NP + i] += 1.0 / r_ports[i + 1].max(1e-15);
+    }
+
+    let mut y01: VecF<NP> = vecf!();
+    let y_p = y.data.as_ptr();
+    let y01_p = y01.data.as_mut_ptr();
+    unsafe { core::ptr::copy_nonoverlapping(y_p.add(1), y01_p, NP - 1) }
+
+    let x = mat_vec_solve(&ysub, &y01);
+
+    let mut correction = 0.0;
+    for j in 0..NP - 1 { correction += y01[j] * x[j]; }
+
+    let y_in = y00 - correction;
+    1.0 / y_in.max(1e-15)
+}
+
 #[inline(always)]
 #[cfg(target_feature = "neon")]
 fn mat_vec_solve<const LEN: usize, const NP: usize>(
@@ -651,70 +720,73 @@ fn mat_vec_solve<const LEN: usize, const NP: usize>(
     let mut aug: Matrix<LEN, NP> = *a;
     let mut rhs = *b;
 
-    for col in 0..NP {
-        let col_offset = col * NP;
-        let mut max_row = col;
-        let mut max_val = aug[col_offset + col].abs();
-        for row in col + 1..NP {
-            let v = aug[row * NP + col].abs();
+    for i in 0..NP {
+        let i_offset = i * NP;
+        let mut max_row = i;
+        let mut max_val = aug[i_offset + i].abs();
+        for j in i + 1..NP {
+            let v = aug[j * NP + i].abs();
             if v > max_val {
                 max_val = v;
-                max_row = row;
+                max_row = j;
             }
         }
 
-        if max_row != col {
+        if max_row != i {
             let max_offset = max_row * NP;
-            let col_p = aug[col_offset..col_offset + NP].as_mut_ptr();
+            let col_p = aug[i_offset..i_offset + NP].as_mut_ptr();
             let max_p = aug[max_offset..max_offset + NP].as_mut_ptr();
             unsafe { core::ptr::swap_nonoverlapping(col_p, max_p, NP) }
-            rhs.swap(col, max_row);
+            rhs.swap(i, max_row);
         }
 
-        let inv = 1.0 / aug[col_offset + col];
-        let aug_col_p = aug[col_offset..col_offset + NP].as_mut_ptr();
+        let inv = 1.0 / aug[i_offset + i];
+        rhs[i] *= inv;
+        let rhs_i = rhs[i];
 
-        let mut j = 0;
-        while j + 4 <= NP {
+        let aug_col_p = aug[i_offset..i_offset + NP].as_mut_ptr();
+        let mut k = 0;
+        while k + 4 <= NP {
             unsafe {
-                let aug_col_v = vld1q_f64_x2(aug_col_p.add(j));
-                vst1q_f64_x2(aug_col_p.add(j), float64x2x2_t(
+                let aug_col_v = vld1q_f64_x2(aug_col_p.add(k));
+                vst1q_f64_x2(aug_col_p.add(k), float64x2x2_t(
                     vmulq_n_f64(aug_col_v.0, inv),
                     vmulq_n_f64(aug_col_v.1, inv)
                 ));
             }
-            j += 4;
+            k += 4;
         }
-        while j < NP {
-            aug[col_offset + j] *= inv;
-            j += 1;
+        while k < NP {
+            aug[i_offset + k] *= inv;
+            k += 1;
         }
-        rhs[col] *= inv;
 
-        for row in 0..NP {
-            if row == col { continue; }
-            let row_offset = row * NP;
-            let factor = aug[row_offset + col];
+        for j in 0..NP {
+            if j == i { continue; }
+
+            let j_offset = j * NP;
+            let factor = aug[j_offset + i];
             let factor_v = unsafe { vdupq_n_f64(-factor) };
-            let aug_row_p = aug[row_offset..row_offset + NP].as_mut_ptr();
-            let mut j = 0;
-            while j + 4 <= NP {
+            let aug_row_p = aug[j_offset..j_offset + NP].as_mut_ptr();
+
+            let mut k = 0;
+            while k + 4 <= NP {
                 unsafe {
-                    let aug_row_v = vld1q_f64_x2(aug_row_p.add(j));
-                    let aug_col_v = vld1q_f64_x2(aug_col_p.add(j));
-                    vst1q_f64_x2(aug_row_p.add(j), float64x2x2_t(
+                    let aug_row_v = vld1q_f64_x2(aug_row_p.add(k));
+                    let aug_col_v = vld1q_f64_x2(aug_col_p.add(k));
+                    vst1q_f64_x2(aug_row_p.add(k), float64x2x2_t(
                         vfmaq_f64(aug_row_v.0, factor_v, aug_col_v.0),
                         vfmaq_f64(aug_row_v.1, factor_v, aug_col_v.1)
                     ));
                 }
-                j += 4;
+                k += 4;
             }
-            while j < NP {
-                aug[row_offset + j] -= factor * aug[col_offset + j];
-                j += 1;
+            while k < NP {
+                aug[j_offset + k] -= factor * aug[i_offset + k];
+                k += 1;
             }
 
-            rhs[row] -= factor * rhs[col];
+            rhs[j] -= factor * rhs_i;
         }
     }
     rhs
@@ -729,41 +801,43 @@ fn mat_vec_solve<const LEN: usize, const NP: usize>(
     let mut aug: Matrix<LEN, NP> = *a;
     let mut rhs = *b;
 
-    for col in 0..NP {
-        let col_offset = col * NP;
+    for i in 0..NP {
+        let i_offset = i * NP;
 
-        let mut max_row = col;
-        let mut max_val = aug[col_offset + col].abs();
-        for row in (col + 1)..NP {
-            let v = aug[row * NP + col].abs();
+        let mut max_row = i;
+        let mut max_val = aug[i_offset + i].abs();
+        for j in i + 1..NP {
+            let v = aug[j * NP + i].abs();
             if v > max_val {
                 max_val = v;
-                max_row = row;
+                max_row = j;
             }
         }
 
-        if max_row != col {
+        if max_row != i {
             let max_offset = max_row * NP;
-            let col_p = aug[col_offset..col_offset + NP].as_mut_ptr();
+            let col_p = aug[i_offset..i_offset + NP].as_mut_ptr();
             let max_p = aug[max_offset..max_offset + NP].as_mut_ptr();
             unsafe { core::ptr::swap_nonoverlapping(col_p, max_p, NP) };
-            rhs.data.swap(col, max_row);
+            rhs.data.swap(i, max_row);
         }
 
-        let inv = 1.0 / aug[col_offset + col];
+        let inv = 1.0 / aug[i_offset + i];
         for j in 0..NP {
-            aug[col_offset + j] *= inv;
+            aug[i_offset + j] *= inv;
         }
-        rhs[col] *= inv;
+        rhs[i] *= inv;
+        let rhs_i = rhs[i];
 
-        for row in 0..NP {
-            if row == col { continue; }
-            let row_offset = row * NP;
-            let factor = aug[row_offset + col];
-            for j in 0..NP {
-                aug[row_offset + j] -= factor * aug[col_offset + j];
+        for j in 0..NP {
+            if j == i { continue; }
+
+            let j_offset = j * NP;
+            let factor = aug[j_offset + i];
+            for k in 0..NP {
+                aug[j_offset + k] -= factor * aug[i_offset + k];
             }
-            rhs[row] -= factor * rhs[col];
+            rhs[j] -= factor * rhs_i;
         }
     }
     rhs
