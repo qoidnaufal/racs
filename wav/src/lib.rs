@@ -193,7 +193,7 @@ pub fn process_wav_file(
     input_path: impl AsRef<Path>,
     output_path: impl AsRef<Path>,
     mut processor: impl FnMut(f64, f64) -> f64,
-) -> Result<(), WavError> {
+) -> Result<usize, WavError> {
     let input_file = File::open(input_path)?;
     let mut reader = BufReader::new(input_file);
  
@@ -205,6 +205,7 @@ pub fn process_wav_file(
  
     let bytes_per_sample = (header.bits_per_sample / 8) as usize;
     let num_samples = data_size as usize / bytes_per_sample;
+    let ns = (num_samples as f64).recip();
     let mut processed = vec![0u8; data_size as usize];
  
     for i in 0..num_samples {
@@ -212,7 +213,7 @@ pub fn process_wav_file(
         let sample_bytes = &raw_data[offset..offset + bytes_per_sample];
  
         let sample = decode_sample(sample_bytes, header.bits_per_sample)?;
-        let pct = i as f64 / num_samples as f64 * 100.;
+        let pct = i as f64 * ns * 100.;
         let result = processor(sample, pct);
         encode_sample(result, header.bits_per_sample, &mut processed[offset..offset + bytes_per_sample])?;
     }
@@ -225,13 +226,13 @@ pub fn process_wav_file(
     writer.write_all(&data_size.to_le_bytes())?;
     writer.write_all(&processed)?;
  
-    Ok(())
+    Ok(num_samples)
 }
 
 pub fn test_wav_file(
     input_path: impl AsRef<Path>,
     mut processor: impl FnMut(f64, f64),
-) -> Result<(), WavError> {
+) -> Result<usize, WavError> {
     let input_file = File::open(input_path)?;
     let mut reader = BufReader::new(input_file);
  
@@ -243,15 +244,16 @@ pub fn test_wav_file(
  
     let bytes_per_sample = (header.bits_per_sample / 8) as usize;
     let num_samples = data_size as usize / bytes_per_sample;
+    let ns = (num_samples as f64).recip();
  
     for i in 0..num_samples {
         let offset = i * bytes_per_sample;
         let sample_bytes = &raw_data[offset..offset + bytes_per_sample];
  
         let sample = decode_sample(sample_bytes, header.bits_per_sample)?;
-        let pct = i as f64 / num_samples as f64 * 100.;
+        let pct = i as f64 * ns * 100.;
         processor(sample, pct);
     }
  
-    Ok(())
+    Ok(num_samples)
 }

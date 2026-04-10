@@ -1,4 +1,4 @@
-use mna::block::OversamplingMode;
+use oversampling::*;
 
 use crate::stage1::{
     v1a::V1AStage,
@@ -37,6 +37,8 @@ pub struct Mark2CP {
     pub bright_lead: bool,
     pub lead_master: bool,
     pub deep: bool,
+
+    pub oversampler: FixedOversampler,
 }
 
 impl Mark2CP {
@@ -58,32 +60,33 @@ impl Mark2CP {
             bright_lead: true,
             lead_master: false,
             deep: true,
+            oversampler: FixedOversampler::new(OversamplingMode::X4)
         }
     }
 
-    // pub fn set_sample_rate(&mut self, sample_rate: f64) {
-    //     self.v1a.set_sample_rate(sample_rate);
-    //     self.pre_eq.set_sample_rate(sample_rate);
-    //     self.v1b.set_sample_rate(sample_rate);
-    //     self.rhythm.set_sample_rate(sample_rate);
-    //     self.v3b.set_sample_rate(sample_rate);
-    //     self.v4a.set_sample_rate(sample_rate);
-    //     self.mixer.set_sample_rate(sample_rate);
-    //     self.v2b.set_sample_rate(sample_rate);
-    //     self.post_eq.set_sample_rate(sample_rate);
-    // }
-
-    pub fn set_oversampling(&mut self, mode: OversamplingMode, sample_rate: f64) {
-        self.v1a.set_oversampling(mode, sample_rate);
-        self.pre_eq.set_oversampling(mode, sample_rate);
-        self.v1b.set_oversampling(mode, sample_rate);
-        // self.rhythm.set_oversampling(mode, sample_rate);
-        self.v3b.set_oversampling(mode, sample_rate);
-        self.v4a.set_oversampling(mode, sample_rate);
-        self.mixer.set_oversampling(mode, sample_rate);
-        self.v2b.set_oversampling(mode, sample_rate);
-        self.post_eq.set_oversampling(mode, sample_rate);
+    pub fn set_sample_rate(&mut self, sample_rate: f64, mode: OversamplingMode) {
+        let factor = mode.factor_f();
+        self.v1a.set_sample_rate(sample_rate, factor);
+        self.pre_eq.set_sample_rate(sample_rate, factor);
+        self.v1b.set_sample_rate(sample_rate, factor);
+        // self.rhythm.set_sample_rate(sample_rate, factor);
+        self.v3b.set_sample_rate(sample_rate, factor);
+        self.v4a.set_sample_rate(sample_rate, factor);
+        self.mixer.set_sample_rate(sample_rate, factor);
+        self.v2b.set_sample_rate(sample_rate, factor);
+        self.post_eq.set_sample_rate(sample_rate, factor);
     }
+
+    // pub fn set_oversampling(&mut self, mode: OversamplingMode, sample_rate: f64) {
+    //     self.v1a.set_oversampling(mode, sample_rate);
+    //     self.pre_eq.set_oversampling(mode, sample_rate);
+    //     self.v1b.set_oversampling(mode, sample_rate);
+    //     self.v3b.set_oversampling(mode, sample_rate);
+    //     self.v4a.set_oversampling(mode, sample_rate);
+    //     self.mixer.set_oversampling(mode, sample_rate);
+    //     self.v2b.set_oversampling(mode, sample_rate);
+    //     self.post_eq.set_oversampling(mode, sample_rate);
+    // }
 
     pub fn set_volume(&mut self, val: f64) {
         self.pre_eq.block.set_volume1(val);
@@ -182,17 +185,19 @@ impl Mark2CP {
         self.post_eq.set_dirty();
     }
 
-    pub fn process(&mut self, input: f64) -> f64 {
-        let input = self.v1a.process(input);
-        let input = self.pre_eq.process(input);
-        let v1b_out = self.v1b.process(input);
-        let input = self.v3b.process(v1b_out);
-        let v4a_out = self.v4a.process(input);
-        let rtm_out = self.v3b.mna.x[8];
-        let input = self.mixer.process(rtm_out + v4a_out);
-        let output = self.v2b.process(input);
-        let output = self.post_eq.process(output);
-        output
+    pub fn process(&mut self, v_in: f64) -> f64 {
+        self.oversampler.process(v_in, |input| {
+            let input = self.v1a.process(input);
+            let input = self.pre_eq.process(input);
+            let v1b_out = self.v1b.process(input);
+            let input = self.v3b.process(v1b_out);
+            let v4a_out = self.v4a.process(input);
+            let rtm_out = self.v3b.mna.x[8];
+            let input = self.mixer.process(rtm_out + v4a_out);
+            let output = self.v2b.process(input);
+            let output = self.post_eq.process(output);
+            output
+        })
     }
 
     #[cfg(feature = "stats")]

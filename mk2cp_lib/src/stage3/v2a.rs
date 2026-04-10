@@ -21,7 +21,7 @@ const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-math::create_vec!(VecF4 => [f64; 4]);
+math::create_vec!(CapZState => [f64; 1]);
 mna::sub_circuit!(MixerStage, V2A, 9, 2);
 
 pub struct V2A {
@@ -38,7 +38,7 @@ pub struct V2A {
 
     pub c9: f64,
 
-    pub cap_z_state: VecF4,
+    pub cap_z_state: CapZState,
     pub triode: TriodeModel,
 }
 const R_LEAD_MASTER: f64 = 250e3;
@@ -90,6 +90,10 @@ impl Block<NS, VS, M, LEN> for V2A {
         mna.stamp_resistor_linear(V_N024, GND, self.r_switch);
 
         mna.stamp_capacitor_a(V_N021, V_P001, self.c9);
+
+        // mna.stamp_capacitor_a(V_N002, V_N036, Triode::CGK);
+        // mna.stamp_capacitor_a(V_N021, V_N002, Triode::CAG);
+        // mna.stamp_capacitor_a(V_N021, V_N036, Triode::CAK);
     }
 
     fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
@@ -97,9 +101,9 @@ impl Block<NS, VS, M, LEN> for V2A {
         mna.stamp_voltage_source_b(1, VC);
 
         mna.stamp_capacitor_b(V_N021, V_P001, self.cap_z_state[0]);
-        mna.stamp_capacitor_b(V_N002, V_N036, self.cap_z_state[1]); // cgk
-        mna.stamp_capacitor_b(V_N021, V_N002, self.cap_z_state[2]); // cag
-        mna.stamp_capacitor_b(V_N021, V_N036, self.cap_z_state[3]); // cak
+        // mna.stamp_capacitor_b(V_N002, V_N036, self.cap_z_state[1]); // cgk
+        // mna.stamp_capacitor_b(V_N021, V_N002, self.cap_z_state[2]); // cag
+        // mna.stamp_capacitor_b(V_N021, V_N036, self.cap_z_state[3]); // cak
     }
 
     fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
@@ -123,9 +127,9 @@ impl Block<NS, VS, M, LEN> for V2A {
         mna.solve(self, v_in);
 
         mna.update_capacitor_state(mna.x[V_N021], mna.x[V_P001], self.c9, &mut self.cap_z_state[0]);
-        mna.update_capacitor_state(mna.x[V_N002], mna.x[V_N036], Triode::CGK, &mut self.cap_z_state[1]);
-        mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N002], Triode::CAG, &mut self.cap_z_state[2]);
-        mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N036], Triode::CAK, &mut self.cap_z_state[3]);
+        // mna.update_capacitor_state(mna.x[V_N002], mna.x[V_N036], Triode::CGK, &mut self.cap_z_state[1]);
+        // mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N002], Triode::CAG, &mut self.cap_z_state[2]);
+        // mna.update_capacitor_state(mna.x[V_N021], mna.x[V_N036], Triode::CAK, &mut self.cap_z_state[3]);
 
         mna.x[V_N023]
     }

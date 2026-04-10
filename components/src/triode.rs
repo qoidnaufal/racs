@@ -73,12 +73,24 @@ pub const EHX: Triode = Triode {
     ig0: 3.917e-8,
 };
 
+pub const KOREN: Triode = Triode {
+    g: 0.0,
+    mu: 0.0,
+    y: 0.0,
+    c: 0.0,
+    gg: 0.0,
+    e: 0.0,
+    cg: 0.0,
+    ig0: 0.0,
+};
+
 #[derive(Default, Clone, Copy)]
 pub enum TriodeModel {
     #[default]
     Rsd1,
     Rsd2,
-    Ehx
+    Ehx,
+    Koren,
 }
 
 impl TriodeModel {
@@ -88,6 +100,17 @@ impl TriodeModel {
             TriodeModel::Rsd1 => &RSD1,
             TriodeModel::Rsd2 => &RSD2,
             TriodeModel::Ehx => &EHX,
+            TriodeModel::Koren => &KOREN,
+        }
+    }
+
+    #[inline(always)]
+    fn calc(self, v_p: f64, v_g: f64) -> State {
+        match self {
+            TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
+            TriodeModel::Rsd2 => RSD2.calc(v_p, v_g),
+            TriodeModel::Ehx => EHX.calc(v_p, v_g),
+            TriodeModel::Koren => Triode::koren(v_p, v_g),
         }
     }
 }
@@ -150,7 +173,7 @@ impl Triode {
 
     #[inline(always)]
     pub fn calculate(v_p: f64, v_g: f64, model: TriodeModel) -> State {
-        model.params().calc(v_p, v_g)
+        model.calc(v_p, v_g)
     }
 
     #[inline(always)]
@@ -205,7 +228,40 @@ impl Triode {
 
         State { ig, ip, g_grid, g_plate, g_m }
     }
+}
 
+/// `ln(1 + exp(x))` -> clamped to avoid overflow / underflow
+#[inline(always)]
+fn softplus(x: f64) -> f64 {
+    if x > 50.0 {
+    // if x > 20.0 {
+        x
+    } else if x < -50.0 {
+    // } else if x < -20.0 {
+        1e-12
+        // 0.0
+    } else {
+        x.exp().ln_1p()
+    }
+}
+
+/// `σ(x) = exp(x) / (1 + exp(x))` -> clamped for efficiency
+#[inline(always)]
+fn sigmoid(x: f64) -> f64 {
+    if x > 50.0 {
+    // if x > 20.0 {
+        1.0
+    } else if x < -50.0 {
+    // } else if x < -20.0 {
+        1e-12
+        // 0.0
+    } else {
+        let e = x.exp();
+        e / (1.0 + e)
+    }
+}
+
+impl Triode {
     #[inline(always)]
     pub fn solve_newton_raphson(
         b: &[f64; 6],
@@ -314,47 +370,255 @@ impl Triode {
     }
 }
 
-/// `ln(1 + exp(x))` -> clamped to avoid overflow / underflow
-#[inline(always)]
-fn softplus(x: f64) -> f64 {
-    if x > 50.0 {
-    // if x > 20.0 {
-        x
-    } else if x < -50.0 {
-    // } else if x < -20.0 {
-        1e-12
-        // 0.0
-    } else {
-        x.exp().ln_1p()
-    }
+// let dik_d_veff_arg = if ln1p_exp > 1e-12
+//     { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
+//     else { 1e-12 };
+
+// let g_plate = (dik_d_veff_arg * self.c / self.mu).max(1e-12);
+
+// let dig_dvg = if ln1p_exp_g > 1e-12
+//     { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
+//     else { 1e-12 };
+
+// let dik_d_veff_arg = self.g * self.y * (v_eff / ln1p_exp.max(1e-12)) * sigma_k;
+// let g_plate = dik_d_veff_arg * self.c / self.mu;
+// let dig_dvg = self.gg * self.e * (vg_eff / ln1p_exp_g.max(1e-12)) * sigma_g;
+
+use core::arch::aarch64::*;
+
+// #[derive(Clone)]
+pub struct SimdState {
+    pub ig: [f64; 4],
+    pub ip: [f64; 4],
+    pub g_grid: [f64; 4],
+    pub g_plate: [f64; 4],
+    pub g_m: [f64; 4],
 }
 
-/// `σ(x) = exp(x) / (1 + exp(x))` -> clamped for efficiency
-#[inline(always)]
-fn sigmoid(x: f64) -> f64 {
-    if x > 50.0 {
-    // if x > 20.0 {
-        1.0
-    } else if x < -50.0 {
-    // } else if x < -20.0 {
-        1e-12
-        // 0.0
-    } else {
-        let e = x.exp();
-        e / (1.0 + e)
+const MU: f64 = 96.20;
+const MU_RECIP: f64 = MU.recip();
+const EX: f64 = 1.437;
+const KG1: f64 = 613.4;
+const KP: f64 = 740.3;
+const KVB: f64 = 1672.0;
+const RGI: f64 = 2000.0;
+const EXP_LIMIT: f64 = 80.0;
+
+impl Triode {
+    #[inline(always)]
+    pub fn koren_simd(v_p: [f64; 4], v_g: [f64; 4]) -> SimdState {
+        let v_p_vec = unsafe { vld1q_f64_x2(v_p.as_ptr()) };
+        let v_g_vec = unsafe { vld1q_f64_x2(v_g.as_ptr()) };
+
+        let mut state = SimdState {
+            ig: [0f64; 4],
+            ip: [0f64; 4],
+            g_grid: [0f64; 4],
+            g_plate: [0f64; 4],
+            g_m: [0f64; 4],
+        };
+
+        let guard = unsafe { vdupq_n_f64(1e-6) };
+        let v_p_safe = unsafe {
+            float64x2x2_t( vmaxnmq_f64(v_p_vec.0, guard),
+                vmaxnmq_f64(v_p_vec.1, guard)
+            )
+        };
+        let kvb = unsafe { vdupq_n_f64(KVB) };
+        let e1_den_sqrt = unsafe {
+            let v1 = vfmaq_f64(kvb, v_p_safe.0, v_p_safe.0);
+            let v2 = vfmaq_f64(kvb, v_p_safe.1, v_p_safe.1);
+            float64x2x2_t(vsqrtq_f64(v1), vsqrtq_f64(v2))
+        };
+        let e1_den = unsafe {
+            float64x2x2_t(
+                vdivq_f64(v_g_vec.0, e1_den_sqrt.0),
+                vdivq_f64(v_g_vec.1, e1_den_sqrt.1)
+            )
+        };
+        let mu_recip = unsafe { vdupq_n_f64(MU_RECIP) };
+        let kp = unsafe { vdupq_n_f64(KP) };
+        let e1_exp_arg = unsafe {
+            let sum1 = vaddq_f64(mu_recip, e1_den.0);
+            let sum2 = vaddq_f64(mu_recip, e1_den.1);
+            float64x2x2_t(vmulq_f64(kp, sum1), vmulq_f64(kp, sum2))
+        };
+
+        let e1_exp_arg = unsafe { core::mem::transmute::<_, [f64; 4]>(e1_exp_arg) };
+        let softplus = e1_exp_arg.map(|val| {
+            if val < EXP_LIMIT { val.exp().ln_1p() } else { val }
+        });
+
+        let softplus = unsafe {
+            float64x2x2_t(
+                vld1q_f64(softplus.as_ptr()),
+                vld1q_f64(softplus.as_ptr().add(2)),
+            )
+        };
+
+        let e1 = unsafe {
+            let mul1 = vmulq_f64(vdivq_f64(v_p_safe.0, kp), softplus.0);
+            let mul2 = vmulq_f64(vdivq_f64(v_p_safe.1, kp), softplus.1);
+            let zero = vdupq_n_f64(0.0);
+            let mask1 = vcgtq_f64(mul1, zero);
+            let mask2 = vcgtq_f64(mul2, zero);
+            float64x2x2_t(
+                vbslq_f64(mask1, mul1, zero),
+                vbslq_f64(mask2, mul2, zero),
+            )
+        };
+
+        let e1 = unsafe { core::mem::transmute::<_, [f64; 4]>(e1) };
+        state.ip.iter_mut().zip(&e1).for_each(|(ip, e1_val)| {
+            *ip = (EX * e1_val.ln()).exp() / KG1;
+        });
+
+        let e1_den_sqrt = unsafe { core::mem::transmute::<_, [f64; 4]>(e1_den_sqrt) };
+        let v_p_safe = unsafe { core::mem::transmute::<_, [f64; 4]>(v_p_safe) };
+
+        // for i in 0..4 {
+        //     if state.ip[i] > 1e-12 {
+        //         let exp_val = e1_exp_arg[i].exp();
+        //         let log_val = exp_val.ln_1p();
+        //         let common_term1 = exp_val / (1.0 + exp_val);
+
+        //         let pow3 = e1_den_sqrt[i] * e1_den_sqrt[i] * e1_den_sqrt[i];
+        //         let de1_dvp = KP.recip() * log_val - (v_p_safe[i] * v_g[i] * common_term1) / pow3;
+        //         let de1_dvg = (v_p_safe[i] / e1_den_sqrt[i]) * common_term1;
+        //         let common_term2 = EX * ((1.0 - EX) * e1[i].ln()).exp() / KG1;
+
+        //         state.g_plate[i] = common_term2 * de1_dvp;
+        //         state.g_m[i] = common_term2 * de1_dvg;
+        //     }
+
+        //     if v_g[i] > 0.6 {
+        //         state.ig[i] = (v_g[i] - 0.6) / RGI;
+        //         state.g_grid[i] = 1.0 / RGI;
+        //     }
+
+        //     state.g_plate[i] = state.g_plate[i].max(1e-12);
+        //     state.g_m[i] = state.g_m[i].max(1e-12);
+        //     state.g_grid[i] = state.g_grid[i].max(1e-12);
+        // }
+
+        let mut g_plate_arr = [1e-12f64; 4];
+        let mut g_m_arr = [1e-12f64; 4];
+
+        for i in 0..4 {
+            if state.ip[i] > 1e-12 {
+                let exp_val = e1_exp_arg[i].exp();
+                let log_val = exp_val.ln_1p();
+                let common_term1 = exp_val / (1.0 + exp_val);
+
+                let pow3 = e1_den_sqrt[i] * e1_den_sqrt[i] * e1_den_sqrt[i];
+                let de1_dvp = KP.recip() * log_val - (v_p_safe[i] * v_g[i] * common_term1) / pow3;
+                let de1_dvg = (v_p_safe[i] / e1_den_sqrt[i]) * common_term1;
+                let common_term2 = EX * ((1.0 - EX) * e1[i].ln()).exp() / KG1;
+
+                g_plate_arr[i] = common_term2 * de1_dvp;
+                g_m_arr[i] = common_term2 * de1_dvg;
+            }
+        }
+
+        let (ig_vec, g_grid_vec) = unsafe {
+            let threshold = vdupq_n_f64(0.6);
+            let rgi_recip = vdupq_n_f64(1.0 / RGI);
+            let min_val = vdupq_n_f64(1e-12);
+            let zero = vdupq_n_f64(0.0);
+
+            let mask0 = vcgtq_f64(v_g_vec.0, threshold);
+            let mask1 = vcgtq_f64(v_g_vec.1, threshold);
+
+            let ig0 = vbslq_f64(mask0, vmulq_f64(vsubq_f64(v_g_vec.0, threshold), rgi_recip), zero);
+            let ig1 = vbslq_f64(mask1, vmulq_f64(vsubq_f64(v_g_vec.1, threshold), rgi_recip), zero);
+
+            let gg0 = vbslq_f64(mask0, rgi_recip, min_val);
+            let gg1 = vbslq_f64(mask1, rgi_recip, min_val);
+
+            (float64x2x2_t(ig0, ig1), float64x2x2_t(gg0, gg1))
+        };
+
+        let (g_plate_vec, g_m_vec) = unsafe {
+            let min_val = vdupq_n_f64(1e-12);
+
+            let gp = float64x2x2_t(
+                vld1q_f64(g_plate_arr.as_ptr()),
+                vld1q_f64(g_plate_arr.as_ptr().add(2)),
+            );
+            let gm = float64x2x2_t(
+                vld1q_f64(g_m_arr.as_ptr()),
+                vld1q_f64(g_m_arr.as_ptr().add(2)),
+            );
+
+            (
+                float64x2x2_t(vmaxnmq_f64(gp.0, min_val), vmaxnmq_f64(gp.1, min_val)),
+                float64x2x2_t(vmaxnmq_f64(gm.0, min_val), vmaxnmq_f64(gm.1, min_val)),
+            )
+        };
+
+        unsafe {
+            vst1q_f64(state.ig.as_mut_ptr(), ig_vec.0);
+            vst1q_f64(state.ig.as_mut_ptr().add(2), ig_vec.1);
+
+            vst1q_f64(state.g_grid.as_mut_ptr(), g_grid_vec.0);
+            vst1q_f64(state.g_grid.as_mut_ptr().add(2), g_grid_vec.1);
+
+            vst1q_f64(state.g_plate.as_mut_ptr(), g_plate_vec.0);
+            vst1q_f64(state.g_plate.as_mut_ptr().add(2), g_plate_vec.1);
+
+            vst1q_f64(state.g_m.as_mut_ptr(), g_m_vec.0);
+            vst1q_f64(state.g_m.as_mut_ptr().add(2), g_m_vec.1);
+        }
+
+        state
+    }
+
+    #[inline(always)]
+    fn koren(v_p: f64, v_g: f64) -> State {
+        let mut state = State {
+            ig: 0.0,
+            ip: 0.0,
+            g_grid: 1e-12,
+            g_plate: 1e-12,
+            g_m: 1e-12,
+        };
+
+        let v_p_safe = v_p.max(1e-6);
+        let e1_den_sqrt = (KVB + v_p_safe * v_p_safe).sqrt();
+        let e1_den = v_g / e1_den_sqrt;
+
+        let e1_exp_arg = KP * (MU_RECIP + e1_den);
+        let softplus = if e1_exp_arg < EXP_LIMIT {
+            e1_exp_arg.exp().ln_1p()
+        } else {
+            e1_exp_arg
+        };
+        let e1 = ((v_p_safe / KP) * softplus).max(0.0);
+        state.ip = (EX * e1.ln()).exp() / KG1;
+
+        if state.ip > 1e-12 {
+            let exp_val = e1_exp_arg.exp();
+            let log_val = exp_val.ln_1p();
+            let common_term1 = exp_val / (1.0 + exp_val);
+
+            let pow3 = e1_den_sqrt * e1_den_sqrt * e1_den_sqrt;
+            let de1_dvp = KP.recip() * log_val - (v_p_safe * v_g * common_term1) / pow3;
+            let de1_dvg = (v_p_safe / e1_den_sqrt) * common_term1;
+            let common_term2 = EX * ((1.0 - EX) * e1.ln()).exp() / KG1;
+
+            state.g_plate = common_term2 * de1_dvp;
+            state.g_m = common_term2 * de1_dvg;
+        }
+
+        if v_g > 0.6 {
+            state.ig = (v_g - 0.6) / RGI;
+            state.g_grid = 1.0 / RGI;
+        }
+
+        state.g_plate = state.g_plate.max(1e-12);
+        state.g_m = state.g_m.max(1e-12);
+        state.g_grid = state.g_grid.max(1e-12);
+
+        state
     }
 }
-
-        // let dik_d_veff_arg = if ln1p_exp > 1e-12
-        //     { self.g * self.y * (v_eff / ln1p_exp) * sigma_k }
-        //     else { 1e-12 };
-
-        // let g_plate = (dik_d_veff_arg * self.c / self.mu).max(1e-12);
-
-        // let dig_dvg = if ln1p_exp_g > 1e-12
-        //     { self.gg * self.e * (vg_eff / ln1p_exp_g) * sigma_g }
-        //     else { 1e-12 };
-
-        // let dik_d_veff_arg = self.g * self.y * (v_eff / ln1p_exp.max(1e-12)) * sigma_k;
-        // let g_plate = dik_d_veff_arg * self.c / self.mu;
-        // let dig_dvg = self.gg * self.e * (vg_eff / ln1p_exp_g.max(1e-12)) * sigma_g;

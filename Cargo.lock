@@ -1106,18 +1106,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "isolate"
-version = "0.1.0"
-dependencies = [
- "mk2cp_lib",
- "wav",
-]
-
-[[package]]
 name = "isolate2"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",
+ "oversampling",
+ "wav",
+]
+
+[[package]]
+name = "isolate3"
+version = "0.1.0"
+dependencies = [
+ "mk2cp_lib",
+ "oversampling",
  "wav",
 ]
 
@@ -1357,6 +1359,7 @@ dependencies = [
  "components",
  "math",
  "mna",
+ "oversampling",
  "wdf",
 ]
 
@@ -1745,6 +1748,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "oversampling"
+version = "0.1.0"
+
+[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1841,6 +1848,7 @@ name = "process"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",
+ "oversampling",
  "wav",
 ]
 
@@ -1849,6 +1857,16 @@ name = "process2"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",
+ "oversampling",
+ "wav",
+]
+
+[[package]]
+name = "process3"
+version = "0.1.0"
+dependencies = [
+ "mk2cp_lib",
+ "oversampling",
  "wav",
 ]
 

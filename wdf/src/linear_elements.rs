@@ -204,7 +204,7 @@ impl WdfPort for VoltageSource {
 
     #[inline(always)]
     fn reflected(&mut self) -> f64 {
-        self.b = 2.0 * self.v - self.a;
+        self.b = 2.0 * self.v;
         self.b
     }
 
@@ -317,39 +317,5 @@ impl PowerSupply {
             RectifierType::SolidState => 1.4,
         };
         (self.nominal_voltage - static_drop).max(0.0)
-    }
-}
-
-impl WdfPort for PowerSupply {
-    #[inline(always)]
-    fn port_resistance(&self) -> f64 {
-        self.impedance
-    }
-
-    #[inline(always)]
-    fn reflected(&mut self) -> f64 {
-        let i_draw = (self.a - self.b) * (0.5 * self.impedance.recip());
-        let vs = self.tick(i_draw.max(0.0));
-        self.b = 2.0 * vs - self.a;
-        self.b
-    }
-
-    #[inline(always)]
-    fn set_incident(&mut self, a_parent: f64) {
-        self.a = a_parent;
-    }
-
-    #[inline(always)]
-    fn update(&mut self) {}
-
-    
-    #[inline(always)]
-    fn voltage(&self) -> f64 {
-        (self.a + self.b) * 0.5
-    }
-
-    #[inline(always)]
-    fn current(&self) -> f64 {
-        (self.a - self.b) * (0.5 * self.impedance.recip())
     }
 }

@@ -1,5 +1,5 @@
 [package]
-name = "isolate"
+name = "isolate3"
 version.workspace = true
 edition.workspace = true
 description.workspace = true
@@ -7,6 +7,7 @@ description.workspace = true
 [dependencies]
 wav = { path = "../../wav" }
 mk2cp_lib = { path = "../../mk2cp_lib" }
+oversampling = { path = "../../oversampling" }
 
 [features]
 stats = ["mk2cp_lib/stats"]

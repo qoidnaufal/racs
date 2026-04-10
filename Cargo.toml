@@ -6,16 +6,18 @@ description = "Analog Modeling of Internal Components"
 [workspace]
 resolver = "3"
 members = [
-  "mna",
+  "components",
   "math",
   "mk2cp_lib",
-  "components",
+  "mna",
+  "oversampling",
   "wav",
   "wdf",
-  "examples/isolate2",
-  "examples/process2",
-  "examples/isolate",
   "examples/process",
+  "examples/process2",
+  "examples/process3",
+  "examples/isolate2",
+  "examples/isolate3",
   "plugins/mk2cp",
 ]
 

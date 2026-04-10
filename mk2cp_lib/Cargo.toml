@@ -9,6 +9,7 @@ math = { path = "../math" }
 components = { path = "../components" }
 mna = { path = "../mna" }
 wdf = { path = "../wdf" }
+oversampling = { path = "../oversampling" }
 
 [features]
 stats = ["mna/stats"]

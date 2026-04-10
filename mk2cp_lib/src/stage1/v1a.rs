@@ -56,7 +56,7 @@ impl Block<NS, VS, M, LEN> for V1A {
         // c2: 22e-6,
         c2: 15e-6,
         cap_z_state: vecf!(),
-        triode: TriodeModel::Ehx,
+        triode: TriodeModel::Rsd1,
     };
 
     #[inline(always)]

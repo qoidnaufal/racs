@@ -2,23 +2,27 @@ use mk2cp_lib::{
     coupling::v1a_v1b_coupling::Stage1,
     coupling::v3b_v4a_coupling::Stage2,
     stage3::{v2a::MixerStage, v2b::V2BStage},
-    OversamplingMode,
 };
 
+use oversampling::*;
+
 fn main() {
-    let file_path = "./assets/input5.wav";
+    let file_path = "./assets/input6.wav";
     let sample_rate: f64 = 48e3;
-    let mode4 = OversamplingMode::X4;
+    let mode = OversamplingMode::X4;
+    let factor = mode.factor_f();
+
+    let mut oversampler = FixedOversampler::new(mode);
 
     let mut stage1 = Stage1::new();
     let mut stage2 = Stage2::new();
     let mut v2a = MixerStage::new();
     let mut v2b = V2BStage::new();
 
-    stage1.set_oversampling(mode4, sample_rate);
-    stage2.set_oversampling(mode4, sample_rate);
-    v2a.set_oversampling(mode4, sample_rate);
-    v2b.set_oversampling(mode4, sample_rate);
+    stage1.set_sample_rate(sample_rate, factor);
+    stage2.set_sample_rate(sample_rate, factor);
+    v2a.set_sample_rate(sample_rate, factor);
+    v2b.set_sample_rate(sample_rate, factor);
 
     println!("--- Warming up ---");
     for _ in 0..100_000 {
@@ -54,21 +58,24 @@ fn main() {
             if sample > in_max { in_max = sample }
             if sample < in_min { in_min = sample }
 
-            let stage1_out = stage1.process(sample);
-            if stage1_out > stage1_max { stage1_max = stage1_out }
-            if stage1_out < stage1_min { stage1_min = stage1_out }
+            oversampler.process(sample, |input| {
+                let stage1_out = stage1.process(input);
+                if stage1_out > stage1_max { stage1_max = stage1_out }
+                if stage1_out < stage1_min { stage1_min = stage1_out }
 
-            let stage2_out = stage2.process(stage1_out);
-            if stage2_out > stage2_max { stage2_max = stage2_out }
-            if stage2_out < stage2_min { stage2_min = stage2_out }
+                let stage2_out = stage2.process(stage1_out);
+                if stage2_out > stage2_max { stage2_max = stage2_out }
+                if stage2_out < stage2_min { stage2_min = stage2_out }
 
-            let v2a_out = v2a.process(stage2_out);
-            if v2a_out > v2a_max { v2a_max = v2a_out }
-            if v2a_out < v2a_min { v2a_min = v2a_out }
+                let v2a_out = v2a.process(stage2_out);
+                if v2a_out > v2a_max { v2a_max = v2a_out }
+                if v2a_out < v2a_min { v2a_min = v2a_out }
 
-            let v2b_out = v2b.process(v2a_out);
-            if v2b_out > v2b_max { v2b_max = v2b_out }
-            if v2b_out < v2b_min { v2b_min = v2b_out }
+                let v2b_out = v2b.process(v2a_out);
+                if v2b_out > v2b_max { v2b_max = v2b_out }
+                if v2b_out < v2b_min { v2b_min = v2b_out }
+                v2b_out
+            });
 
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
         }
@@ -86,7 +93,7 @@ fn main() {
                 v2a.mna.print_stats("v2a");
                 v2b.mna.print_stats("v2b");
 
-                let sample_count = stage1.mna.stats.m_samples / mode4.factor();
+                let sample_count = stage1.mna.stats.m_samples / mode.factor_u();
                 let time_per_sample = end.div_f64(sample_count as f64);
 
                 println!(" > samples: {}", sample_count);
