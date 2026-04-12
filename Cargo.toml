@@ -14,9 +14,8 @@ members = [
   "wav",
   "wdf",
   "examples/process",
-  "examples/process2",
   "examples/process3",
-  "examples/isolate2",
+  "examples/isolate",
   "examples/isolate3",
   "plugins/mk2cp",
 ]

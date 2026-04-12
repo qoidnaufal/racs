@@ -1,5 +1,5 @@
 [package]
-name = "process2"
+name = "isolate"
 version.workspace = true
 edition.workspace = true
 description.workspace = true

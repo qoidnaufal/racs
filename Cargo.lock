@@ -1106,7 +1106,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "isolate2"
+name = "isolate"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",
@@ -1845,15 +1845,6 @@ dependencies = [
 
 [[package]]
 name = "process"
-version = "0.1.0"
-dependencies = [
- "mk2cp_lib",
- "oversampling",
- "wav",
-]
-
-[[package]]
-name = "process2"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",

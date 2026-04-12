@@ -26,11 +26,12 @@ pub struct MnaState<const NS: usize, const VS: usize, const M: usize, const LEN:
     pub a: Matrix<LEN, M>,
     pub x: VecF<M>,
     pub b: VecF<M>,
+    /// cached topology
     pub a_linear: Matrix<LEN, M>,
     pub b_linear: VecF<M>,
-    pub is_dirty: bool,
     pub lu: LUMatrix<LEN, M>,
     pub sample_rate: f64,
+    pub is_dirty: bool,
 
     // --- debug stats ---
     #[cfg(feature = "stats")]
@@ -52,9 +53,9 @@ MnaState<NS, VS, M, LEN> {
         b: vecf!(),
         a_linear: mat!(),
         b_linear: vecf!(),
-        is_dirty: true,
         lu: LUMatrix::INIT,
         sample_rate: 48e3,
+        is_dirty: true,
 
         #[cfg(feature = "stats")]
         stats: Stats {
@@ -76,18 +77,19 @@ MnaState<NS, VS, M, LEN> {
 
     #[inline(always)]
     pub fn stamp_resistor_linear(&mut self, n1: usize, n2: usize, r: f64) {
-        let conductance = r.recip();
-        if n1 != GND { self.a_linear[n1 * M + n1] += conductance }
-        if n2 != GND { self.a_linear[n2 * M + n2] += conductance }
+        let gr = r.recip();
+
+        if n1 != GND { self.a_linear[n1 * M + n1] += gr }
+        if n2 != GND { self.a_linear[n2 * M + n2] += gr }
         if n1 != GND && n2 != GND {
-            self.a_linear[n1 * M + n2] -= conductance;
-            self.a_linear[n2 * M + n1] -= conductance;
+            self.a_linear[n1 * M + n2] -= gr;
+            self.a_linear[n2 * M + n1] -= gr;
         }
     }
 
     #[inline(always)]
-    pub fn stamp_capacitor_a(&mut self, n1: usize, n2: usize, capacitance: f64) {
-        let gc = 2.0 * self.sample_rate * capacitance;
+    pub fn stamp_capacitor_a(&mut self, n1: usize, n2: usize, c: f64) {
+        let gc = 2.0 * self.sample_rate * c;
 
         if n1 != GND { self.a_linear[n1 * M + n1] += gc }
         if n2 != GND { self.a_linear[n2 * M + n2] += gc }
@@ -98,8 +100,8 @@ MnaState<NS, VS, M, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_inductor_a(&mut self, n1: usize, n2: usize, inductance: f64) {
-        let gl = 1.0 / (2.0 * self.sample_rate * inductance);
+    pub fn stamp_inductor_a(&mut self, n1: usize, n2: usize, l: f64) {
+        let gl = 1.0 / (2.0 * self.sample_rate * l);
 
         if n1 != GND { self.a_linear[n1 * M + n1] += gl }
         if n2 != GND { self.a_linear[n2 * M + n2] += gl }
@@ -108,6 +110,10 @@ MnaState<NS, VS, M, LEN> {
             self.a_linear[n2 * M + n1] -= gl;
         }
     }
+
+    // ================================================================
+    // Stamp voltage source - linear
+    // ================================================================
 
     #[inline(always)]
     pub fn stamp_voltage_source_a(&mut self, n_p: usize, n_n: usize, v_idx: usize) {
@@ -140,7 +146,6 @@ MnaState<NS, VS, M, LEN> {
         self.b[NS + v_idx] = voltage;
     }
 
-    /// Current flows from n2 to n1.
     #[inline(always)]
     pub fn stamp_capacitor_b(&mut self, n1: usize, n2: usize, z_state: f64) {
         if n1 != GND { self.b[n1] += z_state }
@@ -185,16 +190,15 @@ MnaState<NS, VS, M, LEN> {
     // Z-state update
     // ================================================================
 
-    /// Updates the capacitor's history state 'z' for the next time step.
     #[inline(always)]
     pub fn update_capacitor_state(
         &mut self,
         v_n1: f64,
         v_n2: f64,
-        capacitance: f64,
+        c: f64,
         z_state: &mut f64,
     ) {
-        let gc = 2.0 * self.sample_rate * capacitance;
+        let gc = 2.0 * self.sample_rate * c;
         let vc = v_n1 - v_n2;
         *z_state = 2.0 * gc * vc - *z_state;
     }
@@ -204,10 +208,10 @@ MnaState<NS, VS, M, LEN> {
         &mut self,
         v_n1: f64,
         v_n2: f64,
-        inductance: f64,
+        l: f64,
         z_state: &mut f64
     ) {
-        let gl = 1.0 / (2.0 * self.sample_rate * inductance);
+        let gl = 1.0 / (2.0 * self.sample_rate * l);
         let vl = v_n1 - v_n2;
         *z_state += 2.0 * gl * vl;
     }
@@ -277,10 +281,12 @@ MnaState<NS, VS, M, LEN> {
 
             while k + 4 <= M {
                 unsafe {
-                    let av = vld1q_f64_x2(row.as_ptr().add(k));
-                    let xv = vld1q_f64_x2(x_guess.data.as_ptr().add(k));
-                    acc0 = vfmaq_f64(acc0, av.0, xv.0);
-                    acc1 = vfmaq_f64(acc1, av.1, xv.1);
+                    let av0 = vld1q_f64(row.as_ptr().add(k));
+                    let av1 = vld1q_f64(row.as_ptr().add(k + 2));
+                    let xv0 = vld1q_f64(x_guess.data.as_ptr().add(k));
+                    let xv1 = vld1q_f64(x_guess.data.as_ptr().add(k + 2));
+                    acc0 = vfmaq_f64(acc0, av0, xv0);
+                    acc1 = vfmaq_f64(acc1, av1, xv1);
                 }
                 k += 4;
             }
@@ -347,10 +353,12 @@ MnaState<NS, VS, M, LEN> {
                     let mut k = 0;
 
                     while k + 4 <= M {
-                        let av = vld1q_f64_x2(row.as_ptr().add(k));
-                        let xv = vld1q_f64_x2(self.x.data.as_ptr().add(k));
-                        acc0 = vfmaq_f64(acc0, av.0, xv.0);
-                        acc1 = vfmaq_f64(acc1, av.1, xv.1);
+                        let av0 = vld1q_f64(row.as_ptr().add(k));
+                        let av1 = vld1q_f64(row.as_ptr().add(k + 2));
+                        let xv0 = vld1q_f64(self.x.data.as_ptr().add(k));
+                        let xv1 = vld1q_f64(self.x.data.as_ptr().add(k + 2));
+                        acc0 = vfmaq_f64(acc0, av0, xv0);
+                        acc1 = vfmaq_f64(acc1, av1, xv1);
                         k += 4;
                     }
 
@@ -386,13 +394,13 @@ MnaState<NS, VS, M, LEN> {
 
                 while j + 4 <= M {
                     unsafe {
-                        let sxv = vld1q_f64_x2(sxp.add(j));
-                        let dxv = vld1q_f64_x2(dxp.add(j));
+                        let sxv0 = vld1q_f64(sxp.add(j));
+                        let sxv1 = vld1q_f64(sxp.add(j + 2));
+                        let dxv0 = vld1q_f64(dxp.add(j));
+                        let dxv1 = vld1q_f64(dxp.add(j + 2));
 
-                        vst1q_f64_x2(nxp.add(j), float64x2x2_t(
-                            vfmaq_f64(sxv.0, v_scale, dxv.0),
-                            vfmaq_f64(sxv.1, v_scale, dxv.1)
-                        ));
+                        vst1q_f64(nxp.add(j), vfmaq_f64(sxv0, v_scale, dxv0));
+                        vst1q_f64(nxp.add(j + 2), vfmaq_f64(sxv1, v_scale, dxv1));
                     }
                     j += 4;
                 }

@@ -17,7 +17,8 @@ const M: usize = NS + VS;
 const LEN: usize = M * M;
 
 sub_circuit!(V2BStage, V2B, 6, 2);
-create_vec!(CapZState => [f64; 3]);
+create_vec!(CapZState => [f64; 6]);
+// create_vec!(CapZState => [f64; 3]);
 
 pub struct V2B {
     pub r19: f64,
@@ -29,10 +30,15 @@ pub struct V2B {
     pub c16: f64,
 
     pub ra_master: f64,
-    // pub rc_master: f64,
 
     pub cap_z_state: CapZState,
     pub v2b: TriodeModel,
+}
+
+impl V2B {
+    pub fn set_triode_model(&mut self, model: TriodeModel) {
+        self.v2b = model
+    }
 }
 
 const R_MASTER: f64 = 1e6;
@@ -53,11 +59,13 @@ impl Block<NS, VS, M, LEN> for V2B {
         c12: 0.047e-6,
         c15: 15e-6,
         c16: 0.47e-6,
-        ra_master: R_MASTER * (0.5 * 0.5),
+
         // ra_master: R_MASTER * 0.5,
-        // rc_master: 1e-3,
+        ra_master: R_MASTER * (0.5 * 0.5),
+
         cap_z_state: vecf!(),
-        v2b: TriodeModel::Koren,
+        v2b: TriodeModel::Ehx,
+        // v2b: TriodeModel::Koren,
     };
 
     #[inline(always)]
@@ -73,6 +81,10 @@ impl Block<NS, VS, M, LEN> for V2B {
         mna.stamp_capacitor_a(V_N031, GND, self.c15);
         mna.stamp_capacitor_a(V_N031, GND, self.c16);
         mna.stamp_capacitor_a(V_N013, V_N012, self.c12);
+
+        mna.stamp_capacitor_a(V_N012, V_N023, CAG);
+        mna.stamp_capacitor_a(V_N012, V_N031, CAK);
+        mna.stamp_capacitor_a(V_N023, V_N031, CGK);
     }
 
     #[inline(always)]
@@ -83,18 +95,23 @@ impl Block<NS, VS, M, LEN> for V2B {
         mna.stamp_capacitor_b(V_N031, GND, self.cap_z_state[0]);
         mna.stamp_capacitor_b(V_N031, GND, self.cap_z_state[1]);
         mna.stamp_capacitor_b(V_N013, V_N012, self.cap_z_state[2]);
+
+        mna.stamp_capacitor_b(V_N012, V_N023, self.cap_z_state[3]); // CAG);
+        mna.stamp_capacitor_b(V_N012, V_N031, self.cap_z_state[4]); // CAK);
+        mna.stamp_capacitor_b(V_N023, V_N031, self.cap_z_state[5]); // CGK);
     }
 
     #[inline(always)]
     fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         let v_p = x[V_N012];
         let v_g = x[V_N023];
-        let v_c = x[V_N031];
-        let ts = Triode::calculate(v_p - v_c, v_g - v_c, self.v2b);
+        let v_k = x[V_N031];
 
-        let i_p_lin = ts.ip - ts.g_plate * (v_p - v_c) - ts.g_m * (v_g - v_c);
+        let ts = self.v2b.calc(v_p - v_k, v_g - v_k);
+
+        let i_p_lin = ts.ip - ts.g_plate * (v_p - v_k) - ts.g_m * (v_g - v_k);
         mna.stamp_current_source(V_N012, V_N031, i_p_lin);
-        let i_g_lin = ts.ig - ts.g_grid * (v_g - v_c);
+        let i_g_lin = ts.ig - ts.g_grid * (v_g - v_k);
         mna.stamp_current_source(V_N023, V_N031, i_g_lin);
 
         if matches!(mode, StampMode::AB) {
@@ -111,6 +128,10 @@ impl Block<NS, VS, M, LEN> for V2B {
         mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c15, &mut self.cap_z_state[0]);
         mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c16, &mut self.cap_z_state[1]);
         mna.update_capacitor_state(mna.x[V_N013], mna.x[V_N012], self.c12, &mut self.cap_z_state[2]);
+
+        mna.update_capacitor_state(mna.x[V_N012], mna.x[V_N023], CAG, &mut self.cap_z_state[3]); // CAG);
+        mna.update_capacitor_state(mna.x[V_N012], mna.x[V_N031], CAK, &mut self.cap_z_state[4]); // CAK);
+        mna.update_capacitor_state(mna.x[V_N023], mna.x[V_N031], CGK, &mut self.cap_z_state[5]); // CGK);
 
         mna.x[V_N014]
     }

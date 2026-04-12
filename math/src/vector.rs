@@ -198,14 +198,16 @@ macro_rules! impl_vec {
 
             #[inline(always)]
             fn index(&self, index: usize) -> &Self::Output {
-                unsafe { &*self.data.as_ptr().add(index) }
+                unsafe { self.data.get_unchecked(index) }
+                // unsafe { &*self.data.as_ptr().add(index) }
             }
         }
 
         impl<const N: usize> core::ops::IndexMut<usize> for $name<N> {
             #[inline(always)]
             fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-                unsafe { &mut *self.data.as_mut_ptr().add(index) }
+                unsafe { self.data.get_unchecked_mut(index) }
+                // unsafe { &mut *self.data.as_mut_ptr().add(index) }
             }
         }
 

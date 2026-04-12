@@ -189,8 +189,6 @@ impl<'a, const LEN: usize, const ROW: usize, const COL: usize> IntoIterator
 
 // =============================================================================
 // Matmul
-//     (ROW × COL) × (COL) → (ROW)
-//     Input vector length must match COL; output length is ROW.
 // =============================================================================
 
 impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<VecF<COL>>
@@ -201,6 +199,28 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<VecF<C
     #[inline(always)]
     fn mul(self, rhs: VecF<COL>) -> VecF<ROW> {
         mat_vec_mul(&self, &rhs)
+    }
+}
+
+impl<'a, const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<VecF<COL>>
+    for &'a Matrix<LEN, ROW, COL>
+{
+    type Output = VecF<ROW>;
+
+    #[inline(always)]
+    fn mul(self, rhs: VecF<COL>) -> VecF<ROW> {
+        mat_vec_mul(self, &rhs)
+    }
+}
+
+impl<'a, const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<&'a VecF<COL>>
+    for &'a Matrix<LEN, ROW, COL>
+{
+    type Output = VecF<ROW>;
+
+    #[inline(always)]
+    fn mul(self, rhs: &VecF<COL>) -> VecF<ROW> {
+        mat_vec_mul(self, rhs)
     }
 }
 
@@ -231,11 +251,13 @@ fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
         let mut acc1 = vdupq_n_f64(0.0);
 
         r_chunk.by_ref().zip(v_chunk.by_ref()).for_each(|(r, v)| {
-            let rv = vld1q_f64_x2(r.as_ptr());
-            let vv = vld1q_f64_x2(v.as_ptr());
+            let rva = vld1q_f64(r.as_ptr());
+            let rvb = vld1q_f64(r.as_ptr().add(2));
+            let vva = vld1q_f64(v.as_ptr());
+            let vvb = vld1q_f64(v.as_ptr().add(2));
 
-            acc0 = vfmaq_f64(acc0, rv.0, vv.0);
-            acc1 = vfmaq_f64(acc1, rv.1, vv.1);
+            acc0 = vfmaq_f64(acc0, rva, vva);
+            acc1 = vfmaq_f64(acc1, rvb, vvb);
         });
 
         let dot = vaddvq_f64(vaddq_f64(acc0, acc1));
@@ -277,7 +299,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> PartialEq
 {
     #[inline(always)]
     fn eq(&self, other: &Self) -> bool {
-        self.data == other.data
+        &self.data == &other.data
     }
 }
 
@@ -316,23 +338,17 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> std::fmt::Debug
 
 // =============================================================================
 // LU decomposition
-//     defined only for square matrices, so COL is fixed to N.
 // =============================================================================
 
-/// LU decomposition with partial (row) pivoting for any ROW×COL matrix.
 pub struct LUMatrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
     pub lu: Matrix<LEN, ROW, COL>,
     pub perm: VecU<ROW>,
     pub rank: usize,
 }
 
-// =============================================================================
-// Construction
-// =============================================================================
-
 impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, COL> {
     pub const INIT: Self = Self {
-        lu:   Matrix::ZERO,
+        lu: Matrix::ZERO,
         perm: VecU::ZERO,
         rank: 0,
     };
@@ -358,7 +374,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn decompose_generic(&mut self, src: &Matrix<LEN, ROW, COL>) -> bool {
-        self.lu.data.copy_from_slice(&src.data);
+        self.lu = *src;
         self.perm.data = core::array::from_fn(|i| i);
         self.rank = 0;
 
@@ -404,7 +420,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                 let ri = &row_i[i + 1..COL];
                 let len = rj.len();
                 let mut kk = 0;
-
 
                 while kk + 4 <= len {
                     unsafe {
@@ -529,15 +544,15 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 }
 
 // =============================================================================
-// Square only
+// Square only: Neon
 // =============================================================================
 
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn decompose_square(&mut self, src: &Matrix<LEN, N>) -> bool {
-        self.lu.data.copy_from_slice(&src.data);
         self.perm.data = core::array::from_fn(|i| i);
+        self.lu = *src;
 
         for i in 0..N {
             let i_offset = i * N;
@@ -581,7 +596,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 let (left, right) = self.lu.split_at_mut(j * N);
                 let lower = &mut right[..N];
                 let upper = &left[i_offset..i_offset + N];
-            
+        
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
@@ -616,6 +631,122 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
+        let mut x = VecF::ZERO;
+
+        // --- Forward substitution: L ---
+        for i in 0..N {
+            let offset = i * N;
+            let mut acc = residual[self.perm[i]];
+
+            let mut j = 0;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= i {
+                let lu_v = unsafe { vld1q_f64(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f64(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
+                j += 2;
+            }
+
+            unsafe { acc += vaddvq_f64(acc_v) }
+
+            if j < i {
+                acc -= self.lu[offset + j] * x[j];
+            }
+
+            x[i] = acc;
+        }
+
+        // --- Back substitution: U ---
+        for i in (0..N).rev() {
+            let offset = i * N;
+            let mut acc = x[i];
+
+            let mut j = i + 1;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= N {
+                let lu_v = unsafe { vld1q_f64(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f64(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
+                j += 2;
+            }
+
+            unsafe { acc += vaddvq_f64(acc_v) }
+
+            if j < N {
+                acc -= self.lu[offset + j] * x[j];
+            }
+
+            x[i] = acc * self.lu[offset + i].recip();
+        }
+
+        x
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    pub fn solve_in_place(&self, x: &mut VecF<N>) {
+        let b = *x;
+
+        // Forward: L · y = P · b
+        for i in 0..N {
+            let offset = i * N;
+            let mut acc = b[self.perm[i]];
+
+            let mut j = 0;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= i {
+                let lu_v = unsafe { vld1q_f64(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f64(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
+                j += 2;
+            }
+
+            unsafe { acc += vaddvq_f64(acc_v) }
+
+            if j < i {
+                acc -= self.lu[offset + j] * x[j]
+            }
+
+            x[i] = acc;
+        }
+
+        // Back: U · x = y
+        for i in (0..N).rev() {
+            let offset = i * N;
+            let mut acc = x[i];
+
+            let mut j = i + 1;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= N {
+                let lu_v = unsafe { vld1q_f64(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f64(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
+                j += 2;
+            }
+
+            unsafe { acc += vaddvq_f64(acc_v) }
+
+            if j < N {
+                acc -= self.lu[offset + j] * x[j];
+            }
+
+            x[i] = acc * self.lu[offset + i].recip();
+        }
+    }
+}
+
+// =============================================================================
+// Square only: Non-Neon
+// =============================================================================
+
+impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
     pub fn decompose_square(&mut self, src: &Matrix<LEN, N>) -> bool {
@@ -677,34 +808,35 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
+    #[cfg(not(target_feature = "neon"))]
     pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
 
         // --- Forward substitution: L ---
         for i in 0..N {
             let offset = i * N;
-            let row = &self.lu[offset..i * N + N];
             let mut acc = residual[self.perm[i]];
             for j in 0..i {
-                acc -= row[j] * x[j];
+                acc -= self.lu[offset + j] * x[j];
             }
             x[i] = acc;
         }
 
         // --- Back substitution: U ---
         for i in (0..N).rev() {
-            let row_offset = i * N;
+            let offset = i * N;
             let mut acc = x[i];
             for j in i + 1..N {
-                acc -= self.lu[row_offset + j] * x[j];
+                acc -= self.lu[offset + j] * x[j];
             }
-            x[i] = acc * self.lu[row_offset + i].recip();
+            x[i] = acc * self.lu[offset + i].recip();
         }
 
         x
     }
 
     #[inline(always)]
+    #[cfg(not(target_feature = "neon"))]
     pub fn solve_in_place(&self, x: &mut VecF<N>) {
         let b = *x;
 
@@ -784,7 +916,7 @@ mod matrix_test {
             4, 4, 4, 4,
         );
         let v = vecf!(4 => 2, 2, 2, 2);
-        let mul = m * v;
+        let mul = &m * &v;
         let exp = vecf!(4 => 8, 16, 24, 32);
         assert_eq!(mul, exp);
         println!("{m:?}");

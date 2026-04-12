@@ -2,112 +2,123 @@ use mk2cp_lib::{
     coupling::v1a_v1b_coupling::Stage1,
     coupling::v3b_v4a_coupling::Stage2,
     stage3::{v2a::MixerStage, v2b::V2BStage},
+    post_eq::PostEq,
 };
 
 use oversampling::*;
 
+pub struct Preamp {
+    stage1: Stage1,
+    stage2: Stage2,
+    v2a: MixerStage,
+    v2b: V2BStage,
+    post_eq: PostEq,
+    oversampler: FixedOversampler,
+}
+
+impl Preamp {
+    fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
+        let factor = mode.factor_f();
+
+        let mut this = Self {
+            stage1: Stage1::new(),
+            stage2: Stage2::new(),
+            v2a: MixerStage::new(),
+            v2b: V2BStage::new(),
+            post_eq: PostEq::new(),
+            oversampler: FixedOversampler::new(mode)
+        };
+
+        this.stage1.set_sample_rate(sample_rate, factor);
+        this.stage2.set_sample_rate(sample_rate, factor);
+        this.v2a.set_sample_rate(sample_rate, factor);
+        this.v2b.set_sample_rate(sample_rate, factor);
+        this.post_eq.set_sample_rate(sample_rate, factor);
+
+        this.post_eq.block.set_80_hz(0.5 * (1.0 + 6.0 / 12.0));
+        this.post_eq.block.set_240_hz(0.5 * (1.0 + 5.0 / 12.0));
+        this.post_eq.block.set_750_hz(0.5 * (1.0 + -7.0 / 12.0));
+        this.post_eq.block.set_2200_hz(0.5 * (1.0 + 3.0 / 12.0));
+        this.post_eq.block.set_6600_hz(0.5 * (1.0 + 4.0 / 12.0));
+
+        this
+    }
+
+    fn process(&mut self, input: f64) -> f64 {
+        self.oversampler.process(input, |v_in| {
+            let v_in = self.stage1.process(v_in);
+            let v_in = self.stage2.process(v_in);
+            let v_in = self.v2a.process(v_in);
+            let v_in = self.v2b.process(v_in);
+            self.post_eq.process(v_in)
+        })
+    }
+
+    #[cfg(feature = "stats")]
+    pub fn reset_stats(&mut self) {
+        self.stage1.mna.reset_stats();
+        self.stage2.mna.reset_stats();
+        self.v2a.mna.reset_stats();
+        self.v2b.mna.reset_stats();
+        self.post_eq.mna.reset_stats();
+    }
+
+    #[cfg(feature = "stats")]
+    pub fn print_stats(&self) {
+        self.stage1.mna.print_stats("stage1");
+        self.stage2.mna.print_stats("stage2");
+        self.v2a.mna.print_stats("v2a");
+        self.v2b.mna.print_stats("v2b");
+        self.post_eq.mna.print_stats("post-eq");
+    }
+}
+
 fn main() {
-    let file_path = "./assets/input6.wav";
-    let sample_rate: f64 = 48e3;
-    let mode = OversamplingMode::X4;
-    let factor = mode.factor_f();
-
-    let mut oversampler = FixedOversampler::new(mode);
-
-    let mut stage1 = Stage1::new();
-    let mut stage2 = Stage2::new();
-    let mut v2a = MixerStage::new();
-    let mut v2b = V2BStage::new();
-
-    stage1.set_sample_rate(sample_rate, factor);
-    stage2.set_sample_rate(sample_rate, factor);
-    v2a.set_sample_rate(sample_rate, factor);
-    v2b.set_sample_rate(sample_rate, factor);
+    let input_path = "./assets/input7.wav";
+    let sample_rate = 48e3;
+    let mode = OversamplingMode::None;
+    let mut p = Preamp::new(sample_rate, mode);
 
     println!("--- Warming up ---");
-    for _ in 0..100_000 {
-        let out1 = stage1.process(0.0);
-        let out2 = stage2.process(out1);
-        let out3 = v2a.process(out2);
-        let _ = v2b.process(out3);
-    }
+    for _ in 0..100 { p.process(0.0); }
+    #[cfg(feature = "stats")] p.reset_stats();
+    println!("--- Working on: {input_path:?} ---");
 
-    // println!("output at plate: {}", stage1.mna.x[2]);
+    #[cfg(feature = "stats")] let now = std::time::Instant::now();
 
-    #[cfg(feature = "stats")]
-    {
-        stage1.mna.reset_stats();
-        stage2.mna.reset_stats();
-        v2a.mna.reset_stats();
-        v2b.mna.reset_stats();
-    }
-
-    println!("--- WORKING: {:?} ---", file_path);
-
-    #[cfg(feature = "stats")]
-    let now = std::time::Instant::now();
-
-    let mut in_min = 1.0; let mut in_max = -1.0;
-    let mut stage1_min = 1.0; let mut stage1_max = -1.0;
-    let mut stage2_min = 1.0; let mut stage2_max = -1.0;
-    let mut v2a_min = 1.0; let mut v2a_max = -1.0;
-    let mut v2b_min = 1.0; let mut v2b_max = -1.0;
+    let mut min = 1.0;
+    let mut max = -1.0;
 
     match wav::test_wav_file(
-        file_path, |sample, pct| {
-            if sample > in_max { in_max = sample }
-            if sample < in_min { in_min = sample }
-
-            oversampler.process(sample, |input| {
-                let stage1_out = stage1.process(input);
-                if stage1_out > stage1_max { stage1_max = stage1_out }
-                if stage1_out < stage1_min { stage1_min = stage1_out }
-
-                let stage2_out = stage2.process(stage1_out);
-                if stage2_out > stage2_max { stage2_max = stage2_out }
-                if stage2_out < stage2_min { stage2_min = stage2_out }
-
-                let v2a_out = v2a.process(stage2_out);
-                if v2a_out > v2a_max { v2a_max = v2a_out }
-                if v2a_out < v2a_min { v2a_min = v2a_out }
-
-                let v2b_out = v2b.process(v2a_out);
-                if v2b_out > v2b_max { v2b_max = v2b_out }
-                if v2b_out < v2b_min { v2b_min = v2b_out }
-                v2b_out
-            });
-
+        input_path, |v_in, pct| {
+            let out = p.process(v_in);
+            if out > max { max = out }
+            if out < min { min = out }
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
-        }
-    ) {
-        Ok(_) => {
-            #[cfg(feature = "stats")]
-            let end = now.elapsed();
+        })
+    {
+        Ok(num_sample) => {
+            #[cfg(feature = "stats")] let end = now.elapsed();
 
             println!("\n--- FINISHED ---");
+            let _ = num_sample;
 
             #[cfg(feature = "stats")]
             {
-                stage1.mna.print_stats("stage1");
-                stage2.mna.print_stats("stage2");
-                v2a.mna.print_stats("v2a");
-                v2b.mna.print_stats("v2b");
+                p.print_stats();
 
-                let sample_count = stage1.mna.stats.m_samples / mode.factor_u();
-                let time_per_sample = end.div_f64(sample_count as f64);
+                let time_per_sample = end.div_f64(num_sample as f64);
 
-                println!(" > samples: {}", sample_count);
+                println!(" > samples: {num_sample}");
                 println!(" > time taken: {end:?}");
                 println!(" > time per sample: {time_per_sample:?}");
-                println!(" > time per cycle: {:.2?}\n", time_per_sample * 48000);
+                println!(" > time per cycle: {:.2?}", time_per_sample * 48000);
             }
-
-            println!("input_min: {in_min:.2} input_max: {in_max:.2}");
-            println!("stage1_min: {stage1_min:.2} stage1_max: {stage1_max:.2}");
-            println!("stage2_min: {stage2_min:.2} stage2_max: {stage2_max:.2}");
-            println!("v2a_min: {v2a_min:.2} v2a_max: {v2a_max:.2}");
-            println!("v2b_min: {v2b_min:.2} v2b_max: {v2b_max:.2}");
+            println!("vmin: {min:.2} vmax: {max:.2}");
         },
-        Err(err) => println!("\n--- ERROR ENCOUTERED : {err:?}"),
+        Err(err) => {
+            println!("\n--- ERROR ENCOUTERED ---");
+            println!(" > {err:?}");
+        },
     }
 }

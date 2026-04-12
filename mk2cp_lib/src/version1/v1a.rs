@@ -20,7 +20,8 @@ const VS: usize = 1;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-create_vec!(CapZState => [f64; 7]);
+create_vec!(CapZState => [f64; 10]);
+// create_vec!(CapZState => [f64; 7]);
 sub_circuit!(V1AStage, V1A, 10, 1);
 
 pub struct V1A {
@@ -108,7 +109,8 @@ impl Block<NS, VS, M, LEN> for V1A {
         ra_mid: R_MIDDLE * (0.33 * 0.33),
 
         cap_z_state: vecf!(),
-        v1a: TriodeModel::Koren,
+        // v1a: TriodeModel::Koren,
+        v1a: TriodeModel::Ehx,
     };
 
     #[inline(always)]
@@ -135,6 +137,10 @@ impl Block<NS, VS, M, LEN> for V1A {
         mna.stamp_capacitor_a(V_N005, V_N004, self.c5);
         mna.stamp_capacitor_a(V_N005, V_N004, self.c6);
         mna.stamp_capacitor_a(V_N020, V_N008, self.c13b);
+
+        mna.stamp_capacitor_a(V_N004, V_N019, CAG);
+        mna.stamp_capacitor_a(V_N004, V_N033, CAK);
+        mna.stamp_capacitor_a(V_N019, V_N033, CGK);
     }
 
     #[inline(always)]
@@ -148,21 +154,26 @@ impl Block<NS, VS, M, LEN> for V1A {
         mna.stamp_capacitor_b(V_N005, V_N004, self.cap_z_state[4]);   // C5
         mna.stamp_capacitor_b(V_N005, V_N004, self.cap_z_state[5]);   // C6
         mna.stamp_capacitor_b(V_N020, V_N008, self.cap_z_state[6]);   // C13B
+
+        mna.stamp_capacitor_b(V_N004, V_N019, self.cap_z_state[7]);
+        mna.stamp_capacitor_b(V_N004, V_N033, self.cap_z_state[8]);
+        mna.stamp_capacitor_b(V_N019, V_N033, self.cap_z_state[9]);
     }
 
     #[inline(always)]
     fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode) {
         let v_p = x[V_N004];
         let v_g = x[V_N019];
-        let v_c = x[V_N033];
+        let v_k = x[V_N033];
 
-        let ts = Triode::calculate(v_p - v_c, v_g - v_c, self.v1a);
+        // let ts = Triode::koren(v_p - v_k, v_g - v_k);
+        let ts = self.v1a.calc(v_p - v_k, v_g - v_k);
 
-        let i_p_lin = ts.ip - ts.g_plate * (v_p - v_c) - ts.g_m * (v_g - v_c);
-        mna.stamp_current_source(V_N004, V_N033, i_p_lin);
+        let i_p = ts.ip - ts.g_plate * (v_p - v_k) - ts.g_m * (v_g - v_k);
+        mna.stamp_current_source(V_N004, V_N033, i_p);
 
-        let i_g_lin = ts.ig - ts.g_grid * (v_g - v_c);
-        mna.stamp_current_source(V_N019, V_N033, i_g_lin);
+        let i_g = ts.ig - ts.g_grid * (v_g - v_k);
+        mna.stamp_current_source(V_N019, V_N033, i_g);
 
         if matches!(mode, StampMode::AB) {
             mna.stamp_conductance(V_N004, V_N033, ts.g_plate);
@@ -182,6 +193,10 @@ impl Block<NS, VS, M, LEN> for V1A {
         mna.update_capacitor_state(mna.x[V_N005], mna.x[V_N004], self.c5,   &mut self.cap_z_state[4]);
         mna.update_capacitor_state(mna.x[V_N005], mna.x[V_N004], self.c6,   &mut self.cap_z_state[5]);
         mna.update_capacitor_state(mna.x[V_N020], mna.x[V_N008], self.c13b, &mut self.cap_z_state[6]);
+
+        mna.update_capacitor_state(mna.x[V_N004], mna.x[V_N019], CAG, &mut self.cap_z_state[7]);
+        mna.update_capacitor_state(mna.x[V_N004], mna.x[V_N033], CAK, &mut self.cap_z_state[8]);
+        mna.update_capacitor_state(mna.x[V_N019], mna.x[V_N033], CGK, &mut self.cap_z_state[9]);
 
         mna.x[V_N020]
     }

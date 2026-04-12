@@ -82,7 +82,7 @@ impl Preamp {
 
 fn main() {
     let input_path = "./assets/input7.wav";
-    let output_path = "./assets/v1_i7_x1a_simd.wav";
+    let output_path = "./assets/v1_i7_x1_ehx_all.wav";
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);

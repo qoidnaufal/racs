@@ -299,7 +299,7 @@ impl<const LEN: usize, const NP: usize> RootRTypeAdaptor<LEN, NP> {
 
     #[inline(always)]
     pub fn scatter(&mut self) {
-        self.a_children = self.s * self.b_children;
+        self.a_children = &self.s * &self.b_children;
     }
 
     #[inline(always)]
@@ -555,7 +555,7 @@ impl<const LEN: usize, const NP: usize> RTypeAdaptor<LEN, NP> {
     /// use this when r-type adaptor is at the top of the tree.
     /// eg: has triode as it's root
     pub fn scatter(&mut self) {
-        self.a_children = self.s * self.b_children;
+        self.a_children = &self.s * &self.b_children;
         // self.b_children[0] = self.a;
         // self.a_children = self.s * self.b_children;
         // self.b = self.a_children[0];
