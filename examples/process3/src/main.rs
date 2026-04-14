@@ -1,7 +1,6 @@
 use mk2cp_lib::coupling::v1a_v1b_coupling::Stage1;
 use mk2cp_lib::coupling::v3b_v4a_coupling::Stage2;
-use mk2cp_lib::stage3::v2a::MixerStage;
-use mk2cp_lib::stage3::v2b::V2BStage;
+use mk2cp_lib::coupling::v2a_v2b_coupling::Stage3;
 use mk2cp_lib::post_eq::PostEq;
 
 use oversampling::*;
@@ -9,8 +8,7 @@ use oversampling::*;
 pub struct Preamp {
     stage1: Stage1,
     stage2: Stage2,
-    v2a: MixerStage,
-    v2b: V2BStage,
+    stage3: Stage3,
     post_eq: PostEq,
     oversampler: FixedOversampler,
 }
@@ -22,16 +20,14 @@ impl Preamp {
         let mut this = Self {
             stage1: Stage1::new(),
             stage2: Stage2::new(),
-            v2a: MixerStage::new(),
-            v2b: V2BStage::new(),
+            stage3: Stage3::new(),
             post_eq: PostEq::new(),
             oversampler: FixedOversampler::new(mode)
         };
 
         this.stage1.set_sample_rate(sample_rate, factor);
         this.stage2.set_sample_rate(sample_rate, factor);
-        this.v2a.set_sample_rate(sample_rate, factor);
-        this.v2b.set_sample_rate(sample_rate, factor);
+        this.stage3.set_sample_rate(sample_rate, factor);
         this.post_eq.set_sample_rate(sample_rate, factor);
 
         this.post_eq.block.set_80_hz(0.5 * (1.0 + 6.0 / 12.0));
@@ -47,26 +43,16 @@ impl Preamp {
         self.oversampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             let v_in = self.stage2.process(v_in);
-            let v_in = self.v2a.process(v_in);
-            let v_in = self.v2b.process(v_in);
+            let v_in = self.stage3.process(v_in);
             self.post_eq.process(v_in)
         })
-    }
-
-    fn warm_up(&mut self, v_in: f64) {
-        let v_in = self.stage1.process(v_in);
-        let v_in = self.stage2.process(v_in);
-        let v_in = self.v2a.process(v_in);
-        let v_in = self.v2b.process(v_in);
-        self.post_eq.process(v_in);
     }
 
     #[cfg(feature = "stats")]
     pub fn reset_stats(&mut self) {
         self.stage1.mna.reset_stats();
         self.stage2.mna.reset_stats();
-        self.v2a.mna.reset_stats();
-        self.v2b.mna.reset_stats();
+        self.stage3.mna.reset_stats();
         self.post_eq.mna.reset_stats();
     }
 
@@ -74,21 +60,20 @@ impl Preamp {
     pub fn print_stats(&self) {
         self.stage1.mna.print_stats("stage1");
         self.stage2.mna.print_stats("stage2");
-        self.v2a.mna.print_stats("v2a");
-        self.v2b.mna.print_stats("v2b");
+        self.stage3.mna.print_stats("stage3");
         self.post_eq.mna.print_stats("post-eq");
     }
 }
 
 fn main() {
     let input_path = "./assets/input7.wav";
-    let output_path = "./assets/coupling_i7_x1a_dempwolf_zolzer.wav";
+    let output_path = "./assets/coupling_i7_x1_3stages.wav";
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);
 
     println!("--- Warming up ---");
-    for _ in 0..100_000 { p.warm_up(0.0) }
+    for _ in 0..100 { p.process(0.0); }
     #[cfg(feature = "stats")] p.reset_stats();
     println!("--- Working on: {input_path:?} -> {output_path:?} ---");
 

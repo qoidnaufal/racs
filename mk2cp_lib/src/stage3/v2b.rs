@@ -21,7 +21,7 @@ const LEN: usize = M * M;
 
 math::create_vec!(CapZState => [f64; 6]);
 // math::create_vec!(CapZState => [f64; 3]);
-mna::sub_circuit!(V2BStage, V2B, 6, 2);
+mna::sub_circuit!(V2BStage, V2B, NS, VS);
 
 pub struct V2B {
     // pub r20: f64,
@@ -64,8 +64,8 @@ impl Block<NS, VS, M, LEN> for V2B {
         r19: 120e3,
         r106: 15e3,
 
-        // r_master: R_MASTER * (0.5 * 0.5),
-        r_master: R_MASTER * 0.5,
+        r_master: R_MASTER * (0.5 * 0.5),
+        // r_master: R_MASTER * 0.5,
 
         // c15: 22e-6,
         c15: 15e-6,

@@ -23,7 +23,7 @@ const LEN: usize = M * M;
 
 math::create_vec!(CapZState => [f64; 4]);
 // math::create_vec!(CapZState => [f64; 1]);
-mna::sub_circuit!(MixerStage, V2A, 8, 2);
+mna::sub_circuit!(MixerStage, V2A, NS, VS);
 
 pub struct V2A {
     pub r16: f64,

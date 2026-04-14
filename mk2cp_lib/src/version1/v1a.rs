@@ -22,7 +22,7 @@ const LEN: usize = M * M;
 
 create_vec!(CapZState => [f64; 10]);
 // create_vec!(CapZState => [f64; 7]);
-sub_circuit!(V1AStage, V1A, 10, 1);
+sub_circuit!(V1AStage, V1A, NS, VS);
 
 pub struct V1A {
     pub r1:   f64,

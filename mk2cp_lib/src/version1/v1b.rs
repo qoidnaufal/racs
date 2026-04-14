@@ -29,7 +29,7 @@ const LEN: usize = M * M;
 
 // create_vec!(CapZState => [f64; 13]);
 create_vec!(CapZState => [f64; 22]);
-sub_circuit!(LeadStage, V1B, 17, 3);
+sub_circuit!(LeadStage, V1B, NS, VS);
 
 pub struct V1B {
     // --- Resistors ---
@@ -174,17 +174,17 @@ impl Block<NS, VS, M, LEN> for V1B {
         mna.stamp_capacitor_b(V_N002, GND, self.cap_z_state[11]);
         mna.stamp_capacitor_b(V_N002, GND, self.cap_z_state[12]);
 
-        mna.stamp_capacitor_b(V_N009, V_N020, self.cap_z_state[13]); // CAG);
-        mna.stamp_capacitor_b(V_N009, V_N027, self.cap_z_state[14]); // CAK);
-        mna.stamp_capacitor_b(V_N020, V_N027, self.cap_z_state[15]); // CGK);
+        mna.stamp_capacitor_b(V_N009, V_N020, self.cap_z_state[13]); // CAG
+        mna.stamp_capacitor_b(V_N009, V_N027, self.cap_z_state[14]); // CAK
+        mna.stamp_capacitor_b(V_N020, V_N027, self.cap_z_state[15]); // CGK
 
-        mna.stamp_capacitor_b(V_N017, V_N029, self.cap_z_state[16]); // CAG);
-        mna.stamp_capacitor_b(V_N017, V_N035, self.cap_z_state[17]); // CAK);
-        mna.stamp_capacitor_b(V_N029, V_N035, self.cap_z_state[18]); // CGK);
+        mna.stamp_capacitor_b(V_N017, V_N029, self.cap_z_state[16]); // CAG
+        mna.stamp_capacitor_b(V_N017, V_N035, self.cap_z_state[17]); // CAK
+        mna.stamp_capacitor_b(V_N029, V_N035, self.cap_z_state[18]); // CGK
 
-        mna.stamp_capacitor_b(V_N025, V_N030, self.cap_z_state[19]); // CAG);
-        mna.stamp_capacitor_b(V_N025, V_N034, self.cap_z_state[20]); // CAK);
-        mna.stamp_capacitor_b(V_N030, V_N034, self.cap_z_state[21]); // CGK);
+        mna.stamp_capacitor_b(V_N025, V_N030, self.cap_z_state[19]); // CAG
+        mna.stamp_capacitor_b(V_N025, V_N034, self.cap_z_state[20]); // CAK
+        mna.stamp_capacitor_b(V_N030, V_N034, self.cap_z_state[21]); // CGK
     }
 
     #[inline(always)]

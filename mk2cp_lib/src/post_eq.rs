@@ -139,8 +139,6 @@ impl GraphEq {
 }
 
 impl Block<NS, VS, M, LEN> for GraphEq {
-    const NEED_OVERSAMPLING: bool = false;
-
     const INIT: Self = Self {
         r41: 1e6,
         r42: 3.32e3,

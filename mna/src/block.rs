@@ -4,6 +4,9 @@ use crate::state::{MnaState, StampMode};
 
 #[macro_export]
 macro_rules! sub_circuit {
+    ($name:ident, $inner:ident, $ns:ident, $vs:ident) => {
+        pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
+    };
     ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
         pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
     };
@@ -14,7 +17,6 @@ macro_rules! sub_circuit {
 // ================================================================
 
 pub trait Block<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
-    const NEED_OVERSAMPLING: bool = true;
     const INIT: Self;
 
     /// stamp only the linear components (eg: resistor, capacitor)
