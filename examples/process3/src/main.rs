@@ -66,8 +66,8 @@ impl Preamp {
 }
 
 fn main() {
-    let input_path = "./assets/input7.wav";
-    let output_path = "./assets/coupling_i7_x1_3stages.wav";
+    let input_path = "./assets/input5.wav";
+    let output_path = "./assets/coupling_i5_x1_simd.wav";
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);

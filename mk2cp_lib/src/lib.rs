@@ -1,7 +1,6 @@
 pub mod version1;
-pub mod stage3;
-pub mod post_eq;
 pub mod coupling;
+pub mod post_eq;
 
 pub mod wdf;
 

@@ -125,9 +125,9 @@ impl V1AV1B {
     #[inline(always)]
     pub fn bright_switch(&mut self, active: bool) {
         if active {
-            self.c13b = 180e-12
+            self.r_bright = 1.0
         } else {
-            self.c13b = 0.0
+            self.r_bright = 100e6
         }
     }
 }
@@ -158,7 +158,7 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         // r_bass: R_BASS * 0.25,
         // r_mid: R_MIDDLE * 0.33,
 
-        r_bright: 1.0,
+        r_bright: 1.0, // active
 
         c1: 0.47e-6,
         c2: 22e-6,
@@ -166,7 +166,7 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         c4: 0.1e-6,
         c5: 250e-12,
         c6: 750e-12,
-        c13b: 180e-12, // active
+        c13b: 180e-12,
         c13: 22e-6,
 
         cap_z_state: vecf!(),
@@ -208,8 +208,6 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         mna.stamp_capacitor_a(N002, N006, self.c6);
         mna.stamp_capacitor_a(N111, N011, self.c13b);
         mna.stamp_capacitor_a(N012, GND, self.c13);
-
-        // mna.stamp_capacitor_a(N013, N015, self.c7);
 
         mna.stamp_capacitor_a(N000, N001, CGK);
         mna.stamp_capacitor_a(N002, N000, CAG);

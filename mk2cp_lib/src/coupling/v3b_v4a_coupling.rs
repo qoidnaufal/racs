@@ -63,7 +63,6 @@ pub struct V3BV4A {
     pub rtop_gain: f64,
     pub rbot_gain: f64,
 
-    // pub c21: f64,
     pub c22: f64,
     pub c23: f64,
     pub c24: f64,
@@ -82,7 +81,7 @@ pub struct V3BV4A {
 impl V3BV4A {
     #[inline(always)]
     pub fn set_gain(&mut self, val: f64) {
-        // let val = val * val;
+        let val = val * val;
         self.rtop_gain = R_GAIN * (1.0 - val);
         self.rbot_gain = R_GAIN * val;
 
@@ -136,7 +135,6 @@ impl Block<NS, VS, M, LEN> for V3BV4A {
         // rtop_gain: R_GAIN * (1.0 - 0.5),
         // rbot_gain: R_GAIN * 0.5,
 
-        // c21: 0.02e-6,
         c22: 120e-12,
         c23: 2.2e-6,
         c24: 1000e-12,
@@ -155,7 +153,6 @@ impl Block<NS, VS, M, LEN> for V3BV4A {
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
         mna.stamp_voltage_source_a(N013, GND, 0);
         mna.stamp_voltage_source_a(N027, GND, 1);
-        // mna.b_linear[NS + 1] = VC;
 
         // ================================================================
         // Rhythm path
@@ -188,7 +185,6 @@ impl Block<NS, VS, M, LEN> for V3BV4A {
         mna.stamp_resistor_linear(N016, N017, self.rtop_gain);
         mna.stamp_resistor_linear(N017, GND, self.rbot_gain);
 
-        // mna.stamp_capacitor_a(N015, N028, self.c21);
         mna.stamp_capacitor_a(N017, N018, self.c22);
         mna.stamp_capacitor_a(N018, GND, self.c23);
         mna.stamp_capacitor_a(N021, GND, self.c24);
@@ -224,7 +220,6 @@ impl Block<NS, VS, M, LEN> for V3BV4A {
         // Lead path
         // ================================================================
 
-        // mna.stamp_capacitor_b(N015, N028, self.cap_z_state[3]); // self.c21
         mna.stamp_capacitor_b(N017, N018, self.cap_z_state[3]); // self.c22
         mna.stamp_capacitor_b(N018, GND, self.cap_z_state[4]);  // self.c23
         mna.stamp_capacitor_b(N021, GND, self.cap_z_state[5]);  // self.c24
@@ -339,7 +334,6 @@ impl Block<NS, VS, M, LEN> for V3BV4A {
         // Lead path
         // ================================================================
 
-        // mna.update_capacitor_state(mna.x[N015], mna.x[N028], self.c21, &mut self.cap_z_state[3]);
         mna.update_capacitor_state(mna.x[N017], mna.x[N018], self.c22, &mut self.cap_z_state[3]);
         mna.update_capacitor_state(mna.x[N018], 0.0, self.c23, &mut self.cap_z_state[4]);
         mna.update_capacitor_state(mna.x[N021], 0.0, self.c24, &mut self.cap_z_state[5]);
