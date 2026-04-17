@@ -45,7 +45,7 @@ const R_BAND_6600: f64 = 50e3;
 
 math::create_vec!(VecF7 => [f64; 7]);
 math::create_vec!(VecF5 => [f64; 5]);
-mna::sub_circuit!(PostEq, GraphEq, 23, 3);
+mna::tonestack!(PostEq, GraphEq, NS, VS);
 
 pub struct GraphEq {
     // --- resitors from op-amp section ---
@@ -138,7 +138,13 @@ impl GraphEq {
     }
 }
 
-impl Block<NS, VS, M, LEN> for GraphEq {
+pub const DEFAULT_EQ80: f64 = 0.5 * (1.0 + 6.0 / 12.0);
+pub const DEFAULT_EQ240: f64 = 0.5 * (1.0 + 5.0 / 12.0);
+pub const DEFAULT_EQ750: f64 = 0.5 * (1.0 - 7.0 / 12.0);
+pub const DEFAULT_EQ2200: f64 = 0.5 * (1.0 + 3.0 / 12.0);
+pub const DEFAULT_EQ6600: f64 = 0.5 * (1.0 + 4.0 / 12.0);
+
+impl Circuit<NS, VS, M, LEN> for GraphEq {
     const INIT: Self = Self {
         r41: 1e6,
         r42: 3.32e3,
@@ -151,16 +157,16 @@ impl Block<NS, VS, M, LEN> for GraphEq {
         r52: 470.0,
         r53: 1e3,
         r54: 1e3,
-        rtop_80hz: R_BAND_80 * (1.0 - 0.5),
-        rbot_80hz: R_BAND_80 * 0.5,
-        rtop_240hz: R_BAND_240 * (1.0 - 0.5),
-        rbot_240hz: R_BAND_240 * 0.5,
-        rtop_750hz: R_BAND_750 * (1.0 - 0.5),
-        rbot_750hz: R_BAND_750 * 0.5,
-        rtop_2200hz: R_BAND_2200 * (1.0 - 0.5),
-        rbot_2200hz: R_BAND_2200 * 0.5,
-        rtop_6600hz: R_BAND_6600 * (1.0 - 0.5),
-        rbot_6600hz: R_BAND_6600 * 0.5,
+        rtop_80hz: R_BAND_80 * (1.0 - DEFAULT_EQ80),
+        rbot_80hz: R_BAND_80 * DEFAULT_EQ80,
+        rtop_240hz: R_BAND_240 * (1.0 - DEFAULT_EQ240),
+        rbot_240hz: R_BAND_240 * DEFAULT_EQ240,
+        rtop_750hz: R_BAND_750 * (1.0 - DEFAULT_EQ750),
+        rbot_750hz: R_BAND_750 * DEFAULT_EQ750,
+        rtop_2200hz: R_BAND_2200 * (1.0 - DEFAULT_EQ2200),
+        rbot_2200hz: R_BAND_2200 * DEFAULT_EQ2200,
+        rtop_6600hz: R_BAND_6600 * (1.0 - DEFAULT_EQ6600),
+        rbot_6600hz: R_BAND_6600 * DEFAULT_EQ6600,
         c41: 1e-6,
         c42: 10e-6,
         c50: 3.3e-6,

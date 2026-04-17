@@ -3,7 +3,7 @@ use math::vector::VecF;
 use crate::state::{MnaState, StampMode};
 
 #[macro_export]
-macro_rules! sub_circuit {
+macro_rules! tonestack {
     ($name:ident, $inner:ident, $ns:ident, $vs:ident) => {
         pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
     };
@@ -16,19 +16,12 @@ macro_rules! sub_circuit {
 // Block
 // ================================================================
 
-pub trait Block<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
+pub trait Circuit<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
     const INIT: Self;
 
-    /// stamp only the linear components (eg: resistor, capacitor)
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>);
-
-    /// stamp the cap-z-state & parasitic capacitance (always change)
     fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64);
-
-    /// stamp the non-linear components (eg: triodes)
     fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode);
-
-    /// solve using Newton-Raphson method, and update the cap-z-state
     fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64;
 }
 
@@ -37,26 +30,25 @@ pub trait Block<const NS: usize, const VS: usize, const M: usize, const LEN: usi
 // ================================================================
 
 pub struct ToneStack<T, const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
-    pub block: T,
+    pub circuit: T,
     pub mna: MnaState<NS, VS, M, LEN>,
-    pub sample_rate: f64,
+    pub bypassed: bool,
 }
 
 impl<T, const NS: usize, const VS: usize, const M: usize, const LEN: usize>
 ToneStack<T, NS, VS, M, LEN>
 where
-    T: Block<NS, VS, M, LEN>
+    T: Circuit<NS, VS, M, LEN>
 {
     pub const fn new() -> Self {
         Self {
-            block: T::INIT,
+            circuit: T::INIT,
             mna: MnaState::DEFAULT,
-            sample_rate: 48e3,
+            bypassed: false,
         }
     }
 
     pub fn set_sample_rate(&mut self, sample_rate: f64, factor: f64) {
-        self.sample_rate = sample_rate;
         self.mna.set_sample_rate(sample_rate * factor);
     }
 
@@ -65,8 +57,12 @@ where
         self.mna.is_dirty = true;
     }
 
+    pub fn set_bypassed(&mut self, bypass: bool) {
+        self.bypassed = bypass
+    }
+
     #[inline(always)]
     pub fn process(&mut self, input: f64) -> f64 {
-        self.block.process(&mut self.mna, input)
+        self.circuit.process(&mut self.mna, input)
     }
 }

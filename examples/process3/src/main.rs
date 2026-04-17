@@ -30,11 +30,11 @@ impl Preamp {
         this.stage3.set_sample_rate(sample_rate, factor);
         this.post_eq.set_sample_rate(sample_rate, factor);
 
-        this.post_eq.block.set_80_hz(0.5 * (1.0 + 6.0 / 12.0));
-        this.post_eq.block.set_240_hz(0.5 * (1.0 + 5.0 / 12.0));
-        this.post_eq.block.set_750_hz(0.5 * (1.0 + -7.0 / 12.0));
-        this.post_eq.block.set_2200_hz(0.5 * (1.0 + 3.0 / 12.0));
-        this.post_eq.block.set_6600_hz(0.5 * (1.0 + 4.0 / 12.0));
+        this.post_eq.circuit.set_80_hz(0.5 * (1.0 + 6.0 / 12.0));
+        this.post_eq.circuit.set_240_hz(0.5 * (1.0 + 5.0 / 12.0));
+        this.post_eq.circuit.set_750_hz(0.5 * (1.0 + -7.0 / 12.0));
+        this.post_eq.circuit.set_2200_hz(0.5 * (1.0 + 3.0 / 12.0));
+        this.post_eq.circuit.set_6600_hz(0.5 * (1.0 + 4.0 / 12.0));
 
         this
     }
@@ -66,8 +66,8 @@ impl Preamp {
 }
 
 fn main() {
-    let input_path = "./assets/input5.wav";
-    let output_path = "./assets/coupling_i5_x1_simd.wav";
+    let input_path = "./assets/input7.wav";
+    let output_path = "./assets/coupling_i7_x1b.wav";
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);

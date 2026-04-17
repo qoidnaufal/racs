@@ -4,7 +4,7 @@ use math::matrix::*;
 use math::vector::VecF;
 use math::{vecf, mat};
 
-use crate::block::Block;
+use crate::block::Circuit;
 
 pub const GND: usize = usize::MAX;
 
@@ -224,20 +224,20 @@ MnaState<NS, VS, M, LEN> {
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
 MnaState<NS, VS, M, LEN> {
     #[inline(always)]
-    pub fn solve_linear<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
+    pub fn solve_linear<T: Circuit<NS, VS, M, LEN>>(&mut self, circuit: &T, input: f64) {
         #[cfg(feature = "stats")] self.add_sample_count();
 
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
-            block.stamp_linear(self);
+            circuit.stamp_linear(self);
             self.is_dirty = false;
         }
 
         self.a = self.a_linear;
         self.b = self.b_linear;
 
-        block.stamp_dynamic(self, input);
+        circuit.stamp_dynamic(self, input);
 
         if !self.lu.decompose_square(&self.a) {
             self.x = VecF::ZERO;
@@ -263,16 +263,16 @@ const JACOBIAN_REFRESH_INTERVAL: usize = 5;
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
 MnaState<NS, VS, M, LEN> {
     #[inline(always)]
-    pub fn calculate_residual_norm<T: Block<NS, VS, M, LEN>>(
+    pub fn calculate_residual_norm<T: Circuit<NS, VS, M, LEN>>(
         &mut self,
-        block: &T,
+        circuit: &T,
         x_guess: &VecF<M>,
         v_in: f64,
     ) -> f64 {
         self.a = self.a_linear;
         self.b = self.b_linear;
-        block.stamp_dynamic(self, v_in);
-        block.stamp_non_linear(x_guess, self, StampMode::AB);
+        circuit.stamp_dynamic(self, v_in);
+        circuit.stamp_non_linear(x_guess, self, StampMode::AB);
 
         self.a.rows().zip(&self.b).map(|(row, b)| {
             let mut acc0 = unsafe { vdupq_n_f64(0.0) };
@@ -306,13 +306,13 @@ MnaState<NS, VS, M, LEN> {
     }
 
     #[inline(always)]
-    pub fn solve<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
+    pub fn solve<T: Circuit<NS, VS, M, LEN>>(&mut self, circuit: &T, input: f64) {
         #[cfg(feature = "stats")] self.add_sample_count();
 
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
-            block.stamp_linear(self);
+            circuit.stamp_linear(self);
             self.is_dirty = false;
         }
 
@@ -328,8 +328,8 @@ MnaState<NS, VS, M, LEN> {
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 self.a = self.a_linear;
                 self.b = self.b_linear;
-                block.stamp_dynamic(self, input);
-                block.stamp_non_linear(&next_x, self, StampMode::AB);
+                circuit.stamp_dynamic(self, input);
+                circuit.stamp_non_linear(&next_x, self, StampMode::AB);
                 if !self.lu.decompose_square(&self.a) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] self.failed();
@@ -338,8 +338,8 @@ MnaState<NS, VS, M, LEN> {
                 recompute_jacobian = false;
             } else {
                 self.b = self.b_linear;
-                block.stamp_dynamic(self, input);
-                block.stamp_non_linear(&next_x, self, StampMode::B);
+                circuit.stamp_dynamic(self, input);
+                circuit.stamp_non_linear(&next_x, self, StampMode::B);
             }
 
             // ================================================================
@@ -410,7 +410,7 @@ MnaState<NS, VS, M, LEN> {
                     j += 1;
                 }
 
-                if self.calculate_residual_norm(block, &next_x, input) < initial_error_sq {
+                if self.calculate_residual_norm(circuit, &next_x, input) < initial_error_sq {
                     improved = true;
                     break
                 }
@@ -476,16 +476,16 @@ MnaState<NS, VS, M, LEN> {
 impl<const NS: usize, const VS: usize, const M: usize, const LEN: usize>
 MnaState<NS, VS, M, LEN> {
     #[inline(always)]
-    pub fn calculate_residual_norm<T: Block<NS, VS, M, LEN>>(
+    pub fn calculate_residual_norm<T: Circuit<NS, VS, M, LEN>>(
         &mut self,
-        block: &T,
+        circuit: &T,
         x_guess: &VecF<M>,
         v_in: f64,
     ) -> f64 {
         self.a = self.a_linear;
         self.b = self.b_linear;
-        block.stamp_dynamic(self, v_in);
-        block.stamp_non_linear(x_guess, self, StampMode::AB);
+        circuit.stamp_dynamic(self, v_in);
+        circuit.stamp_non_linear(x_guess, self, StampMode::AB);
 
         self.a.rows().zip(&self.b).map(|(row, b)| {
             let dot = row.iter().zip(x_guess)
@@ -500,13 +500,13 @@ MnaState<NS, VS, M, LEN> {
 
     /// non-linear adpative line search
     #[inline(always)]
-    pub fn solve<T: Block<NS, VS, M, LEN>>(&mut self, block: &T, input: f64) {
+    pub fn solve<T: Circuit<NS, VS, M, LEN>>(&mut self, circuit: &T, input: f64) {
         #[cfg(feature = "stats")] self.add_sample_count();
 
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
-            block.stamp_linear(self);
+            circuit.stamp_linear(self);
             self.is_dirty = false;
         }
 
@@ -522,8 +522,8 @@ MnaState<NS, VS, M, LEN> {
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 self.a = self.a_linear;
                 self.b = self.b_linear;
-                block.stamp_dynamic(self, input);
-                block.stamp_non_linear(&next_x, self, StampMode::AB);
+                circuit.stamp_dynamic(self, input);
+                circuit.stamp_non_linear(&next_x, self, StampMode::AB);
                 if !self.lu.decompose_square(&self.a) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] self.failed();
@@ -532,8 +532,8 @@ MnaState<NS, VS, M, LEN> {
                 recompute_jacobian = false;
             } else {
                 self.b = self.b_linear;
-                block.stamp_dynamic(self, input);
-                block.stamp_non_linear(&next_x, self, StampMode::B);
+                circuit.stamp_dynamic(self, input);
+                circuit.stamp_non_linear(&next_x, self, StampMode::B);
             }
 
             // ================================================================
@@ -566,7 +566,7 @@ MnaState<NS, VS, M, LEN> {
                     next_x[j] = self.x[j] - scale * delta_x[j]
                 }
 
-                if self.calculate_residual_norm(block, &next_x, input) < initial_error_sq {
+                if self.calculate_residual_norm(circuit, &next_x, input) < initial_error_sq {
                     improved = true;
                     break
                 }

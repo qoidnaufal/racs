@@ -1,5 +1,5 @@
 use math::{vecf, create_vec, vector::VecF};
-use mna::{block::*, state::*, sub_circuit};
+use mna::{block::*, state::*, tonestack};
 use components::triode::*;
 
 use crate::VC;
@@ -16,9 +16,8 @@ const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-sub_circuit!(V2BStage, V2B, 6, 2);
+tonestack!(V2BStage, V2B, 6, 2);
 create_vec!(CapZState => [f64; 6]);
-// create_vec!(CapZState => [f64; 3]);
 
 pub struct V2B {
     pub r19: f64,
@@ -51,7 +50,7 @@ impl V2B {
     }
 }
 
-impl Block<NS, VS, M, LEN> for V2B {
+impl Circuit<NS, VS, M, LEN> for V2B {
     const INIT: Self = Self {
         r19: 120e3,
         r104: 1e3,
@@ -65,7 +64,6 @@ impl Block<NS, VS, M, LEN> for V2B {
 
         cap_z_state: vecf!(),
         v2b: TriodeModel::Ehx,
-        // v2b: TriodeModel::Koren,
     };
 
     #[inline(always)]

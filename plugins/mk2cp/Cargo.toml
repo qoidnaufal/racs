@@ -5,12 +5,12 @@ edition.workspace = true
 description.workspace = true
 
 [lib]
-crate-type = ["cdylib", "lib"]
+crate-type = ["cdylib"]
 
 [dependencies]
-nih_plug = { git = "https://github.com/BillyDM/nih-plug.git", branch = "main" }
-nih_plug_iced = { git = "https://github.com/BillyDM/nih-plug.git", branch = "main" }
-log = { version = "0.4", features = ["max_level_debug"] }
-tracing = { version = "0.1.44", default-features = true, features = [
-    "max_level_info",
-] }
+mk2cp_lib = { path = "../../mk2cp_lib" }
+clack-extensions = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0", features = ["audio-ports", "clack-plugin", "note-ports", "params", "state", "gui", "raw-window-handle_05"] }
+clack-plugin = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0" }
+baseview = { git = "https://github.com/RustAudio/baseview.git", rev = "237d323c729f3aa99476ba3efa50129c5e86cad3", version = "0.1.0" }
+egui-baseview = { git = "https://codeberg.org/BillyDM/egui-baseview.git", version = "0.7.0" }
+# iced-baseview = { git = "https://codeberg.org/BillyDM/iced_baseview.git", branch = "macos_fixes" }

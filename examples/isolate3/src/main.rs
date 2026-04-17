@@ -32,11 +32,11 @@ impl Preamp {
         this.stage3.set_sample_rate(sample_rate, factor);
         this.post_eq.set_sample_rate(sample_rate, factor);
 
-        this.post_eq.block.set_80_hz(0.5 * (1.0 + 6.0 / 12.0));
-        this.post_eq.block.set_240_hz(0.5 * (1.0 + 5.0 / 12.0));
-        this.post_eq.block.set_750_hz(0.5 * (1.0 + -7.0 / 12.0));
-        this.post_eq.block.set_2200_hz(0.5 * (1.0 + 3.0 / 12.0));
-        this.post_eq.block.set_6600_hz(0.5 * (1.0 + 4.0 / 12.0));
+        this.post_eq.circuit.set_80_hz(0.5 * (1.0 + 6.0 / 12.0));
+        this.post_eq.circuit.set_240_hz(0.5 * (1.0 + 5.0 / 12.0));
+        this.post_eq.circuit.set_750_hz(0.5 * (1.0 + -7.0 / 12.0));
+        this.post_eq.circuit.set_2200_hz(0.5 * (1.0 + 3.0 / 12.0));
+        this.post_eq.circuit.set_6600_hz(0.5 * (1.0 + 4.0 / 12.0));
 
         this
     }

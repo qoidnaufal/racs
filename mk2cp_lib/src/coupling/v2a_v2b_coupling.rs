@@ -26,7 +26,7 @@ const M: usize = NS + VS;
 const LEN: usize = M * M;
 
 math::create_vec!(CapZState => [f64; 10]);
-mna::sub_circuit!(Stage3, V2AV2B, NS, VS);
+mna::tonestack!(Stage3, V2AV2B, NS, VS);
 
 pub struct V2AV2B {
     pub r12: f64,
@@ -43,6 +43,7 @@ pub struct V2AV2B {
     pub r106: f64,
 
     pub r_master: f64,
+    pub r_lead_master: f64,
 
     pub c9: f64,
     pub c12: f64,
@@ -54,22 +55,46 @@ pub struct V2AV2B {
     pub v2b: TriodeModel,
 }
 
-const R_MASTER: f64 = 100e3;
+const R_MASTER: f64 = 1e6;
+const R_LEAD_MASTER: f64 = 250e3;
 
-impl Block<NS, VS, M, LEN> for V2AV2B {
+impl V2AV2B {
+    pub fn set_master(&mut self, val: f64) {
+        let val = val * val;
+        self.r_master = (R_MASTER * val).max(1e-3)
+    }
+
+    pub fn set_lead_master(&mut self, val: f64) {
+        let val = val * val;
+        self.r_lead_master = (R_LEAD_MASTER * val).max(1e-3)
+    }
+
+    pub fn deep(&mut self, active: bool) {
+        if active {
+            self.r20 = 1.0
+        } else {
+            self.r20 = 15e3
+        }
+    }
+}
+
+impl Circuit<NS, VS, M, LEN> for V2AV2B {
     const INIT: Self = Self {
         r12: 2.2e3,
         r13: 100e3,
         r16: 1.5e3,
         r19: 120e3,
-        r20: 15e3,
+        r20: 1.0, // deep active
         r101: 4.7e3,
         r102: 150e3,
         r103: 47e3,
         r104: 1e3,
         r105: 47e3,
         r106: 15e3,
+
         r_master: R_MASTER * (0.5 * 0.5),
+        r_lead_master: R_LEAD_MASTER * (0.5 * 0.5),
+
         c9: 0.047e-6,
         c12: 0.047e-6,
         c15: 15e-6,
@@ -95,6 +120,9 @@ impl Block<NS, VS, M, LEN> for V2AV2B {
         mna.stamp_resistor_linear(N036, GND, self.r104);
         mna.stamp_resistor_linear(N031, N032, self.r105);
         mna.stamp_resistor_linear(N038, N039, self.r106);
+
+        mna.stamp_resistor_linear(N039, GND, self.r_master);
+        mna.stamp_resistor_linear(N032, GND, self.r_lead_master);
 
         mna.stamp_capacitor_a(N029, N031, self.c9);
         mna.stamp_capacitor_a(N035, N038, self.c12);

@@ -1,5 +1,5 @@
 use math::{vecf, create_vec, vector::VecF};
-use mna::{block::*, state::*, sub_circuit};
+use mna::{block::*, state::*, tonestack};
 use components::triode::*;
 
 use crate::VE;
@@ -20,17 +20,16 @@ const N011: usize = 12;
 const N012: usize = 13;
 const N013: usize = 14;
 const N014: usize = 15;
-// const N015: usize = 13;
-// const N026: usize = 14;
+const N015: usize = 16;
+const N026: usize = 17;
 
-const NS: usize = 16;
+const NS: usize = 18;
 const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-create_vec!(CapZState => [f64; 14]);
-// create_vec!(CapZState => [f64; 9]);
-sub_circuit!(Stage1, V1AV1B, NS, VS);
+create_vec!(CapZState => [f64; 17]);
+tonestack!(Stage1, V1AV1B, NS, VS);
 
 pub struct V1AV1B {
     pub r1: f64,
@@ -42,7 +41,6 @@ pub struct V1AV1B {
     pub r6: f64,
     pub r7: f64,
     pub r8: f64,
-    // pub r9: f64,
 
     pub rtop_vol1: f64,
     pub rbot_vol1: f64,
@@ -61,11 +59,20 @@ pub struct V1AV1B {
     pub c6: f64,
     pub c13: f64,
     pub c13b: f64,
-    // pub c7: f64,
 
     pub cap_z_state: CapZState,
     pub v1a: TriodeModel,
     pub v1b: TriodeModel,
+
+    // --- rhythm path ---
+
+    pub r9: f64,
+    pub r10: f64,
+    pub r11: f64,
+
+    pub c7: f64,
+    pub c10: f64,
+    pub c11: f64,
 }
 
 const R_VOL1: f64 = 1e6;
@@ -77,7 +84,7 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_volume1(&mut self, val: f64) {
-        // let val = val * val;
+        let val = val * val;
         self.rtop_vol1 = (R_VOL1 * (1.0 - val)).max(1e-3);
         self.rbot_vol1 = (R_VOL1 * val).max(1e-3);
     }
@@ -85,7 +92,7 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_treble(&mut self, val: f64) {
-        // let val = val * val;
+        let val = val * val;
         self.rtop_treble = (R_TREBBLE * (1.0 - val)).max(1e-3);
         self.rbot_treble = (R_TREBBLE * val).max(1e-3);
     }
@@ -93,14 +100,14 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_bass(&mut self, val: f64) {
-        // let val = val * val;
+        let val = val * val;
         self.r_bass = (R_BASS * val).max(1e-3);
     }
 
     /// val between 0-1
     #[inline(always)]
     pub fn set_middle(&mut self, val: f64) {
-        // let val = val * val;
+        let val = val * val;
         self.r_mid = (R_MIDDLE * val).max(1e-3);
     }
 
@@ -116,14 +123,14 @@ impl V1AV1B {
     #[inline(always)]
     pub fn trebble_shift(&mut self, active: bool) {
         if active {
-            self.r6 = 10e6;
+            self.r6 = 1e-3;
         } else {
-            self.r6 = 1.0;
+            self.r6 = 10e6;
         }
     }
 
     #[inline(always)]
-    pub fn bright_switch(&mut self, active: bool) {
+    pub fn rhythm_bright(&mut self, active: bool) {
         if active {
             self.r_bright = 1.0
         } else {
@@ -132,15 +139,15 @@ impl V1AV1B {
     }
 }
 
-impl Block<NS, VS, M, LEN> for V1AV1B {
+impl Circuit<NS, VS, M, LEN> for V1AV1B {
     const INIT: Self = Self {
         r1: 1e6,
         r2: 1.5e3,
-        r3: 1e-3, // inactive
+        r3: 1e-3, // bass shift inactive
         r4: 150e3,
         r5: 100e3,
         r5a: 100e3,
-        r6: 1e-3, // inactive
+        r6: 1e-3, // treble shift active
         r7: 1.5e3,
         r8: 100e3,
 
@@ -158,7 +165,7 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         // r_bass: R_BASS * 0.25,
         // r_mid: R_MIDDLE * 0.33,
 
-        r_bright: 1.0, // active
+        r_bright: 100e6, // rhythm bright inactive
 
         c1: 0.47e-6,
         c2: 22e-6,
@@ -172,6 +179,16 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         cap_z_state: vecf!(),
         v1a: TriodeModel::Rsd1,
         v1b: TriodeModel::Rsd1,
+
+        // --- rhythm path ---
+
+        r9: 100e3,
+        r10: 3.3e6,
+        r11: 680e3,
+
+        c7: 0.1e-6,
+        c10: 20e-12,
+        c11: 47e-12,
     };
 
     #[inline(always)]
@@ -188,8 +205,6 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         mna.stamp_resistor_linear(N005, N006, self.r6);
         mna.stamp_resistor_linear(N012, GND, self.r7);
         mna.stamp_resistor_linear(N014, N013, self.r8);
-
-        // mna.stamp_resistor_linear(N015, GND, self.r9);
 
         mna.stamp_resistor_linear(N006, N007, self.rtop_treble);
         mna.stamp_resistor_linear(N007, N008, self.rbot_treble);
@@ -216,6 +231,16 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         mna.stamp_capacitor_a(N011, N012, CGK);
         mna.stamp_capacitor_a(N013, N011, CAG);
         mna.stamp_capacitor_a(N013, N012, CAK);
+
+        // --- rhythm path ---
+
+        mna.stamp_resistor_linear(N015, GND, self.r9);
+        mna.stamp_resistor_linear(N015, N026, self.r10);
+        mna.stamp_resistor_linear(N026, GND, self.r11);
+
+        mna.stamp_capacitor_a(N013, N015, self.c7);
+        mna.stamp_capacitor_a(N015, N026, self.c10);
+        mna.stamp_capacitor_a(N026, GND, self.c11);
     }
 
     #[inline(always)]
@@ -233,12 +258,18 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         mna.stamp_capacitor_b(N012, GND, self.cap_z_state[7]);   // self.c13;
 
         mna.stamp_capacitor_b(N000, N001, self.cap_z_state[8]);  // Triode::CGK;
-        mna.stamp_capacitor_b(N002, N000, self.cap_z_state[9]); // Triode::CAG;
+        mna.stamp_capacitor_b(N002, N000, self.cap_z_state[9]);  // Triode::CAG;
         mna.stamp_capacitor_b(N002, N001, self.cap_z_state[10]); // Triode::CAK;
 
         mna.stamp_capacitor_b(N011, N012, self.cap_z_state[11]); // Triode::CGK;
         mna.stamp_capacitor_b(N013, N011, self.cap_z_state[12]); // Triode::CAG;
         mna.stamp_capacitor_b(N013, N012, self.cap_z_state[13]); // Triode::CAK;
+
+        // --- rhythm path ---
+
+        mna.stamp_capacitor_b(N013, N015, self.cap_z_state[14]); // self.c7
+        mna.stamp_capacitor_b(N015, N026, self.cap_z_state[15]); // self.c10
+        mna.stamp_capacitor_b(N026, GND, self.cap_z_state[16]);  // self.c11
     }
 
     #[inline(always)]
@@ -341,6 +372,12 @@ impl Block<NS, VS, M, LEN> for V1AV1B {
         mna.update_capacitor_state(mna.x[N011], mna.x[N012], CGK, &mut self.cap_z_state[11]);
         mna.update_capacitor_state(mna.x[N013], mna.x[N011], CAG, &mut self.cap_z_state[12]);
         mna.update_capacitor_state(mna.x[N013], mna.x[N012], CAK, &mut self.cap_z_state[13]);
+
+        // --- rhythm path ---
+
+        mna.update_capacitor_state(mna.x[N013], mna.x[N015], self.c7, &mut self.cap_z_state[14]);
+        mna.update_capacitor_state(mna.x[N015], mna.x[N026], self.c10, &mut self.cap_z_state[15]);
+        mna.update_capacitor_state(mna.x[N026], 0.0, self.c11, &mut self.cap_z_state[16]);
 
         mna.x[N013]
     }

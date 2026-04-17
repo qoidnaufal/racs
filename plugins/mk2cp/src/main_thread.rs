@@ -1,0 +1,394 @@
+use std::fmt::Write as _;
+use std::io::Read;
+use std::io::Write;
+
+use clack_extensions::audio_ports::*;
+use clack_extensions::gui::*;
+use clack_extensions::params::*;
+use clack_extensions::state::PluginStateImpl;
+use clack_plugin::prelude::*;
+use clack_plugin::stream::*;
+use clack_plugin::utils::ClapId;
+
+use mk2cp_lib::post_eq::{
+    DEFAULT_EQ80,
+    DEFAULT_EQ240,
+    DEFAULT_EQ750,
+    DEFAULT_EQ2200,
+    DEFAULT_EQ6600
+};
+
+use crate::params::*;
+use crate::editor::{PreampGUI, WIDTH, HEIGHT};
+
+pub struct Mk2cpMainThread<'a> {
+    pub params: LocalParams,
+    pub shared: &'a Mk2cpSharedParams,
+    pub gui: Option<PreampGUI>,
+}
+
+impl<'a> PluginGuiImpl for Mk2cpMainThread<'a> {
+    fn is_api_supported(&mut self, configuration: GuiConfiguration) -> bool {
+        configuration.api_type == GuiApiType::default_for_current_platform().expect("Unsupported platform")
+            && !configuration.is_floating
+    }
+
+    fn get_preferred_api(&mut self) -> Option<GuiConfiguration<'_>> {
+        Some(GuiConfiguration {
+            api_type: GuiApiType::default_for_current_platform().expect("Unsupported platform"),
+            is_floating: false,
+        })
+    }
+
+    fn create(&mut self, configuration: GuiConfiguration) -> Result<(), clack_plugin::prelude::PluginError> {
+        if configuration.is_floating {
+            return Err(PluginError::Message(
+                "Invalid GUI configuration: this plugin does not support floating mode",
+            ));
+        }
+
+        let supported_type =
+            GuiApiType::default_for_current_platform().expect("Unsupported platform");
+
+        if configuration.api_type != supported_type {
+            return Err(PluginError::Message(
+                "Invalid GUI configuration: unsupported API type",
+            ));
+        }
+
+        Ok(())
+    }
+
+    fn destroy(&mut self) {
+        let _ = self.gui.take();
+    }
+
+    fn set_scale(&mut self, _scale: f64) -> Result<(), PluginError> {
+        Ok(())
+    }
+
+    fn get_size(&mut self) -> Option<GuiSize> {
+        Some(GuiSize {
+            width: WIDTH as u32,
+            height: HEIGHT as u32,
+        })
+    }
+
+    fn set_size(&mut self, _size: GuiSize) -> Result<(), clack_plugin::prelude::PluginError> {
+        Ok(())
+    }
+
+    fn set_parent(&mut self, window: Window) -> Result<(), clack_plugin::prelude::PluginError> {
+        self.gui = Some(PreampGUI::new(window, &self.shared));
+        Ok(())
+    }
+
+    fn set_transient(&mut self, _window: Window) -> Result<(), clack_plugin::prelude::PluginError> {
+        Ok(())
+    }
+
+    fn show(&mut self) -> Result<(), PluginError> {
+        if let Some(gui) = &self.gui {
+            gui.request_redraw();
+        }
+
+        Ok(())
+    }
+
+    fn hide(&mut self) -> Result<(), PluginError> {
+        if let Some(gui) = &self.gui {
+            gui.request_redraw();
+        }
+
+        Ok(())
+    }
+}
+
+
+impl<'a> PluginMainThread<'a, Mk2cpSharedParams> for Mk2cpMainThread<'a> {
+    fn on_main_thread(&mut self) {
+        if let Some(gui) = &self.gui {
+            gui.request_redraw();
+        }
+    }
+}
+
+impl PluginStateImpl for Mk2cpMainThread<'_> {
+    fn save(&mut self, output: &mut OutputStream) -> Result<(), PluginError> {
+        self.params.fetch_updates(&self.shared.params);
+
+        output.write_all(&self.params.volume1.to_le_bytes())?;
+        output.write_all(&self.params.treble.to_le_bytes())?;
+        output.write_all(&self.params.bass.to_le_bytes())?;
+        output.write_all(&self.params.middle.to_le_bytes())?;
+        output.write_all(&self.params.master.to_le_bytes())?;
+        output.write_all(&self.params.lead_drive.to_le_bytes())?;
+        output.write_all(&self.params.lead_master.to_le_bytes())?;
+
+        output.write_all(&(self.params.bass_shift as u8 as f32).to_le_bytes())?;
+        output.write_all(&(self.params.treble_shift as u8 as f32).to_le_bytes())?;
+        output.write_all(&(self.params.rhythm_bright as u8 as f32).to_le_bytes())?;
+        output.write_all(&(self.params.lead_bright as u8 as f32).to_le_bytes())?;
+        output.write_all(&(self.params.deep as u8 as f32).to_le_bytes())?;
+
+        output.write_all(&(self.params.lead as u8 as f32).to_le_bytes())?;
+        output.write_all(&(self.params.post_eq as u8 as f32).to_le_bytes())?;
+
+        output.write_all(&self.params.post_eq_80.to_le_bytes())?;
+        output.write_all(&self.params.post_eq_240.to_le_bytes())?;
+        output.write_all(&self.params.post_eq_750.to_le_bytes())?;
+        output.write_all(&self.params.post_eq_2200.to_le_bytes())?;
+        output.write_all(&self.params.post_eq_6600.to_le_bytes())?;
+
+        Ok(())
+    }
+
+    fn load(&mut self, input: &mut InputStream) -> Result<(), PluginError> {
+        let mut buf = [0u8; 4];
+
+        input.read_exact(&mut buf)?;
+        self.params.volume1 = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.treble = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.bass = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.middle = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.master = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.lead_drive = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.lead_master = f32::from_le_bytes(buf);
+
+        input.read_exact(&mut buf)?;
+        self.params.bass_shift = f32::from_le_bytes(buf) == 1.0;
+        input.read_exact(&mut buf)?;
+        self.params.treble_shift = f32::from_le_bytes(buf) == 1.0;
+        input.read_exact(&mut buf)?;
+        self.params.rhythm_bright = f32::from_le_bytes(buf) == 1.0;
+        input.read_exact(&mut buf)?;
+        self.params.lead_bright = f32::from_le_bytes(buf) == 1.0;
+        input.read_exact(&mut buf)?;
+        self.params.deep = f32::from_le_bytes(buf) == 1.0;
+
+        input.read_exact(&mut buf)?;
+        self.params.lead = f32::from_le_bytes(buf) == 1.0;
+        input.read_exact(&mut buf)?;
+        self.params.post_eq = f32::from_le_bytes(buf) == 1.0;
+
+        input.read_exact(&mut buf)?;
+        self.params.post_eq_80 = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.post_eq_240 = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.post_eq_750 = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.post_eq_2200 = f32::from_le_bytes(buf);
+        input.read_exact(&mut buf)?;
+        self.params.post_eq_6600 = f32::from_le_bytes(buf);
+
+        self.params.push_updates(&self.shared.params);
+
+        Ok(())
+    }
+}
+
+impl PluginAudioPortsImpl for Mk2cpMainThread<'_> {
+    fn count(&mut self, _is_input: bool) -> u32 {
+        1
+        // if !is_input { 1 } else { 0 }
+    }
+
+    fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
+        if index != 0 { return }
+        if is_input {
+            writer.set(&AudioPortInfo {
+                id: ClapId::new(1),
+                name: b"InputPort",
+                channel_count: 2,
+                flags: AudioPortFlags::IS_MAIN,
+                port_type: Some(AudioPortType::STEREO),
+                in_place_pair: None,
+            })
+        } else {
+            writer.set(&AudioPortInfo {
+                id: ClapId::new(1),
+                name: b"OutputPort",
+                channel_count: 2,
+                flags: AudioPortFlags::IS_MAIN,
+                port_type: Some(AudioPortType::STEREO),
+                in_place_pair: None,
+            })
+        }
+    }
+}
+
+macro_rules! knob_param {
+    ($id:ident, $name:expr, $default:ident) => {
+       &ParamInfo {
+            id: $id,
+            flags: ParamInfoFlags::IS_AUTOMATABLE,
+            cookie: Default::default(),
+            name: $name,
+            module: b"",
+            min_value: 0.0,
+            max_value: 10.0,
+            default_value: $default,
+       } 
+    };
+}
+
+macro_rules! bool_param {
+    ($id:ident, $name:expr, $default:ident) => {
+       &ParamInfo {
+            id: $id,
+            flags: ParamInfoFlags::IS_AUTOMATABLE,
+            cookie: Default::default(),
+            name: $name,
+            module: b"",
+            min_value: 0.0,
+            max_value: 1.0,
+            default_value: $default,
+       } 
+    }
+}
+
+macro_rules! eq_param {
+    ($id:ident, $name:expr, $default:ident) => {
+       &ParamInfo {
+            id: $id,
+            flags: ParamInfoFlags::IS_AUTOMATABLE,
+            cookie: Default::default(),
+            name: $name,
+            module: b"",
+            min_value: 0.0,
+            max_value: 1.0,
+            default_value: $default,
+       } 
+    }
+}
+
+impl PluginMainThreadParams for Mk2cpMainThread<'_> {
+    fn count(&mut self) -> u32 {
+        19
+    }
+
+    fn get_info(&mut self, param_index: u32, info: &mut ParamInfoWriter) {
+        match param_index {
+            0 => { info.set(knob_param!(VOLUME_ID, b"Volume1", DEFAULT_VOLUME1)) }
+            1 => { info.set(knob_param!(TREBLE_ID, b"Treble", DEFAULT_TREBLE)) }
+            2 => { info.set(knob_param!(BASS_ID, b"Bass", DEFAULT_BASS)) }
+            3 => { info.set(knob_param!(MIDDLE_ID, b"Middle", DEFAULT_MIDDLE)) }
+            4 => { info.set(knob_param!(MASTER1_ID, b"Master1", DEFAULT_MASTER)) }
+            5 => { info.set(knob_param!(LEAD_DRIVE_ID, b"Lead Drive", DEFAULT_LEAD_DRIVE)); }
+            6 => { info.set(knob_param!(LEAD_MASTER_ID, b"Lead Master", DEFAULT_LEAD_MASTER)); }
+
+            7 => { info.set(bool_param!(BASS_SHIFT_ID, b"Bass Shift", DEFAULT_BASS_SHIFT)); }
+            8 => { info.set(bool_param!(TREBLE_SHIFT_ID, b"Treble Shift", DEFAULT_TREBLE_SHIFT)); }
+            9 => { info.set(bool_param!(RHYTHM_BRIGHT_ID, b"Rhythm Bright", DEFAULT_RHYTHM_BRIGHT)); }
+            10 => { info.set(bool_param!(LEAD_BRIGHT_ID, b"Lead Bright", DEFAULT_LEAD_BRIGHT)); }
+            11 => { info.set(bool_param!(DEEP_ID, b"Deep", DEFAULT_DEEP)); }
+
+            12 => { info.set(bool_param!(LEAD_ID, b"Lead", DEFAULT_LEAD)); }
+            13 => { info.set(bool_param!(POST_EQ_ID, b"Graphical Eq", DEFAULT_POST_EQ)); }
+
+            14 => { info.set(eq_param!(POST_EQ80_ID, b"80 hz", DEFAULT_EQ80)); }
+            15 => { info.set(eq_param!(POST_EQ240_ID, b"240 hz", DEFAULT_EQ240)); }
+            16 => { info.set(eq_param!(POST_EQ750_ID, b"750 hz", DEFAULT_EQ750)); }
+            17 => { info.set(eq_param!(POST_EQ2200_ID, b"2200 hz", DEFAULT_EQ2200)); }
+            18 => { info.set(eq_param!(POST_EQ6600_ID, b"6600 hz", DEFAULT_EQ6600)); }
+            _ => {}
+        }
+    }
+
+    fn get_value(&mut self, param_id: ClapId) -> Option<f64> {
+        match param_id.get() {
+            0 => { Some(self.params.volume1 as f64) }
+            1 => { Some(self.params.treble as f64) }
+            2 => { Some(self.params.bass as f64) }
+            3 => { Some(self.params.middle as f64) }
+            4 => { Some(self.params.master as f64) }
+            5 => { Some(self.params.lead_drive as f64) }
+            6 => { Some(self.params.lead_master as f64) }
+
+            7 => { Some(self.params.bass_shift as u8 as f64) }
+            8 => { Some(self.params.treble_shift as u8 as f64) }
+            9 => { Some(self.params.rhythm_bright as u8 as f64) }
+            10 => { Some(self.params.lead_bright as u8 as f64) }
+            11 => { Some(self.params.deep as u8 as f64) }
+
+            12 => { Some(self.params.lead as u8 as f64) }
+            13 => { Some(self.params.post_eq as u8 as f64) }
+
+            14 => { Some(self.params.post_eq_80 as f64) }
+            15 => { Some(self.params.post_eq_240 as f64) }
+            16 => { Some(self.params.post_eq_750 as f64) }
+            17 => { Some(self.params.post_eq_2200 as f64) }
+            18 => { Some(self.params.post_eq_6600 as f64) }
+            _ => None
+        }
+    }
+
+    fn value_to_text(
+        &mut self,
+        param_id: ClapId,
+        value: f64,
+        writer: &mut ParamDisplayWriter,
+    ) -> core::fmt::Result {
+        let active = if value == 1.0 { "on" } else { "off" };
+        match param_id.get() {
+            0 => { write!(writer, "{:.2}", value) }
+            1 => { write!(writer, "{:.2}", value) }
+            2 => { write!(writer, "{:.2}", value) }
+            3 => { write!(writer, "{:.2}", value) }
+            4 => { write!(writer, "{:.2}", value) }
+            5 => { write!(writer, "{:.2}", value) }
+            6 => { write!(writer, "{:.2}", value) }
+
+            7 => { write!(writer, "{active}") }
+            8 => { write!(writer, "{active}") }
+            9 => { write!(writer, "{active}") }
+            10 => { write!(writer, "{active}") }
+            11 => { write!(writer, "{active}") }
+
+            12 => { write!(writer, "{active}") }
+            13 => { write!(writer, "{active}") }
+
+            14 => { write!(writer, "{:.2}", value) }
+            15 => { write!(writer, "{:.2}", value) }
+            16 => { write!(writer, "{:.2}", value) }
+            17 => { write!(writer, "{:.2}", value) }
+            18 => { write!(writer, "{:.2}", value) }
+
+            _ => Err(std::fmt::Error)
+        }
+    }
+
+    fn text_to_value(&mut self, param_id: ClapId, text: &std::ffi::CStr) -> Option<f64> {
+        let text = text.to_str().ok()?;
+
+        match param_id.get() {
+            0 | 1 | 2 | 3 | 4 | 5 | 6
+            | 14 | 15 | 16 | 17 | 18 => { text.parse::<f64>().ok() }
+
+            7 | 8 | 9 | 10 | 11 | 12 | 13 => match text {
+                "on" => Some(1.0),
+                "off" => Some(0.0),
+                _ => None
+            }
+
+            _ => None
+        }
+    }
+
+    fn flush(
+        &mut self,
+        input_parameter_changes: &InputEvents,
+        _output_parameter_changes: &mut OutputEvents,
+    ) {
+        for event in input_parameter_changes {
+            self.params.handle_events(event);
+        }
+    }
+}

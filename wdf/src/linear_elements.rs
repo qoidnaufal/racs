@@ -329,7 +329,7 @@ impl WdfPort for PowerSupply {
         todo!()
     }
 
-    fn set_incident(&mut self, a_parent: f64) {
+    fn set_incident(&mut self, _a_parent: f64) {
         todo!()
     }
 

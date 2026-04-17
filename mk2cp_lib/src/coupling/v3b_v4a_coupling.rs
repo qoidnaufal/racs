@@ -20,7 +20,6 @@ const N024: usize = 10;
 const N025: usize = 11;
 const N026: usize = 12;
 const N027: usize = 13;
-// const N028: usize = 14;
 
 const NS: usize = 14;
 const VS: usize = 2;
@@ -28,8 +27,7 @@ const M: usize = NS + VS;
 const LEN: usize = M * M;
 
 math::create_vec!(CapZState => [f64; 17]);
-// math::create_vec!(CapZState => [f64; 10]);
-mna::sub_circuit!(Stage2, V3BV4A, NS, VS);
+mna::tonestack!(Stage2, V3BV4A, NS, VS);
 
 pub struct V3BV4A {
     // ============================
@@ -82,15 +80,12 @@ impl V3BV4A {
     #[inline(always)]
     pub fn set_gain(&mut self, val: f64) {
         let val = val * val;
-        self.rtop_gain = R_GAIN * (1.0 - val);
-        self.rbot_gain = R_GAIN * val;
-
-        if self.rtop_gain < 1.0 { self.rtop_gain = 1.0 }
-        if self.rbot_gain < 1.0 { self.rbot_gain = 1.0 }
+        self.rtop_gain = (R_GAIN * (1.0 - val)).max(1e-3);
+        self.rbot_gain = (R_GAIN * val).max(1e-3);
     }
 
     #[inline(always)]
-    pub fn bright_lead(&mut self, active: bool) {
+    pub fn lead_bright(&mut self, active: bool) {
         if active {
             self.r29 = 1e-3;
         } else {
@@ -101,7 +96,7 @@ impl V3BV4A {
 
 const R_GAIN: f64 = 1e6;
 
-impl Block<NS, VS, M, LEN> for V3BV4A {
+impl Circuit<NS, VS, M, LEN> for V3BV4A {
     const INIT: Self = Self {
         // ============================
         // Rhythm path
@@ -124,7 +119,7 @@ impl Block<NS, VS, M, LEN> for V3BV4A {
         r25: 270e3,
         r26: 82e3,
         r27: 274e3,
-        r29: 1e-3, // inactive
+        r29: 1e-3, // lead bright: active
         r30: 3.3e3,
         r31: 220e3,
         r32: 100e3,

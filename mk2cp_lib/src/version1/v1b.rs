@@ -1,5 +1,5 @@
 use math::{vecf, create_vec, vector::VecF};
-use mna::{block::*, state::*, sub_circuit};
+use mna::{block::*, state::*, tonestack};
 use components::triode::*;
 
 use crate::{VC, VE};
@@ -27,9 +27,8 @@ const VS: usize = 3;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-// create_vec!(CapZState => [f64; 13]);
 create_vec!(CapZState => [f64; 22]);
-sub_circuit!(LeadStage, V1B, NS, VS);
+tonestack!(LeadStage, V1B, NS, VS);
 
 pub struct V1B {
     // --- Resistors ---
@@ -68,7 +67,7 @@ impl V1B {
     }
 }
 
-impl Block<NS, VS, M, LEN> for V1B {
+impl Circuit<NS, VS, M, LEN> for V1B {
     const INIT: Self = Self {
         r7 : 1.5e3, r8 : 100e3, r9 : 100e3,
         r10: 3.3e6, r11: 680e3, r21: 680e3,
@@ -92,9 +91,6 @@ impl Block<NS, VS, M, LEN> for V1B {
         v1b: TriodeModel::Ehx,
         v3b: TriodeModel::Ehx,
         v4a: TriodeModel::Ehx,
-        // v1b: TriodeModel::Koren,
-        // v3b: TriodeModel::Koren,
-        // v4a: TriodeModel::Koren,
     };
 
     #[inline(always)]
