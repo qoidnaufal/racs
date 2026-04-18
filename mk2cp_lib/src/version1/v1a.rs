@@ -3,6 +3,7 @@ use mna::{block::*, state::*, tonestack};
 use components::triode::*;
 
 use crate::VE;
+use crate::Sample;
 
 const V_N004: usize = 0;
 const V_N033: usize = 1;
@@ -20,58 +21,58 @@ const VS: usize = 1;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-create_vec!(CapZState => [f64; 10]);
+create_vec!(CapZState => [Sample; 10]);
 tonestack!(V1AStage, V1A, NS, VS);
 
 pub struct V1A {
-    pub r1:   f64,
-    pub r2:   f64,
-    pub r4:   f64,
-    pub r5:   f64,
-    pub r5a:  f64,
+    pub r1:   Sample,
+    pub r2:   Sample,
+    pub r4:   Sample,
+    pub r5:   Sample,
+    pub r5a:  Sample,
 
-    pub c1:   f64,
-    pub c2:   f64,
-    pub c3:   f64,
-    pub c4:   f64,
-    pub c5:   f64,
-    pub c6:   f64,
-    pub c13b: f64,
+    pub c1:   Sample,
+    pub c2:   Sample,
+    pub c3:   Sample,
+    pub c4:   Sample,
+    pub c5:   Sample,
+    pub c6:   Sample,
+    pub c13b: Sample,
     
-    pub ra_volume1: f64,
-    pub rc_volume1: f64,
-    pub ra_treble:  f64,
-    pub rc_treble:  f64,
-    pub ra_bass:    f64,
-    pub ra_mid:     f64,
+    pub ra_volume1: Sample,
+    pub rc_volume1: Sample,
+    pub ra_treble:  Sample,
+    pub rc_treble:  Sample,
+    pub ra_bass:    Sample,
+    pub ra_mid:     Sample,
     
     pub cap_z_state: CapZState,
     pub v1a: TriodeModel,
 }
 
-const R_VOLUME: f64 = 1e6;
-const R_BASS: f64 = 250e3;
-const R_MIDDLE: f64 = 10e3;
-const R_TREBBLE: f64 = 250e3;
+const R_VOLUME: Sample = 1e6;
+const R_BASS: Sample = 250e3;
+const R_MIDDLE: Sample = 10e3;
+const R_TREBBLE: Sample = 250e3;
 
 impl V1A {
-    pub fn set_volume1(&mut self, val: f64) {
+    pub fn set_volume1(&mut self, val: Sample) {
         // let val = val * val;
         self.ra_volume1 = R_VOLUME * (1.0 - val);
         self.rc_volume1 = R_VOLUME * val;
     }
 
-    pub fn set_bass(&mut self, val: f64) {
+    pub fn set_bass(&mut self, val: Sample) {
         // let val = val * val;
         self.ra_bass = R_BASS * val;
     }
 
-    pub fn set_middle(&mut self, val: f64) {
+    pub fn set_middle(&mut self, val: Sample) {
         // let val = val * val;
         self.ra_mid = R_MIDDLE * val;
     }
 
-    pub fn set_treble(&mut self, val: f64) {
+    pub fn set_treble(&mut self, val: Sample) {
         // let val = val * val;
         self.ra_treble = R_TREBBLE * (1.0 - val);
         self.rc_treble = R_TREBBLE * val;
@@ -143,7 +144,7 @@ impl Circuit<NS, VS, M, LEN> for V1A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) {
         mna.stamp_voltage_source_b(0, v_in);
 
         mna.stamp_capacitor_b(V_N033, GND, self.cap_z_state[0]);      // C1
@@ -182,7 +183,7 @@ impl Circuit<NS, VS, M, LEN> for V1A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample {
         mna.solve(self, v_in);
 
         mna.update_capacitor_state(mna.x[V_N033], 0.0,           self.c1,   &mut self.cap_z_state[0]);

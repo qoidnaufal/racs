@@ -199,7 +199,6 @@ macro_rules! impl_vec {
             #[inline(always)]
             fn index(&self, index: usize) -> &Self::Output {
                 unsafe { self.data.get_unchecked(index) }
-                // unsafe { &*self.data.as_ptr().add(index) }
             }
         }
 
@@ -207,7 +206,6 @@ macro_rules! impl_vec {
             #[inline(always)]
             fn index_mut(&mut self, index: usize) -> &mut Self::Output {
                 unsafe { self.data.get_unchecked_mut(index) }
-                // unsafe { &mut *self.data.as_mut_ptr().add(index) }
             }
         }
 
@@ -221,5 +219,5 @@ macro_rules! impl_vec {
     };
 }
 
-impl_vec!(VecF => f64 => 32);
+impl_vec!(VecF => crate::Sample => 32);
 impl_vec!(VecU => usize => 32);

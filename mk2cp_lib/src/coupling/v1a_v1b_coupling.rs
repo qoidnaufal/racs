@@ -3,6 +3,7 @@ use mna::{block::*, state::*, tonestack};
 use components::triode::*;
 
 use crate::VE;
+use crate::Sample;
 
 const N000: usize = 0;
 const N001: usize = 1;
@@ -28,37 +29,37 @@ const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-create_vec!(CapZState => [f64; 17]);
+create_vec!(CapZState => [Sample; 17]);
 tonestack!(Stage1, V1AV1B, NS, VS);
 
 pub struct V1AV1B {
-    pub r1: f64,
-    pub r2: f64,
-    pub r3: f64,
-    pub r4: f64,
-    pub r5: f64,
-    pub r5a: f64,
-    pub r6: f64,
-    pub r7: f64,
-    pub r8: f64,
+    pub r1: Sample,
+    pub r2: Sample,
+    pub r3: Sample,
+    pub r4: Sample,
+    pub r5: Sample,
+    pub r5a: Sample,
+    pub r6: Sample,
+    pub r7: Sample,
+    pub r8: Sample,
 
-    pub rtop_vol1: f64,
-    pub rbot_vol1: f64,
-    pub rtop_treble: f64,
-    pub rbot_treble: f64,
-    pub r_bass: f64,
-    pub r_mid: f64,
+    pub rtop_vol1: Sample,
+    pub rbot_vol1: Sample,
+    pub rtop_treble: Sample,
+    pub rbot_treble: Sample,
+    pub r_bass: Sample,
+    pub r_mid: Sample,
 
-    pub r_bright: f64,
+    pub r_bright: Sample,
 
-    pub c1: f64,
-    pub c2: f64,
-    pub c3: f64,
-    pub c4: f64,
-    pub c5: f64,
-    pub c6: f64,
-    pub c13: f64,
-    pub c13b: f64,
+    pub c1: Sample,
+    pub c2: Sample,
+    pub c3: Sample,
+    pub c4: Sample,
+    pub c5: Sample,
+    pub c6: Sample,
+    pub c13: Sample,
+    pub c13b: Sample,
 
     pub cap_z_state: CapZState,
     pub v1a: TriodeModel,
@@ -66,24 +67,24 @@ pub struct V1AV1B {
 
     // --- rhythm path ---
 
-    pub r9: f64,
-    pub r10: f64,
-    pub r11: f64,
+    pub r9: Sample,
+    pub r10: Sample,
+    pub r11: Sample,
 
-    pub c7: f64,
-    pub c10: f64,
-    pub c11: f64,
+    pub c7: Sample,
+    pub c10: Sample,
+    pub c11: Sample,
 }
 
-const R_VOL1: f64 = 1e6;
-const R_BASS: f64 = 250e3;
-const R_MIDDLE: f64 = 10e3;
-const R_TREBBLE: f64 = 250e3;
+const R_VOL1: Sample = 1e6;
+const R_BASS: Sample = 250e3;
+const R_MIDDLE: Sample = 10e3;
+const R_TREBBLE: Sample = 250e3;
 
 impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
-    pub fn set_volume1(&mut self, val: f64) {
+    pub fn set_volume1(&mut self, val: Sample) {
         let val = val * val;
         self.rtop_vol1 = (R_VOL1 * (1.0 - val)).max(1e-3);
         self.rbot_vol1 = (R_VOL1 * val).max(1e-3);
@@ -91,7 +92,7 @@ impl V1AV1B {
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_treble(&mut self, val: f64) {
+    pub fn set_treble(&mut self, val: Sample) {
         let val = val * val;
         self.rtop_treble = (R_TREBBLE * (1.0 - val)).max(1e-3);
         self.rbot_treble = (R_TREBBLE * val).max(1e-3);
@@ -99,14 +100,14 @@ impl V1AV1B {
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_bass(&mut self, val: f64) {
+    pub fn set_bass(&mut self, val: Sample) {
         let val = val * val;
         self.r_bass = (R_BASS * val).max(1e-3);
     }
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_middle(&mut self, val: f64) {
+    pub fn set_middle(&mut self, val: Sample) {
         let val = val * val;
         self.r_mid = (R_MIDDLE * val).max(1e-3);
     }
@@ -244,7 +245,7 @@ impl Circuit<NS, VS, M, LEN> for V1AV1B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE);
 
@@ -353,7 +354,7 @@ impl Circuit<NS, VS, M, LEN> for V1AV1B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample {
         mna.solve(self, v_in);
 
         mna.update_capacitor_state(mna.x[N001], 0.0, self.c1, &mut self.cap_z_state[0]);

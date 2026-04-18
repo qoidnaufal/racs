@@ -3,6 +3,7 @@ use mna::{block::*, state::*, tonestack};
 use components::triode::*;
 
 use crate::VC;
+use crate::Sample;
 
 const V_N012: usize = 0;
 const V_N023: usize = 1;
@@ -17,18 +18,18 @@ const M: usize = NS + VS;
 const LEN: usize = M * M;
 
 tonestack!(V2BStage, V2B, 6, 2);
-create_vec!(CapZState => [f64; 6]);
+create_vec!(CapZState => [Sample; 6]);
 
 pub struct V2B {
-    pub r19: f64,
-    pub r104: f64,
-    pub r106: f64,
+    pub r19: Sample,
+    pub r104: Sample,
+    pub r106: Sample,
 
-    pub c12: f64,
-    pub c15: f64,
-    pub c16: f64,
+    pub c12: Sample,
+    pub c15: Sample,
+    pub c16: Sample,
 
-    pub ra_master: f64,
+    pub ra_master: Sample,
 
     pub cap_z_state: CapZState,
     pub v2b: TriodeModel,
@@ -40,10 +41,10 @@ impl V2B {
     }
 }
 
-const R_MASTER: f64 = 1e6;
+const R_MASTER: Sample = 1e6;
 
 impl V2B {
-    pub fn set_master(&mut self, val: f64) {
+    pub fn set_master(&mut self, val: Sample) {
         // let val = val * val;
         let master = R_MASTER * val;
         self.ra_master = master.max(1e-3);
@@ -86,7 +87,7 @@ impl Circuit<NS, VS, M, LEN> for V2B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC);
 
@@ -120,7 +121,7 @@ impl Circuit<NS, VS, M, LEN> for V2B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample {
         mna.solve(self, v_in);
 
         mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c15, &mut self.cap_z_state[0]);

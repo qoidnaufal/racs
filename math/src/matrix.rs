@@ -1,5 +1,6 @@
 use core::arch::aarch64::*;
 use crate::vector::{VecF, VecU};
+use crate::Sample;
 
 // =============================================================================
 // Matrix
@@ -28,7 +29,7 @@ use crate::vector::{VecF, VecU};
 #[derive(Clone, Copy)]
 pub struct Matrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
     /// Row-major storage.
-    pub data: [f64; LEN],
+    pub data: [Sample; LEN],
 }
 
 // =============================================================================
@@ -36,10 +37,10 @@ pub struct Matrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
 // =============================================================================
 
 impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL> {
-    pub const ZERO: Self = Self { data: [0f64; LEN] };
+    pub const ZERO: Self = Self { data: [0.0; LEN] };
 
     #[inline(always)]
-    pub fn from_flat(src: &[f64]) -> Self {
+    pub fn from_flat(src: &[Sample]) -> Self {
         debug_assert_eq!(src.len(), LEN, "from_flat: expected ROW*COL elements");
         let mut m = Self::ZERO;
         m.data.copy_from_slice(src);
@@ -47,47 +48,47 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub const fn get(&self, r: usize, c: usize) -> f64 {
+    pub const fn get(&self, r: usize, c: usize) -> Sample {
         self.data[r * COL + c]
     }
 
     #[inline(always)]
-    pub const fn get_mut(&mut self, r: usize, c: usize) -> &mut f64 {
+    pub const fn get_mut(&mut self, r: usize, c: usize) -> &mut Sample {
         &mut self.data[r * COL + c]
     }
 
     #[inline(always)]
-    pub fn add(&mut self, r: usize, c: usize, val: f64) {
+    pub fn add(&mut self, r: usize, c: usize, val: Sample) {
         self.data[r * COL + c] += val;
     }
 
     #[inline(always)]
-    pub fn sub(&mut self, r: usize, c: usize, val: f64) {
+    pub fn sub(&mut self, r: usize, c: usize, val: Sample) {
         self.data[r * COL + c] -= val;
     }
 
     #[inline(always)]
-    pub fn row_slice(&self, r: usize) -> &[f64] {
+    pub fn row_slice(&self, r: usize) -> &[Sample] {
         &self.data[r * COL..(r + 1) * COL]
     }
 
     #[inline(always)]
-    pub fn row_slice_mut(&mut self, r: usize) -> &mut [f64] {
+    pub fn row_slice_mut(&mut self, r: usize) -> &mut [Sample] {
         &mut self.data[r * COL..(r + 1) * COL]
     }
 
     #[inline(always)]
-    pub fn split_at_mut(&mut self, mid: usize) -> (&mut [f64], &mut [f64]) {
+    pub fn split_at_mut(&mut self, mid: usize) -> (&mut [Sample], &mut [Sample]) {
         unsafe { self.data.split_at_mut_unchecked(mid) }
     }
 
     #[inline(always)]
-    pub fn rows(&self) -> core::slice::ChunksExact<'_, f64> {
+    pub fn rows(&self) -> core::slice::ChunksExact<'_, Sample> {
         self.data.chunks_exact(COL)
     }
 
     #[inline(always)]
-    pub fn rows_mut(&mut self) -> core::slice::ChunksExactMut<'_, f64> {
+    pub fn rows_mut(&mut self) -> core::slice::ChunksExactMut<'_, Sample> {
         self.data.chunks_exact_mut(COL)
     }
 
@@ -127,9 +128,9 @@ impl<const LEN: usize, const N: usize> Matrix<LEN, N> {
 impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Index<usize>
     for Matrix<LEN, ROW, COL>
 {
-    type Output = f64;
+    type Output = Sample;
     #[inline(always)]
-    fn index(&self, index: usize) -> &f64 {
+    fn index(&self, index: usize) -> &Sample {
         unsafe { self.data.get_unchecked(index) }
     }
 }
@@ -138,7 +139,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::IndexMut<u
     for Matrix<LEN, ROW, COL>
 {
     #[inline(always)]
-    fn index_mut(&mut self, index: usize) -> &mut f64 {
+    fn index_mut(&mut self, index: usize) -> &mut Sample {
         unsafe { self.data.get_unchecked_mut(index) }
     }
 }
@@ -146,9 +147,9 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::IndexMut<u
 impl<const LEN: usize, const ROW: usize, const COL: usize>
     core::ops::Index<core::ops::Range<usize>> for Matrix<LEN, ROW, COL>
 {
-    type Output = [f64];
+    type Output = [Sample];
     #[inline(always)]
-    fn index(&self, index: core::ops::Range<usize>) -> &[f64] {
+    fn index(&self, index: core::ops::Range<usize>) -> &[Sample] {
         unsafe { self.data.get_unchecked(index) }
     }
 }
@@ -157,7 +158,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize>
     core::ops::IndexMut<core::ops::Range<usize>> for Matrix<LEN, ROW, COL>
 {
     #[inline(always)]
-    fn index_mut(&mut self, index: core::ops::Range<usize>) -> &mut [f64] {
+    fn index_mut(&mut self, index: core::ops::Range<usize>) -> &mut [Sample] {
         unsafe { self.data.get_unchecked_mut(index) }
     }
 }
@@ -169,8 +170,8 @@ impl<const LEN: usize, const ROW: usize, const COL: usize>
 impl<'a, const LEN: usize, const ROW: usize, const COL: usize> IntoIterator
     for &'a Matrix<LEN, ROW, COL>
 {
-    type Item = &'a [f64];
-    type IntoIter = core::slice::ChunksExact<'a, f64>;
+    type Item = &'a [Sample];
+    type IntoIter = core::slice::ChunksExact<'a, Sample>;
     fn into_iter(self) -> Self::IntoIter {
         self.rows()
     }
@@ -179,8 +180,8 @@ impl<'a, const LEN: usize, const ROW: usize, const COL: usize> IntoIterator
 impl<'a, const LEN: usize, const ROW: usize, const COL: usize> IntoIterator
     for &'a mut Matrix<LEN, ROW, COL>
 {
-    type Item = &'a mut [f64];
-    type IntoIter = core::slice::ChunksExactMut<'a, f64>;
+    type Item = &'a mut [Sample];
+    type IntoIter = core::slice::ChunksExactMut<'a, Sample>;
     fn into_iter(self) -> Self::IntoIter {
         self.rows_mut()
     }
@@ -237,6 +238,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<&VecF<
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
+#[cfg(not(feature = "f32"))]
 fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
     mat: &Matrix<LEN, ROW, COL>,
     rhs: &VecF<COL>,
@@ -267,7 +269,43 @@ fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
             .iter()
             .zip(v_chunk.remainder())
             .map(|(r, v)| r * v)
-            .sum::<f64>();
+            .sum::<Sample>();
+
+        *dst = dot + rem;
+    });
+
+    out
+}
+
+#[inline(always)]
+#[cfg(target_feature = "neon")]
+#[cfg(feature = "f32")]
+fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
+    mat: &Matrix<LEN, ROW, COL>,
+    rhs: &VecF<COL>,
+) -> VecF<ROW> {
+    let mut out = VecF::<ROW>::ZERO;
+
+    mat.rows().zip(&mut out).for_each(|(row, dst)| unsafe {
+        let mut r_chunk = row.chunks_exact(4);
+        let mut v_chunk = rhs.chunks_exact(4);
+        let mut acc = vdupq_n_f32(0.0);
+
+        r_chunk.by_ref().zip(v_chunk.by_ref()).for_each(|(r, v)| {
+            let rv = vld1q_f32(r.as_ptr());
+            let vv = vld1q_f32(v.as_ptr());
+
+            acc = vfmaq_f32(acc, rv, vv);
+        });
+
+        let dot = vaddvq_f32(acc);
+
+        let rem = r_chunk
+            .remainder()
+            .iter()
+            .zip(v_chunk.remainder())
+            .map(|(r, v)| r * v)
+            .sum::<Sample>();
 
         *dst = dot + rem;
     });
@@ -373,6 +411,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, COL> {
     #[inline(always)]
     #[cfg(target_feature = "neon")]
+    #[cfg(not(feature = "f32"))]
     pub fn decompose_generic(&mut self, src: &Matrix<LEN, ROW, COL>) -> bool {
         self.lu = *src;
         self.perm.data = core::array::from_fn(|i| i);
@@ -443,6 +482,76 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 
         self.rank == k
     }
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    #[cfg(feature = "f32")]
+    pub fn decompose_generic(&mut self, src: &Matrix<LEN, ROW, COL>) -> bool {
+        self.lu = *src;
+        self.perm.data = core::array::from_fn(|i| i);
+        self.rank = 0;
+
+        let k = ROW.min(COL);
+
+        for i in 0..k {
+            let i_offset = i * COL;
+
+            // --- Find pivot in column i, rows i..ROW ---
+            let mut max_val = self.lu[i_offset + i].abs();
+            let mut max_row = i;
+            for j in i + 1..ROW {
+                let v = self.lu[j * COL + i].abs();
+                if v > max_val { max_val = v; max_row = j; }
+            }
+
+            if max_val < 1e-12 { continue }
+            self.rank += 1;
+
+            // --- Swap rows ---
+            if max_row != i {
+                let row_i_start = i_offset;
+                let row_m_start = max_row * COL;
+                let ptr_i = self.lu[row_i_start..row_i_start + COL].as_mut_ptr();
+                let ptr_m = self.lu[row_m_start..row_m_start + COL].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(ptr_i, ptr_m, COL) }
+                self.perm.swap(max_row, i);
+            }
+
+            // --- Compute multipliers and eliminate ---
+            let pivot = self.lu[i_offset + i].recip();
+
+            for j in i + 1..ROW {
+                let (upper, lower) = self.lu.split_at_mut(j * COL);
+                let row_j = &mut lower[..COL];
+                let row_i = &upper[i_offset..i_offset + COL];
+
+                let factor = row_j[i] * pivot;
+                row_j[i] = factor;
+
+                let v_factor = unsafe { vdupq_n_f32(-factor) };
+                let rj = &mut row_j[i + 1..COL];
+                let ri = &row_i[i + 1..COL];
+                let len = rj.len();
+                let mut kk = 0;
+
+                while kk + 4 <= len {
+                    unsafe {
+                        let rjp = rj.as_mut_ptr().add(kk);
+                        let rip = ri.as_ptr().add(kk);
+                        let rjv = vld1q_f32(rjp);
+                        let riv = vld1q_f32(rip);
+                        vst1q_f32(rjp, vfmaq_f32(rjv, v_factor, riv));
+                    }
+                    kk += 4;
+                }
+                while kk < len {
+                    rj[kk] -= factor * ri[kk];
+                    kk += 1;
+                }
+            }
+        }
+
+        self.rank == k
+    }
 
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
@@ -499,14 +608,11 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 
     /// Solve A·x = b.
     #[inline(always)]
-    pub fn solve_generic(&self, b: &VecF<ROW>) -> (VecF<COL>, f64) {
+    pub fn solve_generic(&self, b: &VecF<ROW>) -> (VecF<COL>, Sample) {
         let k = ROW.min(COL);
 
-        // z is the intermediate K-dimensional vector (L·z = P·b).
-        // We use a COL-sized buffer since COL >= K always.
         let mut z: VecF<COL> = crate::vecf!();
 
-        // --- Forward substitution: L · z = P · b ---
         for i in 0..k {
             let i_offset = i * COL;
             let mut acc = b[self.perm[i]];
@@ -516,8 +622,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
             z[i] = acc;
         }
 
-        // --- Consistency residual for tall case (ROW > COL) ---
-        let mut residual_sq = 0.0f64;
+        let mut residual_sq: Sample = 0.0;
         for i in k..ROW {
             let i_offset = i * COL;
             let mut acc = b[self.perm[i]];
@@ -527,7 +632,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
             residual_sq += acc * acc;
         }
 
-        // --- Back substitution: U · x = z ---
         let mut x = VecF::<COL>::ZERO;
 
         for i in (0..k).rev() {
@@ -550,6 +654,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     #[cfg(target_feature = "neon")]
+    #[cfg(not(feature = "f32"))]
     pub fn decompose_square(&mut self, src: &Matrix<LEN, N>) -> bool {
         self.perm.data = core::array::from_fn(|i| i);
         self.lu = *src;
@@ -633,10 +738,91 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
+    #[cfg(feature = "f32")]
+    pub fn decompose_square(&mut self, src: &Matrix<LEN, N>) -> bool {
+        self.perm.data = core::array::from_fn(|i| i);
+        self.lu = *src;
+
+        for i in 0..N {
+            let i_offset = i * N;
+
+            // =================================================================
+            // Find pivot
+            // =================================================================
+
+            let mut max_val = self.lu[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..N {
+                let v = self.lu[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false; }
+
+            // =================================================================
+            // Swap rows
+            // =================================================================
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            // =================================================================
+            // get multipliers & eliminate
+            // =================================================================
+
+            let pivot = self.lu[i_offset + i].recip();
+
+            for j in i + 1..N {
+                let (left, right) = self.lu.split_at_mut(j * N);
+                let lower = &mut right[..N];
+                let upper = &left[i_offset..i_offset + N];
+        
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
+
+                let factor_v = unsafe { vdupq_n_f32(-factor) };
+                let rlo = &mut lower[i + 1..N];
+                let rup = &upper[i + 1..N];
+
+                let len = rlo.len();
+                let mut k = 0;
+
+                while k + 4 <= len {
+                    unsafe {
+                        let rlo_p = rlo.as_mut_ptr().add(k);
+                        let rup_p = rup.as_ptr().add(k);
+                        let rlo_v = vld1q_f32(rlo_p);
+                        let rup_v = vld1q_f32(rup_p);
+                        vst1q_f32(rlo_p, vfmaq_f32(rlo_v, factor_v, rup_v));
+                    }
+
+                    k += 4;
+                }
+
+                while k < len {
+                    rlo[k] -= factor * rup[k];
+                    k += 1;
+                }
+            }
+        }
+        true
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    #[cfg(not(feature = "f32"))]
     pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
 
-        // --- Forward substitution: L ---
         for i in 0..N {
             let offset = i * N;
             let mut acc = residual[self.perm[i]];
@@ -660,7 +846,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             x[i] = acc;
         }
 
-        // --- Back substitution: U ---
         for i in (0..N).rev() {
             let offset = i * N;
             let mut acc = x[i];
@@ -689,10 +874,82 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
+    #[cfg(feature = "f32")]
+    pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
+        let mut x = VecF::ZERO;
+
+        let mut diag_recip: VecF<N> = crate::vecf!();
+        for i in 0..N {
+            let v = self.lu[i * N + i];
+            diag_recip[i] = v.recip();
+            // unsafe {
+            //     let est = vrecpes_f32(v);
+            //     diag_recip[i] = vrecpss_f32(v, est) * est;
+            // }
+        }
+
+        for i in 0..N {
+            let offset = i * N;
+            let mut acc = residual[self.perm[i]];
+
+            let mut j = 0;
+            let mut acc_v = unsafe { vdupq_n_f32(0.0) };
+
+            while j + 4 <= i {
+                let lu_v = unsafe { vld1q_f32(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f32(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f32(acc_v, lu_v, x_v) }
+                j += 4;
+            }
+
+            unsafe { acc += vaddvq_f32(acc_v) }
+
+            while j < i {
+                acc -= self.lu[offset + j] * x[j];
+                j += 1;
+            }
+
+            x[i] = acc;
+        }
+
+        for i in (0..N).rev() {
+            let offset = i * N;
+            let mut acc = x[i];
+
+            let mut j = i + 1;
+            // while j % 4 != 0 && j < N {
+            //     acc -= self.lu[offset + j] * x[j];
+            //     j += 1;
+            // }
+
+            let mut acc_v = unsafe { vdupq_n_f32(0.0) };
+
+            while j + 4 <= N {
+                let lu_v = unsafe { vld1q_f32(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f32(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f32(acc_v, lu_v, x_v) }
+                j += 4;
+            }
+
+            unsafe { acc += vaddvq_f32(acc_v) }
+
+            while j < N {
+                acc -= self.lu[offset + j] * x[j];
+                j += 1
+            }
+
+            x[i] = acc * diag_recip[i];
+        }
+
+        x
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    #[cfg(not(feature = "f32"))]
     pub fn solve_in_place(&self, x: &mut VecF<N>) {
         let b = *x;
 
-        // Forward: L · y = P · b
         for i in 0..N {
             let offset = i * N;
             let mut acc = b[self.perm[i]];
@@ -716,7 +973,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             x[i] = acc;
         }
 
-        // Back: U · x = y
         for i in (0..N).rev() {
             let offset = i * N;
             let mut acc = x[i];
@@ -738,6 +994,75 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             }
 
             x[i] = acc * self.lu[offset + i].recip();
+        }
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    #[cfg(feature = "f32")]
+    pub fn solve_in_place(&self, x: &mut VecF<N>) {
+        let b = *x;
+
+        let mut diag_recip: VecF<N> = crate::vecf!();
+        for i in 0..N {
+            let v = self.lu[i * N + i].recip();
+            diag_recip[i] = v;
+            // unsafe {
+            //     let est = vrecpes_f32(v);
+            //     diag_recip[i] = vrecpss_f32(v, est) * est;
+            // }
+        }
+
+        for i in 0..N {
+            let offset = i * N;
+            let mut acc = b[self.perm[i]];
+
+            let mut j = 0;
+            let mut acc_v = unsafe { vdupq_n_f32(0.0) };
+
+            while j + 4 <= i {
+                let lu_v = unsafe { vld1q_f32(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f32(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f32(acc_v, lu_v, x_v) }
+                j += 4;
+            }
+
+            unsafe { acc += vaddvq_f32(acc_v) }
+
+            while j < i {
+                acc -= self.lu[offset + j] * x[j];
+                j += 1;
+            }
+
+            x[i] = acc;
+        }
+
+        for i in (0..N).rev() {
+            let offset = i * N;
+            let mut acc = x[i];
+
+            let mut j = i + 1;
+            // while j % 4 != 0 && j < N {
+            //     acc -= self.lu[offset + j] * x[j];
+            //     j += 1;
+            // }
+            let mut acc_v = unsafe { vdupq_n_f32(0.0) };
+
+            while j + 4 <= N {
+                let lu_v = unsafe { vld1q_f32(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f32(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f32(acc_v, lu_v, x_v) }
+                j += 4;
+            }
+
+            unsafe { acc += vaddvq_f32(acc_v) }
+
+            while j < N {
+                acc -= self.lu[offset + j] * x[j];
+                j += 1;
+            }
+
+            x[i] = acc * diag_recip[i];
         }
     }
 }
@@ -906,6 +1231,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 mod matrix_test {
     use super::*;
     use crate::{mat, vecf};
+    use crate::Sample;
 
     #[test]
     fn matmul() {

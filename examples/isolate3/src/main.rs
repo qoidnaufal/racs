@@ -3,6 +3,7 @@ use mk2cp_lib::{
     coupling::v3b_v4a_coupling::Stage2,
     coupling::v2a_v2b_coupling::Stage3,
     post_eq::PostEq,
+    Sample,
 };
 
 use oversampling::*;
@@ -16,32 +17,19 @@ pub struct Preamp {
 }
 
 impl Preamp {
-    fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
+    fn new(sample_rate: Sample, mode: OversamplingMode) -> Self {
         let factor = mode.factor_f();
 
-        let mut this = Self {
-            stage1: Stage1::new(),
-            stage2: Stage2::new(),
-            stage3: Stage3::new(),
-            post_eq: PostEq::new(),
+        Self {
+            stage1: Stage1::with_sample_rate(sample_rate * factor),
+            stage2: Stage2::with_sample_rate(sample_rate * factor),
+            stage3: Stage3::with_sample_rate(sample_rate * factor),
+            post_eq: PostEq::with_sample_rate(sample_rate * factor),
             oversampler: FixedOversampler::new(mode)
-        };
-
-        this.stage1.set_sample_rate(sample_rate, factor);
-        this.stage2.set_sample_rate(sample_rate, factor);
-        this.stage3.set_sample_rate(sample_rate, factor);
-        this.post_eq.set_sample_rate(sample_rate, factor);
-
-        this.post_eq.circuit.set_80_hz(0.5 * (1.0 + 6.0 / 12.0));
-        this.post_eq.circuit.set_240_hz(0.5 * (1.0 + 5.0 / 12.0));
-        this.post_eq.circuit.set_750_hz(0.5 * (1.0 + -7.0 / 12.0));
-        this.post_eq.circuit.set_2200_hz(0.5 * (1.0 + 3.0 / 12.0));
-        this.post_eq.circuit.set_6600_hz(0.5 * (1.0 + 4.0 / 12.0));
-
-        this
+        }
     }
 
-    fn process(&mut self, input: f64) -> f64 {
+    fn process(&mut self, input: Sample) -> Sample {
         self.oversampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             let v_in = self.stage2.process(v_in);
@@ -68,7 +56,7 @@ impl Preamp {
 }
 
 fn main() {
-    let input_path = "./assets/input7.wav";
+    let input_path = "./assets/input5.wav";
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);
@@ -101,7 +89,10 @@ fn main() {
             {
                 p.print_stats();
 
-                let time_per_sample = end.div_f64(num_sample as f64);
+                #[cfg(not(feature = "f32"))]
+                let time_per_sample = end.div_f64(num_sample as Sample);
+                #[cfg(feature = "f32")]
+                let time_per_sample = end.div_f32(num_sample as Sample);
 
                 println!(" > samples: {num_sample}");
                 println!(" > time taken: {end:?}");
@@ -109,6 +100,7 @@ fn main() {
                 println!(" > time per cycle: {:.2?}", time_per_sample * 48000);
             }
             println!("vmin: {min:.2} vmax: {max:.2}");
+            #[cfg(feature = "f32")] println!("using f32");
         },
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");

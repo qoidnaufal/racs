@@ -2,6 +2,7 @@ use mk2cp_lib::coupling::v1a_v1b_coupling::Stage1;
 use mk2cp_lib::coupling::v3b_v4a_coupling::Stage2;
 use mk2cp_lib::coupling::v2a_v2b_coupling::Stage3;
 use mk2cp_lib::post_eq::PostEq;
+use mk2cp_lib::Sample;
 
 use oversampling::*;
 
@@ -14,7 +15,7 @@ pub struct Preamp {
 }
 
 impl Preamp {
-    fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
+    fn new(sample_rate: Sample, mode: OversamplingMode) -> Self {
         let factor = mode.factor_f();
 
         let mut this = Self {
@@ -39,7 +40,7 @@ impl Preamp {
         this
     }
 
-    fn process(&mut self, input: f64) -> f64 {
+    fn process(&mut self, input: Sample) -> Sample {
         self.oversampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             let v_in = self.stage2.process(v_in);
@@ -80,7 +81,8 @@ fn main() {
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
     let mut min = 1.0;
     let mut max = -1.0;
-    let freq = 410f64.recip();
+    let freq: Sample = 410.0;
+    let freq = freq.recip();
     match wav::process_wav_file(
         input_path, output_path, |v_in, pct| {
             let out = p.process(v_in);
@@ -100,7 +102,7 @@ fn main() {
             {
                 p.print_stats();
 
-                let time_per_sample = end.div_f64(num_sample as f64);
+                let time_per_sample = end.div_f64(num_sample as Sample);
 
                 println!(" > samples: {num_sample}");
                 println!(" > time taken: {end:?}");

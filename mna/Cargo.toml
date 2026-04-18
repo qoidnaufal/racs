@@ -9,3 +9,4 @@ math = { path = "../math" }
 
 [features]
 stats = []
+f32 = ["math/f32"]

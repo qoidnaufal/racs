@@ -3,6 +3,8 @@ use math::vecf;
 use mna::block::*;
 use mna::state::*;
 
+use crate::Sample;
+
 const V_N014 : usize = 0;
 const NODE_02: usize = 1;
 const NODE_03: usize = 2;
@@ -37,64 +39,64 @@ const VS: usize = 3; // pre-amp output + 2 op-amps
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-const R_BAND_80  : f64 = 50e3;
-const R_BAND_240 : f64 = 50e3;
-const R_BAND_750 : f64 = 50e3;
-const R_BAND_2200: f64 = 50e3;
-const R_BAND_6600: f64 = 50e3;
+const R_BAND_80  : Sample = 50e3;
+const R_BAND_240 : Sample = 50e3;
+const R_BAND_750 : Sample = 50e3;
+const R_BAND_2200: Sample = 50e3;
+const R_BAND_6600: Sample = 50e3;
 
-math::create_vec!(VecF7 => [f64; 7]);
-math::create_vec!(VecF5 => [f64; 5]);
+math::create_vec!(VecF7 => [Sample; 7]);
+math::create_vec!(VecF5 => [Sample; 5]);
 mna::tonestack!(PostEq, GraphEq, NS, VS);
 
 pub struct GraphEq {
     // --- resitors from op-amp section ---
-    pub r41: f64,
-    pub r42: f64,
-    pub r43: f64,
-    pub r44: f64,
-    pub r45: f64,
-    pub r46: f64,
+    pub r41: Sample,
+    pub r42: Sample,
+    pub r43: Sample,
+    pub r44: Sample,
+    pub r45: Sample,
+    pub r46: Sample,
 
     // --- resitors from eq section ---
-    pub r50: f64,
-    pub r51: f64,
-    pub r52: f64,
-    pub r53: f64,
-    pub r54: f64,
+    pub r50: Sample,
+    pub r51: Sample,
+    pub r52: Sample,
+    pub r53: Sample,
+    pub r54: Sample,
 
-    pub rtop_80hz: f64,
-    pub rbot_80hz: f64,
+    pub rtop_80hz: Sample,
+    pub rbot_80hz: Sample,
 
-    pub rtop_240hz: f64,
-    pub rbot_240hz: f64,
+    pub rtop_240hz: Sample,
+    pub rbot_240hz: Sample,
 
-    pub rtop_750hz: f64,
-    pub rbot_750hz: f64,
+    pub rtop_750hz: Sample,
+    pub rbot_750hz: Sample,
 
-    pub rtop_2200hz: f64,
-    pub rbot_2200hz: f64,
+    pub rtop_2200hz: Sample,
+    pub rbot_2200hz: Sample,
 
-    pub rtop_6600hz: f64,
-    pub rbot_6600hz: f64,
+    pub rtop_6600hz: Sample,
+    pub rbot_6600hz: Sample,
 
     // --- capacitors from op-amp section ---
-    pub c41: f64,
-    pub c42: f64,
+    pub c41: Sample,
+    pub c42: Sample,
 
     // --- capacitors from eq section ---
-    pub c50: f64,
-    pub c51: f64,
-    pub c52: f64,
-    pub c53: f64,
-    pub c54: f64,
+    pub c50: Sample,
+    pub c51: Sample,
+    pub c52: Sample,
+    pub c53: Sample,
+    pub c54: Sample,
 
     // --- inductors from eq section --- 
-    pub l50: f64,
-    pub l51: f64,
-    pub l52: f64,
-    pub l53: f64,
-    pub l54: f64,
+    pub l50: Sample,
+    pub l51: Sample,
+    pub l52: Sample,
+    pub l53: Sample,
+    pub l54: Sample,
 
     // --- z-state ---
     pub cap_z_state: VecF7,
@@ -104,45 +106,45 @@ pub struct GraphEq {
 impl GraphEq {
     /// val between 0-1
     #[inline(always)]
-    pub fn set_80_hz(&mut self, val: f64) {
+    pub fn set_80_hz(&mut self, val: Sample) {
         self.rtop_80hz = (R_BAND_80 * (1.0 - val)).max(1e-3);
         self.rbot_80hz = (R_BAND_80 * val).max(1e-3);
     }
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_240_hz(&mut self, val: f64) {
+    pub fn set_240_hz(&mut self, val: Sample) {
         self.rtop_240hz = (R_BAND_240 * (1.0 - val)).max(1e-3);
         self.rbot_240hz = (R_BAND_240 * val).max(1e-3);
     }
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_750_hz(&mut self, val: f64) {
+    pub fn set_750_hz(&mut self, val: Sample) {
         self.rtop_750hz = (R_BAND_750 * (1.0 - val)).max(1e-3);
         self.rbot_750hz = (R_BAND_750 * val).max(1e-3);
     }
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_2200_hz(&mut self, val: f64) {
+    pub fn set_2200_hz(&mut self, val: Sample) {
         self.rtop_2200hz = (R_BAND_2200 * (1.0 - val)).max(1e-3);
         self.rbot_2200hz = (R_BAND_2200 * val).max(1e-3);
     }
 
     /// val between 0-1
     #[inline(always)]
-    pub fn set_6600_hz(&mut self, val: f64) {
+    pub fn set_6600_hz(&mut self, val: Sample) {
         self.rtop_6600hz = (R_BAND_6600 * (1.0 - val)).max(1e-3);
         self.rbot_6600hz = (R_BAND_6600 * val).max(1e-3);
     }
 }
 
-pub const DEFAULT_EQ80: f64 = 0.5 * (1.0 + 6.0 / 12.0);
-pub const DEFAULT_EQ240: f64 = 0.5 * (1.0 + 5.0 / 12.0);
-pub const DEFAULT_EQ750: f64 = 0.5 * (1.0 - 7.0 / 12.0);
-pub const DEFAULT_EQ2200: f64 = 0.5 * (1.0 + 3.0 / 12.0);
-pub const DEFAULT_EQ6600: f64 = 0.5 * (1.0 + 4.0 / 12.0);
+pub const DEFAULT_EQ80: Sample = 0.5 * (1.0 + 6.0 / 12.0);
+pub const DEFAULT_EQ240: Sample = 0.5 * (1.0 + 5.0 / 12.0);
+pub const DEFAULT_EQ750: Sample = 0.5 * (1.0 - 7.0 / 12.0);
+pub const DEFAULT_EQ2200: Sample = 0.5 * (1.0 + 3.0 / 12.0);
+pub const DEFAULT_EQ6600: Sample = 0.5 * (1.0 + 4.0 / 12.0);
 
 impl Circuit<NS, VS, M, LEN> for GraphEq {
     const INIT: Self = Self {
@@ -239,7 +241,7 @@ impl Circuit<NS, VS, M, LEN> for GraphEq {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) {
         // input signal
         mna.stamp_voltage_source_b(ID_V_IN, v_in);
 
@@ -284,7 +286,7 @@ impl Circuit<NS, VS, M, LEN> for GraphEq {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample {
         mna.solve(self, v_in);
 
         mna.update_capacitor_state(mna.x[V_N014],  mna.x[NODE_02], self.c41, &mut self.cap_z_state[0]);

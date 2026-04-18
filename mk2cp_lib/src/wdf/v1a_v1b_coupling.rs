@@ -6,6 +6,8 @@ use math::vector::VecF;
 use math::matrix::Matrix;
 use wdf::tree::WdfPort;
 
+use crate::Sample;
+
 const NP: usize = 3; // num-ports
 const LEN: usize = NP * NP; // internal len of the matrix (data is stored as flat array)
 
@@ -27,7 +29,7 @@ pub struct Stage1 {
 }
 
 impl Stage1 {
-    pub fn new(sample_rate: f64) -> Self {
+    pub fn new(sample_rate: Sample) -> Self {
         let grid_port = grid_port();
         let anode_port = anode_port();
         let cathode_port = cathode_port(sample_rate);
@@ -53,7 +55,7 @@ impl Stage1 {
         }
     }
 
-    pub fn process(&mut self, v_in: f64) -> f64 {
+    pub fn process(&mut self, v_in: Sample) -> Sample {
         if self.is_dirty { self.update_all() }
 
         self.grid_port.child2.set_voltage(v_in);
@@ -123,7 +125,7 @@ fn grid_port() -> GridPort {
 }
 
 #[inline(always)]
-fn cathode_port(sample_rate: f64) -> CathodePort {
+fn cathode_port(sample_rate: Sample) -> CathodePort {
     let r2 = Resistor::new(1.5e3);
     let c1 = Capacitor::new(0.47e-6, sample_rate);
     let c2 = Capacitor::new(15e-6, sample_rate);
@@ -171,24 +173,4 @@ fn build_admittance(state: &State) -> Matrix<LEN, NP> {
         }
     }
     y
-}
-
-#[cfg(test)]
-mod stage1 {
-    use super::*;
-
-    const N: usize = 20;
-
-    #[test]
-    fn stage1() {
-        let mut stage1 = Stage1::new(48e3);
-        let start = std::time::Instant::now();
-        for _ in 0..N {
-            let output = stage1.process(0.0);
-            println!("output: {output}\n")
-        }
-        let end = start.elapsed();
-        // println!("output at anode-port: {}", stage1.anode_port.voltage());
-        println!("time: {:?}", end.div_f64(N as f64));
-    }
 }

@@ -15,6 +15,7 @@ use mk2cp_lib::{
         v2a_v2b_coupling::Stage3,
     },
     post_eq::PostEq,
+    Sample,
 };
 
 use crate::params::*;
@@ -88,7 +89,7 @@ pub struct Preamp<'a> {
 }
 
 impl<'a> Preamp<'a> {
-    pub fn new(sample_rate: f64, shared: &'a Mk2cpSharedParams, num_samples: u32) -> Self {
+    pub fn new(sample_rate: Sample, shared: &'a Mk2cpSharedParams, num_samples: u32) -> Self {
         Self {
             stage1: Stage1::with_sample_rate(sample_rate),
             stage2: Stage2::with_sample_rate(sample_rate),
@@ -104,7 +105,7 @@ impl<'a> Preamp<'a> {
     }
 
     #[inline]
-    pub fn set_sample_rate(&mut self, sample_rate: f64) {
+    pub fn set_sample_rate(&mut self, sample_rate: Sample) {
         self.stage1.set_sample_rate(sample_rate, 1.0);
         self.stage2.set_sample_rate(sample_rate, 1.0);
         self.stage3.set_sample_rate(sample_rate, 1.0);
@@ -120,16 +121,16 @@ impl<'a> Preamp<'a> {
 
     #[inline]
     pub fn lead_channel(&mut self, active: bool) {
-        if active != self.stage2.bypassed {
-            self.stage2.bypassed = active;
+        if !active != self.stage2.bypassed {
+            self.stage2.bypassed = !active;
             self.push_dirty_params(DirtyParams::Lead);
         }
     }
 
     #[inline]
     pub fn post_eq(&mut self, active: bool) {
-        if active != self.post_eq.bypassed {
-            self.post_eq.bypassed = active;
+        if !active != self.post_eq.bypassed {
+            self.post_eq.bypassed = !active;
             self.push_dirty_params(DirtyParams::PostEq);
         }
     }
@@ -138,7 +139,7 @@ impl<'a> Preamp<'a> {
     pub fn set_volume1(&mut self, val: f32) {
         if val != self.params.volume1 {
             self.params.volume1 = val;
-            self.stage1.circuit.set_volume1(val as f64 / 10.0);
+            self.stage1.circuit.set_volume1(val as Sample / 10.0);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Volume1);
         }
@@ -148,7 +149,7 @@ impl<'a> Preamp<'a> {
     pub fn set_treble(&mut self, val: f32) {
         if val != self.params.treble {
             self.params.treble = val;
-            self.stage1.circuit.set_treble(val as f64 / 10.0);
+            self.stage1.circuit.set_treble(val as Sample / 10.0);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Treble);
         }
@@ -158,7 +159,7 @@ impl<'a> Preamp<'a> {
     pub fn set_bass(&mut self, val: f32) {
         if val != self.params.bass {
             self.params.bass = val;
-            self.stage1.circuit.set_bass(val as f64 / 10.0);
+            self.stage1.circuit.set_bass(val as Sample / 10.0);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Bass);
         }
@@ -168,7 +169,7 @@ impl<'a> Preamp<'a> {
     pub fn set_middle(&mut self, val: f32) {
         if val != self.params.middle {
             self.params.middle = val;
-            self.stage1.circuit.set_middle(val as f64 / 10.0);
+            self.stage1.circuit.set_middle(val as Sample / 10.0);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Middle);
         }
@@ -178,7 +179,7 @@ impl<'a> Preamp<'a> {
     pub fn set_master(&mut self, val: f32) {
         if val != self.params.master {
             self.params.master = val;
-            self.stage3.circuit.set_master(val as f64 / 10.0);
+            self.stage3.circuit.set_master(val as Sample / 10.0);
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::Master1);
         }
@@ -188,7 +189,7 @@ impl<'a> Preamp<'a> {
     pub fn set_lead_drive(&mut self, val: f32) {
         if val != self.params.lead_drive {
             self.params.lead_drive = val;
-            self.stage2.circuit.set_gain(val as f64 / 10.0);
+            self.stage2.circuit.set_gain(val as Sample / 10.0);
             self.stage2.set_dirty();
             self.push_dirty_params(DirtyParams::LeadDrive);
         }
@@ -198,7 +199,7 @@ impl<'a> Preamp<'a> {
     pub fn set_lead_master(&mut self, val: f32) {
         if val != self.params.lead_master {
             self.params.lead_master = val;
-            self.stage3.circuit.set_lead_master(val as f64 / 10.0);
+            self.stage3.circuit.set_lead_master(val as Sample / 10.0);
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::LeadMaster);
         }
@@ -259,7 +260,7 @@ impl<'a> Preamp<'a> {
         if val != self.params.post_eq_80 {
             self.params.post_eq_80 = val;
             // self.post_eq.circuit.set_80_hz(0.5 * (1.0 + val as f64 / 12.0));
-            self.post_eq.circuit.set_80_hz(val as f64);
+            self.post_eq.circuit.set_80_hz(val as Sample);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq80);
         }
@@ -270,7 +271,7 @@ impl<'a> Preamp<'a> {
         if val != self.params.post_eq_240 {
             self.params.post_eq_240 = val;
             // self.post_eq.circuit.set_240_hz(0.5 * (1.0 + val as f64 / 12.0));
-            self.post_eq.circuit.set_240_hz(val as f64);
+            self.post_eq.circuit.set_240_hz(val as Sample);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq240);
         }
@@ -281,7 +282,7 @@ impl<'a> Preamp<'a> {
         if val != self.params.post_eq_750 {
             self.params.post_eq_750 = val;
             // self.post_eq.circuit.set_750_hz(0.5 * (1.0 + val as f64 / 12.0));
-            self.post_eq.circuit.set_750_hz(val as f64);
+            self.post_eq.circuit.set_750_hz(val as Sample);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq750);
         }
@@ -292,7 +293,7 @@ impl<'a> Preamp<'a> {
         if val != self.params.post_eq_2200 {
             self.params.post_eq_2200 = val;
             // self.post_eq.circuit.set_2200_hz(0.5 * (1.0 + val as f64 / 12.0));
-            self.post_eq.circuit.set_2200_hz(val as f64);
+            self.post_eq.circuit.set_2200_hz(val as Sample);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq2200);
         }
@@ -303,7 +304,7 @@ impl<'a> Preamp<'a> {
         if val != self.params.post_eq_6600 {
             self.params.post_eq_6600 = val;
             // self.post_eq.circuit.set_6600_hz(0.5 * (1.0 + val as f64 / 12.0));
-            self.post_eq.circuit.set_6600_hz(val as f64);
+            self.post_eq.circuit.set_6600_hz(val as Sample);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq6600);
         }
@@ -396,7 +397,7 @@ impl<'a> Preamp<'a> {
     }
 
     #[inline]
-    pub fn process(&mut self, input: f64) -> f64 {
+    pub fn process(&mut self, input: Sample) -> Sample {
         let stage2_in = self.stage1.process(input);
         // let stage3_in = self.stage2.process(stage2_in);
         let stage3_in = if !self.stage2.bypassed {
@@ -412,7 +413,7 @@ impl<'a> Preamp<'a> {
     pub fn process_buf(&mut self, input: *const f32, output: *mut f32, num_samples: usize) {
         for i in 0..num_samples {
             unsafe {
-                *output.add(i) = self.process(*input.add(i) as f64) as f32;
+                *output.add(i) = self.process(*input.add(i) as Sample) as f32;
             }
         }
     }
@@ -430,7 +431,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
         shared: &'a Mk2cpSharedParams,
         audio_config: PluginAudioConfiguration,
     ) -> Result<Self, PluginError> {
-        let sample_rate = audio_config.sample_rate;
+        let sample_rate = audio_config.sample_rate as Sample;
         let num_samples = audio_config.max_frames_count;
         Ok(Self {
             preamp: Preamp::new(sample_rate, shared, num_samples),

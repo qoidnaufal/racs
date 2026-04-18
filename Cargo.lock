@@ -314,6 +314,9 @@ dependencies = [
 [[package]]
 name = "components"
 version = "0.1.0"
+dependencies = [
+ "math",
+]
 
 [[package]]
 name = "concurrent-queue"
@@ -930,7 +933,6 @@ dependencies = [
  "components",
  "math",
  "mna",
- "oversampling",
  "wdf",
 ]
 
@@ -1267,6 +1269,9 @@ dependencies = [
 [[package]]
 name = "oversampling"
 version = "0.1.0"
+dependencies = [
+ "math",
+]
 
 [[package]]
 name = "owned_ttf_parser"
@@ -1908,6 +1913,9 @@ dependencies = [
 [[package]]
 name = "wav"
 version = "0.1.0"
+dependencies = [
+ "math",
+]
 
 [[package]]
 name = "wdf"

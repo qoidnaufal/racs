@@ -4,6 +4,7 @@ use math::vecf;
 use mna::block::*;
 use mna::state::*;
 
+use crate::Sample;
 use crate::VC;
 
 const N026: usize = 0;
@@ -25,46 +26,46 @@ const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-math::create_vec!(CapZState => [f64; 10]);
+math::create_vec!(CapZState => [Sample; 10]);
 mna::tonestack!(Stage3, V2AV2B, NS, VS);
 
 pub struct V2AV2B {
-    pub r12: f64,
-    pub r13: f64,
-    pub r16: f64,
-    pub r19: f64,
-    pub r20: f64,
+    pub r12: Sample,
+    pub r13: Sample,
+    pub r16: Sample,
+    pub r19: Sample,
+    pub r20: Sample,
 
-    pub r101: f64,
-    pub r102: f64,
-    pub r103: f64,
-    pub r104: f64,
-    pub r105: f64,
-    pub r106: f64,
+    pub r101: Sample,
+    pub r102: Sample,
+    pub r103: Sample,
+    pub r104: Sample,
+    pub r105: Sample,
+    pub r106: Sample,
 
-    pub r_master: f64,
-    pub r_lead_master: f64,
+    pub r_master: Sample,
+    pub r_lead_master: Sample,
 
-    pub c9: f64,
-    pub c12: f64,
-    pub c15: f64,
-    pub c16: f64,
+    pub c9: Sample,
+    pub c12: Sample,
+    pub c15: Sample,
+    pub c16: Sample,
 
     pub cap_z_state: CapZState,
     pub v2a: TriodeModel,
     pub v2b: TriodeModel,
 }
 
-const R_MASTER: f64 = 1e6;
-const R_LEAD_MASTER: f64 = 250e3;
+const R_MASTER: Sample = 1e6;
+const R_LEAD_MASTER: Sample = 250e3;
 
 impl V2AV2B {
-    pub fn set_master(&mut self, val: f64) {
+    pub fn set_master(&mut self, val: Sample) {
         let val = val * val;
         self.r_master = (R_MASTER * val).max(1e-3)
     }
 
-    pub fn set_lead_master(&mut self, val: f64) {
+    pub fn set_lead_master(&mut self, val: Sample) {
         let val = val * val;
         self.r_lead_master = (R_LEAD_MASTER * val).max(1e-3)
     }
@@ -139,7 +140,7 @@ impl Circuit<NS, VS, M, LEN> for V2AV2B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC);
 
@@ -237,7 +238,7 @@ impl Circuit<NS, VS, M, LEN> for V2AV2B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample {
         mna.solve(self, v_in);
 
         mna.update_capacitor_state(mna.x[N029], mna.x[N031], self.c9, &mut self.cap_z_state[0]);

@@ -1,6 +1,7 @@
 use math::vector::VecF;
 
 use crate::state::{MnaState, StampMode};
+use crate::Sample;
 
 #[macro_export]
 macro_rules! tonestack {
@@ -20,9 +21,9 @@ pub trait Circuit<const NS: usize, const VS: usize, const M: usize, const LEN: u
     const INIT: Self;
 
     fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>);
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64);
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample);
     fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode);
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64;
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample;
 }
 
 // ================================================================
@@ -48,7 +49,7 @@ where
         }
     }
 
-    pub const fn with_sample_rate(sample_rate: f64) -> Self {
+    pub const fn with_sample_rate(sample_rate: Sample) -> Self {
         Self {
             circuit: T::INIT,
             mna: MnaState::new(sample_rate),
@@ -56,7 +57,7 @@ where
         }
     }
 
-    pub fn set_sample_rate(&mut self, sample_rate: f64, factor: f64) {
+    pub fn set_sample_rate(&mut self, sample_rate: Sample, factor: Sample) {
         self.mna.set_sample_rate(sample_rate * factor);
     }
 
@@ -70,7 +71,7 @@ where
     }
 
     #[inline(always)]
-    pub fn process(&mut self, input: f64) -> f64 {
+    pub fn process(&mut self, input: Sample) -> Sample {
         self.circuit.process(&mut self.mna, input)
     }
 }

@@ -5,3 +5,7 @@ edition.workspace = true
 description.workspace = true
 
 [dependencies]
+math = { path = "../math" }
+
+[features]
+f32 = ["math/f32"]

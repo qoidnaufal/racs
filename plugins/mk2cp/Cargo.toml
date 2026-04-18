@@ -14,3 +14,6 @@ clack-plugin = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0
 baseview = { git = "https://github.com/RustAudio/baseview.git", rev = "237d323c729f3aa99476ba3efa50129c5e86cad3", version = "0.1.0" }
 egui-baseview = { git = "https://codeberg.org/BillyDM/egui-baseview.git", version = "0.7.0" }
 # iced-baseview = { git = "https://codeberg.org/BillyDM/iced_baseview.git", branch = "macos_fixes" }
+
+[features]
+f32 = ["mk2cp_lib/f32"]

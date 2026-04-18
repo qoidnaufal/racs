@@ -264,7 +264,7 @@ macro_rules! eq_param {
             module: b"",
             min_value: 0.0,
             max_value: 1.0,
-            default_value: $default,
+            default_value: $default as f64,
        } 
     }
 }

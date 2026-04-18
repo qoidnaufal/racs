@@ -3,6 +3,7 @@ use mk2cp_lib::version1::v1b::LeadStage;
 use mk2cp_lib::version1::v2a::V2AStage;
 use mk2cp_lib::version1::v2b::V2BStage;
 use mk2cp_lib::post_eq::PostEq;
+use mk2cp_lib::Sample;
 
 use oversampling::*;
 
@@ -16,7 +17,7 @@ pub struct Preamp {
 }
 
 impl Preamp {
-    fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
+    fn new(sample_rate: Sample, mode: OversamplingMode) -> Self {
         let factor = mode.factor_f();
 
         let mut this = Self {
@@ -43,7 +44,7 @@ impl Preamp {
         this
     }
 
-    fn process(&mut self, input: f64) -> f64 {
+    fn process(&mut self, input: Sample) -> Sample {
         self.oversampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             let v_in = self.stage2.process(v_in);
@@ -53,7 +54,7 @@ impl Preamp {
         })
     }
 
-    fn warm_up(&mut self, v_in: f64) {
+    fn warm_up(&mut self, v_in: Sample) {
         let v_in = self.stage1.process(v_in);
         let v_in = self.stage2.process(v_in);
         let v_in = self.v2a.process(v_in);
@@ -112,7 +113,7 @@ fn main() {
             {
                 p.print_stats();
 
-                let time_per_sample = end.div_f64(num_sample as f64);
+                let time_per_sample = end.div_f64(num_sample as Sample);
 
                 println!(" > samples: {num_sample}");
                 println!(" > time taken: {end:?}");

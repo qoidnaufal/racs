@@ -11,3 +11,4 @@ oversampling = { path = "../../oversampling" }
 
 [features]
 stats = ["mk2cp_lib/stats"]
+f32 = ["mk2cp_lib/f32", "wav/f32", "oversampling/f32"]

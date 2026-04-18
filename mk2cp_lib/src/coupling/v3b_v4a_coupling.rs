@@ -5,6 +5,7 @@ use mna::block::*;
 use mna::state::*;
 
 use crate::VC;
+use crate::Sample;
 
 const N013: usize = 0;
 const N015: usize = 1;
@@ -26,7 +27,7 @@ const VS: usize = 2;
 const M: usize = NS + VS;
 const LEN: usize = M * M;
 
-math::create_vec!(CapZState => [f64; 17]);
+math::create_vec!(CapZState => [Sample; 17]);
 mna::tonestack!(Stage2, V3BV4A, NS, VS);
 
 pub struct V3BV4A {
@@ -34,41 +35,41 @@ pub struct V3BV4A {
     // Rhythm path
     // ============================
 
-    pub r9: f64,
-    pub r10: f64,
-    pub r11: f64,
+    pub r9: Sample,
+    pub r10: Sample,
+    pub r11: Sample,
 
-    pub c7: f64,
-    pub c10: f64,
-    pub c11: f64,
+    pub c7: Sample,
+    pub c10: Sample,
+    pub c11: Sample,
 
     // ============================
     // Lead path
     // ============================
 
-    pub r21: f64,
-    pub r22: f64,
-    pub r23: f64,
-    pub r24: f64,
-    pub r25: f64,
-    pub r26: f64,
-    pub r27: f64,
-    pub r29: f64,
-    pub r30: f64,
-    pub r31: f64,
-    pub r32: f64,
+    pub r21: Sample,
+    pub r22: Sample,
+    pub r23: Sample,
+    pub r24: Sample,
+    pub r25: Sample,
+    pub r26: Sample,
+    pub r27: Sample,
+    pub r29: Sample,
+    pub r30: Sample,
+    pub r31: Sample,
+    pub r32: Sample,
 
-    pub rtop_gain: f64,
-    pub rbot_gain: f64,
+    pub rtop_gain: Sample,
+    pub rbot_gain: Sample,
 
-    pub c22: f64,
-    pub c23: f64,
-    pub c24: f64,
-    pub c25: f64,
-    pub c29: f64,
-    pub c30: f64,
-    pub c31: f64,
-    pub c32: f64,
+    pub c22: Sample,
+    pub c23: Sample,
+    pub c24: Sample,
+    pub c25: Sample,
+    pub c29: Sample,
+    pub c30: Sample,
+    pub c31: Sample,
+    pub c32: Sample,
 
     pub cap_z_state: CapZState,
 
@@ -78,7 +79,7 @@ pub struct V3BV4A {
 
 impl V3BV4A {
     #[inline(always)]
-    pub fn set_gain(&mut self, val: f64) {
+    pub fn set_gain(&mut self, val: Sample) {
         let val = val * val;
         self.rtop_gain = (R_GAIN * (1.0 - val)).max(1e-3);
         self.rbot_gain = (R_GAIN * val).max(1e-3);
@@ -94,7 +95,7 @@ impl V3BV4A {
     }
 }
 
-const R_GAIN: f64 = 1e6;
+const R_GAIN: Sample = 1e6;
 
 impl Circuit<NS, VS, M, LEN> for V3BV4A {
     const INIT: Self = Self {
@@ -199,7 +200,7 @@ impl Circuit<NS, VS, M, LEN> for V3BV4A {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC);
 
@@ -314,7 +315,7 @@ impl Circuit<NS, VS, M, LEN> for V3BV4A {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample {
         mna.solve(self, v_in);
 
         // ================================================================
