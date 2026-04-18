@@ -197,7 +197,7 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
 impl PluginAudioPortsImpl for Mk2cpMainThread<'_> {
     fn count(&mut self, _is_input: bool) -> u32 {
         1
-        // if !is_input { 1 } else { 0 }
+        // if is_input { 0 } else { 1 }
     }
 
     fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {

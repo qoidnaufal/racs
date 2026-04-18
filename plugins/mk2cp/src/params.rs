@@ -402,6 +402,7 @@ impl LocalParams {
         changed
     }
 
+    #[inline]
     pub fn push_updates(&self, shared: &SharedParams) -> bool {
         let mut changed = false;
 

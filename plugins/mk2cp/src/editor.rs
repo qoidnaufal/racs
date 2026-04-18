@@ -79,8 +79,6 @@ fn update(cx: &Context, _queue: &mut Queue, state: &mut AppState) {
                 ui.separator();
                 post_eq(ui, state);
             });
-            // Grid::new("main ui").num_columns(2).show(ui, |ui| {
-            // });
 
             ui.separator();
 
@@ -90,6 +88,7 @@ fn update(cx: &Context, _queue: &mut Queue, state: &mut AppState) {
     });
 }
 
+#[inline]
 fn knob_panels(ui: &mut Ui, state: &mut AppState) {
     ui.vertical_centered(|ui| {
         pre_eq(ui, state);
@@ -97,6 +96,7 @@ fn knob_panels(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
+#[inline]
 fn pre_eq(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal_centered(|ui| {
         let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume1"));
@@ -111,6 +111,7 @@ fn pre_eq(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
+#[inline]
 fn volume_and_gains(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal_centered(|ui| {
         let master_knob = ui.add(knob(&mut state.local_params.master, "Master1"));
@@ -123,6 +124,7 @@ fn volume_and_gains(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
+#[inline]
 fn switches(ui: &mut Ui, state: &mut AppState) {
     Grid::new("switches").spacing(vec2(50.0, 5.0)).num_columns(7).show(ui, |ui| {
         let treble_shift = ui.add(toggle(&mut state.local_params.treble_shift, "Treble Shift"));
@@ -143,6 +145,7 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
+#[inline]
 fn post_eq(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal_centered(|ui| {
         let eq80 = ui.add(slider(&mut state.local_params.post_eq_80, "80 hz"));
@@ -159,6 +162,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
+#[inline]
 fn slider<'a>(value: &'a mut f32, hz: &'a str) -> Slider<'a> {
     Slider::new(value, 0.0..=1.0)
         .vertical()
@@ -167,6 +171,7 @@ fn slider<'a>(value: &'a mut f32, hz: &'a str) -> Slider<'a> {
         .text(hz)
 }
 
+#[inline]
 fn toggle_ui(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
     let desired_size = ui.spacing().interact_size.y * vec2(2.0, 1.0);
     let (rect, mut response) = ui.allocate_exact_size(desired_size, Sense::click());

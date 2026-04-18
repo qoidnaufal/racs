@@ -18,6 +18,7 @@ members = [
   "examples/isolate",
   "examples/isolate3",
   "plugins/mk2cp",
+  # "plugins/mocca",
   "xtask",
 ]
 

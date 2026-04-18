@@ -107,6 +107,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
+    #[inline]
     pub fn compute_angle(&self) -> f32 {
         if self.min == self.max || self.raw.is_nan() {
             self.config.min_angle
@@ -116,6 +117,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
+    #[inline]
     pub fn render_knob(&self, painter: &Painter, center: Pos2, radius: f32, hovered: bool) {
         let knob_color = if hovered {
             self.config.colors.knob_color.linear_multiply(1.15)
@@ -162,6 +164,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
+    #[inline]
     fn render_background_arc(&self, painter: &Painter, center: Pos2, radius: f32) {
         let arc_start = self.config.min_angle;
         let arc_end = self.config.max_angle;
@@ -207,6 +210,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
+    #[inline]
     pub fn render_label(&self, ui: &Ui, rect: Rect) {
         if let Some(label) = &self.config.label {
             let label_text = format!("{}: {}", label, (self.config.label_format)(self.value));
@@ -242,6 +246,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
+    #[inline]
     pub fn calculate_size(&self, ui: &Ui) -> Vec2 {
         let knob_size = Vec2::splat(self.config.size + self.config.stroke_width * 2.0);
 
@@ -269,6 +274,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
+    #[inline]
     pub fn calculate_knob_rect(&self, rect: Rect) -> Rect {
         let knob_size = Vec2::splat(self.config.size);
 
@@ -344,6 +350,7 @@ impl<'a> Knob<'a> {
     //     self
     // }
 
+    #[inline]
     pub fn with_label(mut self, label: impl Into<String>, position: LabelPosition) -> Self {
         self.config.label = Some(label.into());
         self.config.label_position = position;
@@ -360,6 +367,7 @@ impl<'a> Knob<'a> {
     //     self
     // }
 
+    #[inline]
     pub fn with_step(mut self, step: Option<f32>) -> Self {
         self.config.step = step;
         self
@@ -380,11 +388,13 @@ impl<'a> Knob<'a> {
     //     self
     // }
 
+    #[inline]
     pub fn with_double_click_reset(mut self, reset_value: f32) -> Self {
         self.config.reset_value = Some(reset_value);
         self
     }
 
+    #[inline]
     pub fn with_middle_scroll(mut self) -> Self {
         self.config.allow_scroll = true;
         self

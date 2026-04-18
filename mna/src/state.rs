@@ -66,6 +66,27 @@ MnaState<NS, VS, M, LEN> {
         }
     };
 
+    pub const fn new(sample_rate: f64) -> Self {
+        Self {
+            a: mat!(),
+            x: vecf!(),
+            b: vecf!(),
+            a_linear: mat!(),
+            b_linear: vecf!(),
+            lu: LUMatrix::INIT,
+            sample_rate: sample_rate,
+            is_dirty: true,
+
+            #[cfg(feature = "stats")]
+            stats: Stats {
+                m_samples: 0,
+                converged: 0,
+                diverged: 0,
+                failed: 0,
+            }
+        }
+    }
+
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.sample_rate = sample_rate;
         self.is_dirty = true;
