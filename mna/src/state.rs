@@ -273,9 +273,17 @@ MnaState<NS, VS, M, LEN> {
 }
 
 const MAX_ITER: usize = 60;
-const REL_TOL_SQ: Sample = 1e-4 * 1e-4;
-const ABS_TOL_SQ: Sample = 1e-6 * 1e-6;
 const JACOBIAN_REFRESH_INTERVAL: usize = 5;
+
+#[cfg(not(feature = "f32"))]
+const REL_TOL_SQ: Sample = 1e-4 * 1e-4;
+#[cfg(not(feature = "f32"))]
+const ABS_TOL_SQ: Sample = 1e-6 * 1e-6;
+
+#[cfg(feature = "f32")]
+const REL_TOL_SQ: Sample = 1e-2;
+#[cfg(feature = "f32")]
+const ABS_TOL_SQ: Sample = 1e-3;
 
 // ================================================================
 // Solve non-linear (Neon)

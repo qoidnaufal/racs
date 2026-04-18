@@ -393,7 +393,8 @@ impl<'a> Preamp<'a> {
                 DirtyParams::PostEq750 => send_event!(output, POST_EQ750_ID, self.params.post_eq_750),
                 DirtyParams::PostEq2200 => send_event!(output, POST_EQ2200_ID, self.params.post_eq_2200),
                 DirtyParams::PostEq6600 => send_event!(output, POST_EQ6600_ID, self.params.post_eq_6600),
-            }});
+            }
+        });
     }
 
     #[inline]
@@ -472,7 +473,12 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
 
         self.preamp.try_update_state();
 
-        let scale = 1.0 / channel_buffer.iter().filter_map(|ch| ch.is_some().then_some(1.0)).sum::<f32>();
+        // let scale = 1.0 / channel_buffer.iter()
+        //     .filter_map(|ch| ch.as_ref().map(|d| d.len()))
+        //     .sum::<usize>() as f32;
+        let scale = 1.0 / channel_buffer.iter()
+            .filter_map(|ch| ch.is_some().then_some(1.0))
+            .sum::<f32>();
 
         for batch in events.input.batch() {
             for event in batch.events() {
@@ -494,7 +500,8 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
 
             for i in 0..num_samples {
                 for ch in channel_buffer.iter_mut().flatten() {
-                    unsafe { ch[i] = *output.add(i) }
+                    // TODO: use param to modify the pitch
+                    unsafe { ch[i] = *output.add(i) / 440.0 }
                 }
             }
         }

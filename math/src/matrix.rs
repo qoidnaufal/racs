@@ -878,15 +878,14 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
 
-        let mut diag_recip: VecF<N> = crate::vecf!();
-        for i in 0..N {
-            let v = self.lu[i * N + i];
-            diag_recip[i] = v.recip();
-            // unsafe {
-            //     let est = vrecpes_f32(v);
-            //     diag_recip[i] = vrecpss_f32(v, est) * est;
-            // }
-        }
+        // let mut diag_recip: VecF<N> = crate::vecf!();
+        // for i in 0..N {
+        //     let v = self.lu[i * N + i];
+        //     unsafe {
+        //         let est = vrecpes_f32(v);
+        //         diag_recip[i] = vrecpss_f32(v, est) * est;
+        //     }
+        // }
 
         for i in 0..N {
             let offset = i * N;
@@ -938,7 +937,8 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 j += 1
             }
 
-            x[i] = acc * diag_recip[i];
+            // x[i] = acc * diag_recip[i];
+            x[i] = acc * self.lu[offset + i].recip();
         }
 
         x
@@ -1003,16 +1003,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     pub fn solve_in_place(&self, x: &mut VecF<N>) {
         let b = *x;
 
-        let mut diag_recip: VecF<N> = crate::vecf!();
-        for i in 0..N {
-            let v = self.lu[i * N + i].recip();
-            diag_recip[i] = v;
-            // unsafe {
-            //     let est = vrecpes_f32(v);
-            //     diag_recip[i] = vrecpss_f32(v, est) * est;
-            // }
-        }
-
         for i in 0..N {
             let offset = i * N;
             let mut acc = b[self.perm[i]];
@@ -1042,10 +1032,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let mut acc = x[i];
 
             let mut j = i + 1;
-            // while j % 4 != 0 && j < N {
-            //     acc -= self.lu[offset + j] * x[j];
-            //     j += 1;
-            // }
             let mut acc_v = unsafe { vdupq_n_f32(0.0) };
 
             while j + 4 <= N {
@@ -1062,7 +1048,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 j += 1;
             }
 
-            x[i] = acc * diag_recip[i];
+            x[i] = acc * self.lu[offset + i].recip();
         }
     }
 }
