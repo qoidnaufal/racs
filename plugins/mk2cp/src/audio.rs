@@ -9,11 +9,7 @@ use clack_plugin::prelude::*;
 use clack_plugin::utils::Cookie;
 
 use mk2cp_lib::{
-    coupling::{
-        v1a_v1b_coupling::Stage1,
-        v3b_v4a_coupling::Stage2,
-        v2a_v2b_coupling::Stage3,
-    },
+    coupling::{Stage1, Stage2, Stage3},
     post_eq::PostEq,
     Sample,
 };
@@ -462,7 +458,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
         for (pair, buf) in paired_channels.iter_mut().zip(&mut channel_buffer) {
             *buf = match pair {
                 ChannelPair::InputOnly(_) => None,
-                ChannelPair::OutputOnly(_) => None,
+                ChannelPair::OutputOnly(b) => Some(b),
                 ChannelPair::InPlace(b) => Some(b),
                 ChannelPair::InputOutput(i, o) => {
                     o.copy_from_slice(i);
@@ -500,7 +496,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
 
             for i in 0..num_samples {
                 for ch in channel_buffer.iter_mut().flatten() {
-                    // TODO: use param to modify the pitch
+                    // TODO: use param to modify the pitch?
                     unsafe { ch[i] = *output.add(i) / 440.0 }
                 }
             }

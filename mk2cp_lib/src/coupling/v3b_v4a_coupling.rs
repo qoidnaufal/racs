@@ -80,7 +80,7 @@ pub struct V3BV4A {
 impl V3BV4A {
     #[inline(always)]
     pub fn set_gain(&mut self, val: Sample) {
-        let val = val * val;
+        // let val = val * val;
         self.rtop_gain = (R_GAIN * (1.0 - val)).max(1e-3);
         self.rbot_gain = (R_GAIN * val).max(1e-3);
     }
@@ -125,11 +125,11 @@ impl Circuit<NS, VS, M, LEN> for V3BV4A {
         r31: 220e3,
         r32: 100e3,
 
-        rtop_gain: R_GAIN * (1.0 - (0.5 * 0.5)),
-        rbot_gain: R_GAIN * (0.5 * 0.5),
+        // rtop_gain: R_GAIN * (1.0 - (0.5 * 0.5)),
+        // rbot_gain: R_GAIN * (0.5 * 0.5),
 
-        // rtop_gain: R_GAIN * (1.0 - 0.5),
-        // rbot_gain: R_GAIN * 0.5,
+        rtop_gain: R_GAIN * (1.0 - 0.5),
+        rbot_gain: R_GAIN * 0.5,
 
         c22: 120e-12,
         c23: 2.2e-6,

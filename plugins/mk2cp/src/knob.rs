@@ -4,7 +4,7 @@ pub fn knob<'a>(value: &'a mut f32, label: &'a str) -> Knob<'a> {
     Knob::new(value, 0.0, 10.0, KnobStyle::Wiper)
         .with_label(label, LabelPosition::Bottom)
         .with_step(Some(0.01))
-        .with_double_click_reset(5.0)
+        .with_sweep_range(0.125, 0.875)
         .with_middle_scroll()
 }
 
@@ -312,16 +312,16 @@ impl<'a> Knob<'a> {
         }
     }
 
-    // pub fn with_sweep_range(mut self, start_angle_normalized: f32, range: f32) -> Self {
-    //     if start_angle_normalized.is_nan() || range.is_nan() {
-    //         return self;
-    //     }
+    pub fn with_sweep_range(mut self, start_angle_normalized: f32, range: f32) -> Self {
+        if start_angle_normalized.is_nan() || range.is_nan() {
+            return self;
+        }
 
-    //     self.config.min_angle = 
-    //         start_angle_normalized.rem_euclid(1.0) * std::f32::consts::TAU + std::f32::consts::PI / 2.0;
-    //     self.config.max_angle = self.config.min_angle + range.max(0.0) * std::f32::consts::TAU;
-    //     self
-    // }
+        self.config.min_angle = 
+            start_angle_normalized.rem_euclid(1.0) * std::f32::consts::TAU + std::f32::consts::PI / 2.0;
+        self.config.max_angle = self.config.min_angle + range.max(0.0) * std::f32::consts::TAU;
+        self
+    }
 
     // pub fn with_size(mut self, size: f32) -> Self {
     //     self.config.size = size;
@@ -388,11 +388,11 @@ impl<'a> Knob<'a> {
     //     self
     // }
 
-    #[inline]
-    pub fn with_double_click_reset(mut self, reset_value: f32) -> Self {
-        self.config.reset_value = Some(reset_value);
-        self
-    }
+    // #[inline]
+    // pub fn with_double_click_reset(mut self, reset_value: f32) -> Self {
+    //     self.config.reset_value = Some(reset_value);
+    //     self
+    // }
 
     #[inline]
     pub fn with_middle_scroll(mut self) -> Self {

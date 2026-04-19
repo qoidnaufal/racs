@@ -482,6 +482,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 
         self.rank == k
     }
+
     #[inline(always)]
     #[cfg(target_feature = "neon")]
     #[cfg(feature = "f32")]
@@ -503,7 +504,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                 if v > max_val { max_val = v; max_row = j; }
             }
 
-            if max_val < 1e-12 { continue }
+            if max_val < 1e-6 { continue }
             self.rank += 1;
 
             // --- Swap rows ---
@@ -761,7 +762,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
             }
 
-            if max_val < 1e-12 { return false; }
+            if max_val < 1e-6 { return false; }
 
             // =================================================================
             // Swap rows
@@ -1217,7 +1218,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 mod matrix_test {
     use super::*;
     use crate::{mat, vecf};
-    use crate::Sample;
 
     #[test]
     fn matmul() {

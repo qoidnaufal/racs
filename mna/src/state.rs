@@ -133,8 +133,17 @@ MnaState<NS, VS, M, LEN> {
         }
     }
 
+    #[inline(always)]
+    pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_o: usize, v_idx: usize) {
+        let idx = NS + v_idx;
+
+        if n_p != GND { self.a_linear[idx * M + n_p] += 1.0 }
+        if n_n != GND { self.a_linear[idx * M + n_n] -= 1.0 }
+        if n_o != GND { self.a_linear[n_o * M + idx] += 1.0 }
+    }
+
     // ================================================================
-    // Stamp voltage source - linear
+    // Stamp voltage source
     // ================================================================
 
     #[inline(always)]
@@ -151,33 +160,8 @@ MnaState<NS, VS, M, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_o: usize, v_idx: usize) {
-        let idx = NS + v_idx;
-
-        if n_p != GND { self.a_linear[idx * M + n_p] += 1.0 }
-        if n_n != GND { self.a_linear[idx * M + n_n] -= 1.0 }
-        if n_o != GND { self.a_linear[n_o * M + idx] += 1.0 }
-    }
-
-    // ================================================================
-    // Dynamic stamps
-    // ================================================================
-
-    #[inline(always)]
     pub fn stamp_voltage_source_b(&mut self, v_idx: usize, voltage: Sample) {
         self.b[NS + v_idx] = voltage;
-    }
-
-    #[inline(always)]
-    pub fn stamp_capacitor_b(&mut self, n1: usize, n2: usize, z_state: Sample) {
-        if n1 != GND { self.b[n1] += z_state }
-        if n2 != GND { self.b[n2] -= z_state }
-    }
-
-    #[inline(always)]
-    pub fn stamp_inductor_b(&mut self, n1: usize, n2: usize, z_state: Sample) {
-        if n1 != GND { self.b[n1] -= z_state }
-        if n2 != GND { self.b[n2] += z_state }
     }
 
     // ================================================================
@@ -209,8 +193,20 @@ MnaState<NS, VS, M, LEN> {
     }
 
     // ================================================================
-    // Z-state update
+    // Z-state
     // ================================================================
+
+    #[inline(always)]
+    pub fn stamp_capacitor_b(&mut self, n1: usize, n2: usize, z_state: Sample) {
+        if n1 != GND { self.b[n1] += z_state }
+        if n2 != GND { self.b[n2] -= z_state }
+    }
+
+    #[inline(always)]
+    pub fn stamp_inductor_b(&mut self, n1: usize, n2: usize, z_state: Sample) {
+        if n1 != GND { self.b[n1] -= z_state }
+        if n2 != GND { self.b[n2] += z_state }
+    }
 
     #[inline(always)]
     pub fn update_capacitor_state(
@@ -236,6 +232,26 @@ MnaState<NS, VS, M, LEN> {
         let gl = 1.0 / (2.0 * self.sample_rate * l);
         let vl = v_n1 - v_n2;
         *z_state += 2.0 * gl * vl;
+    }
+
+    // ================================================================
+    // Z-state
+    // ================================================================
+
+    #[inline(always)]
+    pub fn stamp_switch(&mut self, n1: usize, n2: usize, idx: usize, closed: bool) {
+        let p = if closed { 1.0 } else { 0.0 };
+        if n1 != GND {
+            self.a_linear[n1 * M + idx] = 1.0;
+            self.a_linear[idx * M + n1] = p; 
+        }
+        if n2 != GND {
+            self.a_linear[n2 * M + idx] = -1.0;
+            self.a_linear[idx * M + n1] = -p;
+        }
+        if n1 != GND || n2 != GND {
+            self.a_linear[idx * M + idx] = 1.0 - p;
+        }
     }
 }
 
@@ -305,24 +321,22 @@ MnaState<NS, VS, M, LEN> {
         circuit.stamp_dynamic(self, v_in);
         circuit.stamp_non_linear(x_guess, self, StampMode::AB);
 
-        self.a.rows().zip(&self.b).map(|(row, b)| {
-            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+        self.a.rows().zip(&self.b).map(|(row, b)| unsafe {
+            let mut acc0 = vdupq_n_f64(0.0);
+            let mut acc1 = vdupq_n_f64(0.0);
             let mut k = 0;
 
             while k + 4 <= M {
-                unsafe {
-                    let av0 = vld1q_f64(row.as_ptr().add(k));
-                    let av1 = vld1q_f64(row.as_ptr().add(k + 2));
-                    let xv0 = vld1q_f64(x_guess.data.as_ptr().add(k));
-                    let xv1 = vld1q_f64(x_guess.data.as_ptr().add(k + 2));
-                    acc0 = vfmaq_f64(acc0, av0, xv0);
-                    acc1 = vfmaq_f64(acc1, av1, xv1);
-                }
+                let av0 = vld1q_f64(row.as_ptr().add(k));
+                let av1 = vld1q_f64(row.as_ptr().add(k + 2));
+                let xv0 = vld1q_f64(x_guess.data.as_ptr().add(k));
+                let xv1 = vld1q_f64(x_guess.data.as_ptr().add(k + 2));
+                acc0 = vfmaq_f64(acc0, av0, xv0);
+                acc1 = vfmaq_f64(acc1, av1, xv1);
                 k += 4;
             }
 
-            let mut dot = unsafe { vaddvq_f64(vaddq_f64(acc0, acc1)) };
+            let mut dot = vaddvq_f64(vaddq_f64(acc0, acc1));
 
             while k < M {
                 dot += row[k] * x_guess[k];
@@ -463,18 +477,17 @@ MnaState<NS, VS, M, LEN> {
             let mut n0 = unsafe { vdupq_n_f64(0.0) };
             let mut n1 = unsafe { vdupq_n_f64(0.0) };
 
-            x_chunks.by_ref().zip(nx_chunks.by_ref())
-                .for_each(|(x, nx)| unsafe {
-                    let xv  = vld1q_f64_x2(x.as_ptr());
-                    let nxv = vld1q_f64_x2(nx.as_ptr());
-                    let dx0 = vsubq_f64(nxv.0, xv.0);
-                    let dx1 = vsubq_f64(nxv.1, xv.1);
+            x_chunks.by_ref().zip(nx_chunks.by_ref()).for_each(|(x, nx)| unsafe {
+                let xv  = vld1q_f64_x2(x.as_ptr());
+                let nxv = vld1q_f64_x2(nx.as_ptr());
+                let dx0 = vsubq_f64(nxv.0, xv.0);
+                let dx1 = vsubq_f64(nxv.1, xv.1);
 
-                    d0 = vfmaq_f64(d0, dx0, dx0);
-                    d1 = vfmaq_f64(d1, dx1, dx1);
-                    n0 = vfmaq_f64(n0, nxv.0, nxv.0);
-                    n1 = vfmaq_f64(n1, nxv.1, nxv.1);
-                });
+                d0 = vfmaq_f64(d0, dx0, dx0);
+                d1 = vfmaq_f64(d1, dx1, dx1);
+                n0 = vfmaq_f64(n0, nxv.0, nxv.0);
+                n1 = vfmaq_f64(n1, nxv.1, nxv.1);
+            });
 
             let mut delta_norm_sq = unsafe { vaddvq_f64(vaddq_f64(d0, d1)) };
             let mut x_norm_sq = unsafe { vaddvq_f64(vaddq_f64(n0, n1)) };
@@ -515,20 +528,18 @@ MnaState<NS, VS, M, LEN> {
         circuit.stamp_dynamic(self, v_in);
         circuit.stamp_non_linear(x_guess, self, StampMode::AB);
 
-        self.a.rows().zip(&self.b).map(|(row, b)| {
-            let mut acc = unsafe { vdupq_n_f32(0.0) };
+        self.a.rows().zip(&self.b).map(|(row, b)| unsafe {
+            let mut acc = vdupq_n_f32(0.0);
             let mut k = 0;
 
             while k + 4 <= M {
-                unsafe {
-                    let av = vld1q_f32(row.as_ptr().add(k));
-                    let xv = vld1q_f32(x_guess.data.as_ptr().add(k));
-                    acc = vfmaq_f32(acc, av, xv);
-                }
+                let av = vld1q_f32(row.as_ptr().add(k));
+                let xv = vld1q_f32(x_guess.data.as_ptr().add(k));
+                acc = vfmaq_f32(acc, av, xv);
                 k += 4;
             }
 
-            let mut dot = unsafe { vaddvq_f32(acc) };
+            let mut dot = vaddvq_f32(acc);
 
             while k < M {
                 dot += row[k] * x_guess[k];

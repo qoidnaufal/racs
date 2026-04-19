@@ -61,12 +61,12 @@ const R_LEAD_MASTER: Sample = 250e3;
 
 impl V2AV2B {
     pub fn set_master(&mut self, val: Sample) {
-        let val = val * val;
+        // let val = val * val;
         self.r_master = (R_MASTER * val).max(1e-3)
     }
 
     pub fn set_lead_master(&mut self, val: Sample) {
-        let val = val * val;
+        // let val = val * val;
         self.r_lead_master = (R_LEAD_MASTER * val).max(1e-3)
     }
 
@@ -93,8 +93,11 @@ impl Circuit<NS, VS, M, LEN> for V2AV2B {
         r105: 47e3,
         r106: 15e3,
 
-        r_master: R_MASTER * (0.5 * 0.5),
-        r_lead_master: R_LEAD_MASTER * (0.5 * 0.5),
+        // r_master: R_MASTER * (0.5 * 0.5),
+        // r_lead_master: R_LEAD_MASTER * (0.5 * 0.5),
+
+        r_master: R_MASTER * 0.5,
+        r_lead_master: R_LEAD_MASTER * 0.5,
 
         c9: 0.047e-6,
         c12: 0.047e-6,
