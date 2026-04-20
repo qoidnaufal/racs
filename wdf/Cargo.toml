@@ -8,6 +8,3 @@ description.workspace = true
 math = { path = "../math" }
 mna = { path = "../mna" }
 components = { path = "../components" }
-
-[features]
-f32 = ["math/f32", "components/f32", "mna/f32"]

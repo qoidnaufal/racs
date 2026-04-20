@@ -2,7 +2,6 @@ use mk2cp_lib::coupling::v1a_v1b_coupling::Stage1;
 use mk2cp_lib::coupling::v3b_v4a_coupling::Stage2;
 use mk2cp_lib::coupling::v2a_v2b_coupling::Stage3;
 use mk2cp_lib::post_eq::PostEq;
-use mk2cp_lib::Sample;
 
 use oversampling::*;
 
@@ -15,7 +14,7 @@ pub struct Preamp {
 }
 
 impl Preamp {
-    fn new(sample_rate: Sample, mode: OversamplingMode) -> Self {
+    fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
         let factor = mode.factor_f();
 
         let mut this = Self {
@@ -40,7 +39,7 @@ impl Preamp {
         this
     }
 
-    fn process(&mut self, input: Sample) -> Sample {
+    fn process(&mut self, input: f64) -> f64 {
         self.oversampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             let v_in = self.stage2.process(v_in);
@@ -58,17 +57,18 @@ impl Preamp {
     }
 
     #[cfg(feature = "stats")]
-    pub fn print_stats(&self) {
-        self.stage1.mna.print_stats("stage1");
-        self.stage2.mna.print_stats("stage2");
-        self.stage3.mna.print_stats("stage3");
-        self.post_eq.mna.print_stats("post-eq");
+    pub fn print_stats(&self, num_samples: usize) {
+        let factor = self.oversampler.mode.factor_f();
+        self.stage1.mna.print_stats("stage1", num_samples as f64 * factor);
+        self.stage2.mna.print_stats("stage2", num_samples as f64 * factor);
+        self.stage3.mna.print_stats("stage3", num_samples as f64 * factor);
+        self.post_eq.mna.print_stats("post-eq", num_samples as f64 * factor);
     }
 }
 
 fn main() {
     let input_path = "./assets/input7.wav";
-    let output_path = "./assets/coupling_i7_x1b.wav";
+    let output_path = "./assets/switch_i7_x1.wav";
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);
@@ -81,7 +81,7 @@ fn main() {
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
     let mut min = 1.0;
     let mut max = -1.0;
-    let freq: Sample = 410.0;
+    let freq: f64 = 410.0 / 50.0;
     let freq = freq.recip();
     match wav::process_wav_file(
         input_path, output_path, |v_in, pct| {
@@ -100,9 +100,9 @@ fn main() {
 
             #[cfg(feature = "stats")]
             {
-                p.print_stats();
+                p.print_stats(num_sample);
 
-                let time_per_sample = end.div_f64(num_sample as Sample);
+                let time_per_sample = end.div_f64(num_sample as f64);
 
                 println!(" > samples: {num_sample}");
                 println!(" > time taken: {end:?}");

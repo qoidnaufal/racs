@@ -5,6 +5,3 @@ edition.workspace = true
 description.workspace = true
 
 [dependencies]
-
-[features]
-f32 = []

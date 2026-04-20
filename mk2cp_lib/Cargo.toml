@@ -11,4 +11,3 @@ mna = { path = "../mna" }
 
 [features]
 stats = ["mna/stats"]
-f32 = ["math/f32", "mna/f32", "components/f32"]

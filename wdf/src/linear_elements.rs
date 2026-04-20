@@ -1,6 +1,5 @@
 //! Linear electircal components
 
-use math::Sample;
 use crate::tree::WdfPort;
 
 // ================================================================
@@ -8,30 +7,30 @@ use crate::tree::WdfPort;
 // ================================================================
 
 pub struct Resistor {
-    pub r: Sample,
-    pub a: Sample,
+    pub r: f64,
+    pub a: f64,
 }
 
 impl Resistor {
     #[inline(always)]
-    pub const fn new(r: Sample) -> Self {
+    pub const fn new(r: f64) -> Self {
         Self { r, a: 0.0 }
     }
 }
 
 impl WdfPort for Resistor {
     #[inline(always)]
-    fn port_resistance(&self) -> Sample {
+    fn port_resistance(&self) -> f64 {
         self.r
     }
 
     #[inline(always)]
-    fn reflected(&mut self) -> Sample {
+    fn reflected(&mut self) -> f64 {
         0.0
     }
 
     #[inline(always)]
-    fn set_incident(&mut self, a_parent: Sample) {
+    fn set_incident(&mut self, a_parent: f64) {
         self.a = a_parent
     }
 
@@ -39,12 +38,12 @@ impl WdfPort for Resistor {
     fn update(&mut self) {}
 
     #[inline(always)]
-    fn voltage(&self) -> Sample {
+    fn voltage(&self) -> f64 {
         self.a * 0.5
     }
 
     #[inline(always)]
-    fn current(&self) -> Sample {
+    fn current(&self) -> f64 {
         self.a * (0.5 * self.r.recip())
     }
 }
@@ -54,15 +53,15 @@ impl WdfPort for Resistor {
 // ================================================================
 
 pub struct Capacitor {
-    pub c: Sample,
-    pub r_port: Sample,
-    pub a: Sample,
-    pub b: Sample,
+    pub c: f64,
+    pub r_port: f64,
+    pub a: f64,
+    pub b: f64,
 }
 
 impl Capacitor {
     #[inline(always)]
-    pub const fn new(c: Sample, sample_rate: Sample) -> Self {
+    pub const fn new(c: f64, sample_rate: f64) -> Self {
         Self {
             c,
             r_port: (2.0 * sample_rate * c).recip(),
@@ -72,25 +71,25 @@ impl Capacitor {
     }
 
     #[inline(always)]
-    pub fn set_sample_rate(&mut self, sample_rate: Sample) {
+    pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.r_port = (2.0 * sample_rate * self.c).recip();
     }
 }
 
 impl WdfPort for Capacitor {
     #[inline(always)]
-    fn port_resistance(&self) -> Sample {
+    fn port_resistance(&self) -> f64 {
         self.r_port
     }
 
     #[inline(always)]
-    fn reflected(&mut self) -> Sample {
+    fn reflected(&mut self) -> f64 {
         self.b = self.a;
         self.b
     }
 
     #[inline(always)]
-    fn set_incident(&mut self, a_parent: Sample) {
+    fn set_incident(&mut self, a_parent: f64) {
         self.a = a_parent;
     }
 
@@ -98,12 +97,12 @@ impl WdfPort for Capacitor {
     fn update(&mut self) {}
 
     #[inline(always)]
-    fn voltage(&self) -> Sample {
+    fn voltage(&self) -> f64 {
         (self.a + self.b) * 0.5
     }
 
     #[inline(always)]
-    fn current(&self) -> Sample {
+    fn current(&self) -> f64 {
         (self.a - self.b) * (0.5 * self.r_port.recip())
     }
 }
@@ -113,15 +112,15 @@ impl WdfPort for Capacitor {
 // ================================================================
 
 pub struct Inductor {
-    pub l: Sample,
-    pub r_port: Sample,
-    pub a: Sample,
-    pub b: Sample,
+    pub l: f64,
+    pub r_port: f64,
+    pub a: f64,
+    pub b: f64,
 }
 
 impl Inductor {
     #[inline(always)]
-    pub const fn new(l: Sample, sample_rate: Sample) -> Self {
+    pub const fn new(l: f64, sample_rate: f64) -> Self {
         Self {
             l,
             r_port: 2.0 * sample_rate * l,
@@ -131,25 +130,25 @@ impl Inductor {
     }
 
     #[inline(always)]
-    pub fn set_sample_rate(&mut self, sample_rate: Sample) {
+    pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.r_port = 2.0 * sample_rate * self.l
     }
 }
 
 impl WdfPort for Inductor {
     #[inline(always)]
-    fn port_resistance(&self) -> Sample {
+    fn port_resistance(&self) -> f64 {
         self.r_port
     }
 
     #[inline(always)]
-    fn reflected(&mut self) -> Sample {
+    fn reflected(&mut self) -> f64 {
         self.b = -self.a;
         self.b
     }
 
     #[inline(always)]
-    fn set_incident(&mut self, a_parent: Sample) {
+    fn set_incident(&mut self, a_parent: f64) {
         self.a = a_parent
     }
 
@@ -157,12 +156,12 @@ impl WdfPort for Inductor {
     fn update(&mut self) {}
 
     #[inline(always)]
-    fn voltage(&self) -> Sample {
+    fn voltage(&self) -> f64 {
         (self.a + self.b) * 0.5
     }
 
     #[inline(always)]
-    fn current(&self) -> Sample {
+    fn current(&self) -> f64 {
         (self.a - self.b) * (0.5 * self.r_port.recip())
     }
 }
@@ -174,15 +173,15 @@ impl WdfPort for Inductor {
 /// `b = 2 * Vs - a` where Vs is the source voltage
 /// Port resistance set to a small value (near-ideal source)
 pub struct VoltageSource {
-    pub v: Sample,
-    pub r_port: Sample,
-    pub a: Sample,
-    pub b: Sample,
+    pub v: f64,
+    pub r_port: f64,
+    pub a: f64,
+    pub b: f64,
 }
 
 impl VoltageSource {
     #[inline(always)]
-    pub const fn new(r_port: Sample) -> Self {
+    pub const fn new(r_port: f64) -> Self {
         Self {
             v: 0.0,
             r_port,
@@ -192,25 +191,25 @@ impl VoltageSource {
     }
 
     #[inline(always)]
-    pub fn set_voltage(&mut self, v: Sample) {
+    pub fn set_voltage(&mut self, v: f64) {
         self.v = v;
     }
 }
 
 impl WdfPort for VoltageSource {
     #[inline(always)]
-    fn port_resistance(&self) -> Sample {
+    fn port_resistance(&self) -> f64 {
         self.r_port
     }
 
     #[inline(always)]
-    fn reflected(&mut self) -> Sample {
+    fn reflected(&mut self) -> f64 {
         self.b = self.v;
         self.b
     }
 
     #[inline(always)]
-    fn set_incident(&mut self, a_parent: Sample) {
+    fn set_incident(&mut self, a_parent: f64) {
         self.a = a_parent
     }
 
@@ -218,12 +217,12 @@ impl WdfPort for VoltageSource {
     fn update(&mut self) {}
 
     #[inline(always)]
-    fn voltage(&self) -> Sample {
+    fn voltage(&self) -> f64 {
         (self.a + self.b) * 0.5
     }
     
     #[inline(always)]
-    fn current(&self) -> Sample {
+    fn current(&self) -> f64 {
         (self.a - self.b) * (0.5 * self.r_port.recip())
     }
 }
@@ -238,23 +237,23 @@ pub enum RectifierType {
 }
 
 pub struct PowerSupply {
-    pub a: Sample,
-    pub b: Sample,
+    pub a: f64,
+    pub b: f64,
 
     /// Nominal (no-load) supply voltage (V)
-    pub nominal_voltage: Sample,
+    pub nominal_voltage: f64,
 
     /// Total supply output impedance (Ohm)
-    pub impedance: Sample,
+    pub impedance: f64,
 
     /// Filter capacitance (F) - determines sag recovery time constant
-    pub filter_cap: Sample,
+    pub filter_cap: f64,
 
     /// Current cap voltage - tracks the RC charge/discharge state
-    pub cap_voltage: Sample,
+    pub cap_voltage: f64,
 
     /// dt/C where dt = 1/fs
-    pub dt_over_c: Sample,
+    pub dt_over_c: f64,
 
     /// Rectifier type (affects static voltage drop model)
     pub rectifier: RectifierType,
@@ -263,11 +262,11 @@ pub struct PowerSupply {
 impl PowerSupply {
     #[inline(always)]
     pub const fn new(
-        nominal_voltage: Sample,
-        impedance: Sample,
-        filter_cap: Sample,
+        nominal_voltage: f64,
+        impedance: f64,
+        filter_cap: f64,
         rectifier: RectifierType,
-        sample_rate: Sample
+        sample_rate: f64
     ) -> Self {
         Self {
             a: 0.0,
@@ -284,7 +283,7 @@ impl PowerSupply {
     /// Process one sample: given the instantaneous current draw (A),
     /// returns the sagged supply voltage.
     #[inline(always)]
-    pub fn tick(&mut self, current_draw: Sample) -> Sample {
+    pub fn tick(&mut self, current_draw: f64) -> f64 {
         let charge_current = (self.nominal_voltage - self.cap_voltage) / self.impedance;
         let net_current = charge_current - current_draw;
 
@@ -300,7 +299,7 @@ impl PowerSupply {
     }
 
     #[inline(always)]
-    pub fn set_sample_rate(&mut self, sample_rate: Sample) {
+    pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.dt_over_c = (sample_rate * self.filter_cap).recip();
     }
 
@@ -312,7 +311,7 @@ impl PowerSupply {
     /// Use this to initialize `set_supply_voltage()` so the first audio
     /// sample sees the same voltage the PSU will produce at idle.
     #[inline(always)]
-    pub fn steady_state_voltage(&self) -> Sample {
+    pub fn steady_state_voltage(&self) -> f64 {
         let static_drop = match self.rectifier {
             RectifierType::Tube => 10.0,
             RectifierType::SolidState => 1.4,
@@ -322,15 +321,15 @@ impl PowerSupply {
 }
 
 impl WdfPort for PowerSupply {
-    fn port_resistance(&self) -> Sample {
+    fn port_resistance(&self) -> f64 {
         self.impedance
     }
 
-    fn reflected(&mut self) -> Sample {
+    fn reflected(&mut self) -> f64 {
         todo!()
     }
 
-    fn set_incident(&mut self, _a_parent: Sample) {
+    fn set_incident(&mut self, _a_parent: f64) {
         todo!()
     }
 

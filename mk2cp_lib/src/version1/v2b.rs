@@ -3,7 +3,6 @@ use mna::{block::*, state::*, tonestack};
 use components::triode::*;
 
 use crate::VC;
-use crate::Sample;
 
 const V_N012: usize = 0;
 const V_N023: usize = 1;
@@ -18,18 +17,18 @@ const M: usize = NS + VS;
 const LEN: usize = M * M;
 
 tonestack!(V2BStage, V2B, 6, 2);
-create_vec!(CapZState => [Sample; 6]);
+create_vec!(CapZState => [f64; 6]);
 
 pub struct V2B {
-    pub r19: Sample,
-    pub r104: Sample,
-    pub r106: Sample,
+    pub r19: f64,
+    pub r104: f64,
+    pub r106: f64,
 
-    pub c12: Sample,
-    pub c15: Sample,
-    pub c16: Sample,
+    pub c12: f64,
+    pub c15: f64,
+    pub c16: f64,
 
-    pub ra_master: Sample,
+    pub ra_master: f64,
 
     pub cap_z_state: CapZState,
     pub v2b: TriodeModel,
@@ -41,10 +40,10 @@ impl V2B {
     }
 }
 
-const R_MASTER: Sample = 1e6;
+const R_MASTER: f64 = 1e6;
 
 impl V2B {
-    pub fn set_master(&mut self, val: Sample) {
+    pub fn set_master(&mut self, val: f64) {
         // let val = val * val;
         let master = R_MASTER * val;
         self.ra_master = master.max(1e-3);
@@ -72,32 +71,32 @@ impl Circuit<NS, VS, M, LEN> for V2B {
         mna.stamp_voltage_source_a(V_N023, GND, 0);
         mna.stamp_voltage_source_a(V_N006, GND, 1);
 
-        mna.stamp_resistor_linear(V_N012, V_N006, self.r19);
-        mna.stamp_resistor_linear(V_N031, GND, self.r104);
-        mna.stamp_resistor_linear(V_N013, V_N014, self.r106);
-        mna.stamp_resistor_linear(V_N014, GND, self.ra_master);
+        mna.stamp_resistor(V_N012, V_N006, self.r19);
+        mna.stamp_resistor(V_N031, GND, self.r104);
+        mna.stamp_resistor(V_N013, V_N014, self.r106);
+        mna.stamp_resistor(V_N014, GND, self.ra_master);
 
-        mna.stamp_capacitor_a(V_N031, GND, self.c15);
-        mna.stamp_capacitor_a(V_N031, GND, self.c16);
-        mna.stamp_capacitor_a(V_N013, V_N012, self.c12);
+        mna.stamp_capacitor(V_N031, GND, self.c15);
+        mna.stamp_capacitor(V_N031, GND, self.c16);
+        mna.stamp_capacitor(V_N013, V_N012, self.c12);
 
-        mna.stamp_capacitor_a(V_N012, V_N023, CAG);
-        mna.stamp_capacitor_a(V_N012, V_N031, CAK);
-        mna.stamp_capacitor_a(V_N023, V_N031, CGK);
+        mna.stamp_capacitor(V_N012, V_N023, CAG);
+        mna.stamp_capacitor(V_N012, V_N031, CAK);
+        mna.stamp_capacitor(V_N023, V_N031, CGK);
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC);
 
-        mna.stamp_capacitor_b(V_N031, GND, self.cap_z_state[0]);
-        mna.stamp_capacitor_b(V_N031, GND, self.cap_z_state[1]);
-        mna.stamp_capacitor_b(V_N013, V_N012, self.cap_z_state[2]);
+        mna.stamp_capacitor_z_state(V_N031, GND, self.cap_z_state[0]);
+        mna.stamp_capacitor_z_state(V_N031, GND, self.cap_z_state[1]);
+        mna.stamp_capacitor_z_state(V_N013, V_N012, self.cap_z_state[2]);
 
-        mna.stamp_capacitor_b(V_N012, V_N023, self.cap_z_state[3]); // CAG);
-        mna.stamp_capacitor_b(V_N012, V_N031, self.cap_z_state[4]); // CAK);
-        mna.stamp_capacitor_b(V_N023, V_N031, self.cap_z_state[5]); // CGK);
+        mna.stamp_capacitor_z_state(V_N012, V_N023, self.cap_z_state[3]); // CAG);
+        mna.stamp_capacitor_z_state(V_N012, V_N031, self.cap_z_state[4]); // CAK);
+        mna.stamp_capacitor_z_state(V_N023, V_N031, self.cap_z_state[5]); // CGK);
     }
 
     #[inline(always)]
@@ -121,16 +120,16 @@ impl Circuit<NS, VS, M, LEN> for V2B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample {
+    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in);
 
-        mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c15, &mut self.cap_z_state[0]);
-        mna.update_capacitor_state(mna.x[V_N031], 0.0, self.c16, &mut self.cap_z_state[1]);
-        mna.update_capacitor_state(mna.x[V_N013], mna.x[V_N012], self.c12, &mut self.cap_z_state[2]);
+        mna.update_capacitor_z_state(mna.x[V_N031], 0.0, self.c15, &mut self.cap_z_state[0]);
+        mna.update_capacitor_z_state(mna.x[V_N031], 0.0, self.c16, &mut self.cap_z_state[1]);
+        mna.update_capacitor_z_state(mna.x[V_N013], mna.x[V_N012], self.c12, &mut self.cap_z_state[2]);
 
-        mna.update_capacitor_state(mna.x[V_N012], mna.x[V_N023], CAG, &mut self.cap_z_state[3]); // CAG);
-        mna.update_capacitor_state(mna.x[V_N012], mna.x[V_N031], CAK, &mut self.cap_z_state[4]); // CAK);
-        mna.update_capacitor_state(mna.x[V_N023], mna.x[V_N031], CGK, &mut self.cap_z_state[5]); // CGK);
+        mna.update_capacitor_z_state(mna.x[V_N012], mna.x[V_N023], CAG, &mut self.cap_z_state[3]); // CAG);
+        mna.update_capacitor_z_state(mna.x[V_N012], mna.x[V_N031], CAK, &mut self.cap_z_state[4]); // CAK);
+        mna.update_capacitor_z_state(mna.x[V_N023], mna.x[V_N031], CGK, &mut self.cap_z_state[5]); // CGK);
 
         mna.x[V_N014]
     }

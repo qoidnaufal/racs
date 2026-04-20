@@ -219,5 +219,5 @@ macro_rules! impl_vec {
     };
 }
 
-impl_vec!(VecF => crate::Sample => 32);
+impl_vec!(VecF => f64 => 32);
 impl_vec!(VecU => usize => 32);

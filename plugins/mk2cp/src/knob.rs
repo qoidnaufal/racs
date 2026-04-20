@@ -4,7 +4,7 @@ pub fn knob<'a>(value: &'a mut f32, label: &'a str) -> Knob<'a> {
     Knob::new(value, 0.0, 10.0, KnobStyle::Wiper)
         .with_label(label, LabelPosition::Bottom)
         .with_step(Some(0.01))
-        .with_sweep_range(0.125, 0.875)
+        .with_sweep_range(0.125, 0.75)
         .with_middle_scroll()
 }
 

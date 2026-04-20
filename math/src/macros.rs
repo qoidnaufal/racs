@@ -10,7 +10,7 @@ macro_rules! mat {
         Matrix::<{ $row * $col }, $row, $col>::ZERO
     };
     ($n:literal => $($val:literal),* $(,)?) => {
-        Matrix::<{ $n * $n }, $n, $n> { data: [$($val as Sample),*] }
+        Matrix::<{ $n * $n }, $n, $n> { data: [$($val as f64),*] }
     };
     ($n:literal => $arr:expr) => {
         Matrix::<{ $n * $n }, $n, $n> { data: $arr }
@@ -22,7 +22,7 @@ macro_rules! mat {
 
 #[macro_export]
 macro_rules! create_vec {
-    ($name:ident => [Sample; $n:literal]) => {
+    ($name:ident => [f64; $n:literal]) => {
         type $name = VecF<$n>;
     };
     ($name:ident => [usize; $n:literal]) => {
@@ -36,10 +36,10 @@ macro_rules! vecf {
         VecF { data: [0.0; _] }
     };
     ([$val:literal; $n:literal]) => {
-        VecF { data: [$val as Sample; $n] }
+        VecF { data: [$val as f64; $n] }
     };
     ($n:literal => $($val:literal),* $(,)?) => {
-        VecF::<$n> { data: [$($val as Sample),*] }
+        VecF::<$n> { data: [$($val as f64),*] }
     };
     ($n:literal => $($val:ident),* $(,)?) => {
         VecF::<$n> { data: [$($val),*] }

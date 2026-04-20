@@ -1,7 +1,6 @@
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
-use math::Sample;
 
 #[derive(Debug, Clone)]
 pub struct WavHeader {
@@ -118,12 +117,12 @@ fn find_data_chunk<R: Read + Seek>(r: &mut R) -> Result<u32, WavError> {
     }
 }
 
-fn decode_sample(raw: &[u8], bits_per_sample: u16) -> Result<Sample, WavError> {
+fn decode_sample(raw: &[u8], bits_per_sample: u16) -> Result<f64, WavError> {
     match bits_per_sample {
-        8 => Ok((raw[0] as Sample - 128.0) / 128.0),
+        8 => Ok((raw[0] as f64 - 128.0) / 128.0),
         16 => {
             let val = i16::from_le_bytes([raw[0], raw[1]]);
-            Ok(val as Sample / 32768.0)
+            Ok(val as f64 / 32768.0)
         }
         24 => {
             let val = (raw[0] as i32) | ((raw[1] as i32) << 8) | ((raw[2] as i32) << 16);
@@ -132,11 +131,11 @@ fn decode_sample(raw: &[u8], bits_per_sample: u16) -> Result<Sample, WavError> {
             } else {
                 val
             };
-            Ok(val as Sample / 8_388_608.0)
+            Ok(val as f64 / 8_388_608.0)
         }
         32 => {
             let val = i32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
-            Ok(val as Sample / 2_147_483_648.0)
+            Ok(val as f64 / 2_147_483_648.0)
         }
         _ => Err(WavError::InvalidFormat(format!(
             "Unsupported bits per sample: {bits_per_sample}"
@@ -144,7 +143,7 @@ fn decode_sample(raw: &[u8], bits_per_sample: u16) -> Result<Sample, WavError> {
     }
 }
 
-fn encode_sample(sample: Sample, bits_per_sample: u16, out: &mut [u8]) -> Result<(), WavError> {
+fn encode_sample(sample: f64, bits_per_sample: u16, out: &mut [u8]) -> Result<(), WavError> {
     let sample = sample.clamp(-1.0, 1.0);
     match bits_per_sample {
         8 => {
@@ -191,7 +190,7 @@ fn write_header<W: Write>(w: &mut W, header: &WavHeader) -> io::Result<()> {
 pub fn process_wav_file(
     input_path: impl AsRef<Path>,
     output_path: impl AsRef<Path>,
-    mut processor: impl FnMut(Sample, Sample) -> Sample,
+    mut processor: impl FnMut(f64, f64) -> f64,
 ) -> Result<usize, WavError> {
     let input_file = File::open(input_path)?;
     let mut reader = BufReader::new(input_file);
@@ -204,7 +203,7 @@ pub fn process_wav_file(
  
     let bytes_per_sample = (header.bits_per_sample / 8) as usize;
     let num_samples = data_size as usize / bytes_per_sample;
-    let ns = (num_samples as Sample).recip();
+    let ns = (num_samples as f64).recip();
     let mut processed = vec![0u8; data_size as usize];
  
     for i in 0..num_samples {
@@ -212,7 +211,7 @@ pub fn process_wav_file(
         let sample_bytes = &raw_data[offset..offset + bytes_per_sample];
  
         let sample = decode_sample(sample_bytes, header.bits_per_sample)?;
-        let pct = i as Sample * ns * 100.;
+        let pct = i as f64 * ns * 100.;
         let result = processor(sample, pct);
         encode_sample(result, header.bits_per_sample, &mut processed[offset..offset + bytes_per_sample])?;
     }
@@ -230,7 +229,7 @@ pub fn process_wav_file(
 
 pub fn test_wav_file(
     input_path: impl AsRef<Path>,
-    mut processor: impl FnMut(Sample, Sample),
+    mut processor: impl FnMut(f64, f64),
 ) -> Result<usize, WavError> {
     let input_file = File::open(input_path)?;
     let mut reader = BufReader::new(input_file);
@@ -243,14 +242,14 @@ pub fn test_wav_file(
  
     let bytes_per_sample = (header.bits_per_sample / 8) as usize;
     let num_samples = data_size as usize / bytes_per_sample;
-    let ns = (num_samples as Sample).recip();
+    let ns = (num_samples as f64).recip();
  
     for i in 0..num_samples {
         let offset = i * bytes_per_sample;
         let sample_bytes = &raw_data[offset..offset + bytes_per_sample];
  
         let sample = decode_sample(sample_bytes, header.bits_per_sample)?;
-        let pct = i as Sample * ns * 100.;
+        let pct = i as f64 * ns * 100.;
         processor(sample, pct);
     }
  

@@ -1,22 +1,20 @@
-use math::Sample;
-
 // ================================================================
 // AllPass Filter
 // ================================================================
 
 #[derive(Default, Clone, Copy)]
 pub struct AllPass {
-    state: Sample,
-    coeff: Sample,
+    state: f64,
+    coeff: f64,
 }
 
 impl AllPass {
-    pub const fn new(coeff: Sample) -> Self {
+    pub const fn new(coeff: f64) -> Self {
         Self { state: 0.0, coeff }
     }
 
     #[inline(always)]
-    pub fn process(&mut self, input: Sample) -> Sample {
+    pub fn process(&mut self, input: f64) -> f64 {
         let out = input * self.coeff + self.state;
         self.state = input - out * self.coeff;
         out
@@ -33,7 +31,7 @@ pub struct Decimator2x {
     ap0_1: AllPass,
     ap1_0: AllPass,
     ap1_1: AllPass,
-    prev_odd: Sample, 
+    prev_odd: f64, 
 }
 
 impl Decimator2x {
@@ -50,7 +48,7 @@ impl Decimator2x {
     }
 
     #[inline(always)]
-    pub fn process_pair(&mut self, even: Sample, odd: Sample) -> Sample {
+    pub fn process_pair(&mut self, even: f64, odd: f64) -> f64 {
         let mut y0 = self.ap0_0.process(even);
         y0 = self.ap0_1.process(y0);
 
@@ -86,7 +84,7 @@ impl OversamplingMode {
     }
 
     #[inline(always)]
-    pub fn factor_f(&self) -> Sample {
+    pub fn factor_f(&self) -> f64 {
         match self {
             OversamplingMode::None => 1.0,
             OversamplingMode::X2 => 2.0,
@@ -104,7 +102,7 @@ pub struct FixedOversampler {
     stage1_a: Decimator2x, 
     stage1_b: Decimator2x,
     stage2: Decimator2x,
-    prev_in: Sample,
+    prev_in: f64,
 }
 
 impl FixedOversampler {
@@ -126,7 +124,7 @@ impl FixedOversampler {
         *self = Self::new(self.mode);
     }
 
-    pub fn process(&mut self, input: Sample, mut f: impl FnMut(Sample) -> Sample) -> Sample {
+    pub fn process(&mut self, input: f64, mut f: impl FnMut(f64) -> f64) -> f64 {
         match self.mode {
             OversamplingMode::None => {
                 f(input)

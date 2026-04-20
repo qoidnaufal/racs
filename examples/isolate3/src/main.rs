@@ -3,7 +3,6 @@ use mk2cp_lib::{
     coupling::v3b_v4a_coupling::Stage2,
     coupling::v2a_v2b_coupling::Stage3,
     post_eq::PostEq,
-    Sample,
 };
 
 use oversampling::*;
@@ -17,7 +16,7 @@ pub struct Preamp {
 }
 
 impl Preamp {
-    fn new(sample_rate: Sample, mode: OversamplingMode) -> Self {
+    fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
         let factor = mode.factor_f();
 
         Self {
@@ -29,7 +28,7 @@ impl Preamp {
         }
     }
 
-    fn process(&mut self, input: Sample) -> Sample {
+    fn process(&mut self, input: f64) -> f64 {
         self.oversampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             let v_in = self.stage2.process(v_in);
@@ -47,16 +46,17 @@ impl Preamp {
     }
 
     #[cfg(feature = "stats")]
-    pub fn print_stats(&self) {
-        self.stage1.mna.print_stats("stage1");
-        self.stage2.mna.print_stats("stage2");
-        self.stage3.mna.print_stats("stage3");
-        self.post_eq.mna.print_stats("post-eq");
+    pub fn print_stats(&self, num_samples: usize) {
+        let factor = self.oversampler.mode.factor_f();
+        self.stage1.mna.print_stats("stage1", num_samples as f64 * factor);
+        self.stage2.mna.print_stats("stage2", num_samples as f64 * factor);
+        self.stage3.mna.print_stats("stage3", num_samples as f64 * factor);
+        self.post_eq.mna.print_stats("post-eq", num_samples as f64 * factor);
     }
 }
 
 fn main() {
-    let input_path = "./assets/input5.wav";
+    let input_path = "./assets/input7.wav";
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);
@@ -87,12 +87,9 @@ fn main() {
 
             #[cfg(feature = "stats")]
             {
-                p.print_stats();
+                p.print_stats(num_sample);
 
-                #[cfg(not(feature = "f32"))]
-                let time_per_sample = end.div_f64(num_sample as Sample);
-                #[cfg(feature = "f32")]
-                let time_per_sample = end.div_f32(num_sample as Sample);
+                let time_per_sample = end.div_f64(num_sample as f64);
 
                 println!(" > samples: {num_sample}");
                 println!(" > time taken: {end:?}");
@@ -100,7 +97,6 @@ fn main() {
                 println!(" > time per cycle: {:.2?}", time_per_sample * 48000);
             }
             println!("vmin: {min:.2} vmax: {max:.2}");
-            #[cfg(feature = "f32")] println!("using f32");
         },
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");

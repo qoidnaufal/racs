@@ -1,13 +1,13 @@
-use math::{Sample, vector::VecF};
+use math::vector::VecF;
 use crate::state::{MnaState, StampMode};
 
 #[macro_export]
 macro_rules! tonestack {
-    ($name:ident, $inner:ident, $ns:ident, $vs:ident) => {
-        pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
+    ($name:ident, $inner:ident, $ns:ident, $vs:ident, $s:ident) => {
+        pub type $name = ToneStack<$inner, $ns, $s, { $ns + $vs + $s }, { ($ns + $vs + $s) * ($ns + $vs + $s) }>;
     };
-    ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
-        pub type $name = ToneStack<$inner, $ns, $vs, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
+    ($name:ident, $inner:ident, $ns:literal, $vs:literal, $s:literal) => {
+        pub type $name = ToneStack<$inner, $ns, $s, { $ns + $vs + $s }, { ($ns + $vs + $s) * ($ns + $vs + $s) }>;
     };
 }
 
@@ -15,29 +15,33 @@ macro_rules! tonestack {
 // Block
 // ================================================================
 
-pub trait Circuit<const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
+/// ELEM => (NODES + Voltage Sources + SWITCHES)
+/// LEN => ELEM * ELEM
+pub trait Circuit<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize> {
     const INIT: Self;
 
-    fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>);
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample);
-    fn stamp_non_linear(&self, x: &VecF<M>, mna: &mut MnaState<NS, VS, M, LEN>, mode: StampMode);
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: Sample) -> Sample;
+    fn stamp_linear(&self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>);
+    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, v_in: f64);
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, mode: StampMode);
+    fn process(&mut self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, v_in: f64) -> f64;
 }
 
 // ================================================================
 // ToneStack
 // ================================================================
 
-pub struct ToneStack<T, const NS: usize, const VS: usize, const M: usize, const LEN: usize> {
+/// ELEM => (NODES + Voltage Sources + SWITCHES)
+/// LEN => ELEM * ELEM
+pub struct ToneStack<T, const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize> {
     pub circuit: T,
-    pub mna: MnaState<NS, VS, M, LEN>,
+    pub mna: MnaState<NODES, SWITCHES, ELEM, LEN>,
     pub bypassed: bool,
 }
 
-impl<T, const NS: usize, const VS: usize, const M: usize, const LEN: usize>
-ToneStack<T, NS, VS, M, LEN>
+impl<T, const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize>
+ToneStack<T, NODES, SWITCHES, ELEM, LEN>
 where
-    T: Circuit<NS, VS, M, LEN>
+    T: Circuit<NODES, SWITCHES, ELEM, LEN>
 {
     pub const fn new() -> Self {
         Self {
@@ -47,7 +51,7 @@ where
         }
     }
 
-    pub const fn with_sample_rate(sample_rate: Sample) -> Self {
+    pub const fn with_sample_rate(sample_rate: f64) -> Self {
         Self {
             circuit: T::INIT,
             mna: MnaState::new(sample_rate),
@@ -55,7 +59,7 @@ where
         }
     }
 
-    pub fn set_sample_rate(&mut self, sample_rate: Sample, factor: Sample) {
+    pub fn set_sample_rate(&mut self, sample_rate: f64, factor: f64) {
         self.mna.set_sample_rate(sample_rate * factor);
     }
 
@@ -69,7 +73,7 @@ where
     }
 
     #[inline(always)]
-    pub fn process(&mut self, input: Sample) -> Sample {
+    pub fn process(&mut self, input: f64) -> f64 {
         self.circuit.process(&mut self.mna, input)
     }
 }
