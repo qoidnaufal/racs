@@ -224,7 +224,7 @@ impl PluginAudioPortsImpl for Mk2cpMainThread<'_> {
     }
 }
 
-macro_rules! knob_param {
+macro_rules! knob_info {
     ($id:ident, $name:expr, $default:ident) => {
        &ParamInfo {
             id: $id,
@@ -239,7 +239,7 @@ macro_rules! knob_param {
     };
 }
 
-macro_rules! bool_param {
+macro_rules! bool_info {
     ($id:ident, $name:expr, $default:ident) => {
        &ParamInfo {
             id: $id,
@@ -249,12 +249,12 @@ macro_rules! bool_param {
             module: b"",
             min_value: 0.0,
             max_value: 1.0,
-            default_value: $default,
+            default_value: $default as u8 as f64,
        } 
     }
 }
 
-macro_rules! eq_param {
+macro_rules! eq_info {
     ($id:ident, $name:expr, $default:ident) => {
        &ParamInfo {
             id: $id,
@@ -276,28 +276,28 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
 
     fn get_info(&mut self, param_index: u32, info: &mut ParamInfoWriter) {
         match param_index {
-            0 => { info.set(knob_param!(VOLUME_ID, b"Volume1", DEFAULT_VOLUME1)) }
-            1 => { info.set(knob_param!(TREBLE_ID, b"Treble", DEFAULT_TREBLE)) }
-            2 => { info.set(knob_param!(BASS_ID, b"Bass", DEFAULT_BASS)) }
-            3 => { info.set(knob_param!(MIDDLE_ID, b"Middle", DEFAULT_MIDDLE)) }
-            4 => { info.set(knob_param!(MASTER1_ID, b"Master1", DEFAULT_MASTER)) }
-            5 => { info.set(knob_param!(LEAD_DRIVE_ID, b"Lead Drive", DEFAULT_LEAD_DRIVE)); }
-            6 => { info.set(knob_param!(LEAD_MASTER_ID, b"Lead Master", DEFAULT_LEAD_MASTER)); }
+            0 => { info.set(knob_info!(VOLUME_ID, b"Volume1", DEFAULT_VOLUME1)) }
+            1 => { info.set(knob_info!(TREBLE_ID, b"Treble", DEFAULT_TREBLE)) }
+            2 => { info.set(knob_info!(BASS_ID, b"Bass", DEFAULT_BASS)) }
+            3 => { info.set(knob_info!(MIDDLE_ID, b"Middle", DEFAULT_MIDDLE)) }
+            4 => { info.set(knob_info!(MASTER1_ID, b"Master1", DEFAULT_MASTER)) }
+            5 => { info.set(knob_info!(LEAD_DRIVE_ID, b"Lead Drive", DEFAULT_LEAD_DRIVE)); }
+            6 => { info.set(knob_info!(LEAD_MASTER_ID, b"Lead Master", DEFAULT_LEAD_MASTER)); }
 
-            7 => { info.set(bool_param!(BASS_SHIFT_ID, b"Bass Shift", DEFAULT_BASS_SHIFT)); }
-            8 => { info.set(bool_param!(TREBLE_SHIFT_ID, b"Treble Shift", DEFAULT_TREBLE_SHIFT)); }
-            9 => { info.set(bool_param!(RHYTHM_BRIGHT_ID, b"Rhythm Bright", DEFAULT_RHYTHM_BRIGHT)); }
-            10 => { info.set(bool_param!(LEAD_BRIGHT_ID, b"Lead Bright", DEFAULT_LEAD_BRIGHT)); }
-            11 => { info.set(bool_param!(DEEP_ID, b"Deep", DEFAULT_DEEP)); }
+            7 => { info.set(bool_info!(BASS_SHIFT_ID, b"Bass Shift", DEFAULT_BASS_SHIFT)); }
+            8 => { info.set(bool_info!(TREBLE_SHIFT_ID, b"Treble Shift", DEFAULT_TREBLE_SHIFT)); }
+            9 => { info.set(bool_info!(RHYTHM_BRIGHT_ID, b"Rhythm Bright", DEFAULT_RHYTHM_BRIGHT)); }
+            10 => { info.set(bool_info!(LEAD_BRIGHT_ID, b"Lead Bright", DEFAULT_LEAD_BRIGHT)); }
+            11 => { info.set(bool_info!(DEEP_ID, b"Deep", DEFAULT_DEEP)); }
 
-            12 => { info.set(bool_param!(LEAD_ID, b"Lead", DEFAULT_LEAD)); }
-            13 => { info.set(bool_param!(POST_EQ_ID, b"Graphical Eq", DEFAULT_POST_EQ)); }
+            12 => { info.set(bool_info!(LEAD_ID, b"Lead", DEFAULT_LEAD)); }
+            13 => { info.set(bool_info!(POST_EQ_ID, b"Graphical Eq", DEFAULT_POST_EQ)); }
 
-            14 => { info.set(eq_param!(POST_EQ80_ID, b"80 hz", DEFAULT_EQ80)); }
-            15 => { info.set(eq_param!(POST_EQ240_ID, b"240 hz", DEFAULT_EQ240)); }
-            16 => { info.set(eq_param!(POST_EQ750_ID, b"750 hz", DEFAULT_EQ750)); }
-            17 => { info.set(eq_param!(POST_EQ2200_ID, b"2200 hz", DEFAULT_EQ2200)); }
-            18 => { info.set(eq_param!(POST_EQ6600_ID, b"6600 hz", DEFAULT_EQ6600)); }
+            14 => { info.set(eq_info!(POST_EQ80_ID, b"80 hz", DEFAULT_EQ80)); }
+            15 => { info.set(eq_info!(POST_EQ240_ID, b"240 hz", DEFAULT_EQ240)); }
+            16 => { info.set(eq_info!(POST_EQ750_ID, b"750 hz", DEFAULT_EQ750)); }
+            17 => { info.set(eq_info!(POST_EQ2200_ID, b"2200 hz", DEFAULT_EQ2200)); }
+            18 => { info.set(eq_info!(POST_EQ6600_ID, b"6600 hz", DEFAULT_EQ6600)); }
             _ => {}
         }
     }
@@ -338,13 +338,13 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     ) -> core::fmt::Result {
         let active = if value == 1.0 { "on" } else { "off" };
         match param_id.get() {
-            0 => { write!(writer, "{:.2}", value) }
-            1 => { write!(writer, "{:.2}", value) }
-            2 => { write!(writer, "{:.2}", value) }
-            3 => { write!(writer, "{:.2}", value) }
-            4 => { write!(writer, "{:.2}", value) }
-            5 => { write!(writer, "{:.2}", value) }
-            6 => { write!(writer, "{:.2}", value) }
+            0 => { write!(writer, "{:.1}", value) }
+            1 => { write!(writer, "{:.1}", value) }
+            2 => { write!(writer, "{:.1}", value) }
+            3 => { write!(writer, "{:.1}", value) }
+            4 => { write!(writer, "{:.1}", value) }
+            5 => { write!(writer, "{:.1}", value) }
+            6 => { write!(writer, "{:.1}", value) }
 
             7 => { write!(writer, "{active}") }
             8 => { write!(writer, "{active}") }

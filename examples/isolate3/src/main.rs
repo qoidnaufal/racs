@@ -28,7 +28,25 @@ impl Preamp {
         }
     }
 
-    fn process(&mut self, input: f64) -> f64 {
+    fn process(&mut self, input: f64, min_max: &mut [f64]) -> f64 {
+        self.oversampler.process(input, |v_in| {
+            let v_in = self.stage1.process(v_in);
+            if v_in < min_max[0] { min_max[0] = v_in }
+            if v_in > min_max[1] { min_max[1] = v_in }
+
+            let v_in = self.stage2.process(v_in);
+            if v_in < min_max[2] { min_max[2] = v_in }
+            if v_in > min_max[3] { min_max[3] = v_in }
+
+            let v_in = self.stage3.process(v_in);
+            if v_in < min_max[4] { min_max[4] = v_in }
+            if v_in > min_max[5] { min_max[5] = v_in }
+
+            self.post_eq.process(v_in)
+        })
+    }
+
+    fn warm_up(&mut self, input: f64) -> f64 {
         self.oversampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             let v_in = self.stage2.process(v_in);
@@ -62,7 +80,7 @@ fn main() {
     let mut p = Preamp::new(sample_rate, mode);
 
     println!("--- Warming up ---");
-    for _ in 0..100 { p.process(0.0); }
+    for _ in 0..100 { p.warm_up(0.0); }
     #[cfg(feature = "stats")] p.reset_stats();
     println!("--- Working on: {input_path:?} ---");
 
@@ -71,9 +89,11 @@ fn main() {
     let mut min = 1.0;
     let mut max = -1.0;
 
+    let mut min_max = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0];
+
     match wav::test_wav_file(
         input_path, |v_in, pct| {
-            let out = p.process(v_in);
+            let out = p.process(v_in, &mut min_max);
             if out > max { max = out }
             if out < min { min = out }
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
@@ -96,6 +116,10 @@ fn main() {
                 println!(" > time per sample: {time_per_sample:?}");
                 println!(" > time per cycle: {:.2?}", time_per_sample * 48000);
             }
+            min_max.chunks_exact(2).enumerate().for_each(|(i, val)| {
+                let i = i + 1;
+                println!("s{i}_min: {:.2}, s{i}_max: {:.2}", val[0], val[1]);
+            });
             println!("vmin: {min:.2} vmax: {max:.2}");
         },
         Err(err) => {

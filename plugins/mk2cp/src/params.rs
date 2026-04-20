@@ -67,14 +67,14 @@ pub const DEFAULT_MASTER: f64 = 5.0;
 pub const DEFAULT_LEAD_DRIVE: f64 = 5.0;
 pub const DEFAULT_LEAD_MASTER: f64 = 5.0;
 
-pub const DEFAULT_BASS_SHIFT: f64 = 0.0;
-pub const DEFAULT_TREBLE_SHIFT: f64 = 1.0;
-pub const DEFAULT_RHYTHM_BRIGHT: f64 = 0.0;
-pub const DEFAULT_LEAD_BRIGHT: f64 = 1.0;
-pub const DEFAULT_DEEP: f64 = 1.0;
+pub const DEFAULT_BASS_SHIFT: bool = false;
+pub const DEFAULT_TREBLE_SHIFT: bool = true;
+pub const DEFAULT_RHYTHM_BRIGHT: bool = false;
+pub const DEFAULT_LEAD_BRIGHT: bool = true;
+pub const DEFAULT_DEEP: bool = true;
 
-pub const DEFAULT_LEAD: f64 = 1.0;
-pub const DEFAULT_POST_EQ: f64 = 1.0;
+pub const DEFAULT_LEAD: bool = true;
+pub const DEFAULT_POST_EQ: bool = true;
 
 use mk2cp_lib::post_eq::{
     DEFAULT_EQ80,
@@ -86,22 +86,22 @@ use mk2cp_lib::post_eq::{
 
 impl SharedParams {
     pub const DEFAULT: Self = Self {
-        volume1: AtomicF32::new(7.5),
-        treble: AtomicF32::new(8.0),
-        bass: AtomicF32::new(2.5),
-        middle: AtomicF32::new(3.3),
-        master: AtomicF32::new(5.0),
-        lead_drive: AtomicF32::new(5.0),
-        lead_master: AtomicF32::new(5.0),
+        volume1: AtomicF32::new(DEFAULT_VOLUME1 as f32),
+        treble: AtomicF32::new(DEFAULT_TREBLE as f32),
+        bass: AtomicF32::new(DEFAULT_BASS as f32),
+        middle: AtomicF32::new(DEFAULT_MIDDLE as f32),
+        master: AtomicF32::new(DEFAULT_MASTER as f32),
+        lead_drive: AtomicF32::new(DEFAULT_LEAD_DRIVE as f32),
+        lead_master: AtomicF32::new(DEFAULT_LEAD_MASTER as f32),
 
-        bass_shift: AtomicBool::new(false),
-        treble_shift: AtomicBool::new(true),
-        rhythm_bright: AtomicBool::new(false),
-        lead_bright: AtomicBool::new(true),
-        deep: AtomicBool::new(true),
+        bass_shift: AtomicBool::new(DEFAULT_BASS_SHIFT),
+        treble_shift: AtomicBool::new(DEFAULT_TREBLE_SHIFT),
+        rhythm_bright: AtomicBool::new(DEFAULT_RHYTHM_BRIGHT),
+        lead_bright: AtomicBool::new(DEFAULT_LEAD_BRIGHT),
+        deep: AtomicBool::new(DEFAULT_DEEP),
 
-        lead: AtomicBool::new(true),
-        post_eq: AtomicBool::new(true),
+        lead: AtomicBool::new(DEFAULT_LEAD),
+        post_eq: AtomicBool::new(DEFAULT_POST_EQ),
 
         post_eq_80: AtomicF32::new(DEFAULT_EQ80 as f32),
         post_eq_240: AtomicF32::new(DEFAULT_EQ240 as f32),
@@ -110,78 +110,97 @@ impl SharedParams {
         post_eq_6600: AtomicF32::new(DEFAULT_EQ6600 as f32),
     };
 
+    #[inline]
     pub fn set_volume1(&self, value: f32) {
         self.volume1.store(value);
     }
 
+    #[inline]
     pub fn set_treble(&self, value: f32) {
         self.treble.store(value);
     }
 
+    #[inline]
     pub fn set_bass(&self, value: f32) {
         self.bass.store(value);
     }
 
+    #[inline]
     pub fn set_middle(&self, value: f32) {
         self.middle.store(value);
     }
 
+    #[inline]
     pub fn set_master(&self, value: f32) {
         self.master.store(value);
     }
 
+    #[inline]
     pub fn set_lead_drive(&self, value: f32) {
         self.lead_drive.store(value);
     }
 
+    #[inline]
     pub fn set_lead_master(&self, value: f32) {
         self.lead_master.store(value);
     }
 
-    pub fn toggle_lead(&self, active: bool) {
-        self.lead.store(active, Relaxed);
-    }
-
+    #[inline]
     pub fn toggle_post_eq(&self, active: bool) {
         self.post_eq.store(active, Relaxed);
     }
 
+    #[inline]
     pub fn toggle_bass_shift(&self, active: bool) {
         self.bass_shift.store(active, Relaxed);
     }
 
+    #[inline]
     pub fn toggle_treble_shift(&self, active: bool) {
         self.treble_shift.store(active, Relaxed);
     }
 
+    #[inline]
     pub fn toggle_rhythm_bright(&self, active: bool) {
         self.rhythm_bright.store(active, Relaxed);
     }
 
+    #[inline]
     pub fn toggle_lead_bright(&self, active: bool) {
         self.lead_bright.store(active, Relaxed);
     }
 
+    #[inline]
+    pub fn toggle_lead(&self, active: bool) {
+        self.lead.store(active, Relaxed);
+    }
+
+    #[inline]
     pub fn toggle_deep(&self, active: bool) {
         self.deep.store(active, Relaxed);
     }
 
+    #[inline]
     pub fn set_80hz(&self, value: f32) {
         self.post_eq_80.store(value);
     }
 
+    #[inline]
     pub fn set_240hz(&self, value: f32) {
         self.post_eq_240.store(value);
     }
 
+    #[inline]
     pub fn set_750hz(&self, value: f32) {
         self.post_eq_750.store(value);
     }
 
+    #[inline]
     pub fn set_2200hz(&self, value: f32) {
         self.post_eq_2200.store(value);
     }
 
+    #[inline]
     pub fn set_6600hz(&self, value: f32) {
         self.post_eq_6600.store(value);
     }
@@ -259,177 +278,55 @@ impl LocalParams {
         }
     }
 
-    pub fn lead_channel(&mut self, active: bool) -> bool {
-        let changed = active != self.lead;
-        if changed { self.lead = active }
-        changed
-    }
+    pub fn fetch_updates(&mut self, shared: &SharedParams) {
+        self.volume1 = shared.volume1.load();
+        self.treble = shared.treble.load();
+        self.bass = shared.bass.load();
+        self.middle = shared.middle.load();
+        self.master = shared.master.load();
+        self.lead_drive = shared.lead_drive.load();
+        self.lead_master = shared.lead_master.load();
 
-    pub fn post_eq(&mut self, active: bool) -> bool {
-        let changed = active != self.post_eq;
-        if changed { self.post_eq = active }
-        changed
-    }
+        self.bass_shift = shared.bass_shift.load(Relaxed);
+        self.treble_shift = shared.treble_shift.load(Relaxed);
+        self.rhythm_bright = shared.rhythm_bright.load(Relaxed);
+        self.lead_bright = shared.lead_bright.load(Relaxed);
+        self.deep = shared.deep.load(Relaxed);
 
-    pub fn set_volume1(&mut self, val: f32) -> bool {
-        let changed = val != self.volume1;
-        if changed { self.volume1 = val }
-        changed
-    }
+        self.lead = shared.lead.load(Relaxed);
+        self.post_eq = shared.post_eq.load(Relaxed);
 
-    pub fn set_treble(&mut self, val: f32) -> bool {
-        let changed = val != self.treble;
-        if changed { self.treble = val }
-        changed
-    }
-
-    pub fn set_bass(&mut self, val: f32) -> bool {
-        let changed = val != self.bass;
-        if changed { self.bass = val }
-        changed
-    }
-
-    pub fn set_middle(&mut self, val: f32) -> bool {
-        let changed = val != self.middle;
-        if changed { self.middle = val }
-        changed
-    }
-
-    pub fn set_lead_drive(&mut self, val: f32) -> bool {
-        let changed = val != self.lead_drive;
-        if changed { self.lead_drive = val }
-        changed
-    }
-
-    pub fn set_lead_master(&mut self, val: f32) -> bool {
-        let changed = val != self.lead_master;
-        if changed { self.lead_master = val }
-        changed
-    }
-
-    pub fn set_master(&mut self, val: f32) -> bool {
-        let changed = val != self.master;
-        if changed { self.master = val }
-        changed
-    }
-
-    pub fn bass_shift(&mut self, active: bool) -> bool {
-        let changed = active != self.bass_shift;
-        if changed { self.bass_shift = active }
-        changed
-    }
-
-    pub fn treble_shift(&mut self, active: bool) -> bool {
-        let changed = active != self.treble_shift;
-        if changed { self.treble_shift = active }
-        changed
-    }
-
-    pub fn rhythm_bright(&mut self, active: bool) -> bool {
-        let changed = active != self.rhythm_bright;
-        if changed { self.rhythm_bright = active }
-        changed
-    }
-
-    pub fn lead_bright(&mut self, active: bool) -> bool {
-        let changed = active != self.lead_bright;
-        if changed { self.lead_bright = active }
-        changed
-    }
-
-    pub fn deep(&mut self, active: bool) -> bool {
-        let changed = active != self.deep;
-        if changed { self.deep = active }
-        changed
-    }
-
-    pub fn set_80hz(&mut self, val: f32) -> bool {
-        let changed = val != self.post_eq_80;
-        if changed { self.post_eq_80 = val }
-        changed
-    }
-
-    pub fn set_240hz(&mut self, val: f32) -> bool {
-        let changed = val != self.post_eq_240;
-        if changed { self.post_eq_240 = val }
-        changed
-    }
-
-    pub fn set_750hz(&mut self, val: f32) -> bool {
-        let changed = val != self.post_eq_750;
-        if changed { self.post_eq_750 = val }
-        changed
-    }
-
-    pub fn set_2200hz(&mut self, val: f32) -> bool {
-        let changed = val != self.post_eq_2200;
-        if changed { self.post_eq_2200 = val }
-        changed
-    }
-
-    pub fn set_6600hz(&mut self, val: f32) -> bool {
-        let changed = val != self.post_eq_6600;
-        if changed { self.post_eq_6600 = val }
-        changed
-    }
-
-    pub fn fetch_updates(&mut self, shared: &SharedParams) -> bool {
-        let mut changed = false;
-
-        changed |= self.set_volume1(shared.volume1.load());
-        changed |= self.set_treble(shared.treble.load());
-        changed |= self.set_bass(shared.bass.load());
-        changed |= self.set_middle(shared.middle.load());
-        changed |= self.set_master(shared.master.load());
-        changed |= self.set_lead_drive(shared.lead_drive.load());
-        changed |= self.set_lead_master(shared.lead_master.load());
-
-        changed |= self.bass_shift(shared.bass_shift.load(Relaxed));
-        changed |= self.treble_shift(shared.treble_shift.load(Relaxed));
-        changed |= self.rhythm_bright(shared.rhythm_bright.load(Relaxed));
-        changed |= self.lead_bright(shared.lead_bright.load(Relaxed));
-        changed |= self.deep(shared.deep.load(Relaxed));
-
-        changed |= self.lead_channel(shared.lead.load(Relaxed));
-        changed |= self.post_eq(shared.post_eq.load(Relaxed));
-
-        changed |= self.set_80hz(shared.post_eq_80.load());
-        changed |= self.set_240hz(shared.post_eq_240.load());
-        changed |= self.set_750hz(shared.post_eq_750.load());
-        changed |= self.set_2200hz(shared.post_eq_2200.load());
-        changed |= self.set_6600hz(shared.post_eq_6600.load());
-
-        changed
+        self.post_eq_80 = shared.post_eq_80.load();
+        self.post_eq_240 = shared.post_eq_240.load();
+        self.post_eq_750 = shared.post_eq_750.load();
+        self.post_eq_2200 = shared.post_eq_2200.load();
+        self.post_eq_6600 = shared.post_eq_6600.load();
     }
 
     #[inline]
-    pub fn push_updates(&self, shared: &SharedParams) -> bool {
-        let mut changed = false;
+    pub fn push_updates(&self, shared: &SharedParams) {
+        shared.volume1.store(self.volume1);
+        shared.treble.store(self.treble);
+        shared.bass.store(self.bass);
+        shared.middle.store(self.middle);
+        shared.master.store(self.master);
+        shared.lead_drive.store(self.lead_drive);
+        shared.lead_master.store(self.lead_master);
 
-        changed |= shared.volume1.swap(self.volume1) != self.volume1;
-        changed |= shared.treble.swap(self.treble) != self.treble;
-        changed |= shared.bass.swap(self.bass) != self.bass;
-        changed |= shared.middle.swap(self.middle) != self.middle;
-        changed |= shared.master.swap(self.master) != self.master;
-        changed |= shared.lead_drive.swap(self.lead_drive) != self.lead_drive;
-        changed |= shared.lead_master.swap(self.lead_master) != self.lead_master;
+        shared.bass_shift.store(self.bass_shift, Relaxed);
+        shared.treble_shift.store(self.treble_shift, Relaxed);
+        shared.rhythm_bright.store(self.rhythm_bright, Relaxed);
+        shared.lead_bright.store(self.lead_bright, Relaxed);
+        shared.deep.store(self.deep, Relaxed);
 
-        changed |= shared.bass_shift.swap(self.bass_shift, Relaxed) != self.bass_shift;
-        changed |= shared.treble_shift.swap(self.treble_shift, Relaxed) != self.treble_shift;
-        changed |= shared.rhythm_bright.swap(self.rhythm_bright, Relaxed) != self.rhythm_bright;
-        changed |= shared.lead_bright.swap(self.lead_bright, Relaxed) != self.lead_bright;
-        changed |= shared.deep.swap(self.deep, Relaxed) != self.deep;
+        shared.lead.store(self.lead, Relaxed);
+        shared.post_eq.store(self.post_eq, Relaxed);
 
-        changed |= shared.lead.swap(self.lead, Relaxed) != self.lead;
-        changed |= shared.post_eq.swap(self.post_eq, Relaxed) != self.post_eq;
-
-        changed |= shared.post_eq_80.swap(self.post_eq_80) != self.post_eq_80;
-        changed |= shared.post_eq_240.swap(self.post_eq_240) != self.post_eq_240;
-        changed |= shared.post_eq_750.swap(self.post_eq_750) != self.post_eq_750;
-        changed |= shared.post_eq_2200.swap(self.post_eq_2200) != self.post_eq_2200;
-        changed |= shared.post_eq_6600.swap(self.post_eq_6600) != self.post_eq_6600;
-
-        changed
+        shared.post_eq_80.store(self.post_eq_80);
+        shared.post_eq_240.store(self.post_eq_240);
+        shared.post_eq_750.store(self.post_eq_750);
+        shared.post_eq_2200.store(self.post_eq_2200);
+        shared.post_eq_6600.store(self.post_eq_6600);
     }
 
     pub fn handle_events(&mut self, event: &UnknownEvent) {
@@ -438,34 +335,31 @@ impl LocalParams {
             let active = val == 1.0;
 
             match e.param_id().map(ClapId::get) {
-                Some(0) => { self.set_volume1(val); }
-                Some(1) => { self.set_treble(val); }
-                Some(2) => { self.set_bass(val); }
-                Some(3) => { self.set_middle(val); }
-                Some(4) => { self.set_master(val); }
-                Some(5) => { self.set_lead_drive(val); }
-                Some(6) => { self.set_lead_master(val); }
+                Some(0) => { self.volume1 = val }
+                Some(1) => { self.treble = val }
+                Some(2) => { self.bass = val }
+                Some(3) => { self.middle = val }
+                Some(4) => { self.master = val }
+                Some(5) => { self.lead_drive = val }
+                Some(6) => { self.lead_master = val }
 
-                Some(7) => { self.bass_shift(active); }
-                Some(8) => { self.treble_shift(active); }
-                Some(9) => { self.rhythm_bright(active); }
-                Some(10) => { self.lead_bright(active); }
-                Some(11) => { self.deep(active); }
+                Some(7) => { self.bass_shift = active }
+                Some(8) => { self.treble_shift = active }
+                Some(9) => { self.rhythm_bright = active }
+                Some(10) => { self.lead_bright = active }
+                Some(11) => { self.deep = active }
 
-                Some(12) => { self.lead_channel(active); }
-                Some(13) => { self.post_eq(active); }
+                Some(12) => { self.lead = active }
+                Some(13) => { self.post_eq = active }
 
-                Some(14) => { self.set_80hz(val); }
-                Some(15) => { self.set_240hz(val); }
-                Some(16) => { self.set_750hz(val); }
-                Some(17) => { self.set_2200hz(val); }
-                Some(18) => { self.set_6600hz(val); }
+                Some(14) => { self.post_eq_80 = val }
+                Some(15) => { self.post_eq_240 = val }
+                Some(16) => { self.post_eq_750 = val }
+                Some(17) => { self.post_eq_2200 = val }
+                Some(18) => { self.post_eq_6600 = val }
 
                 _ => {}
             }
         }
     }
-
-    // pub fn send_param_events(&self, output_events: &mut OutputEvents) {
-    // }
 }

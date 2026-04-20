@@ -74,7 +74,7 @@ impl KnobConfig {
             label_position: LabelPosition::Bottom,
             style,
             label_offset: 1.0,
-            label_format: Box::new(|v| format!("{:.2}", v)),
+            label_format: Box::new(|v| format!("{:.1}", v)),
             step: None,
             min_angle: -std::f32::consts::PI,
             max_angle: std::f32::consts::PI * 0.5,
@@ -440,15 +440,17 @@ impl Widget for Knob<'_> {
             }
 
             response.mark_changed();
-        }  else if response.hovered() & self.config.allow_scroll && let Some(scoll) = ui.input(|input| {
+        } else if response.hovered() & self.config.allow_scroll && let Some(scroll) = ui.input(|input| {
                 input.events.iter().find_map(|e| match e {
                     Event::MouseWheel { delta, .. } => Some(*delta),
                     _ => None,
                 })
             }) {
             raw = (raw
-                + scoll.y * self.config.step.unwrap_or(self.config.drag_sensitivity))
+                + scroll.y * self.config.step.unwrap_or(self.config.drag_sensitivity))
             .clamp(0.0, 1.0);
+
+            response.mark_changed();
         }
 
         *self.value = if self.config.logarithmic_scaling {
@@ -459,7 +461,8 @@ impl Widget for Knob<'_> {
 
         if response.double_clicked()
             && let Some(reset_value) = self.config.reset_value {
-                *self.value = reset_value
+                *self.value = reset_value;
+                response.mark_changed();
             }
 
         let knob_rect = renderer.calculate_knob_rect(rect);

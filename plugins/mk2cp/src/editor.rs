@@ -126,7 +126,7 @@ fn volume_and_gains(ui: &mut Ui, state: &mut AppState) {
 
 #[inline]
 fn switches(ui: &mut Ui, state: &mut AppState) {
-    Grid::new("switches").spacing(vec2(50.0, 5.0)).num_columns(7).show(ui, |ui| {
+    Grid::new("switches").min_col_width(30.0).spacing(vec2(50.0, 5.0)).num_columns(7).show(ui, |ui| {
         let treble_shift = ui.add(toggle(&mut state.local_params.treble_shift, "Treble Shift"));
         let bass_shift = ui.add(toggle(&mut state.local_params.bass_shift, "Bass Shift"));
         let rhythm_bright = ui.add(toggle(&mut state.local_params.rhythm_bright, "Rhythm Bright"));

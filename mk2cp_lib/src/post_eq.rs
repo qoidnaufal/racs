@@ -1,6 +1,6 @@
 use math::vector::VecF;
 use math::vecf;
-use mna::block::*;
+use mna::circuit::*;
 use mna::state::*;
 
 const V_N014 : usize = 0;
@@ -33,14 +33,13 @@ const ID_OP_A : usize = 1; // U1A Output Current
 const ID_OP_B : usize = 2; // U1B Output Current
 
 const NODES: usize = 23;
-const VS: usize = 3; // pre-amp output + 2 op-amps
-const SWITCHES: usize = 0;
-const ELEM: usize = NODES + VS + SWITCHES;
+const VS: usize = 3;
+const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
 math::create_vec!(CapZState => [f64; 7]);
 math::create_vec!(IndZState => [f64; 5]);
-mna::tonestack!(PostEq, GraphEq, NODES, VS, SWITCHES);
+mna::tonestack!(PostEq, GraphEq, NODES, VS);
 
 pub struct GraphEq {
     // --- resitors from op-amp section ---
@@ -141,7 +140,7 @@ pub const DEFAULT_EQ750: f64 = 0.5 * (1.0 - 7.0 / 12.0);
 pub const DEFAULT_EQ2200: f64 = 0.5 * (1.0 + 3.0 / 12.0);
 pub const DEFAULT_EQ6600: f64 = 0.5 * (1.0 + 4.0 / 12.0);
 
-impl Circuit<NODES, SWITCHES, ELEM, LEN> for GraphEq {
+impl Circuit<NODES, ELEM, LEN> for GraphEq {
     const INIT: Self = Self {
         r41: 1e6,
         r42: 3.32e3,
@@ -181,7 +180,7 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for GraphEq {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>) {
+    fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a(V_N014, GND, ID_V_IN); // input signal
 
         mna.stamp_opamp_ideal(NODE_02, NODE_03, NODE_04, ID_OP_A);
@@ -236,7 +235,7 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for GraphEq {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         // input signal
         mna.stamp_voltage_source_b(ID_V_IN, v_in);
 
@@ -259,7 +258,7 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for GraphEq {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
         let opamp_outputs = [NODE_04, NODE_07];
     
         for &node in &opamp_outputs {
@@ -281,7 +280,7 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for GraphEq {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in);
 
         mna.update_capacitor_z_state(mna.x[V_N014],  mna.x[NODE_02], self.c41, &mut self.cap_z_state[0]);

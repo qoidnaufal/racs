@@ -1,7 +1,7 @@
 use components::triode::*;
 use math::vector::VecF;
 use math::vecf;
-use mna::block::*;
+use mna::circuit::*;
 use mna::state::*;
 
 use crate::VC;
@@ -23,12 +23,11 @@ const N043: usize = 13;
 
 const NODES: usize = 14;
 const VS: usize = 2;
-const SWITCHES: usize = 2;
-const ELEM: usize = NODES + VS + SWITCHES;
+const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
 math::create_vec!(CapZState => [f64; 10]);
-mna::tonestack!(Stage3, V2AV2B, NODES, VS, SWITCHES);
+mna::tonestack!(Stage3, V2AV2B, NODES, VS);
 
 pub struct V2AV2B {
     pub r24: f64,
@@ -80,7 +79,7 @@ impl V2AV2B {
     }
 }
 
-impl Circuit<NODES, SWITCHES, ELEM, LEN> for V2AV2B {
+impl Circuit<NODES, ELEM, LEN> for V2AV2B {
     const INIT: Self = Self {
         r24: 1.5e3,
         r25: 100e3,
@@ -111,18 +110,18 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for V2AV2B {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>) {
+    fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a(N030, GND, 0);
         mna.stamp_voltage_source_a(N043, GND, 1);
 
-        mna.stamp_switch(N035, GND, 0, self.lead);
-        mna.stamp_switch(N040, GND, 1, self.deep);
+        mna.stamp_switch(N035, GND, self.lead);
+        mna.stamp_switch(N040, GND, self.deep);
 
         mna.stamp_resistor(N032, GND, self.r24);
         mna.stamp_resistor(N043, N031, self.r25);
         mna.stamp_resistor(N033, N034, self.r26);
         mna.stamp_resistor(N034, N036, self.r27);
-        mna.stamp_resistor(N036, N038, self.r28);
+        mna.stamp_resistor(N036, N037, self.r28);
         mna.stamp_resistor(N036, GND, self.r29);
         mna.stamp_resistor(N037, GND, self.r30);
         mna.stamp_resistor(N040, GND, self.r31);
@@ -148,7 +147,7 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for V2AV2B {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC);
 
@@ -168,7 +167,7 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for V2AV2B {
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
         let vp_2a = x[N031];
         let vg_2a = x[N030];
         let vk_2a = x[N032];
@@ -212,7 +211,7 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for V2AV2B {
 
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, mode: StampMode) {
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
         let vp_2a = x[N031];
         let vg_2a = x[N030];
         let vk_2a = x[N032];
@@ -246,7 +245,7 @@ impl Circuit<NODES, SWITCHES, ELEM, LEN> for V2AV2B {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in);
 
         mna.update_capacitor_z_state(mna.x[N031], mna.x[N033], self.c26, &mut self.cap_z_state[0]);

@@ -27,11 +27,11 @@ impl Transistor {
 }
 
 impl Params {
-    fn calc_pnp(&self, vbe: f64, vce: f64) -> TransistorState {
+    fn calc_pnp(&self, _vbe: f64, _vce: f64) -> TransistorState {
         todo!()
     }
 
-    fn calc_npn(&self, vbe: f64, vce: f64) -> TransistorState {
+    fn calc_npn(&self, _vbe: f64, _vce: f64) -> TransistorState {
         todo!()
     }
 }

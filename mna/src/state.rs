@@ -4,7 +4,7 @@ use math::matrix::*;
 use math::vector::VecF;
 use math::{vecf, mat};
 
-use crate::block::Circuit;
+use crate::circuit::Circuit;
 
 pub const GND: usize = usize::MAX;
 
@@ -24,7 +24,7 @@ pub struct Stats {
 
 /// ELEM => (NODES + Voltage Sources + SWITCHES)
 /// LEN => ELEM * ELEM
-pub struct MnaState<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize> {
+pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub a: Matrix<LEN, ELEM>,
     pub x: VecF<ELEM>,
     pub b: VecF<ELEM>,
@@ -40,15 +40,15 @@ pub struct MnaState<const NODES: usize, const SWITCHES: usize, const ELEM: usize
     pub stats: Stats
 }
 
-impl<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize>
-Default for MnaState<NODES, SWITCHES, ELEM, LEN> {
+impl<const NODES: usize, const ELEM: usize, const LEN: usize>
+Default for MnaState<NODES, ELEM, LEN> {
     fn default() -> Self {
         Self::DEFAULT
     }
 }
 
-impl<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, SWITCHES, ELEM, LEN> {
+impl<const NODES: usize, const ELEM: usize, const LEN: usize>
+MnaState<NODES, ELEM, LEN> {
     pub const DEFAULT: Self = Self {
         a: mat!(),
         x: vecf!(),
@@ -140,7 +140,7 @@ MnaState<NODES, SWITCHES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn stamp_voltage_source_a(&mut self, n_p: usize, n_n: usize, v_idx: usize) {
-        let idx = NODES + SWITCHES + v_idx;
+        let idx = NODES + v_idx;
         if n_p != GND {
             self.a_linear[n_p * ELEM + idx] += 1.0;
             self.a_linear[idx * ELEM + n_p] += 1.0;
@@ -153,12 +153,12 @@ MnaState<NODES, SWITCHES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn stamp_voltage_source_b(&mut self, v_idx: usize, voltage: f64) {
-        self.b[NODES + SWITCHES + v_idx] = voltage;
+        self.b[NODES + v_idx] = voltage;
     }
 
     #[inline(always)]
     pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_o: usize, v_idx: usize) {
-        let idx = NODES + SWITCHES + v_idx;
+        let idx = NODES + v_idx;
 
         if n_p != GND { self.a_linear[idx * ELEM + n_p] += 1.0 }
         if n_n != GND { self.a_linear[idx * ELEM + n_n] -= 1.0 }
@@ -239,34 +239,46 @@ MnaState<NODES, SWITCHES, ELEM, LEN> {
     // Switch
     // ================================================================
 
-    /// Ali Bekir Yildiz's method
     #[inline(always)]
-    pub fn stamp_switch(&mut self, n1: usize, n2: usize, idx: usize, closed: bool) {
-        let idx = NODES + idx;
-        let p = if closed { 1.0 } else { 0.0 };
+    pub fn stamp_switch(&mut self, n1: usize, n2: usize, closed: bool) {
+        let g = if closed { 1.0 } else { 0.0 };
 
-        if n1 != GND {
-            self.a_linear[n1 * ELEM + idx] = 1.0;
-            self.a_linear[idx * ELEM + n1] = p; 
-        }
-        if n2 != GND {
-            self.a_linear[n2 * ELEM + idx] = -1.0;
-            self.a_linear[idx * ELEM + n2] = -p;
-        }
-        if n1 != GND || n2 != GND {
-            self.a_linear[idx * ELEM + idx] = 1.0 - p;
+        if n1 != GND { self.a_linear[n1 * ELEM + n1] += g }
+        if n2 != GND { self.a_linear[n2 * ELEM + n2] += g }
+        if n1 != GND && n2 != GND {
+            self.a_linear[n1 * ELEM + n2] -= g;
+            self.a_linear[n2 * ELEM + n1] -= g;
         }
     }
+
+    // /// Ali Bekir Yildiz's method
+    // #[inline(always)]
+    // pub fn stamp_switch(&mut self, n1: usize, n2: usize, idx: usize, closed: bool) {
+    //     let idx = NODES + idx;
+    //     let p = if closed { 1.0 } else { 0.0 };
+
+    //     if n1 != GND {
+    //         self.a_linear[n1 * ELEM + idx] = 1.0;
+    //         self.a_linear[idx * ELEM + n1] = p; 
+    //     }
+    //     if n2 != GND {
+    //         self.a_linear[n2 * ELEM + idx] = -1.0;
+    //         self.a_linear[idx * ELEM + n2] = -p;
+    //     }
+    //     if n1 != GND || n2 != GND {
+    //         self.a_linear[idx * ELEM + idx] = 1.0 - p;
+    //     }
+    // }
 }
 
 // ================================================================
 // Solve linear
 // ================================================================
 
-impl<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, SWITCHES, ELEM, LEN> {
+impl<const NODES: usize, const ELEM: usize, const LEN: usize>
+MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
-    pub fn solve_linear<T: Circuit<NODES, SWITCHES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
+    pub fn solve_linear<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
         #[cfg(feature = "stats")] self.max_iter(1);
 
         if self.is_dirty {
@@ -303,10 +315,10 @@ const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
 // ================================================================
 
 #[cfg(target_feature = "neon")]
-impl<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, SWITCHES, ELEM, LEN> {
+impl<const NODES: usize, const ELEM: usize, const LEN: usize>
+MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
-    pub fn calculate_residual_norm<T: Circuit<NODES, SWITCHES, ELEM, LEN>>(
+    pub fn calculate_residual_norm<T: Circuit<NODES, ELEM, LEN>>(
         &mut self,
         circuit: &T,
         x_guess: &VecF<ELEM>,
@@ -347,7 +359,7 @@ MnaState<NODES, SWITCHES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn solve<T: Circuit<NODES, SWITCHES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
+    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
@@ -513,10 +525,10 @@ MnaState<NODES, SWITCHES, ELEM, LEN> {
 // ================================================================
 
 #[cfg(not(target_feature = "neon"))]
-impl<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, SWITCHES, ELEM, LEN> {
+impl<const NODES: usize, const ELEM: usize, const LEN: usize>
+MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
-    pub fn calculate_residual_norm<T: Circuit<NODES, SWITCHES, ELEM, LEN>>(
+    pub fn calculate_residual_norm<T: Circuit<NODES, ELEM, LEN>>(
         &mut self,
         circuit: &T,
         x_guess: &VecF<ELEM>,
@@ -540,7 +552,7 @@ MnaState<NODES, SWITCHES, ELEM, LEN> {
 
     /// non-linear adpative line search
     #[inline(always)]
-    pub fn solve<T: Circuit<NODES, SWITCHES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
+    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
@@ -645,8 +657,8 @@ MnaState<NODES, SWITCHES, ELEM, LEN> {
 // ================================================================
 
 #[cfg(feature = "stats")]
-impl<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, SWITCHES, ELEM, LEN> {
+impl<const NODES: usize, const ELEM: usize, const LEN: usize>
+MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
     pub fn reset_stats(&mut self) {
         self.stats.max_iter = 0;

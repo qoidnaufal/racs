@@ -3,11 +3,11 @@ use crate::state::{MnaState, StampMode};
 
 #[macro_export]
 macro_rules! tonestack {
-    ($name:ident, $inner:ident, $ns:ident, $vs:ident, $s:ident) => {
-        pub type $name = ToneStack<$inner, $ns, $s, { $ns + $vs + $s }, { ($ns + $vs + $s) * ($ns + $vs + $s) }>;
+    ($name:ident, $inner:ident, $ns:ident, $vs:ident) => {
+        pub type $name = ToneStack<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
     };
-    ($name:ident, $inner:ident, $ns:literal, $vs:literal, $s:literal) => {
-        pub type $name = ToneStack<$inner, $ns, $s, { $ns + $vs + $s }, { ($ns + $vs + $s) * ($ns + $vs + $s) }>;
+    ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
+        pub type $name = ToneStack<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
     };
 }
 
@@ -15,33 +15,33 @@ macro_rules! tonestack {
 // Block
 // ================================================================
 
-/// ELEM => (NODES + Voltage Sources + SWITCHES)
+/// ELEM => (NODES + Voltage Sources)
 /// LEN => ELEM * ELEM
-pub trait Circuit<const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize> {
+pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
     const INIT: Self;
 
-    fn stamp_linear(&self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>);
-    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, v_in: f64);
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, mode: StampMode);
-    fn process(&mut self, mna: &mut MnaState<NODES, SWITCHES, ELEM, LEN>, v_in: f64) -> f64;
+    fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>);
+    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64);
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode);
+    fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64;
 }
 
 // ================================================================
 // ToneStack
 // ================================================================
 
-/// ELEM => (NODES + Voltage Sources + SWITCHES)
+/// ELEM => (NODES + Voltage Sources)
 /// LEN => ELEM * ELEM
-pub struct ToneStack<T, const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize> {
+pub struct ToneStack<T, const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub circuit: T,
-    pub mna: MnaState<NODES, SWITCHES, ELEM, LEN>,
+    pub mna: MnaState<NODES, ELEM, LEN>,
     pub bypassed: bool,
 }
 
-impl<T, const NODES: usize, const SWITCHES: usize, const ELEM: usize, const LEN: usize>
-ToneStack<T, NODES, SWITCHES, ELEM, LEN>
+impl<T, const NODES: usize, const ELEM: usize, const LEN: usize>
+ToneStack<T, NODES, ELEM, LEN>
 where
-    T: Circuit<NODES, SWITCHES, ELEM, LEN>
+    T: Circuit<NODES, ELEM, LEN>
 {
     pub const fn new() -> Self {
         Self {
