@@ -354,13 +354,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     };
 
     #[inline(always)]
-    pub fn factorize(src: &Matrix<LEN, ROW, COL>) -> Self {
-        let mut this = Self::INIT;
-        this.decompose_generic(src);
-        this
-    }
-
-    #[inline(always)]
     pub fn is_full_rank(&self) -> bool {
         self.rank == ROW.min(COL)
     }
@@ -548,7 +541,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     #[cfg(target_feature = "neon")]
-    pub fn decompose_square(&mut self, src: &Matrix<LEN, N>) -> bool {
+    pub fn factorize(&mut self, src: &Matrix<LEN, N>) -> bool {
         self.perm.data = core::array::from_fn(|i| i);
         self.lu = *src;
 
@@ -743,7 +736,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
-    pub fn decompose_square(&mut self, src: &Matrix<LEN, N>) -> bool {
+    pub fn factorize(&mut self, src: &Matrix<LEN, N>) -> bool {
         self.lu.data.copy_from_slice(&src.data);
         self.perm.data = core::array::from_fn(|i| i);
 

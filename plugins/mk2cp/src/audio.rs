@@ -41,7 +41,7 @@ pub enum DirtyParams {
 }
 
 macro_rules! param_value_event {
-    ($i:ident, $id:ident, $value:expr) => {
+    ($i:literal, $id:ident, $value:expr) => {
         ParamValueEvent::new(
             $i as u32,
             $id,
@@ -53,7 +53,7 @@ macro_rules! param_value_event {
 }
 
 macro_rules! send_event {
-    ($i:ident, $output:ident, $id:ident, $value:expr) => {{
+    ($i:literal, $output:ident, $id:ident, $value:expr) => {{
         let _ = $output.try_push(ParamGestureBeginEvent::new($i as u32, $id));
         let _ = $output.try_push(param_value_event!($i, $id, $value as f64));
         let _ = $output.try_push(ParamGestureEndEvent::new($i as u32, $id));
@@ -131,8 +131,8 @@ impl<'a> Preamp<'a> {
 
     #[inline]
     pub fn post_eq(&mut self, active: bool) {
-        if !active != self.post_eq.bypassed {
-            self.post_eq.bypassed = !active;
+        if !active != self.post_eq.is_bypassed {
+            self.post_eq.set_bypassed(active);
             self.push_dirty_params(DirtyParams::PostEq);
         }
     }
@@ -368,28 +368,28 @@ impl<'a> Preamp<'a> {
 
     #[inline]
     pub fn send_param_events(&mut self, output: &mut OutputEvents) {
-        self.dirty_params.iter_mut().enumerate().for_each(|(i, dirty)|{
+        self.dirty_params.iter_mut().for_each(|dirty|{
             match dirty {
                 DirtyParams::None => {},
-                DirtyParams::Volume1 => send_event!(i, output, VOLUME_ID, self.params.volume1),
-                DirtyParams::Treble => send_event!(i, output, TREBLE_ID, self.params.treble),
-                DirtyParams::Bass => send_event!(i, output, BASS_ID, self.params.bass),
-                DirtyParams::Middle => send_event!(i, output, MIDDLE_ID, self.params.middle),
-                DirtyParams::Master1 => send_event!(i, output, MASTER1_ID, self.params.master),
-                DirtyParams::LeadDrive => send_event!(i, output, LEAD_DRIVE_ID, self.params.lead_drive),
-                DirtyParams::LeadMaster => send_event!(i, output, LEAD_MASTER_ID, self.params.lead_master),
-                DirtyParams::BassShift => send_event!(i, output, BASS_SHIFT_ID, self.params.bass_shift as u8),
-                DirtyParams::TrebleShift => send_event!(i, output, TREBLE_SHIFT_ID, self.params.treble_shift as u8),
-                DirtyParams::RhythmBright => send_event!(i, output, RHYTHM_BRIGHT_ID, self.params.rhythm_bright as u8),
-                DirtyParams::LeadBright => send_event!(i, output, LEAD_BRIGHT_ID, self.params.lead_bright as u8),
-                DirtyParams::Deep => send_event!(i, output, DEEP_ID, self.params.deep as u8),
-                DirtyParams::Lead => send_event!(i, output, LEAD_ID, self.params.lead as u8),
-                DirtyParams::PostEq => send_event!(i, output, POST_EQ_ID, self.params.post_eq as u8),
-                DirtyParams::PostEq80 => send_event!(i, output, POST_EQ80_ID, self.params.post_eq_80),
-                DirtyParams::PostEq240 => send_event!(i, output, POST_EQ240_ID, self.params.post_eq_240),
-                DirtyParams::PostEq750 => send_event!(i, output, POST_EQ750_ID, self.params.post_eq_750),
-                DirtyParams::PostEq2200 => send_event!(i, output, POST_EQ2200_ID, self.params.post_eq_2200),
-                DirtyParams::PostEq6600 => send_event!(i, output, POST_EQ6600_ID, self.params.post_eq_6600),
+                DirtyParams::Volume1 => send_event!(0, output, VOLUME_ID, self.params.volume1),
+                DirtyParams::Treble => send_event!(1, output, TREBLE_ID, self.params.treble),
+                DirtyParams::Bass => send_event!(2, output, BASS_ID, self.params.bass),
+                DirtyParams::Middle => send_event!(3, output, MIDDLE_ID, self.params.middle),
+                DirtyParams::Master1 => send_event!(4, output, MASTER1_ID, self.params.master),
+                DirtyParams::LeadDrive => send_event!(5, output, LEAD_DRIVE_ID, self.params.lead_drive),
+                DirtyParams::LeadMaster => send_event!(6, output, LEAD_MASTER_ID, self.params.lead_master),
+                DirtyParams::BassShift => send_event!(7, output, BASS_SHIFT_ID, self.params.bass_shift as u8),
+                DirtyParams::TrebleShift => send_event!(8, output, TREBLE_SHIFT_ID, self.params.treble_shift as u8),
+                DirtyParams::RhythmBright => send_event!(9, output, RHYTHM_BRIGHT_ID, self.params.rhythm_bright as u8),
+                DirtyParams::LeadBright => send_event!(10, output, LEAD_BRIGHT_ID, self.params.lead_bright as u8),
+                DirtyParams::Deep => send_event!(11, output, DEEP_ID, self.params.deep as u8),
+                DirtyParams::Lead => send_event!(12, output, LEAD_ID, self.params.lead as u8),
+                DirtyParams::PostEq => send_event!(13, output, POST_EQ_ID, self.params.post_eq as u8),
+                DirtyParams::PostEq80 => send_event!(14, output, POST_EQ80_ID, self.params.post_eq_80),
+                DirtyParams::PostEq240 => send_event!(15, output, POST_EQ240_ID, self.params.post_eq_240),
+                DirtyParams::PostEq750 => send_event!(16, output, POST_EQ750_ID, self.params.post_eq_750),
+                DirtyParams::PostEq2200 => send_event!(17, output, POST_EQ2200_ID, self.params.post_eq_2200),
+                DirtyParams::PostEq6600 => send_event!(18, output, POST_EQ6600_ID, self.params.post_eq_6600),
             }
             *dirty = DirtyParams::None;
         });
@@ -404,7 +404,7 @@ impl<'a> Preamp<'a> {
     }
 
     #[inline]
-    pub fn process_buf(&mut self, buffer: &mut [f32], num_samples: usize) {
+    pub fn process_buffered(&mut self, buffer: &mut [f32], num_samples: usize) {
         let buffer = unsafe { buffer.get_unchecked_mut(..num_samples) };
         buffer.iter_mut().for_each(|sample| {
             *sample = self.process(*sample as f64) as f32;
@@ -502,7 +502,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
             }
 
             self.set_buffer(&mut channel_buffer, scale, num_samples);
-            self.preamp.process_buf(&mut self.buffer, num_samples);
+            self.preamp.process_buffered(&mut self.buffer, num_samples);
 
             for ch in channel_buffer.iter_mut().flatten() {
                 for i in 0..num_samples {

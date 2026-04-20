@@ -293,7 +293,7 @@ MnaState<NODES, ELEM, LEN> {
 
         circuit.stamp_dynamic(self, input);
 
-        if !self.lu.decompose_square(&self.a) {
+        if !self.lu.factorize(&self.a) {
             self.x = VecF::ZERO;
             #[cfg(feature = "stats")] self.failed();
             return;
@@ -383,7 +383,7 @@ MnaState<NODES, ELEM, LEN> {
                 self.b = self.b_linear;
                 circuit.stamp_dynamic(self, input);
                 circuit.stamp_non_linear(&next_x, self, StampMode::AB);
-                if !self.lu.decompose_square(&self.a) {
+                if !self.lu.factorize(&self.a) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] self.failed();
                     return;
@@ -576,7 +576,7 @@ MnaState<NODES, ELEM, LEN> {
                 self.b = self.b_linear;
                 circuit.stamp_dynamic(self, input);
                 circuit.stamp_non_linear(&next_x, self, StampMode::AB);
-                if !self.lu.decompose_square(&self.a) {
+                if !self.lu.factorize(&self.a) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] self.failed();
                     return;
