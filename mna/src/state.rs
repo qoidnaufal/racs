@@ -250,25 +250,6 @@ MnaState<NODES, ELEM, LEN> {
             self.a_linear[n2 * ELEM + n1] -= g;
         }
     }
-
-    // /// Ali Bekir Yildiz's method
-    // #[inline(always)]
-    // pub fn stamp_switch(&mut self, n1: usize, n2: usize, idx: usize, closed: bool) {
-    //     let idx = NODES + idx;
-    //     let p = if closed { 1.0 } else { 0.0 };
-
-    //     if n1 != GND {
-    //         self.a_linear[n1 * ELEM + idx] = 1.0;
-    //         self.a_linear[idx * ELEM + n1] = p; 
-    //     }
-    //     if n2 != GND {
-    //         self.a_linear[n2 * ELEM + idx] = -1.0;
-    //         self.a_linear[idx * ELEM + n2] = -p;
-    //     }
-    //     if n1 != GND || n2 != GND {
-    //         self.a_linear[idx * ELEM + idx] = 1.0 - p;
-    //     }
-    // }
 }
 
 // ================================================================
