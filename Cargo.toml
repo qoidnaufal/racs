@@ -13,12 +13,9 @@ members = [
   "oversampling",
   "wav",
   "wdf",
-  "examples/process",
   "examples/process3",
-  "examples/isolate",
   "examples/isolate3",
   "plugins/mk2cp",
-  # "plugins/mocca",
   "xtask",
 ]
 

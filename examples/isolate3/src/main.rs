@@ -116,11 +116,12 @@ fn main() {
                 println!(" > time per sample: {time_per_sample:?}");
                 println!(" > time per cycle: {:.2?}", time_per_sample * 48000);
             }
+            println!("\n--- PROCESSING OUTPUTS ---");
             min_max.chunks_exact(2).enumerate().for_each(|(i, val)| {
                 let i = i + 1;
-                println!("s{i}_min: {:.2}, s{i}_max: {:.2}", val[0], val[1]);
+                println!(" > s{i}_min: {:.2}, s{i}_max: {:.2}", val[0], val[1]);
             });
-            println!("vmin: {min:.2} vmax: {max:.2}");
+            println!(" > vmin: {min:.2} vmax: {max:.2}");
         },
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");
