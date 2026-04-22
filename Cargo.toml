@@ -1,7 +1,7 @@
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-description = "Analog Modeling of Internal Components"
+description = "Real Audio Component Simulation"
 
 [workspace]
 resolver = "3"

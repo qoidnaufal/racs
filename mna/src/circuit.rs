@@ -63,6 +63,11 @@ where
         self.mna.set_sample_rate(sample_rate * factor);
     }
 
+    pub fn pre_process(&mut self) {
+        self.circuit.stamp_linear(&mut self.mna);
+        self.mna.factorize();
+    }
+
     #[inline(always)]
     pub fn set_dirty(&mut self) {
         self.mna.is_dirty = true;

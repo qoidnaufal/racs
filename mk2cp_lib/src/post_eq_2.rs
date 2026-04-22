@@ -101,10 +101,6 @@ impl EqCircuit {
             _ => {}
         }
     }
-
-    pub fn set_eq_bypass(&mut self, engaged: bool) {
-        self.r373 = if engaged { 47e3 } else { 1e-3 };
-    }
 }
 
 impl Circuit<NODES, ELEM, LEN> for EqCircuit {
@@ -119,21 +115,26 @@ impl Circuit<NODES, ELEM, LEN> for EqCircuit {
         c41: 10e-12, c42: 10e-12,
         c411: 0.1e-6,
 
-        rtop_80:   R_POT*0.5, rbot_80:   R_POT*0.5, r55: 470.0, l55: 1.0,   c55: 3.3e-6,
-        rtop_240:  R_POT*0.5, rbot_240:  R_POT*0.5, r56: 470.0, l56: 0.39,  c56: 0.47e-6,
-        rtop_750:  R_POT*0.5, rbot_750:  R_POT*0.5, r57: 470.0, l57: 0.22,  c57: 0.22e-6,
-        rtop_2200: R_POT*0.5, rbot_2200: R_POT*0.5, r58: 1e3,   l58: 0.068, c58: 0.15e-6,
-        rtop_6600: R_POT*0.5, rbot_6600: R_POT*0.5, r59: 1e3,   l59: 0.033, c59: 0.033e-6,
+        rtop_80:   R_POT*0.5, rbot_80:   R_POT*0.5,
+        rtop_240:  R_POT*0.5, rbot_240:  R_POT*0.5,
+        rtop_750:  R_POT*0.5, rbot_750:  R_POT*0.5,
+        rtop_2200: R_POT*0.5, rbot_2200: R_POT*0.5,
+        rtop_6600: R_POT*0.5, rbot_6600: R_POT*0.5,
+        r55: 470.0, l55: 1.0,   c55: 3.3e-6,
+        r56: 470.0, l56: 0.39,  c56: 0.47e-6,
+        r57: 470.0, l57: 0.22,  c57: 0.22e-6,
+        r58: 1e3,   l58: 0.068, c58: 0.15e-6,
+        r59: 1e3,   l59: 0.033, c59: 0.033e-6,
 
         cap_z_state: vecf!(),
         ind_i_state: vecf!(),
 
         active: true,
 
-        q1: Transistor::PNP,
-        q2: Transistor::PNP,
-        q3: Transistor::PNP,
-        q4: Transistor::NPN,
+        q1: Transistor::MPSA63,
+        q2: Transistor::MPSA70,
+        q3: Transistor::MPSA70,
+        q4: Transistor::MPSA20,
     };
 
     #[inline(always)]
@@ -143,11 +144,11 @@ impl Circuit<NODES, ELEM, LEN> for EqCircuit {
 
         mna.stamp_switch(N068, GND, self.active);
 
-        mna.stamp_resistor(N050, N051, self.r228);
-        mna.stamp_resistor(N051, N044, self.r263);
+        mna.stamp_resistor(N044, N051, self.r263);
         mna.stamp_resistor(N044, GND,  self.r392);
-        mna.stamp_resistor(N045, N046, self.r235);
+        mna.stamp_resistor(N050, N051, self.r228);
         mna.stamp_resistor(N045, GND,  self.r236);
+        mna.stamp_resistor(N045, N046, self.r235);
         mna.stamp_resistor(N047, GND,  self.r229);
         mna.stamp_resistor(N048, N052, self.r238);
         mna.stamp_resistor(N052, GND,  self.r237);
@@ -160,32 +161,32 @@ impl Circuit<NODES, ELEM, LEN> for EqCircuit {
         mna.stamp_capacitor(N052, GND,  self.c411);
 
         // 80 Hz
-        mna.stamp_resistor(N046, N053, self.rtop_80);
-        mna.stamp_resistor(N053, N068, self.rbot_80);
+        mna.stamp_resistor(N048, N053, self.rtop_80);
+        mna.stamp_resistor(N053, N046, self.rbot_80);
         mna.stamp_resistor(N053, N054, self.r55);
         mna.stamp_inductor(N054, N055, self.l55);
         mna.stamp_capacitor(N055, N068, self.c55);
         // 240 Hz
-        mna.stamp_resistor(N046, N056, self.rtop_240);
-        mna.stamp_resistor(N056, N068, self.rbot_240);
+        mna.stamp_resistor(N048, N056, self.rtop_240);
+        mna.stamp_resistor(N056, N046, self.rbot_240);
         mna.stamp_resistor(N056, N057, self.r56);
         mna.stamp_inductor(N057, N058, self.l56);
         mna.stamp_capacitor(N058, N068, self.c56);
         // 750 Hz
-        mna.stamp_resistor(N046, N059, self.rtop_750);
-        mna.stamp_resistor(N059, N068, self.rbot_750);
+        mna.stamp_resistor(N048, N059, self.rtop_750);
+        mna.stamp_resistor(N059, N046, self.rbot_750);
         mna.stamp_resistor(N059, N060, self.r57);
         mna.stamp_inductor(N060, N061, self.l57);
         mna.stamp_capacitor(N061, N068, self.c57);
         // 2200 Hz
-        mna.stamp_resistor(N046, N062, self.rtop_2200);
-        mna.stamp_resistor(N062, N068, self.rbot_2200);
+        mna.stamp_resistor(N048, N062, self.rtop_2200);
+        mna.stamp_resistor(N062, N046, self.rbot_2200);
         mna.stamp_resistor(N062, N063, self.r58);
         mna.stamp_inductor(N063, N064, self.l58);
         mna.stamp_capacitor(N064, N068, self.c58);
         // 6600 Hz
-        mna.stamp_resistor(N046, N065, self.rtop_6600);
-        mna.stamp_resistor(N065, N068, self.rbot_6600);
+        mna.stamp_resistor(N048, N065, self.rtop_6600);
+        mna.stamp_resistor(N065, N046, self.rbot_6600);
         mna.stamp_resistor(N065, N066, self.r59);
         mna.stamp_inductor(N066, N067, self.l59);
         mna.stamp_capacitor(N067, N068, self.c59);
@@ -215,58 +216,29 @@ impl Circuit<NODES, ELEM, LEN> for EqCircuit {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(
-        &self,
-        x:    &VecF<ELEM>,
-        mna:  &mut MnaState<NODES, ELEM, LEN>,
-        mode: StampMode,
-    ) {
-        {
-            let vbe = x[N044] - x[N045];
-            let vce = x[N051] - x[N045];
-            let ts  = self.q1.calc(vbe, vce);
-            mna.stamp_current_source(N051, N045, ts.ic - ts.g_m * vbe - ts.g_o * vce);
-            mna.stamp_current_source(N044, N045, ts.ib - ts.g_pi * vbe);
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
+        let transistors = [
+            (self.q1, N044, N050, N045),
+            (self.q2, N046, N050, N047),
+            (self.q3, N048, N050, N047),
+            (self.q4, N049, N052, N050),
+        ];
+
+        for (q, nb, nc, ne) in transistors {
+            let vb = x[nb];
+            let vc = x[nc];
+            let ve = x[ne];
+            let ts  = q.calc(vb, vc, ve);
+            let vbe = vb - ve;
+            let vce = vc - ve;
+
+            mna.stamp_current_source(nc, ne, ts.i_c - ts.gm * vbe - ts.go * vce);
+            mna.stamp_current_source(nb, ne, ts.i_b - ts.gpi * vbe);
+        
             if matches!(mode, StampMode::AB) {
-                mna.stamp_conductance(N051, N045, ts.g_o);
-                mna.stamp_conductance(N044, N045, ts.g_pi);
-                mna.stamp_transconductance(N051, N044, N045, ts.g_m);
-            }
-        }
-        {
-            let vbe = x[N046] - x[N047];
-            let vce = x[N051] - x[N047];
-            let ts  = self.q2.calc(vbe, vce);
-            mna.stamp_current_source(N051, N047, ts.ic - ts.g_m * vbe - ts.g_o * vce);
-            mna.stamp_current_source(N046, N047, ts.ib - ts.g_pi * vbe);
-            if matches!(mode, StampMode::AB) {
-                mna.stamp_conductance(N051, N047, ts.g_o);
-                mna.stamp_conductance(N046, N047, ts.g_pi);
-                mna.stamp_transconductance(N051, N046, N047, ts.g_m);
-            }
-        }
-        {
-            let vbe = x[N047] - x[N048];
-            let vce = x[N049] - x[N048];
-            let ts  = self.q3.calc(vbe, vce);
-            mna.stamp_current_source(N049, N048, ts.ic - ts.g_m * vbe - ts.g_o * vce);
-            mna.stamp_current_source(N047, N048, ts.ib - ts.g_pi * vbe);
-            if matches!(mode, StampMode::AB) {
-                mna.stamp_conductance(N049, N048, ts.g_o);
-                mna.stamp_conductance(N047, N048, ts.g_pi);
-                mna.stamp_transconductance(N049, N047, N048, ts.g_m);
-            }
-        }
-        {
-            let veb = x[N050] - x[N049];
-            let vec = x[N050] - x[N052];
-            let ts  = self.q4.calc(veb, vec);
-            mna.stamp_current_source(N050, N052, ts.ic - ts.g_m * veb - ts.g_o * vec);
-            mna.stamp_current_source(N050, N049, ts.ib - ts.g_pi * veb);
-            if matches!(mode, StampMode::AB) {
-                mna.stamp_conductance(N050, N052, ts.g_o);
-                mna.stamp_conductance(N050, N049, ts.g_pi);
-                mna.stamp_transconductance(N050, N050, N049, ts.g_m);
+                mna.stamp_conductance(nc, ne, ts.go);
+                mna.stamp_conductance(nb, ne, ts.gpi);
+                mna.stamp_transconductance(nc, nb, ne, ts.gm);
             }
         }
     }
@@ -293,5 +265,20 @@ impl Circuit<NODES, ELEM, LEN> for EqCircuit {
         mna.update_inductor_z_state(mna.x[N066], mna.x[N067], self.l59, &mut self.ind_i_state[4]);
 
         mna.x[N052]
+    }
+}
+
+#[cfg(test)]
+mod post_eq_2_test {
+    use super::*;
+
+    #[test]
+    fn transistors() {
+        let mut c = PostEq::new();
+        let v_in = -2.0;
+        let v_out = c.process(v_in);
+        #[cfg(feature = "stats")]
+        c.mna.print_stats("post-eq", 1.0);
+        println!("v_in: {v_in:.2}, v_out: {v_out:.2}")
     }
 }

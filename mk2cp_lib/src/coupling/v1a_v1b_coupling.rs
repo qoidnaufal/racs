@@ -4,19 +4,20 @@ use components::triode::*;
 
 use crate::VE;
 
-const N000: usize = 0;
-const N001: usize = 1;
-const N002: usize = 2;
-const N003: usize = 3;
-const N004: usize = 4;
-const N005: usize = 5;
-const N006: usize = 6;
-const N007: usize = 7;
-const N008: usize = 8;
-const N009: usize = 9;
-const N010: usize = 10;
-const N011: usize = 11;
-const N012: usize = 12;
+const N003: usize = 0;
+const N004: usize = 1;
+const N005: usize = 2;
+const N006: usize = 3;
+const N007: usize = 4;
+const N008: usize = 5;
+const N009: usize = 6;
+const N010: usize = 7;
+const N011: usize = 8;
+const N012: usize = 9;
+
+const N000: usize = 10;
+const N001: usize = 11;
+const N002: usize = 12;
 const N013: usize = 13;
 const N014: usize = 14;
 const N015: usize = 15;

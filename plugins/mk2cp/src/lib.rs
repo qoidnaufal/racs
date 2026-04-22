@@ -17,7 +17,7 @@ mod main_thread;
 mod params;
 
 mod editor;
-mod iced_gui;
+// mod iced_gui;
 
 use crate::params::{LocalParams, Mk2cpSharedParams, SharedParams};
 use crate::audio::*;

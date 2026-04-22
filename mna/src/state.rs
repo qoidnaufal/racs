@@ -2,6 +2,7 @@ use core::arch::aarch64::*;
 
 use math::matrix::*;
 use math::vector::VecF;
+use math::lu::LUMatrix;
 use math::{vecf, mat};
 
 use crate::circuit::Circuit;
@@ -14,7 +15,20 @@ pub enum StampMode {
     B,
 }
 
-/// ELEM => (NODES + Voltage Sources + SWITCHES)
+pub struct State<
+    const A: usize,
+    const B: usize,
+    const A_LEN: usize,
+    const B_LEN: usize,
+    const D_LEN: usize,
+> {
+    pub a: Matrix<A_LEN, A>,
+    pub b: Matrix<B_LEN, A, B>,
+    pub c: Matrix<B_LEN, B, A>,
+    pub d: Matrix<D_LEN, B>,
+}
+
+/// ELEM => (NODES + Voltage Sources)
 /// LEN => ELEM * ELEM
 pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub a: Matrix<LEN, ELEM>,
@@ -74,6 +88,11 @@ MnaState<NODES, ELEM, LEN> {
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.sample_rate = sample_rate;
         self.is_dirty = true;
+    }
+
+    #[inline(always)]
+    pub fn factorize(&mut self) {
+        self.lu.factorize(&self.a_linear);
     }
 
     // ================================================================
@@ -145,6 +164,27 @@ MnaState<NODES, ELEM, LEN> {
         if n_p != GND { self.a_linear[idx * ELEM + n_p] += 1.0 }
         if n_n != GND { self.a_linear[idx * ELEM + n_n] -= 1.0 }
         if n_o != GND { self.a_linear[n_o * ELEM + idx] += 1.0 }
+    }
+
+    #[inline(always)]
+    pub fn stamp_opamp_non_ideal(
+        &mut self, 
+        n_p: usize, 
+        n_n: usize, 
+        n_o: usize, 
+        v_idx: usize, 
+        gain: f64,
+        r_out: f64
+    ) {
+        let idx = NODES + v_idx;
+
+        if n_p != GND { self.a_linear[idx * ELEM + n_p] += 1.0; }
+        if n_n != GND { self.a_linear[idx * ELEM + n_n] -= 1.0; }
+        if n_o != GND {
+            self.a_linear[idx * ELEM + n_o] -= gain.recip(); 
+            self.a_linear[idx * ELEM + idx] -= r_out / gain;
+            self.a_linear[n_o * ELEM + idx] += 1.0;
+        }
     }
 
     // ================================================================
@@ -234,39 +274,6 @@ MnaState<NODES, ELEM, LEN> {
     }
 }
 
-// ================================================================
-// Solve linear
-// ================================================================
-
-impl<const NODES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, ELEM, LEN> {
-    #[inline(always)]
-    pub fn solve_linear<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
-        #[cfg(feature = "stats")] self.max_iter(1);
-
-        if self.is_dirty {
-            self.a_linear = mat!();
-            self.b_linear = VecF::ZERO;
-            circuit.stamp_linear(self);
-            self.is_dirty = false;
-        }
-
-        self.a = self.a_linear;
-        self.b = self.b_linear;
-
-        circuit.stamp_dynamic(self, input);
-
-        if !self.lu.factorize(&self.a) {
-            self.x = VecF::ZERO;
-            #[cfg(feature = "stats")] self.failed();
-            return;
-        }
-
-        self.x = self.lu.solve(&self.b);
-        #[cfg(feature = "stats")] self.converged();
-    }
-}
-
 const MAX_ITER: usize = 40;
 const JACOBIAN_REFRESH_INTERVAL: usize = 5;
 
@@ -315,7 +322,6 @@ MnaState<NODES, ELEM, LEN> {
             }
 
             let d = dot - b;
-            
             d * d
         })
         .sum()
@@ -367,7 +373,9 @@ MnaState<NODES, ELEM, LEN> {
             // Step 2
             // ================================================================
 
-            let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut delta_x)
+            let initial_error_sq = self.a.rows()
+                .zip(&self.b)
+                .zip(&mut delta_x)
                 .map(|((row, b), dx)| unsafe {
                     let mut acc0 = vdupq_n_f64(0.0);
                     let mut acc1 = vdupq_n_f64(0.0);
@@ -524,7 +532,6 @@ MnaState<NODES, ELEM, LEN> {
         .sum()
     }
 
-    /// non-linear adpative line search
     #[inline(always)]
     pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
         if self.is_dirty {
@@ -644,7 +651,9 @@ MnaState<NODES, ELEM, LEN> {
 #[cfg(feature = "stats")]
 pub struct Stats {
     pub max_iter: usize,
+    pub total_iter: usize,
     pub max_refactor: usize,
+    pub total_refactor: usize,
     pub converged: usize,
     pub diverged: usize,
     pub failed: usize,
@@ -654,7 +663,9 @@ pub struct Stats {
 impl Stats {
     const DEFAULT: Self = Self {
         max_iter: 0,
+        total_iter: 0,
         max_refactor: 0,
+        total_refactor: 0,
         converged: 0,
         diverged: 0,
         failed: 0,
@@ -667,7 +678,9 @@ MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
     pub fn reset_stats(&mut self) {
         self.stats.max_iter = 0;
+        self.stats.total_iter = 0;
         self.stats.max_refactor = 0;
+        self.stats.total_refactor = 0;
         self.stats.converged = 0;
         self.stats.diverged = 0;
         self.stats.failed = 0;
@@ -675,6 +688,7 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn max_iter(&mut self, iter: usize) {
+        self.stats.total_iter += 1;
         if iter > self.stats.max_iter {
             self.stats.max_iter = iter;
         }
@@ -682,6 +696,7 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn max_refactor(&mut self, count: usize) {
+        self.stats.total_refactor += count;
         if count > self.stats.max_refactor {
             self.stats.max_refactor = count
         }
@@ -708,11 +723,14 @@ MnaState<NODES, ELEM, LEN> {
         let diverged_pct = 100.0 * self.stats.diverged as f64 / num_samples;
         let failed_pct = 100.0 * self.stats.failed as f64 / num_samples;
         println!("--- Stats of {name} ---");
-        println!(" > max_iter     : {}x", self.stats.max_iter);
-        println!(" > max_refactor : {}x", self.stats.max_refactor);
-        println!(" > converged    : {} => {converged_pct:.2} %", self.stats.converged);
-        println!(" > diverged     : {} => {diverged_pct:.2} %", self.stats.diverged);
-        println!(" > failed       : {} => {failed_pct:.2} %", self.stats.failed);
+        println!(" > max_iter            : {}x", self.stats.max_iter);
+        println!(" > iter per sample     : {:.2}x", self.stats.total_iter as f64 / num_samples);
+        println!(" > max_refactor        : {}x", self.stats.max_refactor);
+        println!(" > refactor per sample : {:.2}x", self.stats.total_refactor as f64 / num_samples);
+        println!("   --------------------");
+        println!(" > converged           : {} => {converged_pct:.2} %", self.stats.converged);
+        println!(" > diverged            : {} => {diverged_pct:.2} %", self.stats.diverged);
+        println!(" > failed              : {} => {failed_pct:.2} %", self.stats.failed);
         println!();
     }
 }

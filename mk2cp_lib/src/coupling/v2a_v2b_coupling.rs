@@ -6,20 +6,21 @@ use mna::state::*;
 
 use crate::VC;
 
-const N030: usize = 0;
-const N031: usize = 1;
-const N032: usize = 2;
-const N033: usize = 3;
-const N034: usize = 4;
-const N035: usize = 5;
-const N036: usize = 6;
-const N037: usize = 7;
-const N038: usize = 8;
-const N039: usize = 9;
-const N040: usize = 10;
-const N041: usize = 11;
-const N042: usize = 12;
-const N043: usize = 13;
+const N033: usize = 0;
+const N034: usize = 1;
+const N035: usize = 2;
+const N036: usize = 3;
+const N040: usize = 4;
+const N041: usize = 5;
+const N042: usize = 6;
+const N043: usize = 7;
+
+const N030: usize = 8;
+const N031: usize = 9;
+const N032: usize = 10;
+const N037: usize = 11;
+const N038: usize = 12;
+const N039: usize = 13;
 
 const NODES: usize = 14;
 const VS: usize = 2;
