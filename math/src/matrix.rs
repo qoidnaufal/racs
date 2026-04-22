@@ -368,7 +368,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     #[cfg(target_feature = "neon")]
     pub fn decompose_generic(&mut self, src: &Matrix<LEN, ROW, COL>) -> bool {
         self.lu = *src;
-        self.perm.data = core::array::from_fn(|i| i);
+        self.perm = VecU::SEQUENTIAL;
         self.rank = 0;
 
         let n = ROW.min(COL);
@@ -737,7 +737,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
     pub fn factorize(&mut self, src: &Matrix<LEN, N>) -> bool {
-        self.lu.data.copy_from_slice(&src.data);
+        self.lu = *src;
         self.perm.data = core::array::from_fn(|i| i);
 
         for i in 0..N {

@@ -27,7 +27,6 @@ const NODE_21: usize = 20;
 const NODE_22: usize = 21;
 const NODE_23: usize = 22;
 
-// Voltage Sources Index
 const ID_V_IN : usize = 0; // Input Signal
 const ID_OP_A : usize = 1; // U1A Output Current
 const ID_OP_B : usize = 2; // U1B Output Current

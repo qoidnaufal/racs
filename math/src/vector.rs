@@ -15,6 +15,16 @@ macro_rules! impl_vec {
         impl<const N: usize> $name<N> {
             pub const ZERO: Self = Self { data: unsafe { core::mem::zeroed::<[$ty; N]>() } };
 
+            pub const SEQUENTIAL: Self = {
+                let mut data = unsafe { core::mem::zeroed::<[$ty; N]>() };
+                let mut i = 1;
+                while i < N {
+                    data[i] = i as $ty;
+                    i += 1;
+                }
+                Self { data }
+            };
+
             #[inline(always)]
             pub fn sequential() -> Self {
                 Self {
@@ -33,13 +43,21 @@ macro_rules! impl_vec {
             }
 
             #[inline(always)]
-            pub fn iter(&self) -> core::slice::Iter<'_, $ty> {
-                self.data[..N].iter()
+            pub fn iter(&self) -> Iter<'_, $ty, N> {
+                Iter {
+                    data: self.data.as_ptr(),
+                    count: 0,
+                    marker: core::marker::PhantomData,
+                }
             }
 
             #[inline(always)]
-            pub fn iter_mut(&mut self) -> core::slice::IterMut<'_, $ty> {
-                self.data[..N].iter_mut()
+            pub fn iter_mut(&mut self) -> IterMut<'_, $ty, N> {
+                IterMut {
+                    data: self.data.as_mut_ptr(),
+                    count: 0,
+                    marker: core::marker::PhantomData,
+                }
             }
 
             #[inline(always)]
@@ -155,9 +173,13 @@ macro_rules! impl_vec {
             }
         }
 
+        // =============================================================================
+        // IntoIterator
+        // =============================================================================
+
         impl<'a, const N: usize> IntoIterator for &'a $name<N> {
             type Item = &'a $ty;
-            type IntoIter = core::slice::Iter<'a, $ty>;
+            type IntoIter = Iter<'a, $ty, N>;
 
             #[inline(always)]
             fn into_iter(self) -> Self::IntoIter {
@@ -167,7 +189,7 @@ macro_rules! impl_vec {
 
         impl<'a, const N: usize> IntoIterator for &'a mut $name<N> {
             type Item = &'a mut $ty;
-            type IntoIter = core::slice::IterMut<'a, $ty>;
+            type IntoIter = IterMut<'a, $ty, N>;
 
             #[inline(always)]
             fn into_iter(self) -> Self::IntoIter {
@@ -191,7 +213,9 @@ macro_rules! impl_vec {
             }
         }
 
-        // --- Index operations ---
+        // =============================================================================
+        // Indexing
+        // =============================================================================
 
         impl<const N: usize> core::ops::Index<usize> for $name<N> {
             type Output = $ty;
@@ -209,7 +233,10 @@ macro_rules! impl_vec {
             }
         }
 
-        // --- Debug ---
+
+        // =============================================================================
+        // Debug
+        // =============================================================================
 
         impl<const N: usize> core::fmt::Debug for $name<N> {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -221,3 +248,91 @@ macro_rules! impl_vec {
 
 impl_vec!(VecF => f64 => 32);
 impl_vec!(VecU => usize => 32);
+
+// =============================================================================
+// Iter
+// =============================================================================
+
+pub struct Iter<'a, T, const N: usize> {
+    data: *const T,
+    count: usize,
+    marker: core::marker::PhantomData<&'a T>,
+}
+
+impl<'a, T, const N: usize> Iterator for Iter<'a, T, N> {
+    type Item = &'a T;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.count == N { return None }
+        unsafe {
+            let out = self.data.add(self.count);
+            self.count += 1;
+            Some(&*out)
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (N - self.count, Some(N - self.count))
+    }
+}
+
+impl<'a, T, const N: usize> ExactSizeIterator for Iter<'a, T, N> {
+    fn len(&self) -> usize {
+        N - self.count
+    }
+}
+
+impl<'a, T, const N: usize> DoubleEndedIterator for Iter<'a, T, N> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        if self.count == N { return None }
+        unsafe {
+            let idx = N - self.count;
+            self.count += 1;
+            Some(&*self.data.add(idx))
+        }
+    }
+}
+
+// =============================================================================
+// IterMut
+// =============================================================================
+
+pub struct IterMut<'a, T, const N: usize> {
+    data: *mut T,
+    count: usize,
+    marker: core::marker::PhantomData<&'a mut T>,
+}
+
+impl<'a, T, const N: usize> Iterator for IterMut<'a, T, N> {
+    type Item = &'a mut T;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.count == N { return None }
+        unsafe {
+            let out = self.data.add(self.count);
+            self.count += 1;
+            Some(&mut *out)
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (N - self.count, Some(N - self.count))
+    }
+}
+
+impl<'a, T, const N: usize> ExactSizeIterator for IterMut<'a, T, N> {
+    fn len(&self) -> usize {
+        N - self.count
+    }
+}
+
+impl<'a, T, const N: usize> DoubleEndedIterator for IterMut<'a, T, N> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        if self.count == N { return None }
+        unsafe {
+            let idx = N - self.count;
+            self.count += 1;
+            Some(&mut *self.data.add(idx))
+        }
+    }
+}

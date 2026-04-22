@@ -14,14 +14,6 @@ pub enum StampMode {
     B,
 }
 
-#[cfg(feature = "stats")]
-pub struct Stats {
-    pub max_iter: usize,
-    pub converged: usize,
-    pub diverged: usize,
-    pub failed: usize,
-}
-
 /// ELEM => (NODES + Voltage Sources + SWITCHES)
 /// LEN => ELEM * ELEM
 pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
@@ -60,12 +52,7 @@ MnaState<NODES, ELEM, LEN> {
         is_dirty: true,
 
         #[cfg(feature = "stats")]
-        stats: Stats {
-            max_iter: 0,
-            converged: 0,
-            diverged: 0,
-            failed: 0,
-        }
+        stats: Stats::DEFAULT,
     };
 
     pub const fn new(sample_rate: f64) -> Self {
@@ -80,12 +67,7 @@ MnaState<NODES, ELEM, LEN> {
             is_dirty: true,
 
             #[cfg(feature = "stats")]
-            stats: Stats {
-                max_iter: 0,
-                converged: 0,
-                diverged: 0,
-                failed: 0,
-            }
+            stats: Stats::DEFAULT,
         }
     }
 
@@ -352,6 +334,8 @@ MnaState<NODES, ELEM, LEN> {
         let mut next_x = self.x;
         let mut delta_x = vecf!();
 
+        #[cfg(feature = "stats")] let mut refactor_count = 0;
+
         for i in 0..MAX_ITER {
             #[cfg(feature = "stats")] self.max_iter(i + 1);
 
@@ -359,20 +343,23 @@ MnaState<NODES, ELEM, LEN> {
             // Step 1: adaptive Jacobian update
             // ================================================================
             
+            self.b = self.b_linear;
+            circuit.stamp_dynamic(self, input);
+
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
+                #[cfg(feature = "stats")] { refactor_count += 1 };
                 self.a = self.a_linear;
-                self.b = self.b_linear;
-                circuit.stamp_dynamic(self, input);
                 circuit.stamp_non_linear(&next_x, self, StampMode::AB);
                 if !self.lu.factorize(&self.a) {
                     self.x = VecF::ZERO;
-                    #[cfg(feature = "stats")] self.failed();
+                    #[cfg(feature = "stats")] {
+                        self.failed();
+                        self.max_refactor(refactor_count);
+                    };
                     return;
                 }
                 recompute_jacobian = false;
             } else {
-                self.b = self.b_linear;
-                circuit.stamp_dynamic(self, input);
                 circuit.stamp_non_linear(&next_x, self, StampMode::B);
             }
 
@@ -492,12 +479,18 @@ MnaState<NODES, ELEM, LEN> {
             self.x = next_x;
 
             if delta_norm_sq < x_norm_sq * REL_TOL_SQ || delta_norm_sq < ABS_TOL_SQ {
-                #[cfg(feature = "stats")] self.converged();
+                #[cfg(feature = "stats")] {
+                    self.converged();
+                    self.max_refactor(refactor_count);
+                }
                 return;
             }
         }
 
-        #[cfg(feature = "stats")] self.diverged();
+        #[cfg(feature = "stats")] {
+            self.diverged();
+            self.max_refactor(refactor_count);
+        }
     }
 }
 
@@ -543,7 +536,9 @@ MnaState<NODES, ELEM, LEN> {
 
         let mut recompute_jacobian = true;
         let mut next_x = self.x;
-        let mut residual = self.x;
+        let mut delta_x = vecf!();
+
+        #[cfg(feature = "stats")] let mut refactor_count = 0;
 
         for i in 0..MAX_ITER {
             #[cfg(feature = "stats")] self.max_iter(i + 1);
@@ -552,20 +547,23 @@ MnaState<NODES, ELEM, LEN> {
             // Step 1: adaptive Jacobian update
             // ================================================================
             
+            self.b = self.b_linear;
+            circuit.stamp_dynamic(self, input);
+
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
+                #[cfg(feature = "stats")] { refactor_count += 1 };
                 self.a = self.a_linear;
-                self.b = self.b_linear;
-                circuit.stamp_dynamic(self, input);
                 circuit.stamp_non_linear(&next_x, self, StampMode::AB);
                 if !self.lu.factorize(&self.a) {
                     self.x = VecF::ZERO;
-                    #[cfg(feature = "stats")] self.failed();
+                    #[cfg(feature = "stats")] {
+                        self.failed();
+                        self.max_refactor(refactor_count);
+                    };
                     return;
                 }
                 recompute_jacobian = false;
             } else {
-                self.b = self.b_linear;
-                circuit.stamp_dynamic(self, input);
                 circuit.stamp_non_linear(&next_x, self, StampMode::B);
             }
 
@@ -573,7 +571,7 @@ MnaState<NODES, ELEM, LEN> {
             // Step 2
             // ================================================================
 
-            let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut residual)
+            let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut delta_x)
                 .map(|((row, b), res)| {
                     let dot = row.iter().zip(&self.x)
                         .map(|(a, x)| a * x).sum::<f64>();
@@ -585,7 +583,7 @@ MnaState<NODES, ELEM, LEN> {
                 })
                 .sum::<f64>();
 
-            let delta_x = self.lu.solve(&residual);
+            self.lu.solve_in_place(&mut delta_x);
 
             // ================================================================
             // Step 3: Backtracking line search
@@ -624,12 +622,18 @@ MnaState<NODES, ELEM, LEN> {
             self.x = next_x;
 
             if delta_norm_sq < x_norm_sq * REL_TOL_SQ || delta_norm_sq < ABS_TOL_SQ {
-                #[cfg(feature = "stats")] self.converged();
+                #[cfg(feature = "stats")] {
+                    self.converged();
+                    self.max_refactor(refactor_count);
+                }
                 return;
             }
         }
 
-        #[cfg(feature = "stats")] self.diverged();
+        #[cfg(feature = "stats")] {
+            self.diverged();
+            self.max_refactor(refactor_count);
+        }
     }
 }
 
@@ -638,11 +642,32 @@ MnaState<NODES, ELEM, LEN> {
 // ================================================================
 
 #[cfg(feature = "stats")]
+pub struct Stats {
+    pub max_iter: usize,
+    pub max_refactor: usize,
+    pub converged: usize,
+    pub diverged: usize,
+    pub failed: usize,
+}
+
+#[cfg(feature = "stats")]
+impl Stats {
+    const DEFAULT: Self = Self {
+        max_iter: 0,
+        max_refactor: 0,
+        converged: 0,
+        diverged: 0,
+        failed: 0,
+    };
+}
+
+#[cfg(feature = "stats")]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
     pub fn reset_stats(&mut self) {
         self.stats.max_iter = 0;
+        self.stats.max_refactor = 0;
         self.stats.converged = 0;
         self.stats.diverged = 0;
         self.stats.failed = 0;
@@ -652,6 +677,13 @@ MnaState<NODES, ELEM, LEN> {
     pub fn max_iter(&mut self, iter: usize) {
         if iter > self.stats.max_iter {
             self.stats.max_iter = iter;
+        }
+    }
+
+    #[inline(always)]
+    pub fn max_refactor(&mut self, count: usize) {
+        if count > self.stats.max_refactor {
+            self.stats.max_refactor = count
         }
     }
 
@@ -676,10 +708,11 @@ MnaState<NODES, ELEM, LEN> {
         let diverged_pct = 100.0 * self.stats.diverged as f64 / num_samples;
         let failed_pct = 100.0 * self.stats.failed as f64 / num_samples;
         println!("--- Stats of {name} ---");
-        println!(" > max_iter  : {}x", self.stats.max_iter);
-        println!(" > converged : {} => {converged_pct:.2} %", self.stats.converged);
-        println!(" > diverged  : {} => {diverged_pct:.2} %", self.stats.diverged);
-        println!(" > failed    : {} => {failed_pct:.2} %", self.stats.failed);
+        println!(" > max_iter     : {}x", self.stats.max_iter);
+        println!(" > max_refactor : {}x", self.stats.max_refactor);
+        println!(" > converged    : {} => {converged_pct:.2} %", self.stats.converged);
+        println!(" > diverged     : {} => {diverged_pct:.2} %", self.stats.diverged);
+        println!(" > failed       : {} => {failed_pct:.2} %", self.stats.failed);
         println!();
     }
 }

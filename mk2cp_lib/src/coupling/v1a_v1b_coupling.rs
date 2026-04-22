@@ -202,14 +202,14 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE);
 
-        mna.stamp_capacitor_z_state(N002, GND, self.cap_z_state[0]);   // self.c2;
+        mna.stamp_capacitor_z_state(N002, GND,  self.cap_z_state[0]);  // self.c2;
         mna.stamp_capacitor_z_state(N002, N003, self.cap_z_state[1]);  // self.c3;
         mna.stamp_capacitor_z_state(N004, N009, self.cap_z_state[2]);  // self.c4;
         mna.stamp_capacitor_z_state(N004, N008, self.cap_z_state[3]);  // self.c5;
         mna.stamp_capacitor_z_state(N001, N006, self.cap_z_state[4]);  // self.c6;
         mna.stamp_capacitor_z_state(N001, N005, self.cap_z_state[5]);  // self.c7;
         mna.stamp_capacitor_z_state(N012, N013, self.cap_z_state[6]);  // self.c_bright;
-        mna.stamp_capacitor_z_state(N015, GND, self.cap_z_state[7]);   // self.c9;
+        mna.stamp_capacitor_z_state(N015, GND,  self.cap_z_state[7]);  // self.c9;
 
         mna.stamp_capacitor_z_state(N000, N002, self.cap_z_state[8]);  // Triode::CGK;
         mna.stamp_capacitor_z_state(N001, N000, self.cap_z_state[9]);  // Triode::CAG;
@@ -322,18 +322,5 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.update_capacitor_z_state(mna.x[N014], mna.x[N015], CAK, &mut self.cap_z_state[13]);
 
         mna.x[N014]
-    }
-}
-
-#[cfg(test)]
-mod stage1 {
-    use super::*;
-    // use mna::block::*;
-
-    #[test]
-    fn check_matrix() {
-        let mut s1 = Stage1::new();
-        let _ = s1.process(0.0);
-        println!("{:?}", s1.mna.a_linear);
     }
 }

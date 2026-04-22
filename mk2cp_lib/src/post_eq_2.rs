@@ -1,10 +1,8 @@
 use components::transistor::*;
-use math::create_vec;
 use math::vector::VecF;
 use math::vecf;
-use mna::block::*;
+use mna::circuit::*;
 use mna::state::*;
-use mna::tonestack;
 
 const N043: usize = 0;
 const N044: usize = 1;
@@ -33,14 +31,14 @@ const N066: usize = 23;
 const N067: usize = 24;
 const N068: usize = 25;
 
-const NS:  usize = 26;
-const VS:  usize = 2;
-const M:   usize = NS + VS;
-const LEN: usize = M * M;
+const NODES: usize = 26;
+const VS: usize = 2;
+const ELEM: usize = NODES + VS;
+const LEN: usize = ELEM * ELEM;
 
-create_vec!(CapZState => [f64; 10]);
-create_vec!(IndZState => [f64; 5]);
-tonestack!(PostEq, EqCircuit, NS, VS);
+math::create_vec!(CapZState => [f64; 10]);
+math::create_vec!(IndZState => [f64; 5]);
+mna::tonestack!(PostEq, EqCircuit, NODES, VS);
 
 pub struct EqCircuit {
     pub r228: f64,
@@ -77,17 +75,19 @@ pub struct EqCircuit {
     pub cap_z_state: CapZState,
     pub ind_i_state: IndZState,
 
+    pub active: bool,
+
     pub q1: Transistor,
     pub q2: Transistor,
     pub q3: Transistor,
     pub q4: Transistor,
 }
 
-const POT: f64 = 50e3;
+const R_POT: f64 = 50e3;
 
 #[inline(always)]
 fn pot_split(val: f64) -> (f64, f64) {
-    ((POT * (1.0 - val)).max(1e-3), (POT * val).max(1e-3))
+    ((R_POT * (1.0 - val)).max(1e-3), (R_POT * val).max(1e-3))
 }
 
 impl EqCircuit {
@@ -107,7 +107,7 @@ impl EqCircuit {
     }
 }
 
-impl Circuit<NS, VS, M, LEN> for EqCircuit {
+impl Circuit<NODES, ELEM, LEN> for EqCircuit {
     const INIT: Self = Self {
         r228: 22e3,   r229: 22.1e3,
         r235: 3.32e3, r236: 3.32e3,
@@ -119,14 +119,16 @@ impl Circuit<NS, VS, M, LEN> for EqCircuit {
         c41: 10e-12, c42: 10e-12,
         c411: 0.1e-6,
 
-        rtop_80:   POT*0.5, rbot_80:   POT*0.5, r55: 470.0, l55: 1.0,   c55: 3.3e-6,
-        rtop_240:  POT*0.5, rbot_240:  POT*0.5, r56: 470.0, l56: 0.39,  c56: 0.47e-6,
-        rtop_750:  POT*0.5, rbot_750:  POT*0.5, r57: 470.0, l57: 0.22,  c57: 0.22e-6,
-        rtop_2200: POT*0.5, rbot_2200: POT*0.5, r58: 1e3,   l58: 0.068, c58: 0.15e-6,
-        rtop_6600: POT*0.5, rbot_6600: POT*0.5, r59: 1e3,   l59: 0.033, c59: 0.033e-6,
+        rtop_80:   R_POT*0.5, rbot_80:   R_POT*0.5, r55: 470.0, l55: 1.0,   c55: 3.3e-6,
+        rtop_240:  R_POT*0.5, rbot_240:  R_POT*0.5, r56: 470.0, l56: 0.39,  c56: 0.47e-6,
+        rtop_750:  R_POT*0.5, rbot_750:  R_POT*0.5, r57: 470.0, l57: 0.22,  c57: 0.22e-6,
+        rtop_2200: R_POT*0.5, rbot_2200: R_POT*0.5, r58: 1e3,   l58: 0.068, c58: 0.15e-6,
+        rtop_6600: R_POT*0.5, rbot_6600: R_POT*0.5, r59: 1e3,   l59: 0.033, c59: 0.033e-6,
 
         cap_z_state: vecf!(),
         ind_i_state: vecf!(),
+
+        active: true,
 
         q1: Transistor::PNP,
         q2: Transistor::PNP,
@@ -135,9 +137,11 @@ impl Circuit<NS, VS, M, LEN> for EqCircuit {
     };
 
     #[inline(always)]
-    fn stamp_linear(&self, mna: &mut MnaState<NS, VS, M, LEN>) {
+    fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a(N043, GND, 0);
         mna.stamp_voltage_source_a(N050, GND, 1);
+
+        mna.stamp_switch(N068, GND, self.active);
 
         mna.stamp_resistor(N050, N051, self.r228);
         mna.stamp_resistor(N051, N044, self.r263);
@@ -188,7 +192,7 @@ impl Circuit<NS, VS, M, LEN> for EqCircuit {
     }
 
     #[inline(always)]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) {
+    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, 24.0);
 
@@ -213,8 +217,8 @@ impl Circuit<NS, VS, M, LEN> for EqCircuit {
     #[inline(always)]
     fn stamp_non_linear(
         &self,
-        x:    &VecF<M>,
-        mna:  &mut MnaState<NS, VS, M, LEN>,
+        x:    &VecF<ELEM>,
+        mna:  &mut MnaState<NODES, ELEM, LEN>,
         mode: StampMode,
     ) {
         {
@@ -268,7 +272,7 @@ impl Circuit<NS, VS, M, LEN> for EqCircuit {
     }
 
     #[inline(always)]
-    fn process(&mut self, mna: &mut MnaState<NS, VS, M, LEN>, v_in: f64) -> f64 {
+    fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in);
 
         mna.update_capacitor_z_state(mna.x[N043], mna.x[N044], self.c51,  &mut self.cap_z_state[0]);
