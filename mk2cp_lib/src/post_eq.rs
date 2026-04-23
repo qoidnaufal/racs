@@ -282,7 +282,7 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_voltage_source_b(0, v_in);
 
         // --- stamp the dynamic history Current of the capacitors ---
-        mna.stamp_capacitor_z_state(NO42,  N044, self.cap_z_state[0]); // C41
+        mna.stamp_capacitor_z_state(NO42, N044, self.cap_z_state[0]); // C41
         mna.stamp_capacitor_z_state(N049, N050, self.cap_z_state[1]); // C42
 
         mna.stamp_capacitor_z_state(N053, N047, self.cap_z_state[2]); // C50
@@ -314,8 +314,11 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
 
                 mna.stamp_current_source(node, GND, overshoot * g_clamp);
 
-                if matches!(mode, StampMode::AB) {
-                    mna.stamp_conductance(node, GND, g_clamp);
+                match mode {
+                    StampMode::AB(update_lu) => {
+                        mna.stamp_conductance(node, GND, g_clamp, update_lu);
+                    },
+                    _ => {}
                 }
             }
         }
@@ -346,9 +349,9 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
-        mna.solve(self, v_in);
+        mna.solve(self, v_in, N065);
 
-        mna.update_capacitor_z_state(mna.x[NO42],  mna.x[N044], self.c41, &mut self.cap_z_state[0]);
+        mna.update_capacitor_z_state(mna.x[NO42], mna.x[N044], self.c41, &mut self.cap_z_state[0]);
         mna.update_capacitor_z_state(mna.x[N049], mna.x[N050], self.c42, &mut self.cap_z_state[1]);
 
         mna.update_capacitor_z_state(mna.x[N053], mna.x[N047], self.c50, &mut self.cap_z_state[2]);

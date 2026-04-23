@@ -43,8 +43,8 @@ impl Plugin for Mk2cp {
 
 impl DefaultPluginFactory for Mk2cp {
     fn get_descriptor() -> PluginDescriptor {
-        PluginDescriptor::new("com.amico.mk2cp", "mk2cp")
-            .with_vendor("amico")
+        PluginDescriptor::new("com.noval.mk2cp", "mk2cp")
+            .with_vendor("noval")
             .with_features([AUDIO_EFFECT, STEREO, MONO])
     }
 

@@ -11,21 +11,8 @@ pub const GND: usize = usize::MAX;
 
 #[derive(Clone, Copy)]
 pub enum StampMode {
-    AB,
+    AB(bool),
     B,
-}
-
-pub struct State<
-    const A: usize,
-    const B: usize,
-    const A_LEN: usize,
-    const B_LEN: usize,
-    const D_LEN: usize,
-> {
-    pub a: Matrix<A_LEN, A>,
-    pub b: Matrix<B_LEN, A, B>,
-    pub c: Matrix<B_LEN, B, A>,
-    pub d: Matrix<D_LEN, B>,
 }
 
 /// ELEM => (NODES + Voltage Sources)
@@ -38,6 +25,8 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub a_linear: Matrix<LEN, ELEM>,
     pub b_linear: VecF<ELEM>,
     pub lu: LUMatrix<LEN, ELEM>,
+    pub lu_linear: LUMatrix<LEN, ELEM>,
+    // pub non_linear: Matrix<>,
     pub sample_rate: f64,
     pub is_dirty: bool,
 
@@ -62,6 +51,8 @@ MnaState<NODES, ELEM, LEN> {
         a_linear: mat!(),
         b_linear: vecf!(),
         lu: LUMatrix::INIT,
+        lu_linear: LUMatrix::INIT,
+        // non_linear: vecf!(),
         sample_rate: 48e3,
         is_dirty: true,
 
@@ -77,6 +68,8 @@ MnaState<NODES, ELEM, LEN> {
             a_linear: mat!(),
             b_linear: vecf!(),
             lu: LUMatrix::INIT,
+            lu_linear: LUMatrix::INIT,
+            // non_linear: vecf!(),
             sample_rate: sample_rate,
             is_dirty: true,
 
@@ -88,11 +81,6 @@ MnaState<NODES, ELEM, LEN> {
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.sample_rate = sample_rate;
         self.is_dirty = true;
-    }
-
-    #[inline(always)]
-    pub fn factorize(&mut self) {
-        self.lu.factorize(&self.a_linear);
     }
 
     // ================================================================
@@ -198,21 +186,37 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_conductance(&mut self, n1: usize, n2: usize, g: f64) {
+    pub fn stamp_conductance(&mut self, n1: usize, n2: usize, g: f64, update_lu: bool) {
         if n1 != GND { self.a[n1 * ELEM + n1] += g }
         if n2 != GND { self.a[n2 * ELEM + n2] += g }
         if n1 != GND && n2 != GND {
             self.a[n1 * ELEM + n2] -= g;
             self.a[n2 * ELEM + n1] -= g;
         }
+
+        if !update_lu { return }
+
+        if n1 != GND { self.lu.lu[n1 * ELEM + n1] += g }
+        if n2 != GND { self.lu.lu[n2 * ELEM + n2] += g }
+        if n1 != GND && n2 != GND {
+            self.lu.lu[n1 * ELEM + n2] -= g;
+            self.lu.lu[n2 * ELEM + n1] -= g;
+        }
     }
 
     #[inline(always)]
-    pub fn stamp_transconductance(&mut self, np: usize, ng: usize, nk: usize, g_m: f64) {
+    pub fn stamp_transconductance(&mut self, np: usize, ng: usize, nk: usize, g_m: f64, update_lu: bool) {
         self.a[np * ELEM + ng] += g_m;
         self.a[np * ELEM + nk] -= g_m;
         self.a[nk * ELEM + ng] -= g_m;
         self.a[nk * ELEM + nk] += g_m;
+
+        if !update_lu { return }
+
+        self.lu.lu[np * ELEM + ng] += g_m;
+        self.lu.lu[np * ELEM + nk] -= g_m;
+        self.lu.lu[nk * ELEM + ng] -= g_m;
+        self.lu.lu[nk * ELEM + nk] += g_m;
     }
 
     // ================================================================
@@ -297,7 +301,7 @@ MnaState<NODES, ELEM, LEN> {
         self.a = self.a_linear;
         self.b = self.b_linear;
         circuit.stamp_dynamic(self, v_in);
-        circuit.stamp_non_linear(x_guess, self, StampMode::AB);
+        circuit.stamp_non_linear(x_guess, self, StampMode::AB(false));
 
         self.a.rows().zip(&self.b).map(|(row, b)| unsafe {
             let mut acc0 = vdupq_n_f64(0.0);
@@ -328,11 +332,28 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
+    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
+        let row_start = linear_end * ELEM;
+
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
             circuit.stamp_linear(self);
+
+            // --- new ---
+            if !self.lu_linear.factorize_partial(&self.a_linear, linear_end) {
+                self.x = VecF::ZERO;
+                #[cfg(feature = "stats")] self.failed();
+                return;
+            }
+
+            unsafe {
+                self.lu.lu.data.get_unchecked_mut(..row_start)
+                    .copy_from_slice(self.lu_linear.lu.data.get_unchecked(..row_start));
+                self.lu.perm.data.get_unchecked_mut(..linear_end)
+                    .copy_from_slice(self.lu_linear.perm.data.get_unchecked(..linear_end));
+            }
+
             self.is_dirty = false;
         }
 
@@ -354,9 +375,18 @@ MnaState<NODES, ELEM, LEN> {
 
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 #[cfg(feature = "stats")] { refactor_count += 1 };
+                // --- new --- 
+                unsafe {
+                    self.lu.lu.data.get_unchecked_mut(row_start..)
+                        .copy_from_slice(self.lu_linear.lu.data.get_unchecked(row_start..));
+                    self.lu.perm.data.get_unchecked_mut(linear_end..)
+                        .copy_from_slice(self.lu_linear.perm.data.get_unchecked(linear_end..));
+                }
+
                 self.a = self.a_linear;
-                circuit.stamp_non_linear(&next_x, self, StampMode::AB);
-                if !self.lu.factorize(&self.a) {
+                circuit.stamp_non_linear(&next_x, self, StampMode::AB(true));
+
+                if !self.lu.factorize_remaining(linear_end) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] {
                         self.failed();
@@ -519,14 +549,12 @@ MnaState<NODES, ELEM, LEN> {
         self.a = self.a_linear;
         self.b = self.b_linear;
         circuit.stamp_dynamic(self, v_in);
-        circuit.stamp_non_linear(x_guess, self, StampMode::AB);
+        circuit.stamp_non_linear(x_guess, self, StampMode::AB(false));
 
         self.a.rows().zip(&self.b).map(|(row, b)| {
             let dot = row.iter().zip(x_guess)
                 .map(|(a, x)| a * x).sum::<f64>();
-
             let d = dot - b;
-            
             d * d
         })
         .sum()
@@ -534,10 +562,27 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
+        let row_start = linear_end * ELEM;
+
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
             circuit.stamp_linear(self);
+
+            // --- new ---
+            if !self.lu_linear.factorize_partial(&self.a_linear, linear_end) {
+                self.x = VecF::ZERO;
+                #[cfg(feature = "stats")] self.failed();
+                return;
+            }
+
+            unsafe {
+                self.lu.lu.data.get_unchecked_mut(..row_start)
+                    .copy_from_slice(self.lu_linear.lu.data.get_unchecked(..row_start));
+                self.lu.perm.data.get_unchecked_mut(..linear_end)
+                    .copy_from_slice(self.lu_linear.perm.data.get_unchecked(..linear_end));
+            }
+
             self.is_dirty = false;
         }
 
@@ -559,9 +604,21 @@ MnaState<NODES, ELEM, LEN> {
 
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 #[cfg(feature = "stats")] { refactor_count += 1 };
+                // --- new ---
+                // self.lu.lu = self.lu_linear.lu;
+                // self.lu.perm = self.lu_linear.perm;
+                unsafe {
+                    self.lu.lu.data.get_unchecked_mut(row_start..)
+                        .copy_from_slice(self.lu_linear.lu.data.get_unchecked(row_start..));
+                    self.lu.perm.data.get_unchecked_mut(linear_end..)
+                        .copy_from_slice(self.lu_linear.perm.data.get_unchecked(linear_end..));
+                }
+
                 self.a = self.a_linear;
-                circuit.stamp_non_linear(&next_x, self, StampMode::AB);
-                if !self.lu.factorize(&self.a) {
+                circuit.stamp_non_linear(&next_x, self, StampMode::AB(true));
+
+                // if !self.lu.factorize(&self.a) {
+                if !self.lu.factorize_remaining(linear_end) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] {
                         self.failed();

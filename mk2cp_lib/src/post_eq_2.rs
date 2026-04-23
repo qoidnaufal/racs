@@ -235,17 +235,20 @@ impl Circuit<NODES, ELEM, LEN> for EqCircuit {
             mna.stamp_current_source(nc, ne, ts.i_c - ts.gm * vbe - ts.go * vce);
             mna.stamp_current_source(nb, ne, ts.i_b - ts.gpi * vbe);
         
-            if matches!(mode, StampMode::AB) {
-                mna.stamp_conductance(nc, ne, ts.go);
-                mna.stamp_conductance(nb, ne, ts.gpi);
-                mna.stamp_transconductance(nc, nb, ne, ts.gm);
+            match mode {
+                StampMode::AB(update_lu) => {
+                    mna.stamp_conductance(nc, ne, ts.go, update_lu);
+                    mna.stamp_conductance(nb, ne, ts.gpi, update_lu);
+                    mna.stamp_transconductance(nc, nb, ne, ts.gm, update_lu);
+                },
+                _ => {}
             }
         }
     }
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
-        mna.solve(self, v_in);
+        mna.solve(self, v_in, N043);
 
         mna.update_capacitor_z_state(mna.x[N043], mna.x[N044], self.c51,  &mut self.cap_z_state[0]);
         mna.update_capacitor_z_state(mna.x[N051], 0.0,         self.c412, &mut self.cap_z_state[1]);

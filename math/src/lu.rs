@@ -7,6 +7,7 @@ use crate::vector::{VecF, VecU};
 // =============================================================================
 
 pub struct LUMatrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
+    /// a row major ROW x COL matrix stored in flat array of LEN (ROW * COL) elements
     pub lu: Matrix<LEN, ROW, COL>,
     pub perm: VecU<ROW>,
     pub rank: usize,
@@ -15,7 +16,7 @@ pub struct LUMatrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> 
 impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, COL> {
     pub const INIT: Self = Self {
         lu: Matrix::ZERO,
-        perm: VecU::ZERO,
+        perm: VecU::SEQUENTIAL,
         rank: 0,
     };
 
@@ -290,6 +291,147 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
+    pub fn factorize_partial(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
+        self.lu = *src;
+        self.perm = VecU::SEQUENTIAL;
+
+        for i in 0..stop {
+            let i_offset = i * N;
+
+            let mut max_val = self.lu[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..stop {
+                let v = self.lu[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false }
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            let pivot = self.lu[i_offset + i].recip();
+
+            for j in i + 1..N {
+                let (left, right) = self.lu.split_at_mut(j * N);
+                let lower = &mut right[..N];
+                let upper = &left[i_offset..i_offset + N];
+        
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
+
+                let factor_v = unsafe { vdupq_n_f64(-factor) };
+                let rlo = &mut lower[i + 1..N];
+                let rup = &upper[i + 1..N];
+
+                let len = rlo.len();
+                let mut k = 0;
+
+                while k + 4 <= len {
+                    unsafe {
+                        let rlo_p = rlo.as_mut_ptr().add(k);
+                        let rup_p = rup.as_ptr().add(k);
+                        let rlo_v = vld1q_f64_x2(rlo_p);
+                        let rup_v = vld1q_f64_x2(rup_p);
+                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                            vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
+                            vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
+                        ));
+                    }
+
+                    k += 4;
+                }
+
+                while k < len {
+                    rlo[k] -= factor * rup[k];
+                    k += 1;
+                }
+            }
+        }
+
+        true
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    pub fn factorize_remaining(&mut self, start: usize) -> bool {
+        for i in start..N {
+            let i_offset = i * N;
+
+            let mut max_val = self.lu[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..N {
+                let v = self.lu[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false; }
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            let pivot = self.lu[i_offset + i].recip();
+
+            for j in i + 1..N {
+                let (left, right) = self.lu.split_at_mut(j * N);
+                let lower = &mut right[..N];
+                let upper = &left[i_offset..i_offset + N];
+        
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
+
+                let factor_v = unsafe { vdupq_n_f64(-factor) };
+                let rlo = &mut lower[i + 1..N];
+                let rup = &upper[i + 1..N];
+
+                let len = rlo.len();
+                let mut k = 0;
+
+                while k + 4 <= len {
+                    unsafe {
+                        let rlo_p = rlo.as_mut_ptr().add(k);
+                        let rup_p = rup.as_ptr().add(k);
+                        let rlo_v = vld1q_f64_x2(rlo_p);
+                        let rup_v = vld1q_f64_x2(rup_p);
+                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                            vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
+                            vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
+                        ));
+                    }
+
+                    k += 4;
+                }
+
+                while k < len {
+                    rlo[k] -= factor * rup[k];
+                    k += 1;
+                }
+            }
+        }
+
+        true
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
     pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
 
@@ -461,18 +603,19 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
+    #[cfg(not(target_feature = "neon"))]
     pub fn factorize_partial(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
         self.lu = *src;
-        let lu = unsafe { self.lu.data.get_unchecked_mut(..stop * N) };
+        self.perm = VecU::SEQUENTIAL;
 
         for i in 0..stop {
             let i_offset = i * N;
 
-            let mut max_val = unsafe { lu.get_unchecked(i_offset + i).abs() };
+            let mut max_val = self.lu[i_offset + i].abs();
             let mut max_row = i;
 
             for j in i + 1..stop {
-                let v = unsafe { lu.get_unchecked(j * N + i).abs() };
+                let v = self.lu[j * N + i].abs();
                 if v > max_val {
                     max_val = v;
                     max_row = j;
@@ -483,20 +626,18 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             if max_row != i {
                 let row_max_start = max_row * N;
-                let row_i = unsafe { lu.get_unchecked_mut(i_offset..i_offset + N).as_mut_ptr() };
-                let row_m = unsafe { lu.get_unchecked_mut(row_max_start..row_max_start + N).as_mut_ptr() };
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
 
-            let pivot = unsafe { lu.get_unchecked(i_offset + i).recip() };
+            let pivot = self.lu[i_offset + i].recip();
             for j in i + 1..N {
-                let factor = unsafe { lu.get_unchecked(j * N + i) * pivot };
-                unsafe { *lu.get_unchecked_mut(j * N + i) = factor }
+                let factor = self.lu[j * N + i] * pivot;
+                self.lu[j * N + i] = factor;
                 for k in i + 1..N {
-                    unsafe {
-                        *lu.get_unchecked_mut(j * N + k) -= factor * *lu.get_unchecked(i * N + k);
-                    }
+                    self.lu[j * N + k] -= factor * self.lu[i * N + k];
                 }
             }
         }
@@ -505,41 +646,38 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
+    #[cfg(not(target_feature = "neon"))]
     pub fn factorize_remaining(&mut self, start: usize) -> bool {
-        let lu = unsafe { self.lu.data.get_unchecked_mut(start * N..LEN) };
-
         for i in start..N {
             let i_offset = i * N;
 
-            let mut max_val = unsafe { lu.get_unchecked(i_offset + i).abs() };
+            let mut max_val = self.lu[i_offset + i].abs();
             let mut max_row = i;
 
             for j in i + 1..N {
-                let v = unsafe { lu.get_unchecked(j * N + i).abs() };
+                let v = self.lu[j * N + i].abs();
                 if v > max_val {
                     max_val = v;
                     max_row = j;
                 }
             }
 
-            if max_val < 1e-12 { return false }
+            if max_val < 1e-12 { return false; }
 
             if max_row != i {
                 let row_max_start = max_row * N;
-                let row_i = unsafe { lu.get_unchecked_mut(i_offset..i_offset + N).as_mut_ptr() };
-                let row_m = unsafe { lu.get_unchecked_mut(row_max_start..row_max_start + N).as_mut_ptr() };
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
 
-            let pivot = unsafe { lu.get_unchecked(i_offset + i).recip() };
+            let pivot = self.lu[i_offset + i].recip();
             for j in i + 1..N {
-                let factor = unsafe { lu.get_unchecked(j * N + i) * pivot };
-                unsafe { *lu.get_unchecked_mut(j * N + i) = factor }
+                let factor = self.lu[j * N + i] * pivot;
+                self.lu[j * N + i] = factor;
                 for k in i + 1..N {
-                    unsafe {
-                        *lu.get_unchecked_mut(j * N + k) -= factor * *lu.get_unchecked(i * N + k);
-                    }
+                    self.lu[j * N + k] -= factor * self.lu[i * N + k];
                 }
             }
         }

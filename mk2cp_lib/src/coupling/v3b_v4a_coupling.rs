@@ -294,14 +294,17 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         mna.stamp_current_source(N024, N025, i_p4a_lin);
         mna.stamp_current_source(N023, N025, i_g4a_lin);
 
-        if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(N020, N021, g_plate[0]);
-            mna.stamp_conductance(N019, N021, g_grid[0]);
-            mna.stamp_transconductance(N020, N019, N021, g_m[0]);
+        match mode {
+            StampMode::AB(update_lu) => {
+                mna.stamp_conductance(N020, N021, g_plate[0], update_lu);
+                mna.stamp_conductance(N019, N021, g_grid[0], update_lu);
+                mna.stamp_transconductance(N020, N019, N021, g_m[0], update_lu);
 
-            mna.stamp_conductance(N024, N025, g_plate[1]);
-            mna.stamp_conductance(N023, N025, g_grid[1]);
-            mna.stamp_transconductance(N024, N023, N025, g_m[1]);
+                mna.stamp_conductance(N024, N025, g_plate[1], update_lu);
+                mna.stamp_conductance(N023, N025, g_grid[1], update_lu);
+                mna.stamp_transconductance(N024, N023, N025, g_m[1], update_lu);
+            },
+            _ => {}
         }
     }
 
@@ -329,21 +332,24 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         mna.stamp_current_source(N024, N025, i_p4a_lin);
         mna.stamp_current_source(N023, N025, i_g4a_lin);
 
-        if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(N020, N021, ts.g_plate);
-            mna.stamp_conductance(N019, N021, ts.g_grid);
-            mna.stamp_transconductance(N020, N019, N021, ts.g_m);
+        match mode {
+            StampMode::AB(update_lu) => {
+                mna.stamp_conductance(N020, N021, ts.g_plate, update_lu);
+                mna.stamp_conductance(N019, N021, ts.g_grid, update_lu);
+                mna.stamp_transconductance(N020, N019, N021, ts.g_m, update_lu);
 
-            mna.stamp_conductance(N024, N025, ts_4a.g_plate);
-            mna.stamp_conductance(N023, N025, ts_4a.g_grid);
-            mna.stamp_transconductance(N024, N023, N025, ts_4a.g_m);
+                mna.stamp_conductance(N024, N025, ts_4a.g_plate, update_lu);
+                mna.stamp_conductance(N023, N025, ts_4a.g_grid, update_lu);
+                mna.stamp_transconductance(N024, N023, N025, ts_4a.g_m, update_lu);
+            },
+            _ => {}
         }
     }
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
-        mna.solve(self, v_in);
+        mna.solve(self, v_in, N030);
 
         // ================================================================
         // Rhythm path

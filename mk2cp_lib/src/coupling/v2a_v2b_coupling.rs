@@ -199,14 +199,17 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_current_source(N038, N039, i_p2b_lin);
         mna.stamp_current_source(N037, N039, i_g2b_lin);
 
-        if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(N031, N032, g_plate[0]);
-            mna.stamp_conductance(N030, N032, g_grid[0]);
-            mna.stamp_transconductance(N031, N030, N032, g_m[0]);
+        match mode {
+            StampMode::AB(update_lu) => {
+                mna.stamp_conductance(N031, N032, g_plate[0], update_lu);
+                mna.stamp_conductance(N030, N032, g_grid[0], update_lu);
+                mna.stamp_transconductance(N031, N030, N032, g_m[0], update_lu);
 
-            mna.stamp_conductance(N038, N039, g_plate[1]);
-            mna.stamp_conductance(N037, N039, g_grid[1]);
-            mna.stamp_transconductance(N038, N037, N039, g_m[1]);
+                mna.stamp_conductance(N038, N039, g_plate[1], update_lu);
+                mna.stamp_conductance(N037, N039, g_grid[1], update_lu);
+                mna.stamp_transconductance(N038, N037, N039, g_m[1], update_lu);
+            },
+            _ => {}
         }
     }
 
@@ -234,20 +237,23 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_current_source(N038, N039, i_p2b_lin);
         mna.stamp_current_source(N037, N039, i_g2b_lin);
 
-        if matches!(mode, StampMode::AB) {
-            mna.stamp_conductance(N031, N032, s2a.g_plate);
-            mna.stamp_conductance(N030, N032, s2a.g_grid);
-            mna.stamp_transconductance(N031, N030, N032, s2a.g_m);
+        match mode {
+            StampMode::AB(update_lu) => {
+                mna.stamp_conductance(N031, N032, s2a.g_plate, update_lu);
+                mna.stamp_conductance(N030, N032, s2a.g_grid, update_lu);
+                mna.stamp_transconductance(N031, N030, N032, s2a.g_m, update_lu);
 
-            mna.stamp_conductance(N038, N039, s2b.g_plate);
-            mna.stamp_conductance(N037, N039, s2b.g_grid);
-            mna.stamp_transconductance(N039, N038, N037, s2b.g_m);
+                mna.stamp_conductance(N038, N039, s2b.g_plate, update_lu);
+                mna.stamp_conductance(N037, N039, s2b.g_grid, update_lu);
+                mna.stamp_transconductance(N038, N037, N039, s2b.g_m, update_lu);
+            },
+            _ => {}
         }
     }
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
-        mna.solve(self, v_in);
+        mna.solve(self, v_in, N043);
 
         mna.update_capacitor_z_state(mna.x[N031], mna.x[N033], self.c26, &mut self.cap_z_state[0]);
         mna.update_capacitor_z_state(mna.x[N039], mna.x[N040], self.c31, &mut self.cap_z_state[1]);

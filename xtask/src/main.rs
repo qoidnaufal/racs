@@ -1,7 +1,3 @@
-// fn main() -> nih_plug_xtask::Result<()> {
-//     nih_plug_xtask::main()
-// }
-
 use std::env;
 use std::path::Path;
 use std::process::Command;
@@ -15,7 +11,7 @@ struct Plugin {
 
 const PLUGIN: Plugin = Plugin {
     project_name: "mk2cp",
-    id: "com.amico.mk2cp",
+    id: "com.noval.mk2cp",
     display_name: "mk2cp",
 };
 
