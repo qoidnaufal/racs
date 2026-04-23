@@ -24,6 +24,28 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     pub fn is_full_rank(&self) -> bool {
         self.rank == ROW.min(COL)
     }
+
+    #[inline(always)]
+    pub fn update_start(&mut self, other: &Self, end: usize) {
+        let row_end = end * COL;
+        unsafe {
+            self.lu.data.get_unchecked_mut(..row_end)
+                .copy_from_slice(other.lu.data.get_unchecked(..row_end));
+            self.perm.data.get_unchecked_mut(..end)
+                .copy_from_slice(other.perm.data.get_unchecked(..end));
+        }
+    }
+
+    #[inline(always)]
+    pub fn update_end(&mut self, other: &Self, start: usize) {
+        let row_start = start * COL;
+        unsafe {
+            self.lu.data.get_unchecked_mut(row_start..LEN)
+                .copy_from_slice(other.lu.data.get_unchecked(row_start..LEN));
+            self.perm.data.get_unchecked_mut(start..COL)
+                .copy_from_slice(other.perm.data.get_unchecked(start..COL));
+        }
+    }
 }
 
 // =============================================================================
@@ -287,6 +309,12 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             }
         }
         true
+    }
+
+    #[inline(always)]
+    pub fn initialize(&mut self, src: &Matrix<LEN, N>) {
+        self.lu = *src;
+        self.perm = VecU::SEQUENTIAL;
     }
 
     #[inline(always)]
@@ -739,12 +767,10 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         }
     }
 
-    /// Solve A·X = B for a matrix right-hand side B (N×N).
     #[inline(always)]
     pub fn solve_mat(&self, b: &Matrix<LEN, N>) -> Matrix<LEN, N> {
         let mut x = Matrix::ZERO;
 
-        // Forward: L · Y = P · B
         for i in 0..N {
             let row_i  = i * N;
             let perm_i = self.perm[i] * N;
@@ -760,7 +786,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             }
         }
 
-        // Back: U · X = Y
         for i in (0..N).rev() {
             let row_i = i * N;
             for j in i + 1..N {

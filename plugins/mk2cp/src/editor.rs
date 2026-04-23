@@ -10,8 +10,8 @@ use clack_extensions::gui::Window;
 use crate::params::{Mk2cpSharedParams, LocalParams, SharedParams};
 use crate::knob::*;
 
-pub const WIDTH: f64 = 800.0;
-pub const HEIGHT: f64 = 400.0;
+pub const WIDTH: f64 = 1100.0;
+pub const HEIGHT: f64 = 300.0;
 pub const TITLE: &'static str = "mk2cp";
 
 pub struct AppState {
@@ -72,52 +72,66 @@ fn update(cx: &Context, _queue: &mut Queue, state: &mut AppState) {
     state.local_params = LocalParams::from_shared_params(&state.shared_params);
 
     CentralPanel::default().show(cx, |ui| {
-        let layout = Layout::top_down(Align::Center).with_cross_justify(true);
-        ui.with_layout(layout, |ui| {
-            ui.horizontal(|ui| {
-                knob_panels(ui, state);
-                ui.separator();
-                post_eq(ui, state);
-            });
+        ui.set_width(WIDTH as _);
+        ui.set_height(HEIGHT as _);
+        ui.add_space(2.0);
 
+        ui.horizontal(|ui| {
+            volume1(ui, state);
             ui.separator();
-
-            switches(ui, state);
+            knob_panels(ui, state);
+            ui.separator();
+            post_eq(ui, state);
         });
 
     });
 }
 
-#[inline]
-fn knob_panels(ui: &mut Ui, state: &mut AppState) {
-    ui.vertical_centered(|ui| {
-        pre_eq(ui, state);
-        volume_and_gains(ui, state);
-    });
+fn volume1(ui: &mut Ui, state: &mut AppState) {
+    Frame::new()
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(8, 30))
+        .outer_margin(Margin::symmetric(2, 0))
+        .fill(Color32::from_rgb(0x28, 0x28, 0x28))
+        .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
+        .show(ui, |ui| {
+            ui.scope(|ui| {
+                ui.horizontal_centered(|ui| {
+                    let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume1"));
+                    if volume1_knob.changed() { state.shared_params.set_volume1(state.local_params.volume1) }
+                })
+            })
+        });
 }
 
 #[inline]
-fn pre_eq(ui: &mut Ui, state: &mut AppState) {
+fn knob_panels(ui: &mut Ui, state: &mut AppState) {
+    Frame::new()
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(8, 10))
+        .fill(Color32::from_rgb(0x28, 0x28, 0x28))
+        .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
+        .show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                knob_controls(ui, state);
+                switches(ui, state);
+            })
+        });
+}
+
+#[inline]
+fn knob_controls(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal_centered(|ui| {
-        let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume1"));
         let treble_knob = ui.add(knob(&mut state.local_params.treble, "Treble"));
         let bass_knob = ui.add(knob(&mut state.local_params.bass, "Bass"));
         let middle_knob = ui.add(knob(&mut state.local_params.middle, "Middle"));
-
-        if volume1_knob.changed() { state.shared_params.set_volume1(state.local_params.volume1) }
-        if treble_knob.changed() { state.shared_params.set_treble(state.local_params.treble) }
-        if bass_knob.changed() { state.shared_params.set_bass(state.local_params.bass) }
-        if middle_knob.changed() { state.shared_params.set_middle(state.local_params.middle) }
-    });
-}
-
-#[inline]
-fn volume_and_gains(ui: &mut Ui, state: &mut AppState) {
-    ui.horizontal_centered(|ui| {
         let master_knob = ui.add(knob(&mut state.local_params.master, "Master1"));
         let lead_drive_knob = ui.add(knob(&mut state.local_params.lead_drive, "Lead Drive"));
         let lead_master_knob = ui.add(knob(&mut state.local_params.lead_master, "Lead Master"));
 
+        if treble_knob.changed() { state.shared_params.set_treble(state.local_params.treble) }
+        if bass_knob.changed() { state.shared_params.set_bass(state.local_params.bass) }
+        if middle_knob.changed() { state.shared_params.set_middle(state.local_params.middle) }
         if master_knob.changed() { state.shared_params.set_master(state.local_params.master) }
         if lead_drive_knob.changed() { state.shared_params.set_lead_drive(state.local_params.lead_drive) }
         if lead_master_knob.changed() { state.shared_params.set_lead_master(state.local_params.lead_master) }
@@ -126,40 +140,57 @@ fn volume_and_gains(ui: &mut Ui, state: &mut AppState) {
 
 #[inline]
 fn switches(ui: &mut Ui, state: &mut AppState) {
-    Grid::new("switches").min_col_width(30.0).spacing(vec2(50.0, 5.0)).num_columns(7).show(ui, |ui| {
-        let treble_shift = ui.add(toggle(&mut state.local_params.treble_shift, "Treble Shift"));
-        let bass_shift = ui.add(toggle(&mut state.local_params.bass_shift, "Bass Shift"));
-        let rhythm_bright = ui.add(toggle(&mut state.local_params.rhythm_bright, "Rhythm Bright"));
-        let lead_bright = ui.add(toggle(&mut state.local_params.lead_bright, "Lead Bright"));
-        let deep = ui.add(toggle(&mut state.local_params.deep, "Deep"));
-        let lead = ui.add(toggle(&mut state.local_params.lead, "Lead"));
-        let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq"));
+    ui.scope(|ui| {
+        ui.style_mut().spacing.item_spacing = vec2(50.0, 5.0);
+        ui.horizontal_centered(|ui| {
+            let treble_shift = ui.add(toggle(&mut state.local_params.treble_shift, "Treble Shift"));
+            let bass_shift = ui.add(toggle(&mut state.local_params.bass_shift, "Bass Shift"));
+            let rhythm_bright = ui.add(toggle(&mut state.local_params.rhythm_bright, "Rhythm Bright"));
+            let lead_bright = ui.add(toggle(&mut state.local_params.lead_bright, "Lead Bright"));
+            let deep = ui.add(toggle(&mut state.local_params.deep, "Deep"));
+            let lead = ui.add(toggle(&mut state.local_params.lead, "Lead"));
+            let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq"));
 
-        if treble_shift.changed() { state.shared_params.toggle_treble_shift(state.local_params.treble_shift) }
-        if bass_shift.changed() { state.shared_params.toggle_bass_shift(state.local_params.bass_shift) }
-        if rhythm_bright.changed() { state.shared_params.toggle_rhythm_bright(state.local_params.rhythm_bright) }
-        if lead_bright.changed() { state.shared_params.toggle_lead_bright(state.local_params.lead_bright) }
-        if deep.changed() { state.shared_params.toggle_deep(state.local_params.deep) }
-        if lead.changed() { state.shared_params.toggle_lead(state.local_params.lead) }
-        if post_eq.changed() { state.shared_params.toggle_post_eq(state.local_params.post_eq) }
+            if treble_shift.changed() { state.shared_params.toggle_treble_shift(state.local_params.treble_shift) }
+            if bass_shift.changed() { state.shared_params.toggle_bass_shift(state.local_params.bass_shift) }
+            if rhythm_bright.changed() { state.shared_params.toggle_rhythm_bright(state.local_params.rhythm_bright) }
+            if lead_bright.changed() { state.shared_params.toggle_lead_bright(state.local_params.lead_bright) }
+            if deep.changed() { state.shared_params.toggle_deep(state.local_params.deep) }
+            if lead.changed() { state.shared_params.toggle_lead(state.local_params.lead) }
+            if post_eq.changed() { state.shared_params.toggle_post_eq(state.local_params.post_eq) }
+        });
     });
 }
 
 #[inline]
 fn post_eq(ui: &mut Ui, state: &mut AppState) {
-    ui.horizontal_centered(|ui| {
-        let eq80 = ui.add(slider(&mut state.local_params.post_eq_80, "80 hz"));
-        let eq240 = ui.add(slider(&mut state.local_params.post_eq_240, "240 hz"));
-        let eq750 = ui.add(slider(&mut state.local_params.post_eq_750, "750 hz"));
-        let eq2200 = ui.add(slider(&mut state.local_params.post_eq_2200, "2200 hz"));
-        let eq6600 = ui.add(slider(&mut state.local_params.post_eq_6600, "6600 hz"));
+    Frame::new()
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(8, 8))
+        .outer_margin(Margin::symmetric(2, 0))
+        .fill(Color32::from_rgb(0x28, 0x28, 0x28))
+        .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
+        .show(ui, |ui| {
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing = vec2(20.0, 0.0);
+                ui.horizontal_centered(|ui| {
+                    let eq80 = ui.add(slider(&mut state.local_params.post_eq_80, "80 hz"));
+                    if eq80.changed() { state.shared_params.set_80hz(state.local_params.post_eq_80) }
 
-        if eq80.changed() { state.shared_params.set_80hz(state.local_params.post_eq_80) }
-        if eq240.changed() { state.shared_params.set_240hz(state.local_params.post_eq_240) }
-        if eq750.changed() { state.shared_params.set_750hz(state.local_params.post_eq_750) }
-        if eq2200.changed() { state.shared_params.set_2200hz(state.local_params.post_eq_2200) }
-        if eq6600.changed() { state.shared_params.set_6600hz(state.local_params.post_eq_6600) }
-    });
+                    let eq240 = ui.add(slider(&mut state.local_params.post_eq_240, "240 hz"));
+                    if eq240.changed() { state.shared_params.set_240hz(state.local_params.post_eq_240) }
+
+                    let eq750 = ui.add(slider(&mut state.local_params.post_eq_750, "750 hz"));
+                    if eq750.changed() { state.shared_params.set_750hz(state.local_params.post_eq_750) }
+                    
+                    let eq2200 = ui.add(slider(&mut state.local_params.post_eq_2200, "2200 hz"));
+                    if eq2200.changed() { state.shared_params.set_2200hz(state.local_params.post_eq_2200) }
+                    
+                    let eq6600 = ui.add(slider(&mut state.local_params.post_eq_6600, "6600 hz"));
+                    if eq6600.changed() { state.shared_params.set_6600hz(state.local_params.post_eq_6600) }
+                });
+            })
+        });
 }
 
 #[inline]
@@ -199,7 +230,7 @@ fn toggle_ui(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
         let center = pos2(circle_x, rect.center().y);
         ui.painter().circle(center, 0.75 * radius, visuals.bg_fill, visuals.fg_stroke);
         ui.painter().text(
-            Vec2::new(rect.center().x, rect.max.y + 10.0).to_pos2(),
+            Vec2::new(rect.center().x, rect.max.y + 12.0).to_pos2(),
             Align2::CENTER_BOTTOM,
             label,
             FontId::proportional(12.0),

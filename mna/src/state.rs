@@ -146,6 +146,20 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
+    pub fn stamp_vccs(&mut self, n1: usize, n2: usize, gm: f64) {
+        if n1 != GND { self.a_linear[n1 * ELEM + n1] += gm }
+        if n2 != GND { self.a_linear[n2 * ELEM + n2] += gm }
+        if n1 != GND && n2 != GND {
+            self.a_linear[n1 * ELEM + n2] -= gm;
+            self.a_linear[n2 * ELEM + n1] -= gm;
+        }
+    }
+
+    // ================================================================
+    // OpAmps
+    // ================================================================
+
+    #[inline(always)]
     pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_o: usize, v_idx: usize) {
         let idx = NODES + v_idx;
 
@@ -172,6 +186,34 @@ MnaState<NODES, ELEM, LEN> {
             self.a_linear[idx * ELEM + n_o] -= gain.recip(); 
             self.a_linear[idx * ELEM + idx] -= r_out / gain;
             self.a_linear[n_o * ELEM + idx] += 1.0;
+        }
+    }
+
+    #[inline(always)]
+    pub fn stamp_opamp_dominant_pole(
+        &mut self,
+        n_p: usize,
+        n_n: usize,
+        n_int: usize,
+        n_o: usize,
+        gm: f64,
+        cc: f64,
+        g_int: f64,
+        g_out: f64,
+    ) {
+        let gc = 2.0 * self.sample_rate * cc;
+
+        if n_p != GND { self.a_linear[n_int * ELEM + n_p] += gm; }
+        if n_n != GND { self.a_linear[n_int * ELEM + n_n] -= gm; }
+
+        self.a_linear[n_int * ELEM + n_int] += gc;
+        self.a_linear[n_int * ELEM + n_int] += g_int;
+        self.a_linear[n_int * ELEM + n_int] += g_out;
+
+        if n_o != GND {
+            self.a_linear[n_int * ELEM + n_o] -= g_out;
+            self.a_linear[n_o * ELEM + n_int] -= g_out;
+            self.a_linear[n_o * ELEM + n_o]   += g_out;
         }
     }
 
@@ -333,27 +375,18 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
-        let row_start = linear_end * ELEM;
-
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
             circuit.stamp_linear(self);
 
-            // --- new ---
             if !self.lu_linear.factorize_partial(&self.a_linear, linear_end) {
                 self.x = VecF::ZERO;
                 #[cfg(feature = "stats")] self.failed();
                 return;
             }
 
-            unsafe {
-                self.lu.lu.data.get_unchecked_mut(..row_start)
-                    .copy_from_slice(self.lu_linear.lu.data.get_unchecked(..row_start));
-                self.lu.perm.data.get_unchecked_mut(..linear_end)
-                    .copy_from_slice(self.lu_linear.perm.data.get_unchecked(..linear_end));
-            }
-
+            self.lu.update_start(&self.lu_linear, linear_end);
             self.is_dirty = false;
         }
 
@@ -375,14 +408,7 @@ MnaState<NODES, ELEM, LEN> {
 
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 #[cfg(feature = "stats")] { refactor_count += 1 };
-                // --- new --- 
-                unsafe {
-                    self.lu.lu.data.get_unchecked_mut(row_start..)
-                        .copy_from_slice(self.lu_linear.lu.data.get_unchecked(row_start..));
-                    self.lu.perm.data.get_unchecked_mut(linear_end..)
-                        .copy_from_slice(self.lu_linear.perm.data.get_unchecked(linear_end..));
-                }
-
+                self.lu.update_end(&self.lu_linear, linear_end);
                 self.a = self.a_linear;
                 circuit.stamp_non_linear(&next_x, self, StampMode::AB(true));
 
@@ -562,8 +588,6 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
-        let row_start = linear_end * ELEM;
-
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
@@ -576,13 +600,7 @@ MnaState<NODES, ELEM, LEN> {
                 return;
             }
 
-            unsafe {
-                self.lu.lu.data.get_unchecked_mut(..row_start)
-                    .copy_from_slice(self.lu_linear.lu.data.get_unchecked(..row_start));
-                self.lu.perm.data.get_unchecked_mut(..linear_end)
-                    .copy_from_slice(self.lu_linear.perm.data.get_unchecked(..linear_end));
-            }
-
+            self.lu.update_start(&self.lu_linear, linear_end);
             self.is_dirty = false;
         }
 
@@ -605,19 +623,10 @@ MnaState<NODES, ELEM, LEN> {
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 #[cfg(feature = "stats")] { refactor_count += 1 };
                 // --- new ---
-                // self.lu.lu = self.lu_linear.lu;
-                // self.lu.perm = self.lu_linear.perm;
-                unsafe {
-                    self.lu.lu.data.get_unchecked_mut(row_start..)
-                        .copy_from_slice(self.lu_linear.lu.data.get_unchecked(row_start..));
-                    self.lu.perm.data.get_unchecked_mut(linear_end..)
-                        .copy_from_slice(self.lu_linear.perm.data.get_unchecked(linear_end..));
-                }
-
+                self.lu.update_end(&self.lu_linear, linear_end);
                 self.a = self.a_linear;
                 circuit.stamp_non_linear(&next_x, self, StampMode::AB(true));
 
-                // if !self.lu.factorize(&self.a) {
                 if !self.lu.factorize_remaining(linear_end) {
                     self.x = VecF::ZERO;
                     #[cfg(feature = "stats")] {
@@ -636,13 +645,13 @@ MnaState<NODES, ELEM, LEN> {
             // ================================================================
 
             let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut delta_x)
-                .map(|((row, b), res)| {
+                .map(|((row, b), dx)| {
                     let dot = row.iter().zip(&self.x)
                         .map(|(a, x)| a * x).sum::<f64>();
 
                     let d = dot - b;
 
-                    *res = d;
+                    *dx = d;
                     d * d
                 })
                 .sum::<f64>();

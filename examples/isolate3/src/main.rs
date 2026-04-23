@@ -3,7 +3,6 @@ use mk2cp_lib::{
     coupling::v3b_v4a_coupling::Stage2,
     coupling::v2a_v2b_coupling::Stage3,
     post_eq::PostEq,
-    // post_eq_2::PostEq,
 };
 
 use oversampling::*;
@@ -90,7 +89,11 @@ fn main() {
     let mut min = 1.0;
     let mut max = -1.0;
 
-    let mut min_max = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0];
+    let mut min_max = [
+        1.0, -1.0,
+        1.0, -1.0,
+        1.0, -1.0
+    ];
 
     match wav::test_wav_file(
         input_path, |v_in, pct| {

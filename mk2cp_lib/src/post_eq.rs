@@ -2,6 +2,7 @@ use math::vector::VecF;
 use math::vecf;
 use mna::circuit::*;
 use mna::state::*;
+use components::opamp::*;
 
 const NO42: usize = 0;
 const N050: usize = 1;
@@ -27,6 +28,9 @@ const N046: usize = 19;
 const N047: usize = 20;
 const N048: usize = 21;
 const N049: usize = 22;
+
+// const N066: usize = 23;
+// const N067: usize = 24;
 
 const NODES: usize = 23;
 const VS: usize = 3;
@@ -90,13 +94,22 @@ pub struct GraphEq {
     pub cap_z_state: CapZState,
     pub ind_z_state: IndZState,
 
-    // u1a: OpAmpModel,
-    // u1b: OpAmpModel,
+    u1a: OpAmpModel,
+    u1b: OpAmpModel,
+
+    pub active: bool,
+
+    // v_int_u1a_prev: f64,
+    // v_int_u1b_prev: f64,
 }
 
 const R_POT: f64 = 50e3;
 
 impl GraphEq {
+    pub fn set_active(&mut self, active: bool) {
+        self.active = active
+    }
+
     /// val between 0-1
     #[inline(always)]
     pub fn set_80_hz(&mut self, val: f64) {
@@ -132,42 +145,6 @@ impl GraphEq {
         self.rbot_6600hz = (R_POT * val).max(1e-3);
     }
 }
-
-// pub enum OpAmpModel {
-//     TL072,
-//     NE5532,
-//     OPA2134,
-// }
-
-// impl OpAmpModel {
-//     fn params<'a>(&'a self) -> &'a OpAmp {
-//         match self {
-//             OpAmpModel::TL072 => &TL072,
-//             OpAmpModel::NE5532 => &NE5532,
-//             OpAmpModel::OPA2134 => &OPA2134,
-//         }
-//     }
-// }
-
-// pub struct OpAmp {
-//     open_loop_gain: f64,
-//     r_out: f64,
-// }
-
-// pub const TL072: OpAmp = OpAmp {
-//     open_loop_gain: 200e5,
-//     r_out: 200.0,
-// };
-
-// pub const NE5532: OpAmp = OpAmp {
-//     open_loop_gain: 100e5,
-//     r_out: 70.0,
-// };
-
-// pub const OPA2134: OpAmp = OpAmp {
-//     open_loop_gain: 1.2e6,
-//     r_out: 10.0,
-// };
 
 pub const DEFAULT_EQ80: f64 = 0.5 * (1.0 + 6.0 / 12.0);
 pub const DEFAULT_EQ240: f64 = 0.5 * (1.0 + 5.0 / 12.0);
@@ -212,32 +189,40 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         l54: 0.033,
         cap_z_state: vecf!(),
         ind_z_state: vecf!(),
-        // u1a: OpAmpModel::NE5532,
-        // u1b: OpAmpModel::NE5532,
+        u1a: OpAmpModel::OPA2134,
+        u1b: OpAmpModel::OPA2134,
+        active: true,
+        // v_int_u1a_prev: 0.0,
+        // v_int_u1b_prev: 0.0,
     };
 
     #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a(NO42, GND, 0);
 
-        // let u1a = self.u1a.params();
-        // let u1b = self.u1b.params();
-        // mna.stamp_opamp_non_ideal(NODE_02, NODE_03, NODE_04, 1, u1a.open_loop_gain, u1a.r_out);
-        // mna.stamp_opamp_non_ideal(NODE_06, NODE_05, NODE_07, 2, u1b.open_loop_gain, u1b.r_out);
+        // let u1a = self.u1a.derived();
+        // let u1b = self.u1b.derived();
+        // mna.stamp_opamp_dominant_pole(N044, N045, N066, N046, u1a.gm, u1a.cc, u1a.g_int, u1a.g_out);
+        // mna.stamp_opamp_dominant_pole(N048, N047, N067, N049, u1b.gm, u1b.cc, u1b.g_int, u1b.g_out);
 
-        mna.stamp_opamp_ideal(N044, N045, N046, 1);
-        mna.stamp_opamp_ideal(N048, N047, N049, 2);
+        let u1a = self.u1a.params();
+        let u1b = self.u1b.params();
+        mna.stamp_opamp_non_ideal(N044, N045, N046, 1, u1a.open_loop_gain, u1a.r_out);
+        mna.stamp_opamp_non_ideal(N048, N047, N049, 2, u1b.open_loop_gain, u1b.r_out);
+
+        // mna.stamp_opamp_ideal(N044, N045, N046, 1);
+        // mna.stamp_opamp_ideal(N048, N047, N049, 2);
 
         // --- resistors from op-amp sections ---
-        mna.stamp_resistor(N044, GND,     self.r41);
+        mna.stamp_resistor(N044, GND,  self.r41);
         mna.stamp_resistor(N045, N046, self.r42);
         mna.stamp_resistor(N046, N047, self.r43);
-        mna.stamp_resistor(N048, GND,     self.r44);
-        mna.stamp_resistor(N050, GND,     self.r45);
+        mna.stamp_resistor(N048, GND,  self.r44);
+        mna.stamp_resistor(N050, GND,  self.r45);
         mna.stamp_resistor(N047, N049, self.r46);
 
         // --- capacitors from op-amp sections ---
-        mna.stamp_capacitor(NO42,  N044, self.c41);
+        mna.stamp_capacitor(NO42, N044, self.c41);
         mna.stamp_capacitor(N049, N050, self.c42);
 
         // --- potentiometers: rtop ---
@@ -278,10 +263,8 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
 
     #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
-        // input signal
         mna.stamp_voltage_source_b(0, v_in);
 
-        // --- stamp the dynamic history Current of the capacitors ---
         mna.stamp_capacitor_z_state(NO42, N044, self.cap_z_state[0]); // C41
         mna.stamp_capacitor_z_state(N049, N050, self.cap_z_state[1]); // C42
 
@@ -291,7 +274,9 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_capacitor_z_state(N062, N047, self.cap_z_state[5]); // C53
         mna.stamp_capacitor_z_state(N065, N047, self.cap_z_state[6]); // C54
 
-        // --- stamp the dynamic history Current of the inductors ---
+        // mna.stamp_capacitor_z_state(N066, GND, self.cap_z_state[7]); // opamp internal cap
+        // mna.stamp_capacitor_z_state(N067, GND, self.cap_z_state[8]); // opamp internal cap
+
         mna.stamp_inductor_z_state(N052, N053, self.ind_z_state[0]); // L50
         mna.stamp_inductor_z_state(N055, N056, self.ind_z_state[1]); // L51
         mna.stamp_inductor_z_state(N058, N059, self.ind_z_state[2]); // L52
@@ -301,54 +286,84 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
 
     #[inline(always)]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
-        let opamp_outputs = [N046, N049];
-    
-        for &node in &opamp_outputs {
-            let v = x[node];
-        
-            let limit = 13.5; 
-        
-            if v.abs() > limit {
-                let overshoot = v - (limit * v.signum());
-                let g_clamp = 0.5;
-
-                mna.stamp_current_source(node, GND, overshoot * g_clamp);
-
-                match mode {
-                    StampMode::AB(update_lu) => {
-                        mna.stamp_conductance(node, GND, g_clamp, update_lu);
-                    },
-                    _ => {}
-                }
-            }
-        }
-
-        // let opamp_outputs = [NODE_04, NODE_07];
-        // let v_max = 22.5; 
-        // let v_min = 1.5;  // Standard op-amps can't reach 0V unless "Rail-to-Rail"
-        // let g_clamp = 0.5;
-
-        // for &node in &opamp_outputs {
-        //     let v = x[node];
-        //     let mut overshoot = 0.0;
-
-        //     if v > v_max {
-        //         overshoot = v - v_max;
-        //     } else if v < v_min {
-        //         overshoot = v - v_min;
-        //     }
+        // let sr_limit = self.u1a.params().slew_rate * 1e6 / mna.sample_rate;
+        // for (n_int, v_prev) in [(N066, self.v_int_u1a_prev), (N067, self.v_int_u1b_prev)] {
+        //     let v = x[n_int];
+        //     let overshoot = if v > v_prev + sr_limit {
+        //         v - (v_prev + sr_limit)
+        //     } else if v < v_prev - sr_limit {
+        //         v - (v_prev - sr_limit)
+        //     } else {
+        //         0.0
+        //     };
 
         //     if overshoot != 0.0 {
-        //         mna.stamp_current_source(node, GND, overshoot * g_clamp);
-        //         if matches!(mode, StampMode::AB) {
-        //             mna.stamp_conductance(node, GND, g_clamp);
+        //         let g_slew = 10.0;
+        //         mna.stamp_current_source(n_int, GND, overshoot * g_slew);
+        //         match mode {
+        //             StampMode::AB(update_lu) => {
+        //                 mna.stamp_conductance(n_int, GND, g_slew, update_lu);
+        //             }
+        //             _ => {}
         //         }
         //     }
         // }
+
+        let opamp_outputs = [N046, N049];
+    
+        // for &node in &opamp_outputs {
+        //     let v = x[node];
+        
+        //     let limit = 13.5; 
+        
+        //     if v.abs() > limit {
+        //         let overshoot = v - (limit * v.signum());
+        //         let g_clamp = 0.5;
+
+        //         mna.stamp_current_source(node, GND, overshoot * g_clamp);
+
+        //         match mode {
+        //             StampMode::AB(update_lu) => {
+        //                 mna.stamp_conductance(node, GND, g_clamp, update_lu);
+        //             },
+        //             _ => {}
+        //         }
+        //     }
+        // }
+
+        let v_max = 22.5; 
+        let v_min = 1.5;
+        let g_clamp = 0.5;
+
+        for &node in &opamp_outputs {
+            let v = x[node];
+
+            let overshoot = if v > v_max {
+                v - v_max
+            } else if v < v_min {
+                v - v_min
+            } else {
+                0.0
+            };
+
+            if overshoot != 0.0 {
+                mna.stamp_current_source(node, GND, overshoot * g_clamp);
+                if let StampMode::AB(update) = mode {
+                    mna.stamp_conductance(
+                        node,
+                        GND,
+                        g_clamp,
+                        update
+                    );
+                }
+            }
+        }
     }
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
+        if !self.active { return v_in }
+
         mna.solve(self, v_in, N065);
 
         mna.update_capacitor_z_state(mna.x[NO42], mna.x[N044], self.c41, &mut self.cap_z_state[0]);
@@ -359,6 +374,19 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.update_capacitor_z_state(mna.x[N059], mna.x[N047], self.c52, &mut self.cap_z_state[4]);
         mna.update_capacitor_z_state(mna.x[N062], mna.x[N047], self.c53, &mut self.cap_z_state[5]);
         mna.update_capacitor_z_state(mna.x[N065], mna.x[N047], self.c54, &mut self.cap_z_state[6]);
+
+        // mna.update_capacitor_z_state(
+        //     mna.x[N066], 0.0,
+        //     self.u1a.params().derived().cc, 
+        //     &mut self.cap_z_state[7]
+        // );
+        // mna.update_capacitor_z_state(
+        //     mna.x[N067], 0.0,
+        //     self.u1b.params().derived().cc, 
+        //     &mut self.cap_z_state[8]
+        // );
+        // self.v_int_u1a_prev = mna.x[N066];
+        // self.v_int_u1b_prev = mna.x[N067];
 
         mna.update_inductor_z_state(mna.x[N052], mna.x[N053], self.l50, &mut self.ind_z_state[0]);
         mna.update_inductor_z_state(mna.x[N055], mna.x[N056], self.l51, &mut self.ind_z_state[1]);

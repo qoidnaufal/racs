@@ -131,8 +131,8 @@ impl<'a> Preamp<'a> {
 
     #[inline]
     pub fn post_eq(&mut self, active: bool) {
-        if !active != self.post_eq.is_bypassed {
-            self.post_eq.set_bypassed(active);
+        if active != self.post_eq.circuit.active {
+            self.post_eq.circuit.set_active(active);
             self.push_dirty_params(DirtyParams::PostEq);
         }
     }

@@ -35,7 +35,6 @@ pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
 pub struct ToneStack<T, const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub circuit: T,
     pub mna: MnaState<NODES, ELEM, LEN>,
-    pub is_bypassed: bool,
 }
 
 impl<T, const NODES: usize, const ELEM: usize, const LEN: usize>
@@ -47,7 +46,6 @@ where
         Self {
             circuit: T::INIT,
             mna: MnaState::DEFAULT,
-            is_bypassed: false,
         }
     }
 
@@ -55,7 +53,6 @@ where
         Self {
             circuit: T::INIT,
             mna: MnaState::new(sample_rate),
-            is_bypassed: false,
         }
     }
 
@@ -68,13 +65,8 @@ where
         self.mna.is_dirty = true;
     }
 
-    pub fn set_bypassed(&mut self, active: bool) {
-        self.is_bypassed = !active
-    }
-
     #[inline(always)]
     pub fn process(&mut self, input: f64) -> f64 {
-        if self.is_bypassed { return input }
         self.circuit.process(&mut self.mna, input)
     }
 }
