@@ -144,8 +144,8 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         r22: 220e3,
         r23: 100e3,
 
-        rtop_lead_drive: R_GAIN * (1.0 - (0.5 * 0.5)),
-        rbot_lead_drive: R_GAIN * (0.5 * 0.5),
+        rtop_lead_drive: R_GAIN * (1.0 - (0.7 * 0.7)),
+        rbot_lead_drive: R_GAIN * (0.7 * 0.7),
 
         c14: 120e-12,
         c15: 2.2e-6,

@@ -64,7 +64,34 @@ pub struct V1AV1B {
     pub cap_z_state: CapZState,
     pub v1a: TriodeModel,
     pub v1b: TriodeModel,
+
+    pub lead: bool,
+    pub channel_config: ChannelConfig,
 }
+
+pub struct ChannelConfig {
+    pub rtop_volume: VecF<2>,
+    pub rbot_volume: VecF<2>,
+    pub rtop_treble: VecF<2>,
+    pub rbot_treble: VecF<2>,
+    pub r_bass: VecF<2>,
+    pub r_mid: VecF<2>,
+    pub bass_shift: [bool; 2],
+    pub treble_shift: [bool; 2],
+    pub bright: [bool; 2],
+}
+
+const DEFAULT_CONFIG: ChannelConfig = ChannelConfig {
+    rtop_volume: vecf!([R_VOL1 * (1.0 - (0.7 * 0.7)); 2]),
+    rbot_volume: vecf!([R_VOL1 * (0.7 * 0.7); 2]),
+    rtop_treble: vecf!([R_TREBBLE * (1.0 - (0.8 * 0.8)); 2]),
+    rbot_treble: vecf!([R_TREBBLE * (1.0 - 0.8); 2]),
+    r_bass: vecf!([R_BASS * (0.25 * 0.25); 2]),
+    r_mid: vecf!([R_MIDDLE * (0.33 * 0.33); 2]),
+    bass_shift: [false; 2],
+    treble_shift: [true; 2],
+    bright: [false; 2],
+};
 
 const R_VOL1: f64 = 1e6;
 const R_BASS: f64 = 250e3;
@@ -72,6 +99,12 @@ const R_MIDDLE: f64 = 10e3;
 const R_TREBBLE: f64 = 250e3;
 
 impl V1AV1B {
+    pub fn lead_channel(&mut self, active: bool) {
+        if active != self.lead {
+            self.lead = active;
+        }
+    }
+
     /// val between 0-1
     #[inline(always)]
     pub fn set_volume1(&mut self, val: f64) {
@@ -156,6 +189,9 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         cap_z_state: vecf!(),
         v1a: TriodeModel::Rsd1,
         v1b: TriodeModel::Rsd1,
+
+        lead: true,
+        channel_config: DEFAULT_CONFIG
     };
 
     #[inline(always)]

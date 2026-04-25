@@ -1,59 +1,40 @@
+use core::f32::consts::{PI, FRAC_PI_2, TAU};
+
 use egui_baseview::egui::*;
 use egui_baseview::egui::epaint::TextShape;
 
-pub fn knob<'a>(value: &'a mut f32, label: &'a str) -> Knob<'a> {
-    Knob::new(value, 0.0, 1.0)
+use crate::editor::*;
+
+pub fn knob<'a>(value: &'a mut f32, label: &'a str, color: Color32) -> Knob<'a> {
+    Knob::new(value, 0.0, 1.0, color)
         .with_label(label)
-        .with_step(Some(0.001))
         .with_sweep_range(0.125, 0.75)
-        .with_middle_scroll()
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct KnobColors {
-    pub knob_color: Color32,
-    pub line_color: Color32,
-    pub text_color: Color32,
-}
-
-impl Default for KnobColors {
-    fn default() -> Self {
-        Self {
-            knob_color: Color32::GRAY,
-            line_color: Color32::GRAY,
-            text_color: Color32::WHITE,
-        }
-    }
 }
 
 pub struct KnobConfig<'a> {
     pub(crate) size: f32,
     pub(crate) font_size: f32,
     pub(crate) stroke_width: f32,
-    pub(crate) colors: KnobColors,
     pub(crate) label: Option<&'a str>,
-    pub(crate) step: Option<f32>,
-    pub(crate) drag_sensitivity: f32,
+    pub(crate) step: f32,
     pub(crate) min_angle: f32,
     pub(crate) max_angle: f32,
     pub(crate) reset_value: Option<f32>,
-    pub(crate) allow_scroll: bool,
+    pub(crate) color: Color32,
 }
 
 impl<'a> KnobConfig<'a> {
-    pub fn new() -> Self {
+    pub fn new(color: Color32) -> Self {
         Self {
             size: 40.0,
             font_size: 12.0,
             stroke_width: 2.0,
-            colors: KnobColors::default(),
             label: None,
-            step: None,
-            min_angle: -std::f32::consts::PI,
-            max_angle: std::f32::consts::PI * 0.5,
-            drag_sensitivity: 0.005,
+            step: 0.001,
+            min_angle: -PI,
+            max_angle: PI * 0.5,
             reset_value: None,
-            allow_scroll:false,
+            color
         }
     }
 }
@@ -88,15 +69,15 @@ impl<'a> KnobRenderer<'a> {
     #[inline]
     pub fn render_knob(&self, painter: &Painter, center: Pos2, radius: f32, hovered: bool) {
         let knob_color = if hovered {
-            self.config.colors.knob_color.linear_multiply(1.15)
+            GRAY.linear_multiply(1.15)
         } else {
-            self.config.colors.knob_color
+            GRAY
         };
 
         painter.circle_filled(
             center,
             radius - self.config.stroke_width / 2.0,
-            self.config.colors.knob_color.gamma_multiply(0.15),
+            BG.gamma_multiply(0.15),
         );
 
         painter.circle_stroke(
@@ -113,7 +94,7 @@ impl<'a> KnobRenderer<'a> {
             [center, pointer],
             Stroke::new(
                 self.config.stroke_width * 1.2,
-                self.config.colors.line_color,
+                self.config.color,
             ),
         );
     }
@@ -123,7 +104,7 @@ impl<'a> KnobRenderer<'a> {
         let arc_start = self.config.min_angle;
         let arc_end = self.config.max_angle;
         let segments = 128;
-        let arc_color = self.config.colors.knob_color.gamma_multiply(0.35);
+        let arc_color = GRAY.gamma_multiply(0.45);
         let arc_radius = radius * 0.85;
 
         let mut points = Vec::with_capacity(segments + 1);
@@ -156,7 +137,7 @@ impl<'a> KnobRenderer<'a> {
                 fill_points,
                 Stroke::new(
                     self.config.stroke_width * 1.2,
-                    self.config.colors.line_color,
+                    self.config.color,
                 ),
             ));
         }
@@ -168,28 +149,27 @@ impl<'a> KnobRenderer<'a> {
         let arc_end = self.config.max_angle;
 
         let font_id = FontId::proportional(self.config.font_size * 0.7);
-        let color = Color32::WHITE;
         let arc_radius = radius * 1.6;
 
         for i in 0..=10 {
             let val = i.to_string();
-            let t = i as f32 / if i < 10 { 10.0 } else { 9.9 };
+            let t = i as f32 / 10.5;
             let angle = arc_start + (arc_end - arc_start) * t;
             let pos = center + Vec2::angled(angle) * arc_radius;
     
             let galley = painter.fonts_mut(|f| f.layout_no_wrap(
                 val,
                 font_id.clone(),
-                color
+                FG
             ));
     
             painter.add(Shape::Text(TextShape {
                 pos,
                 galley,
                 override_text_color: None,
-                angle: angle + std::f32::consts::FRAC_PI_2,
+                angle: angle + FRAC_PI_2,
                 underline: Stroke::NONE,
-                fallback_color: Color32::BLACK,
+                fallback_color: YELLOW,
                 opacity_factor: 1.0,
             }));
         }
@@ -209,7 +189,7 @@ impl<'a> KnobRenderer<'a> {
                 Align2::CENTER_BOTTOM,
                 label_text,
                 font_id,
-                self.config.colors.text_color,
+                FG,
             );
         }
     }
@@ -227,11 +207,6 @@ impl<'a> KnobRenderer<'a> {
         let knob_size = Vec2::splat(self.config.size);
 
         Rect::from_center_size(rect.center(), knob_size)
-
-        // Rect::from_min_size(
-        //     rect.left_top() + Vec2::new((rect.width() - knob_size.x) / 2.0, 0.0),
-        //     knob_size,
-        // )
     }
 }
 
@@ -243,12 +218,12 @@ pub struct Knob<'a> {
 }
 
 impl<'a> Knob<'a> {
-    pub fn new(value: &'a mut f32, min: f32, max: f32) -> Self {
+    pub fn new(value: &'a mut f32, min: f32, max: f32, color: Color32) -> Self {
         Self {
             value,
             min,
             max,
-            config: KnobConfig::new(),
+            config: KnobConfig::new(color),
         }
     }
 
@@ -258,26 +233,14 @@ impl<'a> Knob<'a> {
         }
 
         self.config.min_angle = 
-            start_angle_normalized.rem_euclid(1.0) * std::f32::consts::TAU + std::f32::consts::PI / 2.0;
-        self.config.max_angle = self.config.min_angle + range.max(0.0) * std::f32::consts::TAU;
+            start_angle_normalized.rem_euclid(1.0) * TAU + PI / 2.0;
+        self.config.max_angle = self.config.min_angle + range.max(0.0) * TAU;
         self
     }
 
     #[inline]
     pub fn with_label(mut self, label: &'a str) -> Self {
         self.config.label = Some(label);
-        self
-    }
-
-    #[inline]
-    pub fn with_step(mut self, step: Option<f32>) -> Self {
-        self.config.step = step;
-        self
-    }
-
-    #[inline]
-    pub fn with_middle_scroll(mut self) -> Self {
-        self.config.allow_scroll = true;
         self
     }
 }
@@ -298,14 +261,12 @@ impl Widget for Knob<'_> {
         let mut response = response;
         if response.dragged() {
             let delta = response.drag_delta().y;
-            let step = self.config.step.unwrap_or(self.config.drag_sensitivity);
+            let step = self.config.step;
             raw = (raw - delta * step).clamp(0.0,1.0);
 
-            raw = if let Some(step) = self.config.step {
+            raw = {
                 let steps = (raw / step).round();
                 (steps * step).clamp(0.0, 1.0)
-            } else {
-                raw
             };
 
             if self.value.is_nan() {
@@ -313,14 +274,13 @@ impl Widget for Knob<'_> {
             }
 
             response.mark_changed();
-        } else if response.hovered() & self.config.allow_scroll && let Some(scroll) = ui.input(|input| {
+        } else if response.hovered() && let Some(scroll) = ui.input(|input| {
                 input.events.iter().find_map(|e| match e {
                     Event::MouseWheel { delta, .. } => Some(*delta),
                     _ => None,
                 })
             }) {
-            raw = (raw
-                + scroll.y * self.config.step.unwrap_or(self.config.drag_sensitivity))
+            raw = (raw + scroll.y * self.config.step)
             .clamp(0.0, 1.0);
 
             response.mark_changed();
