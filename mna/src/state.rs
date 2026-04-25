@@ -123,6 +123,19 @@ MnaState<NODES, ELEM, LEN> {
         }
     }
 
+    #[inline(always)]
+    pub fn stamp_lossy_inductor(&mut self, n1: usize, n2: usize, r: f64, l: f64) {
+        let t = 1.0 / self.sample_rate;
+        let grl = t / (2.0 * l + r * t);
+
+        if n1 != GND { self.a_linear[n1 * ELEM + n1] += grl }
+        if n2 != GND { self.a_linear[n2 * ELEM + n2] += grl }
+        if n1 != GND && n2 != GND {
+            self.a_linear[n1 * ELEM + n2] -= grl;
+            self.a_linear[n2 * ELEM + n1] -= grl;
+        }
+    }
+
     // ================================================================
     // Stamp voltage source
     // ================================================================
@@ -145,28 +158,9 @@ MnaState<NODES, ELEM, LEN> {
         self.b[NODES + v_idx] = voltage;
     }
 
-    #[inline(always)]
-    pub fn stamp_vccs(&mut self, n1: usize, n2: usize, gm: f64) {
-        if n1 != GND { self.a_linear[n1 * ELEM + n1] += gm }
-        if n2 != GND { self.a_linear[n2 * ELEM + n2] += gm }
-        if n1 != GND && n2 != GND {
-            self.a_linear[n1 * ELEM + n2] -= gm;
-            self.a_linear[n2 * ELEM + n1] -= gm;
-        }
-    }
-
     // ================================================================
     // OpAmps
     // ================================================================
-
-    #[inline(always)]
-    pub fn stamp_opamp_ideal(&mut self, n_p: usize, n_n: usize, n_o: usize, v_idx: usize) {
-        let idx = NODES + v_idx;
-
-        if n_p != GND { self.a_linear[idx * ELEM + n_p] += 1.0 }
-        if n_n != GND { self.a_linear[idx * ELEM + n_n] -= 1.0 }
-        if n_o != GND { self.a_linear[n_o * ELEM + idx] += 1.0 }
-    }
 
     #[inline(always)]
     pub fn stamp_opamp_non_ideal(
@@ -186,34 +180,6 @@ MnaState<NODES, ELEM, LEN> {
             self.a_linear[idx * ELEM + n_o] -= gain.recip(); 
             self.a_linear[idx * ELEM + idx] -= r_out / gain;
             self.a_linear[n_o * ELEM + idx] += 1.0;
-        }
-    }
-
-    #[inline(always)]
-    pub fn stamp_opamp_dominant_pole(
-        &mut self,
-        n_p: usize,
-        n_n: usize,
-        n_int: usize,
-        n_o: usize,
-        gm: f64,
-        cc: f64,
-        g_int: f64,
-        g_out: f64,
-    ) {
-        let gc = 2.0 * self.sample_rate * cc;
-
-        if n_p != GND { self.a_linear[n_int * ELEM + n_p] += gm; }
-        if n_n != GND { self.a_linear[n_int * ELEM + n_n] -= gm; }
-
-        self.a_linear[n_int * ELEM + n_int] += gc;
-        self.a_linear[n_int * ELEM + n_int] += g_int;
-        self.a_linear[n_int * ELEM + n_int] += g_out;
-
-        if n_o != GND {
-            self.a_linear[n_int * ELEM + n_o] -= g_out;
-            self.a_linear[n_o * ELEM + n_int] -= g_out;
-            self.a_linear[n_o * ELEM + n_o]   += g_out;
         }
     }
 
@@ -301,6 +267,23 @@ MnaState<NODES, ELEM, LEN> {
         let gl = 1.0 / (2.0 * self.sample_rate * l);
         let vl = v_n1 - v_n2;
         *z_state += 2.0 * gl * vl;
+    }
+
+    #[inline(always)]
+    pub fn update_lossy_inductor_z_state(
+        &self,
+        va: f64,
+        vb: f64,
+        r: f64,
+        l: f64,
+        z: &mut f64
+    ) {
+        let t = 1.0 / self.sample_rate;
+        let g_rl = t / (2.0 * l + r * t);
+        let beta  = (2.0 * l - r * t) / (2.0 * l + r * t);
+        let v_n = va - vb;
+        let i_n = g_rl * v_n + *z;
+        *z = beta * i_n + g_rl * v_n;
     }
 
     // ================================================================

@@ -19,11 +19,12 @@ pub const FG: Color32 = Color32::from_rgb(0xeb, 0xdb, 0xb2);
 pub const GRAY: Color32 = Color32::from_rgb(0x50, 0x49, 0x45);
 pub const GRAY2: Color32 = Color32::from_rgb(0x92, 0x83, 0x74);
 pub const ORANGE: Color32 = Color32::from_rgb(0xfe, 0x80, 0x19);
-pub const AQUA1: Color32 = Color32::from_rgb(0x68, 0x9d, 0x6a);
-// pub const GREEN: Color32 = Color32::from_rgb(0xb8, 0xbb, 0x26);
-pub const YELLOW: Color32 = Color32::from_rgb(0x68, 0xbd, 0x2f);
+// pub const AQUA1: Color32 = Color32::from_rgb(0x68, 0x9d, 0x6a);
+pub const GREEN: Color32 = Color32::from_rgb(0x98, 0x97, 0x1a);
+pub const YELLOW: Color32 = Color32::from_rgb(0xd7, 0x99, 0x21);
+pub const YELLOW2: Color32 = Color32::from_rgb(0xfa, 0xbd, 0x2f);
 pub const RED1: Color32 = Color32::from_rgb(0xcc, 0x24, 0x1d);
-pub const RED2: Color32 = Color32::from_rgb(0xfb, 0x49, 0x34);
+// pub const RED2: Color32 = Color32::from_rgb(0xfb, 0x49, 0x34);
 
 pub struct AppState {
     pub local_params: LocalParams,
@@ -108,7 +109,7 @@ fn volume1(ui: &mut Ui, state: &mut AppState) {
             let builder = UiBuilder::new().layout(layout);
             ui.scope_builder(builder, |ui| {
                 ui.set_height(130.0);
-                let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume1", ORANGE));
+                let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume", ORANGE));
                 if volume1_knob.changed() { state.shared_params.set_volume1(state.local_params.volume1) }
             })
         });
@@ -143,9 +144,9 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
                 let treble_knob = ui.add(knob(&mut state.local_params.treble, "Treble", ORANGE));
                 let bass_knob = ui.add(knob(&mut state.local_params.bass, "Bass", ORANGE));
                 let middle_knob = ui.add(knob(&mut state.local_params.middle, "Middle", ORANGE));
-                let master_knob = ui.add(knob(&mut state.local_params.master, "Master1", ORANGE));
-                let lead_drive_knob = ui.add(knob(&mut state.local_params.lead_drive, "Lead Drive", RED1));
-                let lead_master_knob = ui.add(knob(&mut state.local_params.lead_master, "Lead Master", RED1));
+                let master_knob = ui.add(knob(&mut state.local_params.master, "Master", ORANGE));
+                let lead_drive_knob = ui.add(knob(&mut state.local_params.lead_drive, "Lead Drive", ORANGE));
+                let lead_master_knob = ui.add(knob(&mut state.local_params.lead_master, "Lead Master", ORANGE));
 
                 if treble_knob.changed() { state.shared_params.set_treble(state.local_params.treble) }
                 if bass_knob.changed() { state.shared_params.set_bass(state.local_params.bass) }
@@ -174,20 +175,23 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
             ui.scope_builder(builder, |ui| {
                 ui.set_height(20.0);
 
-                let treble_shift = ui.add(toggle(&mut state.local_params.treble_shift, "Treble Shift", AQUA1, YELLOW));
-                let bass_shift = ui.add(toggle(&mut state.local_params.bass_shift, "Bass Shift", AQUA1, YELLOW));
-                let rhythm_bright = ui.add(toggle(&mut state.local_params.rhythm_bright, "Rhythm Bright", AQUA1, YELLOW));
-                let lead_bright = ui.add(toggle(&mut state.local_params.lead_bright, "Lead Bright", RED1, RED2));
-                let deep = ui.add(toggle(&mut state.local_params.deep, "Deep", AQUA1, YELLOW));
-                let lead = ui.add(toggle(&mut state.local_params.lead, "Lead", RED1, RED2));
-                let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", AQUA1, YELLOW));
+                let treble_shift = ui.add(toggle(&mut state.local_params.treble_shift, "Treble Shift", GREEN, YELLOW2));
+                let bass_shift = ui.add(toggle(&mut state.local_params.bass_shift, "Bass Shift", GREEN, YELLOW2));
+                let rhythm_bright = ui.add(toggle(&mut state.local_params.rhythm_bright, "Bright1", GREEN, YELLOW2));
+                let lead_bright = ui.add_enabled_ui(state.local_params.lead, |ui| {
+                    ui.add(toggle(&mut state.local_params.lead_bright, "Lead Bright", ORANGE, RED1))
+                }).inner;
+                let lead = ui.add(toggle(&mut state.local_params.lead, "Lead", ORANGE, RED1));
+                let deep = ui.add(toggle(&mut state.local_params.deep, "Deep/Boost", GREEN, YELLOW2));
+                let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", GREEN, YELLOW2));
+
 
                 if treble_shift.changed() { state.shared_params.toggle_treble_shift(state.local_params.treble_shift) }
                 if bass_shift.changed() { state.shared_params.toggle_bass_shift(state.local_params.bass_shift) }
                 if rhythm_bright.changed() { state.shared_params.toggle_rhythm_bright(state.local_params.rhythm_bright) }
                 if lead_bright.changed() { state.shared_params.toggle_lead_bright(state.local_params.lead_bright) }
-                if deep.changed() { state.shared_params.toggle_deep(state.local_params.deep) }
                 if lead.changed() { state.shared_params.toggle_lead(state.local_params.lead) }
+                if deep.changed() { state.shared_params.toggle_deep(state.local_params.deep) }
                 if post_eq.changed() { state.shared_params.toggle_post_eq(state.local_params.post_eq) }
             })
         });
@@ -211,23 +215,32 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                 ui.set_height(130.0);
 
                 let rect = ui.available_rect_before_wrap();
+                ui.painter().rect_stroke(
+                    Rect {
+                        min: pos2(rect.min.x, rect.min.y + 15.0),
+                        max: pos2(rect.max.x - 22.0, rect.max.y - 15.0),
+                    },
+                    CornerRadius::same(5),
+                    Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1)),
+                    StrokeKind::Outside
+                );
                 ui.painter().hline(
                     rect.min.x..=rect.max.x - 22.0,
                     rect.center().y,
                     Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
                 );
 
-                ui.painter().hline(
-                    rect.min.x + 20.0..=rect.max.x - 42.0,
-                    rect.min.y + 15.0,
-                    Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
-                );
+                // ui.painter().hline(
+                //     rect.min.x + 20.0..=rect.max.x - 42.0,
+                //     rect.min.y + 15.0,
+                //     Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
+                // );
 
-                ui.painter().hline(
-                    rect.min.x + 20.0..=rect.max.x - 42.0,
-                    rect.max.y - 15.0,
-                    Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
-                );
+                // ui.painter().hline(
+                //     rect.min.x + 20.0..=rect.max.x - 42.0,
+                //     rect.max.y - 15.0,
+                //     Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
+                // );
 
                 let eq80 = ui.add(slider(&mut state.local_params.post_eq_80));
                 if eq80.changed() { state.shared_params.set_80hz(state.local_params.post_eq_80) }
