@@ -5,9 +5,9 @@ edition.workspace = true
 description.workspace = true
 
 [dependencies]
-math = { path = "../math" }
-components = { path = "../components" }
-mna = { path = "../mna" }
+math = { path = "../../math" }
+components = { path = "../../components" }
+mna = { path = "../../mna" }
 
 [features]
 stats = ["mna/stats"]

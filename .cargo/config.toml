@@ -2,4 +2,4 @@
 rustflags = ["-C", "target-cpu=native"]
 
 [alias]
-xtask = "run --package xtask --release"
+xtask = "run --package xtask --release --"

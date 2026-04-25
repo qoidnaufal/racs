@@ -6,7 +6,7 @@ description.workspace = true
 
 [dependencies]
 wav = { path = "../../wav" }
-mk2cp_lib = { path = "../../mk2cp_lib" }
+mk2cp_lib = { path = "../../engines/mk2cp_lib" }
 oversampling = { path = "../../oversampling" }
 
 [features]

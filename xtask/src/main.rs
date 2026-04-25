@@ -2,27 +2,48 @@ use std::env;
 use std::path::Path;
 use std::process::Command;
 
-#[allow(unused)]
-struct Plugin {
-    project_name: &'static str,
-    id: &'static str,
-    display_name: &'static str,
+struct PluginInfo<'a> {
+    project_name: &'a str,
+    id: &'a str,
+    display_name: &'a str,
 }
 
-const PLUGIN: Plugin = Plugin {
-    project_name: "mk2cp",
-    id: "com.noval.mk2cp",
-    display_name: "mk2cp",
-};
-
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut project_name = String::new();
+
+    let mut env_arg = env::args();
+    if let Some(arg) = env_arg.nth(1) {
+        match arg.as_str() {
+            "--package" | "-p" | "bundle" => {
+                if let Some(package_name) = env_arg.next() {
+                    project_name = package_name.clone();
+                } else {
+                    return Err("no package name provided".into())
+                }
+            }
+            _ => {
+                let message = "no build info provided";
+                eprintln!("Usage:");
+                eprintln!("    cargo xtask --package <PROJECT_NAME>");
+                return Err(message.into())
+            }
+        }
+    }
+
+    let id = format!("com.noval.{project_name}");
+    let plugin = PluginInfo {
+        project_name: &project_name,
+        id: &id,
+        display_name: &project_name,
+    };
+
     let project_root = project_root();
     let cargo_path = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
 
     let status = Command::new(cargo_path)
         .current_dir(project_root)
         .args(["build", "--release"])
-        .args(["-p", PLUGIN.project_name])
+        .args(["-p", &project_name])
         .status()?;
 
     if !status.success() {
@@ -34,13 +55,13 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     std::fs::create_dir_all(&bundled_dir)?;
 
-    let dylib_name = dylib_name(PLUGIN.project_name);
+    let dylib_name = dylib_name(plugin.project_name);
     let dylib_path = target_dir.join(dylib_name);
 
     #[cfg(not(target_os = "macos"))]
-    make_bundle(&PLUGIN, &bundled_dir, &dylib_path)?;
+    make_bundle(&plugin, &bundled_dir, &dylib_path)?;
     #[cfg(target_os = "macos")]
-    make_macos_bundle(&PLUGIN, &bundled_dir, &dylib_path)?;
+    make_macos_bundle(&plugin, &bundled_dir, &dylib_path)?;
 
     Ok(())
 }
@@ -73,7 +94,7 @@ fn dylib_name(project_name: &str) -> String {
 
 #[cfg(not(target_os = "macos"))]
 fn make_bundle(
-    plugin: &Plugin,
+    plugin: &PluginInfo,
     dist_dir: &Path,
     dylib_path: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -91,7 +112,7 @@ fn make_bundle(
 
 #[cfg(target_os = "macos")]
 fn make_macos_bundle(
-    plugin: &Plugin,
+    plugin: &PluginInfo,
     dist_dir: &Path,
     dylib_path: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -141,7 +162,7 @@ fn remove_bundle_if_exists(bundle_path: &Path) {
 }
 
 #[cfg(target_os = "macos")]
-fn info_plist(plugin: &Plugin) -> String {
+fn info_plist(plugin: &PluginInfo) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -8,15 +8,16 @@ resolver = "3"
 members = [
   "components",
   "math",
-  "mk2cp_lib",
   "mna",
   "oversampling",
   "wav",
   "wdf",
+  "xtask",
+  "engines/mk2cp_lib",
+  "engines/mocca",
+  "plugins/mk2cp",
   "examples/process3",
   "examples/isolate3",
-  "plugins/mk2cp",
-  "xtask",
 ]
 
 [profile.release]

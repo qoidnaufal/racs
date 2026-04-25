@@ -4,5 +4,5 @@ version.workspace = true
 edition.workspace = true
 description.workspace = true
 
-[dependencies]
-nih_plug_xtask = { git = "https://github.com/BillyDM/nih-plug.git", branch = "main" }
+# [dependencies]
+# nih_plug_xtask = { git = "https://github.com/BillyDM/nih-plug.git", branch = "main" }
