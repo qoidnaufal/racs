@@ -75,6 +75,7 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_volume1(&mut self, val: f64) {
+        let val = val * val;
         self.rtop_vol1 = (R_VOL1 * (1.0 - val)).max(1e-3);
         self.rbot_vol1 = (R_VOL1 * val).max(1e-3);
     }
@@ -82,6 +83,7 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_treble(&mut self, val: f64) {
+        let val = val * val;
         self.rtop_treble = (R_TREBBLE * (1.0 - val)).max(1e-3);
         self.rbot_treble = (R_TREBBLE * val).max(1e-3);
     }
@@ -89,12 +91,14 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_bass(&mut self, val: f64) {
+        let val = val * val;
         self.r_bass = (R_BASS * val).max(1e-3);
     }
 
     /// val between 0-1
     #[inline(always)]
     pub fn set_middle(&mut self, val: f64) {
+        let val = val * val;
         self.r_mid = (R_MIDDLE * val).max(1e-3);
     }
 
@@ -129,12 +133,12 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         r8: 100e3,
         r9: 1.5e3,
 
-        rtop_vol1: R_VOL1 * (1.0 - 0.75),
-        rbot_vol1: R_VOL1 * 0.75,
-        rtop_treble: R_TREBBLE * (1.0 - 0.8),
-        rbot_treble: R_TREBBLE * 0.8,
-        r_bass: R_BASS * 0.25,
-        r_mid: R_MIDDLE * 0.33,
+        rtop_vol1: R_VOL1 * (1.0 - (0.75 * 0.75)),
+        rbot_vol1: R_VOL1 * (0.75 * 0.75),
+        rtop_treble: R_TREBBLE * (1.0 - (0.8 * 0.8)),
+        rbot_treble: R_TREBBLE * (0.8 * 0.8),
+        r_bass: R_BASS * (0.25 * 0.25),
+        r_mid: R_MIDDLE * (0.33 * 0.33),
 
         c2: 0.47e-6,
         c3: 22e-6,

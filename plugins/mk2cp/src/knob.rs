@@ -2,9 +2,9 @@ use egui_baseview::egui::*;
 use egui_baseview::egui::epaint::TextShape;
 
 pub fn knob<'a>(value: &'a mut f32, label: &'a str) -> Knob<'a> {
-    Knob::new(value, 0.0, 10.0)
+    Knob::new(value, 0.0, 1.0)
         .with_label(label)
-        .with_step(Some(0.01))
+        .with_step(Some(0.001))
         .with_sweep_range(0.125, 0.75)
         .with_middle_scroll()
 }
@@ -173,7 +173,7 @@ impl<'a> KnobRenderer<'a> {
 
         for i in 0..=10 {
             let val = i.to_string();
-            let t = i as f32 / 10.0;
+            let t = i as f32 / if i < 10 { 10.0 } else { 9.9 };
             let angle = arc_start + (arc_end - arc_start) * t;
             let pos = center + Vec2::angled(angle) * arc_radius;
     
@@ -196,13 +196,13 @@ impl<'a> KnobRenderer<'a> {
     }
 
     #[inline]
-    pub fn render_label(&self, ui: &Ui, rect: Rect, center: Pos2, radius: f32) {
+    pub fn render_label(&self, ui: &Ui, center: Pos2, radius: f32) {
         if let Some(label) = &self.config.label {
             let label_text = format!("{}", label);
             let font_id = FontId::proportional(self.config.font_size);
             let label_margin = 8.0;
 
-            let label_pos = Vec2::new(rect.center().x, center.y + radius * 2.0 + label_margin);
+            let label_pos = Vec2::new(center.x, center.y + radius * 2.0 + label_margin);
 
             ui.painter().text(
                 label_pos.to_pos2(),
@@ -217,7 +217,7 @@ impl<'a> KnobRenderer<'a> {
     #[inline]
     pub fn calculate_size(&self) -> Vec2 {
         let s = self.config.size * 2.0;
-        let knob_size = Vec2::new(s, s + 8.0);
+        let knob_size = Vec2::new(s, s);
 
         knob_size
     }
@@ -226,10 +226,12 @@ impl<'a> KnobRenderer<'a> {
     pub fn calculate_knob_rect(&self, rect: Rect) -> Rect {
         let knob_size = Vec2::splat(self.config.size);
 
-        Rect::from_min_size(
-            rect.left_top() + Vec2::new((rect.width() - knob_size.x) / 2.0, 4.0),
-            knob_size,
-        )
+        Rect::from_center_size(rect.center(), knob_size)
+
+        // Rect::from_min_size(
+        //     rect.left_top() + Vec2::new((rect.width() - knob_size.x) / 2.0, 0.0),
+        //     knob_size,
+        // )
     }
 }
 
@@ -339,11 +341,11 @@ impl Widget for Knob<'_> {
         let updated_renderer = KnobRenderer::new(&self.config, raw, self.min, self.max);
         updated_renderer.render_knob(ui.painter(), center, radius, response.hovered());
         updated_renderer.render_value_range(ui.painter(), center, radius);
-        updated_renderer.render_label(ui, rect, center, radius);
+        updated_renderer.render_label(ui, center, radius);
 
         if self.config.label.is_some() && response.hovered() {
             response.clone()
-                .on_hover_text(format!("{:.1}", self.value));
+                .on_hover_text(format!("{:.3}", self.value));
         }
 
         response

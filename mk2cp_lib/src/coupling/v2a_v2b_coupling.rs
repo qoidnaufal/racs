@@ -64,10 +64,12 @@ const R_LEAD_MASTER: f64 = 250e3;
 
 impl V2AV2B {
     pub fn set_master(&mut self, val: f64) {
+        let val = val * val;
         self.r_master = (R_MASTER * val).max(1e-3)
     }
 
     pub fn set_lead_master(&mut self, val: f64) {
+        let val = val * val;
         self.r_lead_master = (R_LEAD_MASTER * val).max(1e-3)
     }
 
@@ -94,8 +96,8 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         r33: 120e3,
         r34: 15e3,
 
-        r_lead_master: R_LEAD_MASTER * 0.5,
-        r_master: R_MASTER * 0.5,
+        r_lead_master: R_LEAD_MASTER * (0.5 * 0.5),
+        r_master: R_MASTER * (0.5 * 0.5),
 
         c26: 0.047e-6,
         c31: 15e-6,

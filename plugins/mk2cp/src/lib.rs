@@ -12,11 +12,13 @@ use clack_plugin::plugin::features::*;
 
 mod atomic;
 mod audio;
-mod knob;
 mod main_thread;
 mod params;
 
 mod editor;
+mod knob;
+
+// mod iced_knob;
 // mod iced_gui;
 
 use crate::params::{LocalParams, Mk2cpSharedParams, SharedParams};

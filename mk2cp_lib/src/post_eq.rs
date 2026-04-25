@@ -113,6 +113,8 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_80_hz(&mut self, val: f64) {
+        let val = val * val;
+        let val = val.min(0.9);
         self.rtop_80hz = (R_POT * (1.0 - val)).max(1e-3);
         self.rbot_80hz = (R_POT * val).max(1e-3);
     }
@@ -120,6 +122,8 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_240_hz(&mut self, val: f64) {
+        let val = val * val;
+        let val = val.min(0.9);
         self.rtop_240hz = (R_POT * (1.0 - val)).max(1e-3);
         self.rbot_240hz = (R_POT * val).max(1e-3);
     }
@@ -127,6 +131,8 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_750_hz(&mut self, val: f64) {
+        let val = val * val;
+        let val = val.min(0.9);
         self.rtop_750hz = (R_POT * (1.0 - val)).max(1e-3);
         self.rbot_750hz = (R_POT * val).max(1e-3);
     }
@@ -134,6 +140,8 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_2200_hz(&mut self, val: f64) {
+        let val = val * val;
+        let val = val.min(0.9);
         self.rtop_2200hz = (R_POT * (1.0 - val)).max(1e-3);
         self.rbot_2200hz = (R_POT * val).max(1e-3);
     }
@@ -141,16 +149,18 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_6600_hz(&mut self, val: f64) {
+        let val = val * val;
+        let val = val.min(0.9);
         self.rtop_6600hz = (R_POT * (1.0 - val)).max(1e-3);
         self.rbot_6600hz = (R_POT * val).max(1e-3);
     }
 }
 
-pub const DEFAULT_EQ80: f64 = 0.5 * (1.0 + 6.0 / 12.0);
-pub const DEFAULT_EQ240: f64 = 0.5 * (1.0 + 5.0 / 12.0);
-pub const DEFAULT_EQ750: f64 = 0.5 * (1.0 - 7.0 / 12.0);
-pub const DEFAULT_EQ2200: f64 = 0.5 * (1.0 + 3.0 / 12.0);
-pub const DEFAULT_EQ6600: f64 = 0.5 * (1.0 + 4.0 / 12.0);
+pub const DEFAULT_EQ80: f64 = 0.75;
+pub const DEFAULT_EQ240: f64 = 0.7;
+pub const DEFAULT_EQ750: f64 = 0.208;
+pub const DEFAULT_EQ2200: f64 = 0.625;
+pub const DEFAULT_EQ6600: f64 = 0.666;
 
 impl Circuit<NODES, ELEM, LEN> for GraphEq {
     const INIT: Self = Self {
@@ -165,16 +175,16 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         r52: 470.0,
         r53: 1e3,
         r54: 1e3,
-        rtop_80hz: R_POT * (1.0 - DEFAULT_EQ80),
-        rbot_80hz: R_POT * DEFAULT_EQ80,
-        rtop_240hz: R_POT * (1.0 - DEFAULT_EQ240),
-        rbot_240hz: R_POT * DEFAULT_EQ240,
-        rtop_750hz: R_POT * (1.0 - DEFAULT_EQ750),
-        rbot_750hz: R_POT * DEFAULT_EQ750,
-        rtop_2200hz: R_POT * (1.0 - DEFAULT_EQ2200),
-        rbot_2200hz: R_POT * DEFAULT_EQ2200,
-        rtop_6600hz: R_POT * (1.0 - DEFAULT_EQ6600),
-        rbot_6600hz: R_POT * DEFAULT_EQ6600,
+        rtop_80hz: R_POT * (1.0 - (DEFAULT_EQ80 * DEFAULT_EQ80)),
+        rbot_80hz: R_POT * (DEFAULT_EQ80 * DEFAULT_EQ80),
+        rtop_240hz: R_POT * (1.0 - (DEFAULT_EQ240 * DEFAULT_EQ240)),
+        rbot_240hz: R_POT * (DEFAULT_EQ240 * DEFAULT_EQ240),
+        rtop_750hz: R_POT * (1.0 - (DEFAULT_EQ750 * DEFAULT_EQ750)),
+        rbot_750hz: R_POT * (DEFAULT_EQ750 * DEFAULT_EQ750),
+        rtop_2200hz: R_POT * (1.0 - (DEFAULT_EQ2200 * DEFAULT_EQ2200)),
+        rbot_2200hz: R_POT * (DEFAULT_EQ2200 * DEFAULT_EQ2200),
+        rtop_6600hz: R_POT * (1.0 - (DEFAULT_EQ6600 * DEFAULT_EQ6600)),
+        rbot_6600hz: R_POT * (DEFAULT_EQ6600 * DEFAULT_EQ6600),
         c41: 1e-6,
         c42: 10e-6,
         c50: 3.3e-6,

@@ -40,7 +40,7 @@ impl<'a> PluginGuiImpl for Mk2cpMainThread<'a> {
         })
     }
 
-    fn create(&mut self, configuration: GuiConfiguration) -> Result<(), clack_plugin::prelude::PluginError> {
+    fn create(&mut self, configuration: GuiConfiguration) -> Result<(), PluginError> {
         if configuration.is_floating {
             return Err(PluginError::Message(
                 "Invalid GUI configuration: this plugin does not support floating mode",
@@ -74,16 +74,16 @@ impl<'a> PluginGuiImpl for Mk2cpMainThread<'a> {
         })
     }
 
-    fn set_size(&mut self, _size: GuiSize) -> Result<(), clack_plugin::prelude::PluginError> {
+    fn set_size(&mut self, _size: GuiSize) -> Result<(), PluginError> {
         Ok(())
     }
 
-    fn set_parent(&mut self, window: Window) -> Result<(), clack_plugin::prelude::PluginError> {
-        self.gui = Some(PreampGUI::new(window, &self.shared));
+    fn set_parent(&mut self, window: Window) -> Result<(), PluginError> {
+        self.gui = Some(PreampGUI::new(&window, &self.shared));
         Ok(())
     }
 
-    fn set_transient(&mut self, _window: Window) -> Result<(), clack_plugin::prelude::PluginError> {
+    fn set_transient(&mut self, _window: Window) -> Result<(), PluginError> {
         Ok(())
     }
 
@@ -233,7 +233,7 @@ macro_rules! knob_info {
             name: $name,
             module: b"",
             min_value: 0.0,
-            max_value: 10.0,
+            max_value: 1.0,
             default_value: $default,
        } 
     };
@@ -338,13 +338,13 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     ) -> core::fmt::Result {
         let active = if value == 1.0 { "on" } else { "off" };
         match param_id.get() {
-            0 => { write!(writer, "{:.1}", value) }
-            1 => { write!(writer, "{:.1}", value) }
-            2 => { write!(writer, "{:.1}", value) }
-            3 => { write!(writer, "{:.1}", value) }
-            4 => { write!(writer, "{:.1}", value) }
-            5 => { write!(writer, "{:.1}", value) }
-            6 => { write!(writer, "{:.1}", value) }
+            0 => { write!(writer, "{:.3}", value) }
+            1 => { write!(writer, "{:.3}", value) }
+            2 => { write!(writer, "{:.3}", value) }
+            3 => { write!(writer, "{:.3}", value) }
+            4 => { write!(writer, "{:.3}", value) }
+            5 => { write!(writer, "{:.3}", value) }
+            6 => { write!(writer, "{:.3}", value) }
 
             7 => { write!(writer, "{active}") }
             8 => { write!(writer, "{active}") }

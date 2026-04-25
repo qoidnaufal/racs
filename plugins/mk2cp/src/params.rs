@@ -59,13 +59,13 @@ pub struct SharedParams {
 unsafe impl Send for SharedParams {}
 unsafe impl Sync for SharedParams {}
 
-pub const DEFAULT_VOLUME1: f64 = 7.5;
-pub const DEFAULT_TREBLE: f64 = 8.0;
-pub const DEFAULT_BASS: f64 = 2.5;
-pub const DEFAULT_MIDDLE: f64 = 3.3;
-pub const DEFAULT_MASTER: f64 = 5.0;
-pub const DEFAULT_LEAD_DRIVE: f64 = 5.0;
-pub const DEFAULT_LEAD_MASTER: f64 = 5.0;
+pub const DEFAULT_VOLUME1: f64 = 0.75;
+pub const DEFAULT_TREBLE: f64 = 0.80;
+pub const DEFAULT_BASS: f64 = 0.25;
+pub const DEFAULT_MIDDLE: f64 = 0.33;
+pub const DEFAULT_MASTER: f64 = 0.50;
+pub const DEFAULT_LEAD_DRIVE: f64 = 0.50;
+pub const DEFAULT_LEAD_MASTER: f64 = 0.50;
 
 pub const DEFAULT_BASS_SHIFT: bool = false;
 pub const DEFAULT_TREBLE_SHIFT: bool = true;
@@ -226,6 +226,7 @@ impl Mk2cpSharedParams {
 
 impl PluginShared<'_> for Mk2cpSharedParams {}
 
+#[derive(Clone)]
 pub struct LocalParams {
     pub volume1: f32,
     pub treble: f32,

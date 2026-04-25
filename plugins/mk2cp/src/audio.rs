@@ -141,7 +141,7 @@ impl<'a> Preamp<'a> {
     pub fn set_volume1(&mut self, val: f32) {
         if val != self.params.volume1 {
             self.params.volume1 = val;
-            self.stage1.circuit.set_volume1(val as f64 / 10.0);
+            self.stage1.circuit.set_volume1(val as f64);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Volume1);
         }
@@ -151,7 +151,7 @@ impl<'a> Preamp<'a> {
     pub fn set_treble(&mut self, val: f32) {
         if val != self.params.treble {
             self.params.treble = val;
-            self.stage1.circuit.set_treble(val as f64 / 10.0);
+            self.stage1.circuit.set_treble(val as f64);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Treble);
         }
@@ -161,7 +161,7 @@ impl<'a> Preamp<'a> {
     pub fn set_bass(&mut self, val: f32) {
         if val != self.params.bass {
             self.params.bass = val;
-            self.stage1.circuit.set_bass(val as f64 / 10.0);
+            self.stage1.circuit.set_bass(val as f64);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Bass);
         }
@@ -171,7 +171,7 @@ impl<'a> Preamp<'a> {
     pub fn set_middle(&mut self, val: f32) {
         if val != self.params.middle {
             self.params.middle = val;
-            self.stage1.circuit.set_middle(val as f64 / 10.0);
+            self.stage1.circuit.set_middle(val as f64);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Middle);
         }
@@ -181,7 +181,7 @@ impl<'a> Preamp<'a> {
     pub fn set_master(&mut self, val: f32) {
         if val != self.params.master {
             self.params.master = val;
-            self.stage3.circuit.set_master(val as f64 / 10.0);
+            self.stage3.circuit.set_master(val as f64);
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::Master1);
         }
@@ -191,7 +191,7 @@ impl<'a> Preamp<'a> {
     pub fn set_lead_drive(&mut self, val: f32) {
         if val != self.params.lead_drive {
             self.params.lead_drive = val;
-            self.stage2.circuit.set_gain(val as f64 / 10.0);
+            self.stage2.circuit.set_gain(val as f64);
             self.stage2.set_dirty();
             self.push_dirty_params(DirtyParams::LeadDrive);
         }
@@ -201,7 +201,7 @@ impl<'a> Preamp<'a> {
     pub fn set_lead_master(&mut self, val: f32) {
         if val != self.params.lead_master {
             self.params.lead_master = val;
-            self.stage3.circuit.set_lead_master(val as f64 / 10.0);
+            self.stage3.circuit.set_lead_master(val as f64);
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::LeadMaster);
         }
@@ -404,10 +404,10 @@ impl<'a> Preamp<'a> {
     }
 
     #[inline]
-    pub fn process_buffered(&mut self, buffer: &mut [f32], num_samples: usize) {
+    pub fn process_buffered(&mut self, buffer: &mut [f32], scale: f32, num_samples: usize) {
         let buffer = unsafe { buffer.get_unchecked_mut(..num_samples) };
         buffer.iter_mut().for_each(|sample| {
-            *sample = self.process(*sample as f64) as f32;
+            *sample = self.process((*sample * scale) as f64) as f32;
         });
     }
 }
@@ -422,7 +422,7 @@ pub struct Mk2cpAudioProcessor<'a> {
 
 impl Mk2cpAudioProcessor<'_> {
     #[inline(always)]
-    fn set_buffer(&mut self, channels: &mut [Option<&mut [f32]>], scale: f32, num_samples: usize) {
+    fn set_buffer(&mut self, channels: &mut [Option<&mut [f32]>], num_samples: usize) {
         let buffer = unsafe { self.buffer.get_unchecked_mut(..num_samples) };
         buffer.fill(0.0);
 
@@ -433,9 +433,9 @@ impl Mk2cpAudioProcessor<'_> {
             }
         }
 
-        for out in buffer.iter_mut() {
-            *out *= scale;
-        }
+        // for out in buffer.iter_mut() {
+        //     *out *= scale;
+        // }
     }
 }
 
@@ -501,8 +501,8 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
                 self.preamp.handle_events(event);
             }
 
-            self.set_buffer(&mut channel_buffer, scale, num_samples);
-            self.preamp.process_buffered(&mut self.buffer, num_samples);
+            self.set_buffer(&mut channel_buffer, num_samples);
+            self.preamp.process_buffered(&mut self.buffer, scale, num_samples);
 
             for ch in channel_buffer.iter_mut().flatten() {
                 for i in 0..num_samples {

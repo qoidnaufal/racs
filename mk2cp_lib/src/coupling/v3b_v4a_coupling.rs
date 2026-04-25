@@ -88,6 +88,7 @@ pub struct V3BV4A {
 
 impl V3BV4A {
     pub fn set_gain(&mut self, val: f64) {
+        let val = val * val;
         self.rtop_lead_drive = (R_GAIN * (1.0 - val)).max(1e-3);
         self.rbot_lead_drive = (R_GAIN * val).max(1e-3);
     }
@@ -143,8 +144,8 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         r22: 220e3,
         r23: 100e3,
 
-        rtop_lead_drive: R_GAIN * (1.0 - 0.5),
-        rbot_lead_drive: R_GAIN * 0.5,
+        rtop_lead_drive: R_GAIN * (1.0 - (0.5 * 0.5)),
+        rbot_lead_drive: R_GAIN * (0.5 * 0.5),
 
         c14: 120e-12,
         c15: 2.2e-6,
