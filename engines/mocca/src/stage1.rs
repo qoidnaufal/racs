@@ -1,5 +1,5 @@
 use math::{vecf, create_vec, vector::VecF};
-use mna::{circuit::*, state::*, tonestack};
+use mna::{circuit::*, state::*, tonestack, solver::StampMode};
 use components::triode::*;
 
 use crate::VE;
@@ -75,7 +75,7 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_volume1(&mut self, val: f64) {
-        let val = val * val;
+        // let val = val * val;
         self.rtop_vol1 = (R_VOL1 * (1.0 - val)).max(1e-3);
         self.rbot_vol1 = (R_VOL1 * val).max(1e-3);
     }
@@ -83,7 +83,7 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_treble(&mut self, val: f64) {
-        let val = val * val;
+        // let val = val * val;
         self.rtop_treble = (R_TREBBLE * (1.0 - val)).max(1e-3);
         self.rbot_treble = (R_TREBBLE * val).max(1e-3);
     }
@@ -91,14 +91,14 @@ impl V1AV1B {
     /// val between 0-1
     #[inline(always)]
     pub fn set_bass(&mut self, val: f64) {
-        let val = val * val;
+        // let val = val * val;
         self.r_bass = (R_BASS * val).max(1e-3);
     }
 
     /// val between 0-1
     #[inline(always)]
     pub fn set_middle(&mut self, val: f64) {
-        let val = val * val;
+        // let val = val * val;
         self.r_mid = (R_MIDDLE * val).max(1e-3);
     }
 
@@ -133,12 +133,12 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         r8: 100e3,
         r9: 1.5e3,
 
-        rtop_vol1: R_VOL1 * (1.0 - (0.75 * 0.75)),
-        rbot_vol1: R_VOL1 * (0.75 * 0.75),
-        rtop_treble: R_TREBBLE * (1.0 - (0.8 * 0.8)),
-        rbot_treble: R_TREBBLE * (0.8 * 0.8),
-        r_bass: R_BASS * (0.25 * 0.25),
-        r_mid: R_MIDDLE * (0.33 * 0.33),
+        rtop_vol1: R_VOL1 * (1.0 - 0.75),
+        rbot_vol1: R_VOL1 * 0.75,
+        rtop_treble: R_TREBBLE * (1.0 - 0.8),
+        rbot_treble: R_TREBBLE * 0.8,
+        r_bass: R_BASS * 0.25,
+        r_mid: R_MIDDLE * 0.33,
 
         c2: 0.47e-6,
         c3: 22e-6,
@@ -160,38 +160,38 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
 
     #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        mna.stamp_voltage_source_a(N000, GND, 0);
-        mna.stamp_voltage_source_a(N010, GND, 1);
+        mna.stamp_voltage_source_a_gnd(N000, 0);
+        mna.stamp_voltage_source_a_gnd(N010, 1);
 
-        mna.stamp_switch(N003, GND, self.bass_shift);
+        mna.stamp_switch_gnd(N003, self.bass_shift);
         mna.stamp_switch(N005, N006, self.treble_shift);
         mna.stamp_switch(N012, N013, self.bright);
 
-        mna.stamp_resistor(N000, GND, self.r1);
-        mna.stamp_resistor(N002, GND, self.r2);
-        mna.stamp_resistor(N003, GND, self.r3);
+        mna.stamp_resistor_gnd(N000, self.r1);
+        mna.stamp_resistor_gnd(N002, self.r2);
+        mna.stamp_resistor_gnd(N003, self.r3);
         mna.stamp_resistor(N010, N001, self.r4);
         mna.stamp_resistor(N001, N004, self.r5);
         mna.stamp_resistor(N005, N006, self.r6);
         mna.stamp_resistor(N007, N011, self.r7);
         mna.stamp_resistor(N010, N014, self.r8);
-        mna.stamp_resistor(N015, GND, self.r9);
+        mna.stamp_resistor_gnd(N015, self.r9);
 
         mna.stamp_resistor(N006, N007, self.rtop_treble);
         mna.stamp_resistor(N007, N008, self.rbot_treble);
         mna.stamp_resistor(N008, N009, self.r_bass);
-        mna.stamp_resistor(N009, GND, self.r_mid);
+        mna.stamp_resistor_gnd(N009, self.r_mid);
         mna.stamp_resistor(N011, N013, self.rtop_vol1);
-        mna.stamp_resistor(N013, GND, self.rbot_vol1);
+        mna.stamp_resistor_gnd(N013, self.rbot_vol1);
 
-        mna.stamp_capacitor(N002, GND, self.c2);
+        mna.stamp_capacitor_gnd(N002, self.c2);
         mna.stamp_capacitor(N002, N003, self.c3);
         mna.stamp_capacitor(N004, N009, self.c4);
         mna.stamp_capacitor(N004, N008, self.c5);
         mna.stamp_capacitor(N001, N006, self.c6);
         mna.stamp_capacitor(N001, N005, self.c7);
         mna.stamp_capacitor(N012, N013, self.c_bright);
-        mna.stamp_capacitor(N015, GND, self.c9);
+        mna.stamp_capacitor_gnd(N015, self.c9);
 
         mna.stamp_capacitor(N000, N002, CGK);
         mna.stamp_capacitor(N001, N000, CAG);
@@ -207,14 +207,14 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE);
 
-        mna.stamp_capacitor_z_state(N002, GND,  self.cap_z_state[0]);  // self.c2;
+        mna.stamp_capacitor_z_state_gnd(N002,  self.cap_z_state[0]);  // self.c2;
         mna.stamp_capacitor_z_state(N002, N003, self.cap_z_state[1]);  // self.c3;
         mna.stamp_capacitor_z_state(N004, N009, self.cap_z_state[2]);  // self.c4;
         mna.stamp_capacitor_z_state(N004, N008, self.cap_z_state[3]);  // self.c5;
         mna.stamp_capacitor_z_state(N001, N006, self.cap_z_state[4]);  // self.c6;
         mna.stamp_capacitor_z_state(N001, N005, self.cap_z_state[5]);  // self.c7;
         mna.stamp_capacitor_z_state(N012, N013, self.cap_z_state[6]);  // self.c_bright;
-        mna.stamp_capacitor_z_state(N015, GND,  self.cap_z_state[7]);  // self.c9;
+        mna.stamp_capacitor_z_state_gnd(N015,  self.cap_z_state[7]);  // self.c9;
 
         mna.stamp_capacitor_z_state(N000, N002, self.cap_z_state[8]);  // Triode::CGK;
         mna.stamp_capacitor_z_state(N001, N000, self.cap_z_state[9]);  // Triode::CAG;

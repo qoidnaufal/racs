@@ -3,6 +3,7 @@ use math::vector::VecF;
 use math::vecf;
 use mna::circuit::*;
 use mna::state::*;
+use mna::solver::StampMode;
 
 use crate::VC;
 
@@ -87,8 +88,8 @@ pub struct V3BV4A {
 }
 
 impl V3BV4A {
-    pub fn set_gain(&mut self, val: f64) {
-        let val = val * val;
+    pub fn set_lead_drive(&mut self, val: f64) {
+        // let val = val * val;
         self.rtop_lead_drive = (R_GAIN * (1.0 - val)).max(1e-3);
         self.rbot_lead_drive = (R_GAIN * val).max(1e-3);
     }
@@ -144,8 +145,11 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         r22: 220e3,
         r23: 100e3,
 
-        rtop_lead_drive: R_GAIN * (1.0 - (0.7 * 0.7)),
-        rbot_lead_drive: R_GAIN * (0.7 * 0.7),
+        // rtop_lead_drive: R_GAIN * (1.0 - (0.7 * 0.7)),
+        // rbot_lead_drive: R_GAIN * (0.7 * 0.7),
+
+        rtop_lead_drive: R_GAIN * (1.0 - 0.7),
+        rbot_lead_drive: R_GAIN * 0.7,
 
         c14: 120e-12,
         c15: 2.2e-6,
@@ -170,52 +174,52 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
 
     #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        mna.stamp_voltage_source_a(N014, GND, 0);
-        mna.stamp_voltage_source_a(N027, GND, 1);
+        mna.stamp_voltage_source_a_gnd(N014, 0);
+        mna.stamp_voltage_source_a_gnd(N027, 1);
 
         mna.stamp_switch(N016, N017, self.lead);
         mna.stamp_switch(N029, N030, self.lead);
-        mna.stamp_switch(N026, GND, self.bright_lead);
+        mna.stamp_switch_gnd(N026, self.bright_lead);
 
         // ================================================================
         // Rhythm path
         // ================================================================
 
-        mna.stamp_resistor(N016, GND, self.r10);
+        mna.stamp_resistor_gnd(N016, self.r10);
         mna.stamp_resistor(N016, N030, self.r11);
-        mna.stamp_resistor(N030, GND, self.r12);
+        mna.stamp_resistor_gnd(N030, self.r12);
 
         mna.stamp_capacitor(N014, N016, self.c10);
         mna.stamp_capacitor(N016, N030, self.c11);
-        mna.stamp_capacitor(N030, GND, self.c12);
+        mna.stamp_capacitor_gnd(N030, self.c12);
 
         // ================================================================
         // Lead path
         // ================================================================
 
         mna.stamp_resistor(N017, N018, self.r13);
-        mna.stamp_resistor(N019, GND,  self.r14);
-        mna.stamp_resistor(N021, GND,  self.r15);
+        mna.stamp_resistor_gnd(N019,  self.r14);
+        mna.stamp_resistor_gnd(N021,  self.r15);
         mna.stamp_resistor(N027, N020, self.r16);
         mna.stamp_resistor(N022, N023, self.r17);
-        mna.stamp_resistor(N023, GND,  self.r18);
+        mna.stamp_resistor_gnd(N023,  self.r18);
         mna.stamp_resistor(N027, N024, self.r19);
-        mna.stamp_resistor(N026, GND,  self.r20);
-        mna.stamp_resistor(N025, GND,  self.r21);
+        mna.stamp_resistor_gnd(N026,  self.r20);
+        mna.stamp_resistor_gnd(N025,  self.r21);
         mna.stamp_resistor(N028, N029, self.r22);
-        mna.stamp_resistor(N029, GND,  self.r23);
+        mna.stamp_resistor_gnd(N029,  self.r23);
 
         mna.stamp_resistor(N018, N019, self.rtop_lead_drive);
-        mna.stamp_resistor(N019, GND,  self.rbot_lead_drive);
+        mna.stamp_resistor_gnd(N019,  self.rbot_lead_drive);
 
         mna.stamp_capacitor(N021, N019, self.c14);
-        mna.stamp_capacitor(N021, GND,  self.c15);
+        mna.stamp_capacitor_gnd(N021,  self.c15);
         mna.stamp_capacitor(N020, N022, self.c17);
-        mna.stamp_capacitor(N023, GND,  self.c18);
+        mna.stamp_capacitor_gnd(N023,  self.c18);
         mna.stamp_capacitor(N024, N028, self.c19);
         mna.stamp_capacitor(N025, N026, self.c20);
         mna.stamp_capacitor(N028, N029, self.c22);
-        mna.stamp_capacitor(N029, GND,  self.c23);
+        mna.stamp_capacitor_gnd(N029,  self.c23);
 
         mna.stamp_capacitor(N019, N021, CGK);
         mna.stamp_capacitor(N020, N019, CAG);
@@ -237,20 +241,20 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
 
         mna.stamp_capacitor_z_state(N014, N016, self.cap_z_state[0]);  // self.c10
         mna.stamp_capacitor_z_state(N016, N030, self.cap_z_state[1]);  // self.c11
-        mna.stamp_capacitor_z_state(N030, GND,  self.cap_z_state[2]);  // self.c12
+        mna.stamp_capacitor_z_state_gnd(N030,  self.cap_z_state[2]);  // self.c12
 
         // ================================================================
         // Lead path
         // ================================================================
 
         mna.stamp_capacitor_z_state(N021, N019, self.cap_z_state[3]);  // self.c14
-        mna.stamp_capacitor_z_state(N021, GND,  self.cap_z_state[4]);  // self.c15
+        mna.stamp_capacitor_z_state_gnd(N021,  self.cap_z_state[4]);  // self.c15
         mna.stamp_capacitor_z_state(N020, N022, self.cap_z_state[5]);  // self.c17
-        mna.stamp_capacitor_z_state(N023, GND,  self.cap_z_state[6]);  // self.c18
+        mna.stamp_capacitor_z_state_gnd(N023,  self.cap_z_state[6]);  // self.c18
         mna.stamp_capacitor_z_state(N024, N028, self.cap_z_state[7]);  // self.c19
         mna.stamp_capacitor_z_state(N025, N026, self.cap_z_state[8]);  // self.c20
         mna.stamp_capacitor_z_state(N028, N029, self.cap_z_state[9]);  // self.c22
-        mna.stamp_capacitor_z_state(N029, GND,  self.cap_z_state[10]); // self.c23
+        mna.stamp_capacitor_z_state_gnd(N029,  self.cap_z_state[10]); // self.c23
 
         mna.stamp_capacitor_z_state(N019, N021, self.cap_z_state[11]); // Triode::CGK
         mna.stamp_capacitor_z_state(N020, N019, self.cap_z_state[12]); // Triode::CAG

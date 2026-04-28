@@ -10,7 +10,7 @@ use clack_extensions::gui::Window;
 use crate::params::{Mk2cpSharedParams, LocalParams, SharedParams};
 use crate::knob::*;
 
-pub const WIDTH: f64 = 1030.0;
+pub const WIDTH: f64 = 1080.0;
 pub const HEIGHT: f64 = 300.0;
 pub const TITLE: &'static str = "mk2cp";
 
@@ -89,31 +89,35 @@ fn update(cx: &Context, _queue: &mut Queue, state: &mut AppState) {
         ui.set_height(HEIGHT as _);
 
         ui.horizontal(|ui| {
-            volume1(ui, state);
+            // volume1(ui, state);
             knobs_and_switches(ui, state);
             post_eq(ui, state);
+
+            ui.add_space(8.0);
+            let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", GREEN, YELLOW2));
+            if post_eq.changed() { state.shared_params.toggle_post_eq(state.local_params.post_eq) }
         });
 
     });
 }
 
-fn volume1(ui: &mut Ui, state: &mut AppState) {
-    Frame::new()
-        .corner_radius(8)
-        .outer_margin(Margin::symmetric(2, 0))
-        .inner_margin(Margin::symmetric(8, 10))
-        .fill(Color32::from_rgb(0x28, 0x28, 0x28))
-        .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
-        .show(ui, |ui| {
-            let layout = Layout::left_to_right(Align::Center);
-            let builder = UiBuilder::new().layout(layout);
-            ui.scope_builder(builder, |ui| {
-                ui.set_height(130.0);
-                let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume", ORANGE));
-                if volume1_knob.changed() { state.shared_params.set_volume1(state.local_params.volume1) }
-            })
-        });
-}
+// fn volume1(ui: &mut Ui, state: &mut AppState) {
+//     Frame::new()
+//         .corner_radius(8)
+//         .outer_margin(Margin::symmetric(2, 0))
+//         .inner_margin(Margin::symmetric(8, 10))
+//         .fill(Color32::from_rgb(0x28, 0x28, 0x28))
+//         .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
+//         .show(ui, |ui| {
+//             let layout = Layout::left_to_right(Align::Center);
+//             let builder = UiBuilder::new().layout(layout);
+//             ui.scope_builder(builder, |ui| {
+//                 ui.set_height(130.0);
+//                 let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume1", ORANGE));
+//                 if volume1_knob.changed() { state.shared_params.set_volume1(state.local_params.volume1) }
+//             })
+//         });
+// }
 
 #[inline]
 fn knobs_and_switches(ui: &mut Ui, state: &mut AppState) {
@@ -141,6 +145,7 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
             ui.scope_builder(builder, |ui| {
                 ui.set_height(100.0);
 
+                let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume1", ORANGE));
                 let treble_knob = ui.add(knob(&mut state.local_params.treble, "Treble", ORANGE));
                 let bass_knob = ui.add(knob(&mut state.local_params.bass, "Bass", ORANGE));
                 let middle_knob = ui.add(knob(&mut state.local_params.middle, "Middle", ORANGE));
@@ -148,6 +153,7 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
                 let lead_drive_knob = ui.add(knob(&mut state.local_params.lead_drive, "Lead Drive", ORANGE));
                 let lead_master_knob = ui.add(knob(&mut state.local_params.lead_master, "Lead Master", ORANGE));
 
+                if volume1_knob.changed() { state.shared_params.set_volume1(state.local_params.volume1) }
                 if treble_knob.changed() { state.shared_params.set_treble(state.local_params.treble) }
                 if bass_knob.changed() { state.shared_params.set_bass(state.local_params.bass) }
                 if middle_knob.changed() { state.shared_params.set_middle(state.local_params.middle) }
@@ -163,36 +169,34 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
     Frame::new()
         .corner_radius(8)
         .outer_margin(Margin::symmetric(2, 0))
-        .inner_margin(Margin::symmetric(25, 2))
+        .inner_margin(Margin::symmetric(10, 2))
         .fill(Color32::from_rgb(0x28, 0x28, 0x28))
         .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Center);
             let mut style = Style::default();
-            style.spacing.item_spacing = vec2(50.0, 0.0);
+            style.spacing.item_spacing = vec2(64.0, 0.0);
 
             let builder = UiBuilder::new().layout(layout).style(style);
             ui.scope_builder(builder, |ui| {
                 ui.set_height(20.0);
+                ui.set_width(680.0);
+                ui.add_space(22.0);
 
+                let rhythm_bright = ui.add(toggle(&mut state.local_params.rhythm_bright, "Bright1", GREEN, YELLOW2));
                 let treble_shift = ui.add(toggle(&mut state.local_params.treble_shift, "Treble Shift", GREEN, YELLOW2));
                 let bass_shift = ui.add(toggle(&mut state.local_params.bass_shift, "Bass Shift", GREEN, YELLOW2));
-                let rhythm_bright = ui.add(toggle(&mut state.local_params.rhythm_bright, "Bright1", GREEN, YELLOW2));
-                let lead_bright = ui.add_enabled_ui(state.local_params.lead, |ui| {
-                    ui.add(toggle(&mut state.local_params.lead_bright, "Lead Bright", ORANGE, RED1))
-                }).inner;
-                let lead = ui.add(toggle(&mut state.local_params.lead, "Lead", ORANGE, RED1));
+                ui.add_space(100.0);
                 let deep = ui.add(toggle(&mut state.local_params.deep, "Deep/Boost", GREEN, YELLOW2));
-                let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", GREEN, YELLOW2));
-
+                let lead = ui.add(toggle(&mut state.local_params.lead, "Lead", ORANGE, RED1));
+                let lead_bright = ui.add(toggle(&mut state.local_params.lead_bright, "Lead Bright", ORANGE, RED1));
 
                 if treble_shift.changed() { state.shared_params.toggle_treble_shift(state.local_params.treble_shift) }
                 if bass_shift.changed() { state.shared_params.toggle_bass_shift(state.local_params.bass_shift) }
-                if rhythm_bright.changed() { state.shared_params.toggle_rhythm_bright(state.local_params.rhythm_bright) }
-                if lead_bright.changed() { state.shared_params.toggle_lead_bright(state.local_params.lead_bright) }
-                if lead.changed() { state.shared_params.toggle_lead(state.local_params.lead) }
                 if deep.changed() { state.shared_params.toggle_deep(state.local_params.deep) }
-                if post_eq.changed() { state.shared_params.toggle_post_eq(state.local_params.post_eq) }
+                if rhythm_bright.changed() { state.shared_params.toggle_rhythm_bright(state.local_params.rhythm_bright) }
+                if lead.changed() { state.shared_params.toggle_lead(state.local_params.lead) }
+                if lead_bright.changed() { state.shared_params.toggle_lead_bright(state.local_params.lead_bright) }
             })
         });
 }
@@ -215,32 +219,21 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                 ui.set_height(130.0);
 
                 let rect = ui.available_rect_before_wrap();
+                let max_x = rect.min.x + 40.0 * 4.0 + 18.0 * 5.0;
                 ui.painter().rect_stroke(
                     Rect {
-                        min: pos2(rect.min.x, rect.min.y + 15.0),
-                        max: pos2(rect.max.x - 22.0, rect.max.y - 15.0),
+                        min: pos2(rect.min.x, rect.min.y + 18.0),
+                        max: pos2(max_x + 1.0, rect.max.y - 18.0),
                     },
                     CornerRadius::same(5),
                     Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1)),
                     StrokeKind::Outside
                 );
                 ui.painter().hline(
-                    rect.min.x..=rect.max.x - 22.0,
+                    rect.min.x + 20.0..=max_x - 21.0,
                     rect.center().y,
                     Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
                 );
-
-                // ui.painter().hline(
-                //     rect.min.x + 20.0..=rect.max.x - 42.0,
-                //     rect.min.y + 15.0,
-                //     Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
-                // );
-
-                // ui.painter().hline(
-                //     rect.min.x + 20.0..=rect.max.x - 42.0,
-                //     rect.max.y - 15.0,
-                //     Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
-                // );
 
                 let eq80 = ui.add(slider(&mut state.local_params.post_eq_80));
                 if eq80.changed() { state.shared_params.set_80hz(state.local_params.post_eq_80) }
@@ -296,6 +289,13 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     FontId::proportional(12.0),
                     FG
                 );
+                // ui.painter().text(
+                //     rect.max,
+                //     Align2::CENTER_CENTER,
+                //     rect,
+                //     FontId::proportional(12.0),
+                //     FG
+                // );
             })
         });
 }
@@ -317,6 +317,7 @@ fn toggle_ui(
     active_stroke: Color32,
 ) -> Response {
     let desired_size = ui.spacing().interact_size.y * vec2(2.0, 1.0);
+    // let desired_size = vec2(80.0, ui.spacing().interact_size.y); // -- new
     let (rect, mut response) = ui.allocate_exact_size(desired_size, Sense::click());
     if response.clicked() {
         *on = !*on;
@@ -330,10 +331,17 @@ fn toggle_ui(
         let fill = if *on { active_color } else { GRAY };
         let stroke = if *on { active_stroke } else { GRAY2 };
 
+        // let rect = Rect {
+        //     min: pos2(rect.center().x - ds.x / 2.0, rect.min.y),
+        //     max: pos2(rect.center().x + ds.x / 2.0, rect.max.y),
+        // }; // -- new
+        // response.rect = rect; // -- new
+
         let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
         let visuals = ui.style().interact_selectable(&response, *on);
         let rect = rect.expand(visuals.expansion);
         let radius = 0.5 * rect.height();
+
         ui.painter().rect(
             rect,
             radius,

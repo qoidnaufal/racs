@@ -1,5 +1,6 @@
 use math::vector::VecF;
-use crate::state::{MnaState, StampMode};
+use crate::state::MnaState;
+use crate::solver::StampMode;
 
 #[macro_export]
 macro_rules! tonestack {

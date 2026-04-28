@@ -3,6 +3,7 @@ use math::vector::VecF;
 use math::vecf;
 use mna::circuit::*;
 use mna::state::*;
+use mna::solver::StampMode;
 
 use crate::VC;
 
@@ -64,12 +65,12 @@ const R_LEAD_MASTER: f64 = 250e3;
 
 impl V2AV2B {
     pub fn set_master(&mut self, val: f64) {
-        let val = val * val;
+        // let val = val * val;
         self.r_master = (R_MASTER * val).max(1e-3)
     }
 
     pub fn set_lead_master(&mut self, val: f64) {
-        let val = val * val;
+        // let val = val * val;
         self.r_lead_master = (R_LEAD_MASTER * val).max(1e-3)
     }
 
@@ -96,8 +97,11 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         r33: 120e3,
         r34: 15e3,
 
-        r_lead_master: R_LEAD_MASTER * (0.5 * 0.5),
-        r_master: R_MASTER * (0.5 * 0.5),
+        // r_lead_master: R_LEAD_MASTER * (0.5 * 0.5),
+        // r_master: R_MASTER * (0.5 * 0.5),
+
+        r_lead_master: R_LEAD_MASTER * 0.5,
+        r_master: R_MASTER * 0.5,
 
         c26: 0.047e-6,
         c31: 15e-6,
@@ -114,30 +118,30 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
 
     #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        mna.stamp_voltage_source_a(N030, GND, 0);
-        mna.stamp_voltage_source_a(N043, GND, 1);
+        mna.stamp_voltage_source_a_gnd(N030, 0);
+        mna.stamp_voltage_source_a_gnd(N043, 1);
 
-        mna.stamp_switch(N035, GND, self.lead);
-        mna.stamp_switch(N040, GND, self.deep);
+        mna.stamp_switch_gnd(N035, self.lead);
+        mna.stamp_switch_gnd(N040, self.deep);
 
-        mna.stamp_resistor(N032, GND, self.r24);
+        mna.stamp_resistor_gnd(N032, self.r24);
         mna.stamp_resistor(N043, N031, self.r25);
         mna.stamp_resistor(N033, N034, self.r26);
         mna.stamp_resistor(N034, N036, self.r27);
         mna.stamp_resistor(N036, N037, self.r28);
-        mna.stamp_resistor(N036, GND, self.r29);
-        mna.stamp_resistor(N037, GND, self.r30);
-        mna.stamp_resistor(N040, GND, self.r31);
-        mna.stamp_resistor(N039, GND, self.r32);
+        mna.stamp_resistor_gnd(N036, self.r29);
+        mna.stamp_resistor_gnd(N037, self.r30);
+        mna.stamp_resistor_gnd(N040, self.r31);
+        mna.stamp_resistor_gnd(N039, self.r32);
         mna.stamp_resistor(N043, N038, self.r33);
         mna.stamp_resistor(N041, N042, self.r34);
 
         mna.stamp_resistor(N034, N035, self.r_lead_master);
-        mna.stamp_resistor(N042, GND, self.r_master);
+        mna.stamp_resistor_gnd(N042, self.r_master);
 
         mna.stamp_capacitor(N031, N033, self.c26);
         mna.stamp_capacitor(N039, N040, self.c31);
-        mna.stamp_capacitor(N039, GND, self.c32);
+        mna.stamp_capacitor_gnd(N039, self.c32);
         mna.stamp_capacitor(N038, N041, self.c34);
 
         mna.stamp_capacitor(N030, N032, CGK);
@@ -156,7 +160,7 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
 
         mna.stamp_capacitor_z_state(N031, N033, self.cap_z_state[0]); // self.c26;
         mna.stamp_capacitor_z_state(N039, N040, self.cap_z_state[1]); // self.c31;
-        mna.stamp_capacitor_z_state(N039, GND,  self.cap_z_state[2]); // self.c32;
+        mna.stamp_capacitor_z_state_gnd(N039,  self.cap_z_state[2]); // self.c32;
         mna.stamp_capacitor_z_state(N038, N041, self.cap_z_state[3]); // self.c34;
 
         mna.stamp_capacitor_z_state(N030, N032, self.cap_z_state[4]); // CGK;

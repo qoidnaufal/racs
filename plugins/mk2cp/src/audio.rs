@@ -132,7 +132,9 @@ impl<'a> Preamp<'a> {
     #[inline]
     pub fn post_eq(&mut self, active: bool) {
         if active != self.post_eq.circuit.active {
+            self.params.post_eq = active;
             self.post_eq.circuit.set_active(active);
+            self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq);
         }
     }
@@ -191,7 +193,7 @@ impl<'a> Preamp<'a> {
     pub fn set_lead_drive(&mut self, val: f32) {
         if val != self.params.lead_drive {
             self.params.lead_drive = val;
-            self.stage2.circuit.set_gain(val as f64);
+            self.stage2.circuit.set_lead_drive(val as f64);
             self.stage2.set_dirty();
             self.push_dirty_params(DirtyParams::LeadDrive);
         }

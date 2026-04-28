@@ -1,23 +1,3 @@
-//! # Model
-//! The triode being modeled is the 12ax7, using Dempwolf-Zolzer's model
-//! based on the following equations:
-//!
-//! ### Smoothing function
-//! h(x) = ln(1 + e^(C*x)) * 1/C
-//!
-//! ### Cathode & Grid current
-//! Ik = GK * (ln (1 + exp(Vk_eff_arg)) / C)^Y;
-//! Ig = GG * (ln (1 + exp(Vg_eff_arg)) / CG)^E + IG0
-//! 
-//! ### Final equations
-//! Vk_eff_arg = C * (Vp/mu + Vg);
-//! Vg_eff_arg = CG * Vg
-//! 
-//! Ik = GK * (ln (1 + exp(C * (Vp/MU + Vg))) * 1/CK)^Y
-//! Ig = GG * (ln (1 + exp(CG * Vg)) * 1/CG)^E + IG0
-//! 
-//! Ia = Ik - Ig
-
 use core::arch::aarch64::*;
 
 // ==========================================================================
@@ -82,22 +62,16 @@ impl TriodeModel {
     }
 
     #[inline(always)]
+    #[cfg(all(
+        not(target_feature = "neon"),
+        not(target_feature = "sse2")
+    ))]
     pub fn calc(self, v_p: f64, v_g: f64) -> State {
         match self {
             TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
             TriodeModel::Rsd2 => RSD2.calc(v_p, v_g),
             TriodeModel::Ehx => EHX.calc(v_p, v_g),
             TriodeModel::Koren => Triode::koren(v_p, v_g),
-        }
-    }
-
-    #[inline(always)]
-    pub fn solve_newton_raphson(self, v_p: f64, v_g: f64) -> State {
-        match self {
-            TriodeModel::Rsd1 => RSD1.newton_raphson(v_p, v_g),
-            TriodeModel::Rsd2 => RSD2.newton_raphson(v_p, v_g),
-            TriodeModel::Ehx => EHX.newton_raphson(v_p, v_g),
-            TriodeModel::Koren => todo!(),
         }
     }
 
@@ -200,6 +174,10 @@ pub const EHX: Triode = Triode {
 
 impl Triode {
     #[inline(always)]
+    #[cfg(all(
+        not(target_feature = "neon"),
+        not(target_feature = "sse2")
+    ))]
     fn calc(&self, v_p: f64, v_g: f64) -> State {
         let vk_eff_arg = self.c * (v_p / self.mu + v_g);
         let ln1p_exp_k = softplus(vk_eff_arg);
@@ -255,7 +233,7 @@ impl Triode {
             let g_vec = vld1q_f64([param1.g, param2.g].as_ptr());
             let y_vec = vld1q_f64([param1.y, param2.y].as_ptr());
             let c_vec = vld1q_f64(c_.as_ptr());
-            let gg_vec = vld1q_f64([param1.g, param2.g].as_ptr());
+            let gg_vec = vld1q_f64([param1.gg, param2.gg].as_ptr());
             let e_vec = vld1q_f64([param1.e, param2.e].as_ptr());
             let cg_vec = vld1q_f64(cg_.as_ptr());
             let ig0_vec = vld1q_f64([param1.ig0, param2.ig0].as_ptr());
@@ -356,7 +334,7 @@ impl Triode {
             let g_vec = vld1q_f64_x2([param1.g, param2.g, param3.g, param4.g].as_ptr());
             let y_vec = vld1q_f64_x2([param1.y, param2.y, param3.y, param4.y].as_ptr());
             let c_vec = vld1q_f64_x2(c_.as_ptr());
-            let gg_vec = vld1q_f64_x2([param1.g, param2.g, param3.g, param4.g].as_ptr());
+            let gg_vec = vld1q_f64_x2([param1.gg, param2.gg, param3.gg, param4.g].as_ptr());
             let e_vec = vld1q_f64_x2([param1.e, param2.e, param3.e, param4.e].as_ptr());
             let cg_vec = vld1q_f64_x2(cg_.as_ptr());
             let ig0_vec = vld1q_f64_x2([param1.ig0, param2.ig0, param3.ig0, param4.ig0].as_ptr());
@@ -503,6 +481,10 @@ const RGI: f64 = 2000.0;
 
 impl Triode {
     #[inline(always)]
+    #[cfg(all(
+        not(target_feature = "neon"),
+        not(target_feature = "sse2")
+    ))]
     pub fn koren(v_p: f64, v_g: f64) -> State {
         let v_p = v_p.max(1e-6);
 
@@ -567,8 +549,6 @@ impl Triode {
             g_m: [0f64; 2],
         };
 
-        // let guard = unsafe { vdupq_n_f64(1e-6) };
-        // let v_p_safe = unsafe { vmaxnmq_f64(v_p_vec, guard) };
         let kvb = unsafe { vdupq_n_f64(KVB) };
         let e1_den_sqrt = unsafe {
             let v1 = vfmaq_f64(kvb, v_p_vec, v_p_vec);
@@ -793,16 +773,5 @@ impl Triode {
         }
 
         state
-    }
-}
-
-// ==========================================================================
-// Newton-Raphson method
-// ==========================================================================
-
-impl Triode {
-    #[inline(always)]
-    fn newton_raphson(&self, _v_p: f64, _v_g: f64) -> State {
-        todo!()
     }
 }
