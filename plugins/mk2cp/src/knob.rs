@@ -153,7 +153,7 @@ impl<'a> KnobRenderer<'a> {
 
         for i in 0..=10 {
             let val = i.to_string();
-            let t = i as f32 / 10.5;
+            let t = i as f32 / if i != 10 { 10.0 } else { 10.5 };
             let angle = arc_start + (arc_end - arc_start) * t;
             let pos = center + Vec2::angled(angle) * arc_radius;
     

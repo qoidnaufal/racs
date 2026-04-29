@@ -150,7 +150,7 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn stamp_switch(&mut self, n1: usize, n2: usize, closed: bool) {
-        let g = closed as u8 as f64;
+        let g = closed as u8 as f64 * 1e6;
 
         self.a_linear[n1 * ELEM + n1] += g;
         self.a_linear[n1 * ELEM + n2] -= g;
@@ -159,7 +159,7 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     pub fn stamp_switch_gnd(&mut self, node: usize, closed: bool) {
-        let g = closed as u8 as f64;
+        let g = closed as u8 as f64 * 1e6;
         self.a_linear[node * ELEM + node] += g;
     }
 
@@ -188,6 +188,31 @@ MnaState<NODES, ELEM, LEN> {
         self.b[NODES + v_idx] = voltage;
     }
 
+    // ================================================================
+    // OpAmps
+    // ================================================================
+
+    #[inline(always)]
+    pub fn stamp_opamp_non_ideal(
+        &mut self, 
+        n_p: usize, 
+        n_n: usize, 
+        n_o: usize, 
+        v_idx: usize, 
+        a_ol: f64,
+        r_out: f64
+    ) {
+        let idx = NODES + v_idx;
+
+        if n_p != GND { self.a_linear[idx * ELEM + n_p] += 1.0; }
+        if n_n != GND { self.a_linear[idx * ELEM + n_n] -= 1.0; }
+        if n_o != GND {
+            self.a_linear[idx * ELEM + n_o] -= a_ol.recip(); 
+            self.a_linear[idx * ELEM + idx] -= r_out / a_ol;
+            self.a_linear[n_o * ELEM + idx] += 1.0;
+        }
+    }
+
     #[inline(always)]
     pub fn stamp_opamp_vccs(
         &mut self,
@@ -202,29 +227,10 @@ MnaState<NODES, ELEM, LEN> {
         self.a_linear[n_o * ELEM + n_o] += r_out.recip();
     }
 
-    // ================================================================
-    // OpAmps
-    // ================================================================
-
     #[inline(always)]
-    pub fn stamp_opamp_non_ideal(
-        &mut self, 
-        n_p: usize, 
-        n_n: usize, 
-        n_o: usize, 
-        v_idx: usize, 
-        gain: f64,
-        r_out: f64
-    ) {
-        let idx = NODES + v_idx;
-
-        if n_p != GND { self.a_linear[idx * ELEM + n_p] += 1.0; }
-        if n_n != GND { self.a_linear[idx * ELEM + n_n] -= 1.0; }
-        if n_o != GND {
-            self.a_linear[idx * ELEM + n_o] -= gain.recip(); 
-            self.a_linear[idx * ELEM + idx] -= r_out / gain;
-            self.a_linear[n_o * ELEM + idx] += 1.0;
-        }
+    pub fn stamp_opamp_transconductance(&mut self, n_p: usize, n_n: usize, n_o: usize, gm: f64) {
+        if n_o != GND && n_p != GND { self.a[n_o * ELEM + n_p] += gm }
+        if n_o != GND && n_n != GND { self.a[n_o * ELEM + n_n] -= gm }
     }
 
     // ================================================================
@@ -284,12 +290,6 @@ MnaState<NODES, ELEM, LEN> {
         self.lu.lu[np * ELEM + nk] -= g_m;
         self.lu.lu[nk * ELEM + ng] -= g_m;
         self.lu.lu[nk * ELEM + nk] += g_m;
-    }
-
-    #[inline(always)]
-    pub fn stamp_opamp_transconductance(&mut self, n_p: usize, n_n: usize, n_o: usize, gm: f64) {
-        if n_o != GND && n_p != GND { self.a[n_o * ELEM + n_p] += gm }
-        if n_o != GND && n_n != GND { self.a[n_o * ELEM + n_n] -= gm }
     }
 
     #[inline(always)]

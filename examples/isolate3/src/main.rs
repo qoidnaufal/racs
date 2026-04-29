@@ -74,10 +74,15 @@ impl Preamp {
 }
 
 fn main() {
-    let input_path = "./assets/input7.wav";
+    let root = std::path::Path::new(&env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    let input_path = root.join("assets/input7.wav");
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);
+    // p.post_eq.circuit.set_active(false);
 
     println!("--- Warming up ---");
     for _ in 0..100 { p.warm_up(0.0); }
