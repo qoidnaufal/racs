@@ -158,9 +158,30 @@ MnaState<NODES, ELEM, LEN> {
         self.a_linear[n2 * ELEM + n2] += g;
     }
 
+    #[inline(always)]
     pub fn stamp_switch_gnd(&mut self, node: usize, closed: bool) {
         let g = closed as u8 as f64 * 1e6;
         self.a_linear[node * ELEM + node] += g;
+    }
+
+    #[inline(always)]
+    pub fn stamp_switch_ideal(&mut self, n_1: usize, n_2: usize, count: usize, idx: usize, closed: bool) {
+        let p = closed as u8 as f64;
+        let idx = NODES - count + idx;
+        self.a_linear[n_1 * ELEM + idx] = 1.0;
+        self.a_linear[n_2 * ELEM + idx] = -1.0;
+        self.a_linear[idx * ELEM + n_1] = p;
+        self.a_linear[idx * ELEM + n_2] = -p;
+        self.a_linear[idx * ELEM + idx] = 1.0 - p;
+    }
+
+    #[inline(always)]
+    pub fn stamp_switch_ideal_gnd(&mut self, n_0: usize, count: usize, idx: usize, closed: bool) {
+        let p = closed as u8 as f64;
+        let idx = NODES - count + idx;
+        self.a_linear[n_0 * ELEM + idx] = 1.0;
+        self.a_linear[idx * ELEM + n_0] = p;
+        self.a_linear[idx * ELEM + idx] = 1.0 - p;
     }
 
     // ================================================================

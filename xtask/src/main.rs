@@ -124,7 +124,7 @@ fn make_macos_bundle(
     let executable_dir = bundle_path.join("Contents/MacOS");
     let executable_path = executable_dir.join(plugin.project_name);
 
-    println!("Crating bundle {}", bundle_path.display());
+    println!("Creating bundle {}", bundle_path.display());
     std::fs::create_dir_all(executable_dir)?;
 
     println!(

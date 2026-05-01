@@ -2,7 +2,7 @@ use mk2cp_lib::{
     coupling::v1a_v1b_coupling::Stage1,
     coupling::v3b_v4a_coupling::Stage2,
     coupling::v2a_v2b_coupling::Stage3,
-    post_eq::PostEq,
+    post_eq_2::PostEq,
 };
 
 use oversampling::*;

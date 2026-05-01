@@ -22,7 +22,8 @@ const N013: usize = 13;
 const N014: usize = 14;
 const N015: usize = 15;
 
-const NODES: usize = 16;
+const SWITCHES: usize = 3;
+const NODES: usize = 16 + SWITCHES;
 const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
@@ -170,9 +171,9 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.stamp_voltage_source_a_gnd(N000, 0);
         mna.stamp_voltage_source_a_gnd(N010, 1);
 
-        mna.stamp_switch_gnd(N003, self.bass_shift);
-        mna.stamp_switch(N005, N006, self.treble_shift);
-        mna.stamp_switch(N012, N013, self.bright);
+        mna.stamp_switch_ideal_gnd(N003, SWITCHES, 0, self.bass_shift);
+        mna.stamp_switch_ideal(N005, N006, SWITCHES, 1, self.treble_shift);
+        mna.stamp_switch_ideal(N012, N013, SWITCHES, 2, self.bright);
 
         mna.stamp_resistor_gnd(N000, self.r1);
         mna.stamp_resistor_gnd(N002, self.r2);

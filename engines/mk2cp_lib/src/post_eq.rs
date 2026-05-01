@@ -5,8 +5,6 @@ use mna::state::*;
 use mna::solver::StampMode;
 use components::opamp::*;
 
-use crate::remap;
-
 const N042: usize = 0;
 const N050: usize = 1;
 const N051: usize = 2;
@@ -21,15 +19,16 @@ const N063: usize = 10;
 const N065: usize = 11;
 const N066: usize = 12;
 const N067: usize = 13;
+const N068: usize = 14;
 
-const N044: usize = 14;
-const N045: usize = 15;
-const N046: usize = 16;
-const N047: usize = 17;
-const N048: usize = 18;
-const N049: usize = 19;
+const N044: usize = 15;
+const N045: usize = 16;
+const N046: usize = 17;
+const N047: usize = 18;
+const N048: usize = 19;
+const N049: usize = 20;
 
-const NODES: usize = 20;
+const NODES: usize = 21;
 const VS: usize = 3;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
@@ -43,8 +42,9 @@ pub struct GraphEq {
     pub r42: f64,
     pub r43: f64,
     pub r44: f64,
-    pub r45: f64,
+    // pub r45: f64,
     pub r46: f64,
+    pub r47: f64,
 
     pub c41: f64,
     pub c46: f64,
@@ -103,7 +103,6 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_80_hz(&mut self, val: f64) {
-        let val = remap(val);
         self.rtop_80hz = (R_POT * (1.0 - val)).max(1e-2);
         self.rbot_80hz = (R_POT * val).max(1e-2);
     }
@@ -111,7 +110,6 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_240_hz(&mut self, val: f64) {
-        let val = remap(val);
         self.rtop_240hz = (R_POT * (1.0 - val)).max(1e-2);
         self.rbot_240hz = (R_POT * val).max(1e-2);
     }
@@ -119,7 +117,6 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_750_hz(&mut self, val: f64) {
-        let val = remap(val);
         self.rtop_750hz = (R_POT * (1.0 - val)).max(1e-2);
         self.rbot_750hz = (R_POT * val).max(1e-2);
     }
@@ -127,7 +124,6 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_2200_hz(&mut self, val: f64) {
-        let val = remap(val);
         self.rtop_2200hz = (R_POT * (1.0 - val)).max(1e-2);
         self.rbot_2200hz = (R_POT * val).max(1e-2);
     }
@@ -135,7 +131,6 @@ impl GraphEq {
     /// val between 0-1
     #[inline(always)]
     pub fn set_6600_hz(&mut self, val: f64) {
-        let val = remap(val);
         self.rtop_6600hz = (R_POT * (1.0 - val)).max(1e-2);
         self.rbot_6600hz = (R_POT * val).max(1e-2);
     }
@@ -165,14 +160,15 @@ pub const DEFAULT_EQ6600: f64 = 0.666;
 impl Circuit<NODES, ELEM, LEN> for GraphEq {
     const INIT: Self = Self {
         r41: 1e6,
-        r42: 3.32e3,
-        r43: 3.32e3,
+        r42: 3.3e3,
+        r43: 3.3e3,
         r44: 100e3,
-        r45: 100e3,
-        r46: 3.32e3,
+        // r45: 100e3,
+        r46: 3.3e3,
+        r47: 3.3e3,
 
-        c41: 0.01e-6,
-        c46: 0.1e-6,
+        c41: 0.1e-6,
+        c46: 10e-6,
 
         rtop_80hz: R_POT * 0.5,
         rbot_80hz: R_POT * 0.5,
@@ -221,15 +217,16 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_opamp_non_ideal(N044, N045, N046, 1, self.u1a.a_ol, self.u1a.r_out);
         mna.stamp_opamp_non_ideal(N048, N047, N049, 2, self.u1b.a_ol, self.u1b.r_out);
 
-        mna.stamp_switch(N046, N066, self.active);
+        mna.stamp_switch(N046, N068, self.active);
         mna.stamp_switch(N067, N049, self.active);
 
         mna.stamp_resistor_gnd(N044, self.r41);
         mna.stamp_resistor(N045, N046, self.r42);
         mna.stamp_resistor(N046, N047, self.r43);
         mna.stamp_resistor_gnd(N048, self.r44);
-        mna.stamp_resistor_gnd(N050, self.r45);
+        // mna.stamp_resistor_gnd(N050, self.r45);
         mna.stamp_resistor(N047, N049, self.r46);
+        mna.stamp_resistor(N068, N066, self.r47);
 
         mna.stamp_capacitor(N042, N044, self.c41);
         mna.stamp_capacitor(N049, N050, self.c46);
@@ -238,6 +235,7 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_resistor(N051, N067, self.rbot_80hz);
         mna.stamp_rl(N051, N053, self.r50, self.l50);
         mna.stamp_capacitor(N053, N047, self.c50);
+        // mna.stamp_capacitor(N053, N047, self.c50);
 
         mna.stamp_resistor(N066, N054, self.rtop_240hz);
         mna.stamp_resistor(N054, N067, self.rbot_240hz);
@@ -335,12 +333,12 @@ mod post_eq_test {
     #[test]
     fn opamp() {
         let mut c = PostEq::new();
-        // c.circuit.set_80_hz(DEFAULT_EQ80);
-        // c.circuit.set_240_hz(DEFAULT_EQ240);
-        // c.circuit.set_750_hz(DEFAULT_EQ750);
-        // c.circuit.set_2200_hz(DEFAULT_EQ2200);
-        // c.circuit.set_6600_hz(DEFAULT_EQ6600);
-        c.circuit.set_active(false);
+        c.circuit.set_80_hz(DEFAULT_EQ80);
+        c.circuit.set_240_hz(DEFAULT_EQ240);
+        c.circuit.set_750_hz(DEFAULT_EQ750);
+        c.circuit.set_2200_hz(DEFAULT_EQ2200);
+        c.circuit.set_6600_hz(DEFAULT_EQ6600);
+        // c.circuit.set_active(false);
 
         let inputs = [-100.0, 0.0, 100.0];
         let mut outputs = [0.0, 0.0, 0.0];
@@ -349,6 +347,7 @@ mod post_eq_test {
         }
         #[cfg(feature = "stats")] c.mna.print_stats("post-eq", 3.0);
         println!("{inputs:?} => {outputs:?}");
+        println!("N046: {:.2}", c.mna.x[N046]);
         println!("N066: {:.2}", c.mna.x[N066]);
         println!("N067: {:.2}", c.mna.x[N067]);
         println!("N049: {:.2}", c.mna.x[N049]);

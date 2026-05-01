@@ -220,10 +220,13 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
 
                 let rect = ui.available_rect_before_wrap();
                 let max_x = rect.min.x + 40.0 * 4.0 + 18.0 * 5.0;
+                let min_y = rect.min.y;
+                let max_y = rect.max.y;
+                let center_y = rect.center().y;
                 ui.painter().rect_stroke(
                     Rect {
-                        min: pos2(rect.min.x, rect.min.y + 18.0),
-                        max: pos2(max_x + 1.0, rect.max.y - 18.0),
+                        min: pos2(rect.min.x, min_y + (center_y - min_y) / 4.0),
+                        max: pos2(max_x + 1.0, max_y - (max_y - center_y) / 4.0),
                     },
                     CornerRadius::same(5),
                     Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1)),

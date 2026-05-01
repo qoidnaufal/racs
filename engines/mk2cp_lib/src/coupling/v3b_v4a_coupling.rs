@@ -25,7 +25,8 @@ const N023: usize = 13;
 const N024: usize = 14;
 const N025: usize = 15;
 
-const NODES: usize = 16;
+const SWITCHES: usize = 3;
+const NODES: usize = 16 + SWITCHES;
 const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
@@ -177,9 +178,9 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         mna.stamp_voltage_source_a_gnd(N014, 0);
         mna.stamp_voltage_source_a_gnd(N027, 1);
 
-        mna.stamp_switch(N016, N017, self.lead);
-        mna.stamp_switch(N029, N030, self.lead);
-        mna.stamp_switch_gnd(N026, self.bright_lead);
+        mna.stamp_switch_ideal(N016, N017, SWITCHES, 0, self.lead);
+        mna.stamp_switch_ideal(N029, N030, SWITCHES, 1, self.lead);
+        mna.stamp_switch_ideal_gnd(N026, SWITCHES, 2, self.bright_lead);
 
         // ================================================================
         // Rhythm path

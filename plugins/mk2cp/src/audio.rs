@@ -10,7 +10,7 @@ use clack_plugin::utils::Cookie;
 
 use mk2cp_lib::{
     coupling::{Stage1, Stage2, Stage3},
-    post_eq::PostEq,
+    post_eq_2::PostEq,
 };
 
 use crate::params::*;

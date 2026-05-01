@@ -23,7 +23,8 @@ const N037: usize = 11;
 const N038: usize = 12;
 const N039: usize = 13;
 
-const NODES: usize = 14;
+const SWITCHES: usize = 2;
+const NODES: usize = 14 + SWITCHES;
 const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
@@ -121,8 +122,8 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_voltage_source_a_gnd(N030, 0);
         mna.stamp_voltage_source_a_gnd(N043, 1);
 
-        mna.stamp_switch_gnd(N035, self.lead);
-        mna.stamp_switch_gnd(N040, self.deep);
+        mna.stamp_switch_ideal_gnd(N035, SWITCHES, 0, self.lead);
+        mna.stamp_switch_ideal_gnd(N040, SWITCHES, 1, self.deep);
 
         mna.stamp_resistor_gnd(N032, self.r24);
         mna.stamp_resistor(N043, N031, self.r25);
