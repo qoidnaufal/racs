@@ -90,7 +90,6 @@ pub struct V3BV4A {
 
 impl V3BV4A {
     pub fn set_lead_drive(&mut self, val: f64) {
-        // let val = val * val;
         self.rtop_lead_drive = (R_GAIN * (1.0 - val)).max(1e-3);
         self.rbot_lead_drive = (R_GAIN * val).max(1e-3);
     }
@@ -355,7 +354,7 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
-        mna.solve(self, v_in, N030);
+        mna.solve(self, v_in, N019);
 
         // ================================================================
         // Rhythm path
@@ -363,7 +362,7 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
 
         mna.update_capacitor_z_state(mna.x[N014], mna.x[N016], self.c10, &mut self.cap_z_state[0]);
         mna.update_capacitor_z_state(mna.x[N016], mna.x[N030], self.c11, &mut self.cap_z_state[1]);
-        mna.update_capacitor_z_state(mna.x[N030], 0.0,         self.c12, &mut self.cap_z_state[2]);
+        mna.update_capacitor_z_state_gnd(mna.x[N030], self.c12, &mut self.cap_z_state[2]);
 
         // ================================================================
         // Lead path
@@ -371,13 +370,13 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
 
         if self.lead {
             mna.update_capacitor_z_state(mna.x[N021], mna.x[N019], self.c14, &mut self.cap_z_state[3]);
-            mna.update_capacitor_z_state(mna.x[N021], 0.0,         self.c15, &mut self.cap_z_state[4]);
+            mna.update_capacitor_z_state_gnd(mna.x[N021], self.c15, &mut self.cap_z_state[4]);
             mna.update_capacitor_z_state(mna.x[N020], mna.x[N022], self.c17, &mut self.cap_z_state[5]);
-            mna.update_capacitor_z_state(mna.x[N023], 0.0,         self.c18, &mut self.cap_z_state[6]);
+            mna.update_capacitor_z_state_gnd(mna.x[N023], self.c18, &mut self.cap_z_state[6]);
             mna.update_capacitor_z_state(mna.x[N024], mna.x[N028], self.c19, &mut self.cap_z_state[7]);
             mna.update_capacitor_z_state(mna.x[N025], mna.x[N026], self.c20, &mut self.cap_z_state[8]);
             mna.update_capacitor_z_state(mna.x[N028], mna.x[N029], self.c22, &mut self.cap_z_state[9]);
-            mna.update_capacitor_z_state(mna.x[N029], 0.0,         self.c23, &mut self.cap_z_state[10]);
+            mna.update_capacitor_z_state_gnd(mna.x[N029], self.c23, &mut self.cap_z_state[10]);
 
             mna.update_capacitor_z_state(mna.x[N019], mna.x[N021], CGK, &mut self.cap_z_state[11]);
             mna.update_capacitor_z_state(mna.x[N020], mna.x[N019], CAG, &mut self.cap_z_state[12]);

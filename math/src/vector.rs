@@ -336,3 +336,27 @@ impl<'a, T, const N: usize> DoubleEndedIterator for IterMut<'a, T, N> {
         }
     }
 }
+
+pub struct VecBool<const N: usize> {
+    pub data: [bool; N]
+}
+
+impl<const N: usize> core::ops::Index<usize> for VecBool<N> {
+    type Output = bool;
+
+    #[inline(always)]
+    fn index(&self, index: usize) -> &Self::Output {
+        unsafe {
+            self.data.get_unchecked(index)
+        }
+    }
+}
+
+impl<const N: usize> core::ops::IndexMut<usize> for VecBool<N> {
+    #[inline(always)]
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        unsafe {
+            self.data.get_unchecked_mut(index)
+        }
+    }
+}

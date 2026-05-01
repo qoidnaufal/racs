@@ -66,12 +66,10 @@ const R_LEAD_MASTER: f64 = 250e3;
 
 impl V2AV2B {
     pub fn set_master(&mut self, val: f64) {
-        // let val = val * val;
         self.r_master = (R_MASTER * val).max(1e-3)
     }
 
     pub fn set_lead_master(&mut self, val: f64) {
-        // let val = val * val;
         self.r_lead_master = (R_LEAD_MASTER * val).max(1e-3)
     }
 
@@ -97,9 +95,6 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         r32: 1e3,
         r33: 120e3,
         r34: 15e3,
-
-        // r_lead_master: R_LEAD_MASTER * (0.5 * 0.5),
-        // r_master: R_MASTER * (0.5 * 0.5),
 
         r_lead_master: R_LEAD_MASTER * 0.5,
         r_master: R_MASTER * 0.5,
@@ -161,7 +156,7 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
 
         mna.stamp_capacitor_z_state(N031, N033, self.cap_z_state[0]); // self.c26;
         mna.stamp_capacitor_z_state(N039, N040, self.cap_z_state[1]); // self.c31;
-        mna.stamp_capacitor_z_state_gnd(N039,  self.cap_z_state[2]); // self.c32;
+        mna.stamp_capacitor_z_state_gnd(N039, self.cap_z_state[2]);  // self.c32;
         mna.stamp_capacitor_z_state(N038, N041, self.cap_z_state[3]); // self.c34;
 
         mna.stamp_capacitor_z_state(N030, N032, self.cap_z_state[4]); // CGK;
@@ -260,11 +255,11 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
 
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
-        mna.solve(self, v_in, N043);
+        mna.solve(self, v_in, N030);
 
         mna.update_capacitor_z_state(mna.x[N031], mna.x[N033], self.c26, &mut self.cap_z_state[0]);
         mna.update_capacitor_z_state(mna.x[N039], mna.x[N040], self.c31, &mut self.cap_z_state[1]);
-        mna.update_capacitor_z_state(mna.x[N039], 0.0,         self.c32, &mut self.cap_z_state[2]);
+        mna.update_capacitor_z_state_gnd(mna.x[N039], self.c32, &mut self.cap_z_state[2]);
         mna.update_capacitor_z_state(mna.x[N038], mna.x[N041], self.c34, &mut self.cap_z_state[3]);
 
         mna.update_capacitor_z_state(mna.x[N030], mna.x[N032], CGK, &mut self.cap_z_state[4]);

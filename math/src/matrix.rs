@@ -5,8 +5,8 @@ use crate::vector::VecF;
 // Matrix
 // =============================================================================
 
-/// A matrix with ROW rows and COL columns, stored flat in row-major order.
-/// LEN must equal ROW * COL. COL defaults to ROW for square matrices.
+/// A row-major matrix with `ROW` rows and `COL` columns, stored in flat array.
+/// `LEN` must equal `ROW * COL`. `COL` defaults to `ROW` for square matrices.
 ///
 /// # Examples
 ///

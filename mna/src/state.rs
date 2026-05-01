@@ -367,6 +367,17 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
+    pub fn update_capacitor_z_state_gnd(
+        &mut self,
+        v: f64,
+        c: f64,
+        z_state: &mut f64,
+    ) {
+        let gc = 2.0 * self.sample_rate * c;
+        *z_state = 2.0 * gc * v - *z_state;
+    }
+
+    #[inline(always)]
     pub fn update_inductor_z_state(
         &mut self,
         v_n1: f64,

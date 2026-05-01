@@ -303,7 +303,7 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
 
-        mna.solve(self, v_in, N067);
+        mna.solve(self, v_in, N044);
 
         mna.update_capacitor_z_state(mna.x[N042], mna.x[N044], self.c41, &mut self.cap_z_state[0]);
         mna.update_capacitor_z_state(mna.x[N049], mna.x[N050], self.c46, &mut self.cap_z_state[1]);

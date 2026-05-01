@@ -67,6 +67,11 @@ where
     }
 
     #[inline(always)]
+    pub fn make_dirty(&mut self, dirty: bool) {
+        self.mna.is_dirty |= dirty;
+    }
+
+    #[inline(always)]
     pub fn process(&mut self, input: f64) -> f64 {
         self.circuit.process(&mut self.mna, input)
     }

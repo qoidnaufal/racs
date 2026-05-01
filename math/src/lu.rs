@@ -29,10 +29,16 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     pub fn update_start(&mut self, other: &Self, end: usize) {
         let row_end = end * COL;
         unsafe {
-            self.lu.data.get_unchecked_mut(..row_end)
-                .copy_from_slice(other.lu.data.get_unchecked(..row_end));
-            self.perm.data.get_unchecked_mut(..end)
-                .copy_from_slice(other.perm.data.get_unchecked(..end));
+            core::ptr::copy_nonoverlapping(
+                other.lu.data.get_unchecked(..row_end).as_ptr(),
+                self.lu.data.get_unchecked_mut(..row_end).as_mut_ptr(),
+                row_end
+            );
+            core::ptr::copy_nonoverlapping(
+                other.perm.data.get_unchecked(..end).as_ptr(),
+                self.perm.data.get_unchecked_mut(..end).as_mut_ptr(),
+                end
+            );
         }
     }
 
@@ -40,10 +46,16 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     pub fn update_end(&mut self, other: &Self, start: usize) {
         let row_start = start * COL;
         unsafe {
-            self.lu.data.get_unchecked_mut(row_start..LEN)
-                .copy_from_slice(other.lu.data.get_unchecked(row_start..LEN));
-            self.perm.data.get_unchecked_mut(start..COL)
-                .copy_from_slice(other.perm.data.get_unchecked(start..COL));
+            core::ptr::copy_nonoverlapping(
+                other.lu.data.get_unchecked(row_start..LEN).as_ptr(),
+                self.lu.data.get_unchecked_mut(row_start..LEN).as_mut_ptr(),
+                LEN - row_start
+            );
+            core::ptr::copy_nonoverlapping(
+                other.perm.data.get_unchecked(start..COL).as_ptr(),
+                self.perm.data.get_unchecked_mut(start..COL).as_mut_ptr(),
+                COL - start
+            );
         }
     }
 }

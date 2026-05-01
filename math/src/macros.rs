@@ -61,3 +61,19 @@ macro_rules! vecu {
         VecU::<$n> { data: [$($val as usize),*] }
     };
 }
+
+#[macro_export]
+macro_rules! vecb {
+    () => {
+        VecBool { data: [false; _] }
+    };
+    ([$val:literal; $n:literal]) => {
+        VecBool { data: [$val; $n] }
+    };
+    ($n:literal => $($val:literal),* $(,)?) => {
+        VecBool::<$n> { data: [$($val),*] }
+    };
+    ($arr:expr) => {
+        VecBool { data: $arr }
+    };
+}

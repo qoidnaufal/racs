@@ -8,3 +8,6 @@ description.workspace = true
 math = { path = "../../math" }
 components = { path = "../../components" }
 mna = { path = "../../mna" }
+
+[features]
+stats = ["mna/stats"]
