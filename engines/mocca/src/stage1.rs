@@ -424,3 +424,21 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.x[N012]
     }
 }
+
+#[cfg(test)]
+mod stage1 {
+    use super::*;
+
+    #[test]
+    fn s1() {
+        let mut c = Stage1::new();
+
+        let inputs = [0.0, 0.5, 1.0];
+        let mut outputs = [0.0, 0.0, 0.0];
+        for i in 0..3 {
+            outputs[i] = c.process(inputs[i]);
+        }
+        #[cfg(feature = "stats")] c.mna.print_stats("stage 1", 3.0);
+        println!("{inputs:?} => {outputs:?}");
+    }
+}

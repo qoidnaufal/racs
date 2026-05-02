@@ -334,7 +334,7 @@ mod stage1 {
     use super::*;
 
     #[test]
-    fn opamp() {
+    fn s1() {
         let mut c = Stage1::new();
         c.circuit.rhythm_bright(true);
         c.circuit.trebble_shift(false);
