@@ -1,0 +1,16 @@
+[package]
+name = "mocca"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mocca_lib = { path = "../../engines/mocca_lib" }
+clack-extensions = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0", features = ["audio-ports", "clack-plugin", "note-ports", "params", "state", "gui", "raw-window-handle_05"] }
+clack-plugin = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0" }
+# baseview = { git = "https://github.com/RustAudio/baseview.git", rev = "237d323c729f3aa99476ba3efa50129c5e86cad3", version = "0.1.0" }
+# egui-baseview = { git = "https://codeberg.org/BillyDM/egui-baseview.git", version = "0.7.0" }
+iced_baseview = { git = "https://codeberg.org/BillyDM/nih-plug.git", features = ["advanced"] }

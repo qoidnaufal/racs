@@ -88,10 +88,8 @@ const R_POT: f64 = 50e3;
 
 impl GraphEq {
     #[inline(always)]
-    pub fn set_active(&mut self, active: bool) {
-        if self.active != active {
-            self.active = active
-        }
+    pub fn toggle_active(&mut self, active: bool) {
+        self.active = active
     }
 
     /// val between 0-1
@@ -253,14 +251,9 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
         let out_nodes = [N046, N049];
 
-        let v_max = 12.0; 
-        let v_min = -12.0;
-        let g_clamp = 0.007;
-
         for &node in &out_nodes {
             let v = x[node];
-            let i = soft_clamp_i(v, v_min, v_max, g_clamp);
-            let g = soft_clamp_g(v, v_min, v_max, g_clamp);
+            let (i, g) = calc_i_g(v);
             let i_norton = i - g * v;
 
             mna.stamp_current_source_gnd(node, i_norton);
@@ -305,7 +298,7 @@ mod post_eq2_test {
         // c.circuit.set_750_hz(0.5);
         // c.circuit.set_2200_hz(0.5);
         // c.circuit.set_6600_hz(0.5);
-        c.circuit.set_active(false);
+        c.circuit.toggle_active(false);
 
         let inputs = [-1.0, 0.0, 1.0];
         let mut outputs = [0.0, 0.0, 0.0];

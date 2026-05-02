@@ -419,6 +419,7 @@ const PITCH: f32 = 1.0 / 410.0;
 pub struct Mk2cpAudioProcessor<'a> {
     pub preamp: Preamp<'a>,
     pub host: HostAudioProcessorHandle<'a>,
+    // TODO: use lock-free ringbuffer
     pub buffer: Vec<f32>,
 }
 
@@ -434,10 +435,6 @@ impl Mk2cpAudioProcessor<'_> {
                 *out += sample;
             }
         }
-
-        // for out in buffer.iter_mut() {
-        //     *out *= scale;
-        // }
     }
 }
 

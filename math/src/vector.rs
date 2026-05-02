@@ -233,6 +233,22 @@ macro_rules! impl_vec {
             }
         }
 
+        impl<const N: usize> core::ops::Index<core::ops::Range<usize>> for $name<N> {
+            type Output = [$ty];
+
+            #[inline(always)]
+            fn index(&self, index: core::ops::Range<usize>) -> &Self::Output {
+                unsafe { self.data.get_unchecked(index) }
+            }
+        }
+
+        impl<const N: usize> core::ops::IndexMut<core::ops::Range<usize>> for $name<N> {
+            #[inline(always)]
+            fn index_mut(&mut self, index: core::ops::Range<usize>) -> &mut Self::Output {
+                unsafe { self.data.get_unchecked_mut(index) }
+            }
+        }
+
 
         // =============================================================================
         // Debug

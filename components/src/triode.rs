@@ -174,10 +174,7 @@ pub const EHX: Triode = Triode {
 
 impl Triode {
     #[inline(always)]
-    #[cfg(all(
-        not(target_feature = "neon"),
-        not(target_feature = "sse2")
-    ))]
+    #[cfg(not(target_feature = "neon"))]
     fn calc(&self, v_p: f64, v_g: f64) -> State {
         let vk_eff_arg = self.c * (v_p / self.mu + v_g);
         let ln1p_exp_k = softplus(vk_eff_arg);

@@ -1,0 +1,13 @@
+[package]
+name = "isolate"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[dependencies]
+wav = { path = "../../wav" }
+mocca_lib = { path = "../../engines/mocca_lib" }
+oversampling = { path = "../../oversampling" }
+
+[features]
+stats = ["mocca_lib/stats"]

@@ -253,14 +253,9 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
         let out_nodes = [N046, N049];
 
-        let v_max = 12.0; 
-        let v_min = -12.0;
-        let g_clamp = 0.007;
-
         for &node in &out_nodes {
             let v = x[node];
-            let i = soft_clamp_i(v, v_min, v_max, g_clamp);
-            let g = soft_clamp_g(v, v_min, v_max, g_clamp);
+            let (i, g) = calc_i_g(v);
             let i_norton = i - g * v;
 
             mna.stamp_current_source_gnd(node, i_norton);

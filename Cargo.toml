@@ -14,10 +14,11 @@ members = [
   "wdf",
   "xtask",
   "engines/mk2cp_lib",
-  "engines/mocca",
+  "engines/mocca_lib",
   "plugins/mk2cp",
-  "examples/process3",
+  "examples/isolate",
   "examples/isolate3",
+  "examples/process3", "plugins/mocca",
 ]
 
 [profile.release]

@@ -6,6 +6,7 @@ use mna::state::*;
 use mna::solver::StampMode;
 
 use crate::VC;
+use crate::Channel;
 
 const N012: usize = 0;
 const N015: usize = 1;
@@ -17,7 +18,7 @@ const N020: usize = 6;
 const N021: usize = 7;
 const N022: usize = 8;
 const N023: usize = 9;
-const N040: usize = 10;
+const N041: usize = 10;
 
 const N024: usize = 11;
 const N025: usize = 12;
@@ -31,11 +32,12 @@ const NODES: usize = 17 + SWITCHES;
 const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
+const CACHE: usize = ELEM + ELEM + ELEM;
 
 math::create_vec!(CapZState => [f64; 18]);
-mna::tonestack!(Stage2, V3BV4A, NODES, VS);
+mna::tonestack!(Stage2, V2AV2B, NODES, VS);
 
-pub struct V3BV4A {
+pub struct V2AV2B {
     // ============================
     // Rhythm path
     // ============================
@@ -77,60 +79,61 @@ pub struct V3BV4A {
     pub c22: f64,
     pub c23: f64,
 
-    pub lead: bool,
-    pub rhythm2: bool,
-    pub bright_lead: bool,
-
     pub cap_z_state: CapZState,
 
-    // 0: rhythm, 1: lead
-    cached_x: [VecF<ELEM>; 2],
+    pub channel: Channel,
+    pub bright_lead: bool,
+    cached_x: VecF<CACHE>,
     cache_index: Option<usize>,
 
     pub v2a: TriodeModel,
     pub v2b: TriodeModel,
 }
 
-impl V3BV4A {
+impl V2AV2B {
+    #[inline]
     pub fn set_lead_drive(&mut self, val: f64) -> bool {
-        self.rtop_lead_drive = (R_GAIN * (1.0 - val)).max(1e-3);
-        self.rbot_lead_drive = (R_GAIN * val).max(1e-3);
-        self.lead
+        self.rtop_lead_drive = (R_LEAD_DRIVE * (1.0 - val)).max(1e-3);
+        self.rbot_lead_drive = (R_LEAD_DRIVE * val).max(1e-3);
+        self.channel.is_lead_channel()
     }
 
-    pub fn lead_bright(&mut self, active: bool) -> bool {
+    #[inline]
+    pub fn toggle_lead_bright(&mut self, active: bool) -> bool {
         self.bright_lead = active;
-        self.lead
+        self.channel.is_lead_channel()
     }
 
-    pub fn lead_channel(&mut self, active: bool) {
-        if active != self.lead {
-            self.cache_index = Some(self.lead as usize);
-            self.lead = active;
+    #[inline]
+    pub fn set_channel(&mut self, channel: Channel) {
+        if channel != self.channel {
+            self.cache_index = Some(self.channel as usize);
+            self.channel = channel;
         }
-    }
-
-    pub fn rhythm2(&mut self, active: bool) -> bool {
-        if active != self.rhythm2 {
-            self.rhythm2 = active;
-        }
-
-        !self.lead
     }
 
     #[inline(always)]
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
-            let stored = &mut self.cached_x[idx];
-            *stored = mna.x;
-            mna.x = self.cached_x[1 - idx];
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    mna.x.data.as_ptr(),
+                    self.cached_x.data.as_mut_ptr().add(idx * ELEM),
+                    ELEM
+                );
+                core::ptr::copy_nonoverlapping(
+                    self.cached_x.data.as_ptr().add(self.channel as usize * ELEM),
+                    mna.x.data.as_mut_ptr(),
+                    ELEM
+                );
+            }
         }
     }
 }
 
-const R_GAIN: f64 = 1e6;
+const R_LEAD_DRIVE: f64 = 1e6;
 
-impl Circuit<NODES, ELEM, LEN> for V3BV4A {
+impl Circuit<NODES, ELEM, LEN> for V2AV2B {
     const INIT: Self = Self {
         // ============================
         // Rhythm path
@@ -158,11 +161,8 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         r22: 220e3,
         r23: 100e3,
 
-        // rtop_lead_drive: R_GAIN * (1.0 - (0.7 * 0.7)),
-        // rbot_lead_drive: R_GAIN * (0.7 * 0.7),
-
-        rtop_lead_drive: R_GAIN * (1.0 - 0.7),
-        rbot_lead_drive: R_GAIN * 0.7,
+        rtop_lead_drive: R_LEAD_DRIVE * (1.0 - 0.7),
+        rbot_lead_drive: R_LEAD_DRIVE * 0.7,
 
         c14: 120e-12,
         c15: 2.2e-6,
@@ -174,13 +174,11 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         c22: 250e-12,
         c23: 500e-12,
 
-        lead: true,
-        rhythm2: false,
-        bright_lead: true,
-
         cap_z_state: vecf!(),
 
-        cached_x: [vecf!(); 2],
+        channel: Channel::Lead,
+        bright_lead: true,
+        cached_x: vecf!(),
         cache_index: None,
 
         v2a: TriodeModel::Rsd1,
@@ -192,23 +190,23 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         mna.stamp_voltage_source_a_gnd(N012, 0);
         mna.stamp_voltage_source_a_gnd(N018, 1);
 
-        mna.stamp_switch_ideal(N015, N016, SWITCHES, 0, self.lead);
-        mna.stamp_switch_ideal(N021, N040, SWITCHES, 1, self.lead);
-        mna.stamp_switch_ideal_gnd(N023, SWITCHES, 2, self.bright_lead);
-        mna.stamp_switch_ideal(N015, N040, SWITCHES, 3, self.lead ^ self.rhythm2);
-        mna.stamp_switch_ideal_gnd(N022, SWITCHES, 4, !self.rhythm2);
+        mna.stamp_switch_ideal(N015, N016, SWITCHES, 0, self.channel.is_lead_channel());
+        mna.stamp_switch_ideal(N021, N041, SWITCHES, 1, self.channel.is_lead_channel());
+        mna.stamp_switch_ideal(N015, N041, SWITCHES, 2, self.channel.is_rhythm2_channel());
+        mna.stamp_switch_ideal_gnd(N022, SWITCHES, 3, !self.channel.is_rhythm2_channel());
+        mna.stamp_switch_ideal_gnd(N023, SWITCHES, 4, self.bright_lead);
 
         // ================================================================
         // Rhythm path
         // ================================================================
 
         mna.stamp_resistor_gnd(N015, self.r10);
-        mna.stamp_resistor(N015, N040, self.r11);
-        mna.stamp_resistor(N040, N022, self.r12);
+        mna.stamp_resistor(N015, N041, self.r11);
+        mna.stamp_resistor(N041, N022, self.r12);
 
         mna.stamp_capacitor(N012, N015, self.c10);
-        mna.stamp_capacitor(N015, N040, self.c11);
-        mna.stamp_capacitor_gnd(N040, self.c12);
+        mna.stamp_capacitor(N015, N041, self.c11);
+        mna.stamp_capacitor_gnd(N041, self.c12);
 
         // ================================================================
         // Lead path
@@ -258,8 +256,8 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         // ================================================================
 
         mna.stamp_capacitor_z_state(N012, N015, self.cap_z_state[0]);  // self.c10
-        mna.stamp_capacitor_z_state(N015, N040, self.cap_z_state[1]);  // self.c11
-        mna.stamp_capacitor_z_state_gnd(N040, self.cap_z_state[2]);    // self.c12
+        mna.stamp_capacitor_z_state(N015, N041, self.cap_z_state[1]);  // self.c11
+        mna.stamp_capacitor_z_state_gnd(N041, self.cap_z_state[2]);    // self.c12
 
         // ================================================================
         // Lead path
@@ -275,9 +273,9 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         mna.stamp_capacitor_z_state(N020, N021, self.cap_z_state[10]); // self.c22
         mna.stamp_capacitor_z_state_gnd(N021, self.cap_z_state[11]);   // self.c23
 
-        mna.stamp_capacitor_z_state(N024, N015, self.cap_z_state[12]); // Triode::CAG
+        mna.stamp_capacitor_z_state(N024, N025, self.cap_z_state[12]); // Triode::CAG
         mna.stamp_capacitor_z_state(N024, N026, self.cap_z_state[13]); // Triode::CAK
-        mna.stamp_capacitor_z_state(N015, N026, self.cap_z_state[14]); // Triode::CGK
+        mna.stamp_capacitor_z_state(N025, N026, self.cap_z_state[14]); // Triode::CGK
 
         mna.stamp_capacitor_z_state(N027, N028, self.cap_z_state[15]); // Triode::CAG
         mna.stamp_capacitor_z_state(N027, N029, self.cap_z_state[16]); // Triode::CAK
@@ -343,11 +341,11 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         let v_g_2b = x[N028];
         let v_k_2b = x[N029];
 
-        let ts_2a = self.v2a.calc(v_p - v_k, v_g - v_k);
+        let ts_2a = self.v2a.calc(v_p_2a - v_k_2a, v_g_2a - v_k_2a);
         let ts_2b = self.v2b.calc(v_p_4a - v_k_4a, v_g_4a - v_k_4a);
 
-        let i_p2a_lin = ts_2a.ip - ts_2a.g_plate * (v_p - v_k) - ts_2a.g_m * (v_g - v_k);
-        let i_g2a_lin = ts_2a.ig - ts_2a.g_grid * (v_g - v_k);
+        let i_p2a_lin = ts_2a.ip - ts_2a.g_plate * (v_p_2a - v_k_2a) - ts_2a.g_m * (v_g_2a - v_k_2a);
+        let i_g2a_lin = ts_2a.ig - ts_2a.g_grid * (v_g_2a - v_k_2a);
         let i_p2b_lin = ts_2b.ip - ts_2b.g_plate * (v_p_4a - v_k_4a) - ts_2b.g_m * (v_g_4a - v_k_4a);
         let i_g2b_lin = ts_2b.ig - ts_2b.g_grid * (v_g_4a - v_k_4a);
 
@@ -380,14 +378,14 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
         // ================================================================
 
         mna.update_capacitor_z_state(mna.x[N012], mna.x[N015], self.c10, &mut self.cap_z_state[0]);
-        mna.update_capacitor_z_state(mna.x[N015], mna.x[N040], self.c11, &mut self.cap_z_state[1]);
-        mna.update_capacitor_z_state_gnd(mna.x[N040], self.c12, &mut self.cap_z_state[2]);
+        mna.update_capacitor_z_state(mna.x[N015], mna.x[N041], self.c11, &mut self.cap_z_state[1]);
+        mna.update_capacitor_z_state_gnd(mna.x[N041], self.c12, &mut self.cap_z_state[2]);
 
         // ================================================================
         // Lead path
         // ================================================================
 
-        if self.lead {
+        if self.channel.is_lead_channel() {
             mna.update_capacitor_z_state(mna.x[N026], mna.x[N025], self.c14, &mut self.cap_z_state[3]);
             mna.update_capacitor_z_state_gnd(mna.x[N026], self.c15, &mut self.cap_z_state[4]);
             mna.update_capacitor_z_state(mna.x[N024], mna.x[N019], self.c17, &mut self.cap_z_state[5]);
@@ -407,7 +405,7 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
             mna.update_capacitor_z_state(mna.x[N028], mna.x[N029], CGK, &mut self.cap_z_state[17]);
         }
 
-        mna.x[N040]
+        mna.x[N041]
     }
 }
 
@@ -418,15 +416,14 @@ mod stage2 {
     #[test]
     fn s2() {
         let mut c = Stage2::new();
-        c.circuit.lead_channel(false);
-        c.circuit.rhythm2(true);
+        c.circuit.set_channel(Channel::Lead);
 
         let inputs = [0.0, 50.0, 400.0];
         let mut outputs = [0.0, 0.0, 0.0];
         for i in 0..3 {
             outputs[i] = c.process(inputs[i]);
         }
-        #[cfg(feature = "stats")] c.mna.print_stats("stage 1", 3.0);
+        #[cfg(feature = "stats")] c.mna.print_stats("stage 2", 3.0);
         println!("{inputs:?} => {outputs:?}");
         println!("N016: {:.2}", c.mna.x[N016]);
     }
