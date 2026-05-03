@@ -2,39 +2,76 @@ use std::env;
 use std::path::Path;
 use std::process::Command;
 
+#[allow(unused)]
 struct PluginInfo<'a> {
     project_name: &'a str,
     id: &'a str,
-    display_name: &'a str,
+    bundle_type: BundleType,
+}
+
+enum BundleType {
+    Clap,
+    Au,
+    All,
+}
+
+impl From<String> for BundleType {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "clap" | "Clap" => Self::Clap,
+            "au" | "AU" | "Au" => Self::Au,
+            _ => Self::All,
+        }
+    }
 }
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut project_name = String::new();
+    let mut bundle_type = BundleType::Clap;
 
     let mut env_arg = env::args();
-    if let Some(arg) = env_arg.nth(1) {
+    while let Some(arg) = env_arg.next() {
         match arg.as_str() {
-            "--package" | "-p" | "bundle" => {
+            "--package" | "-p" => {
                 if let Some(package_name) = env_arg.next() {
                     project_name = package_name.clone();
                 } else {
-                    return Err("no package name provided".into())
+                    return Err("No package name was provided".into())
                 }
             }
-            _ => {
-                let message = "no build info provided";
-                eprintln!("Usage:");
-                eprintln!("    cargo xtask --package <PROJECT_NAME>");
-                return Err(message.into())
+            "--bundle" | "-b" => {
+                if let Some(bundle_arg) = env_arg.next() {
+                    bundle_type = bundle_arg.into();
+                } else {
+                    return Err("No bundle type was specified".into())
+                }
             }
+            _ => {}
         }
     }
+    // if let Some(arg) = env_arg.nth(1) {
+    //     match arg.as_str() {
+    //         "--package" | "-p" => {
+    //             if let Some(package_name) = env_arg.next() {
+    //                 project_name = package_name.clone();
+    //             } else {
+    //                 return Err("no package name provided".into())
+    //             }
+    //         }
+    //         _ => {
+    //             let message = "no build info provided";
+    //             eprintln!("Usage:");
+    //             eprintln!("    cargo xtask --package <PROJECT_NAME>");
+    //             return Err(message.into())
+    //         }
+    //     }
+    // }
 
-    let id = format!("com.noval.{project_name}");
+    let id = format!("com.qnaa.{project_name}");
     let plugin = PluginInfo {
         project_name: &project_name,
         id: &id,
-        display_name: &project_name,
+        bundle_type,
     };
 
     let project_root = project_root();
@@ -116,7 +153,12 @@ fn make_macos_bundle(
     dist_dir: &Path,
     dylib_path: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let bundle_name = format!("{}.clap", plugin.project_name);
+    let bundle_name = match plugin.bundle_type {
+        BundleType::Clap => format!("{}.clap", plugin.project_name),
+        BundleType::Au => format!("{}.component", plugin.project_name),
+        BundleType::All => todo!(),
+    };
+    // let bundle_name = format!("{}.clap", plugin.project_name);
     let bundle_path = dist_dir.join(bundle_name);
 
     remove_bundle_if_exists(&bundle_path);
@@ -134,7 +176,12 @@ fn make_macos_bundle(
     );
     std::fs::copy(dylib_path, executable_path)?;
 
-    let plist = info_plist(plugin);
+    let plist = match plugin.bundle_type {
+        BundleType::Clap => info_plist(plugin),
+        BundleType::Au => au_plist(plugin),
+        BundleType::All => todo!(),
+    };
+    // let plist = info_plist(plugin);
     let plist_path = bundle_path.join("Contents/Info.plist");
     std::fs::write(plist_path, plist)?;
 
@@ -176,6 +223,68 @@ fn info_plist(plugin: &PluginInfo) -> String {
     <string>{}</string>
 </dict>
 </plist>"#,
-        plugin.display_name, plugin.project_name, plugin.id
+        plugin.project_name, plugin.project_name, plugin.id,
+    )
+}
+
+#[allow(unused)]
+#[cfg(target_os = "macos")]
+fn au_plist(plugin: &PluginInfo) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist>
+    <dict>
+        <key>CFBundleName</key>
+        <string>{}</string>
+        <key>CFBundleExecutable</key>
+        <string>{}</string>
+        <key>CFBundleIdentifier</key>
+        <string>{}</string>
+        <key>CFBundleDisplayName</key>
+        <string>{}</string>
+        <key>CFBundlePackageType</key>
+        <string>BNDL</string>
+        <key>CFBundleSupportedPlatforms</key>
+        <array>
+            <string>MacOSX</string>
+        </array>
+        <key>NSHumanReadableCopyright</key>
+        </string>qnaa</string>
+        <key>AudioComponents</key>
+        <array>
+            <dict>
+                <key>name</key>
+                <string>{}</string>
+                <key>description</key>
+                <string></string>
+                <key>factoryFunction</key>
+                <string>GetPluginFactoryAUV2_0</string>
+                <key>manufacturer</key>
+                <string>qnaa</string>
+                <key>subtype</key>
+                <string>racs</string>
+                <key>type</key>
+                <string>aufx</string>
+                <key>version</key>
+                <integer>0</integer>
+                <key>sandboxSafe</key>
+                </true>
+                <key>resourceUsage<key>
+                <dict>
+                    <key>network.client</key>
+                    </true>
+                    <key>temporary-exception.files.all.read-write</key>
+                    </true>
+                </dict>
+            </dict>
+        </array>
+    </dict>
+</plist>"#,
+        plugin.project_name,
+        plugin.project_name,
+        plugin.id,
+        plugin.project_name,
+        plugin.project_name,
     )
 }

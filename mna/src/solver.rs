@@ -14,7 +14,7 @@ pub enum StampMode {
 }
 
 const MAX_ITER: usize = 40;
-const JACOBIAN_REFRESH_INTERVAL: usize = 5;
+const JACOBIAN_REFRESH_INTERVAL: usize = 5; // 7
 
 const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
 const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;

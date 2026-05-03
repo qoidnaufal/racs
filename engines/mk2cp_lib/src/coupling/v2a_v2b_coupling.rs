@@ -29,7 +29,7 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-math::create_vec!(CapZState => [f64; 10]);
+math::create_vec!(CapZState => [f64; 11]);
 mna::tonestack!(Stage3, V2AV2B, NODES, VS);
 
 pub struct V2AV2B {
@@ -51,6 +51,7 @@ pub struct V2AV2B {
     pub c26: f64,
     pub c31: f64,
     pub c32: f64,
+    pub c33: f64,
     pub c34: f64,
 
     pub lead: bool,
@@ -61,7 +62,7 @@ pub struct V2AV2B {
     pub v2b: TriodeModel,
 }
 
-const R_MASTER: f64 = 1e6;
+const R_MASTER: f64 = 1e5;
 const R_LEAD_MASTER: f64 = 250e3;
 
 impl V2AV2B {
@@ -102,6 +103,7 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         c26: 0.047e-6,
         c31: 15e-6,
         c32: 0.47e-6,
+        c33: 500e-12,
         c34: 0.047e-6,
 
         lead: true,
@@ -138,6 +140,7 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_capacitor(N031, N033, self.c26);
         mna.stamp_capacitor(N039, N040, self.c31);
         mna.stamp_capacitor_gnd(N039, self.c32);
+        mna.stamp_capacitor(N043, N038, self.c33);
         mna.stamp_capacitor(N038, N041, self.c34);
 
         mna.stamp_capacitor(N030, N032, CGK);
@@ -166,6 +169,8 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_capacitor_z_state(N037, N039, self.cap_z_state[7]); // CGK;
         mna.stamp_capacitor_z_state(N038, N037, self.cap_z_state[8]); // CAG;
         mna.stamp_capacitor_z_state(N038, N039, self.cap_z_state[9]); // CAK;
+
+        mna.stamp_capacitor_z_state(N043, N038, self.cap_z_state[10]);
     }
 
     #[inline(always)]
@@ -269,6 +274,8 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.update_capacitor_z_state(mna.x[N037], mna.x[N039], CGK, &mut self.cap_z_state[7]);
         mna.update_capacitor_z_state(mna.x[N038], mna.x[N037], CAG, &mut self.cap_z_state[8]);
         mna.update_capacitor_z_state(mna.x[N038], mna.x[N039], CAK, &mut self.cap_z_state[9]);
+
+        mna.update_capacitor_z_state(mna.x[N043], mna.x[N038], self.c33, &mut self.cap_z_state[10]);
 
         mna.x[N042]
     }

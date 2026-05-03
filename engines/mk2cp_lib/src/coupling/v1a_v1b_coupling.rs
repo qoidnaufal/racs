@@ -31,14 +31,24 @@ create_vec!(CapZState => [f64; 14]);
 tonestack!(Stage1, V1AV1B, NODES, VS);
 
 pub struct V1AV1B {
+    // --- v1a plate supply resistor
     pub r1: f64,
+
+    // --- v1a cathode bypass
     pub r2: f64,
     pub r3: f64,
+    pub c2: f64,
+    pub c3: f64, // highpass for low-freq
+
+    // --- eq sections
     pub r4: f64,
     pub r5: f64,
     pub r6: f64,
-    pub r8: f64,
-    pub r9: f64,
+    pub c4: f64,
+    pub c5: f64,
+    pub c6: f64,
+    pub c7: f64,
+    pub c_bright: f64,
 
     pub rtop_vol1: f64,
     pub rbot_vol1: f64,
@@ -47,14 +57,12 @@ pub struct V1AV1B {
     pub r_bass: f64,
     pub r_mid: f64,
 
-    pub c2: f64,
-    pub c3: f64,
-    pub c4: f64,
-    pub c5: f64,
-    pub c6: f64,
-    pub c7: f64,
+    // --- v1b plate supply resistor
+    pub r8: f64,
+
+    // --- v1b cathode bypass
+    pub r9: f64,
     pub c9: f64,
-    pub c_bright: f64,
 
     pub bass_shift: bool,
     pub treble_shift: bool,
@@ -120,7 +128,7 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
     const INIT: Self = Self {
         r1: 1e6,
         r2: 1.5e3,
-        r3: 15e3,
+        r3: 22e3,
         r4: 150e3,
         r5: 100e3,
         r6: 10e6,
@@ -135,7 +143,7 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         r_mid: R_MIDDLE * 0.33,
 
         c2: 0.47e-6,
-        c3: 22e-6,
+        c3: 15e-6, // 2.2e-6
         c4: 0.047e-6,
         c5: 0.1e-6,
         c6: 250e-12,

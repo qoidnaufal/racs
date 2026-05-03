@@ -13,6 +13,7 @@ members = [
   "wav",
   "wdf",
   "xtask",
+  "au_bundler",
   "engines/mk2cp_lib",
   "engines/mocca_lib",
   "plugins/mk2cp",

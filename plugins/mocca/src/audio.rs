@@ -237,8 +237,8 @@ impl<'a> PreAmp<'a> {
         let s2_out = self.stage2.process(s1_out);
         let s3_out = self.stage3.process(s2_out);
         match self.cached_params.eq_select[self.stage1.circuit.channel as usize] {
-                PostEQSelect::PostEQ1 => self.post_eq1.process(s3_out),
-                PostEQSelect::PostEQ2 => self.post_eq2.process(s3_out),
+            PostEQSelect::PostEQ1 => self.post_eq1.process(s3_out),
+            PostEQSelect::PostEQ2 => self.post_eq2.process(s3_out),
         }
     }
 

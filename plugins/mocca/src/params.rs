@@ -59,9 +59,10 @@ pub struct ChannelSharedParams {
     pub treble: AtomicF32,
     pub middle: AtomicF32,
     pub bass: AtomicF32,
+    pub bright: AtomicBool,
     pub treble_shift: AtomicBool,
     pub bass_shift: AtomicBool,
-    pub bright: AtomicBool,
+    /// which PostEQ being used (0 or 1)
     pub post_eq: AtomicF32,
 }
 
@@ -84,6 +85,7 @@ pub struct SharedParams {
     pub output: AtomicF32,
 }
 
+#[derive(Clone)]
 pub struct PluginSharedParams {
     pub inner: Arc<SharedParams>
 }
@@ -237,6 +239,231 @@ impl SharedParams {
         active_channel: AtomicF32::new(2.0),
         output: AtomicF32::new(0.5),
     };
+
+    #[inline]
+    pub fn set_channel(&self, value: f32) {
+        self.active_channel.store(value);
+    }
+
+    #[inline]
+    pub fn set_output(&self, value: f32) {
+        self.output.store(value);
+    }
+
+    // ================================================================
+    // Channel1
+    // ================================================================
+
+    #[inline]
+    pub fn set_gain1(&self, value: f32) {
+        self.channel1.gain.store(value);
+    }
+
+    #[inline]
+    pub fn set_master1(&self, value: f32) {
+        self.channel1.master.store(value);
+    }
+
+    #[inline]
+    pub fn set_treble1(&self, value: f32) {
+        self.channel1.treble.store(value);
+    }
+
+    #[inline]
+    pub fn set_middle1(&self, value: f32) {
+        self.channel1.middle.store(value);
+    }
+
+    #[inline]
+    pub fn set_bass1(&self, value: f32) {
+        self.channel1.bass.store(value);
+    }
+
+    #[inline]
+    pub fn toggle_bright1(&self, active: bool) {
+        self.channel1.bright.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn toggle_treble_shift1(&self, active: bool) {
+        self.channel1.treble_shift.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn toggle_bass_shift1(&self, active: bool) {
+        self.channel1.bass_shift.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn select_post_eq1(&self, value: f32) {
+        self.channel1.post_eq.store(value);
+    }
+
+    // ================================================================
+    // Channel2
+    // ================================================================
+
+    #[inline]
+    pub fn set_gain2(&self, value: f32) {
+        self.channel2.gain.store(value);
+    }
+
+    #[inline]
+    pub fn set_master2(&self, value: f32) {
+        self.channel2.master.store(value);
+    }
+
+    #[inline]
+    pub fn set_treble2(&self, value: f32) {
+        self.channel2.treble.store(value);
+    }
+
+    #[inline]
+    pub fn set_middle2(&self, value: f32) {
+        self.channel2.middle.store(value);
+    }
+
+    #[inline]
+    pub fn set_bass2(&self, value: f32) {
+        self.channel2.bass.store(value);
+    }
+
+    #[inline]
+    pub fn toggle_bright2(&self, active: bool) {
+        self.channel2.bright.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn toggle_treble_shift2(&self, active: bool) {
+        self.channel2.treble_shift.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn toggle_bass_shift2(&self, active: bool) {
+        self.channel2.bass_shift.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn select_post_eq2(&self, value: f32) {
+        self.channel2.post_eq.store(value);
+    }
+
+    // ================================================================
+    // Channel3
+    // ================================================================
+
+    #[inline]
+    pub fn set_gain3(&self, value: f32) {
+        self.channel3.gain.store(value);
+    }
+
+    #[inline]
+    pub fn set_master3(&self, value: f32) {
+        self.channel3.master.store(value);
+    }
+
+    #[inline]
+    pub fn set_treble3(&self, value: f32) {
+        self.channel3.treble.store(value);
+    }
+
+    #[inline]
+    pub fn set_middle3(&self, value: f32) {
+        self.channel3.middle.store(value);
+    }
+
+    #[inline]
+    pub fn set_bass3(&self, value: f32) {
+        self.channel3.bass.store(value);
+    }
+
+    #[inline]
+    pub fn toggle_bright3(&self, active: bool) {
+        self.channel3.bright.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn toggle_treble_shift3(&self, active: bool) {
+        self.channel3.treble_shift.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn toggle_bass_shift3(&self, active: bool) {
+        self.channel3.bass_shift.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn select_post_eq3(&self, value: f32) {
+        self.channel3.post_eq.store(value);
+    }
+
+    // ================================================================
+    // PostEQ1
+    // ================================================================
+
+    #[inline]
+    pub fn toggle_post_eq1(&self, active: bool) {
+        self.eq1.active.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn set_80a(&self, value: f32) {
+        self.eq1.eq_80.store(value);
+    }
+
+    #[inline]
+    pub fn set_240a(&self, value: f32) {
+        self.eq1.eq_240.store(value);
+    }
+
+    #[inline]
+    pub fn set_750a(&self, value: f32) {
+        self.eq1.eq_750.store(value);
+    }
+
+    #[inline]
+    pub fn set_2200a(&self, value: f32) {
+        self.eq1.eq_2200.store(value);
+    }
+
+    #[inline]
+    pub fn set_6600a(&self, value: f32) {
+        self.eq1.eq_6600.store(value);
+    }
+
+    // ================================================================
+    // PostEQ2
+    // ================================================================
+
+    #[inline]
+    pub fn toggle_post_eq2(&self, active: bool) {
+        self.eq2.active.store(active, Relaxed);
+    }
+
+    #[inline]
+    pub fn set_80b(&self, value: f32) {
+        self.eq2.eq_80.store(value);
+    }
+
+    #[inline]
+    pub fn set_240b(&self, value: f32) {
+        self.eq2.eq_240.store(value);
+    }
+
+    #[inline]
+    pub fn set_750b(&self, value: f32) {
+        self.eq2.eq_750.store(value);
+    }
+
+    #[inline]
+    pub fn set_2200b(&self, value: f32) {
+        self.eq2.eq_2200.store(value);
+    }
+
+    #[inline]
+    pub fn set_6600b(&self, value: f32) {
+        self.eq2.eq_6600.store(value);
+    }
 }
 
 impl ChannelLocalParams {
