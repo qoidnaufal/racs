@@ -19,12 +19,10 @@ pub const FG: Color32 = Color32::from_rgb(0xeb, 0xdb, 0xb2);
 pub const GRAY: Color32 = Color32::from_rgb(0x50, 0x49, 0x45);
 pub const GRAY2: Color32 = Color32::from_rgb(0x92, 0x83, 0x74);
 pub const ORANGE: Color32 = Color32::from_rgb(0xfe, 0x80, 0x19);
-// pub const AQUA1: Color32 = Color32::from_rgb(0x68, 0x9d, 0x6a);
 pub const GREEN: Color32 = Color32::from_rgb(0x98, 0x97, 0x1a);
 pub const YELLOW: Color32 = Color32::from_rgb(0xd7, 0x99, 0x21);
 pub const YELLOW2: Color32 = Color32::from_rgb(0xfa, 0xbd, 0x2f);
 pub const RED1: Color32 = Color32::from_rgb(0xcc, 0x24, 0x1d);
-// pub const RED2: Color32 = Color32::from_rgb(0xfb, 0x49, 0x34);
 
 pub struct AppState {
     pub local_params: LocalParams,
@@ -89,35 +87,20 @@ fn update(cx: &Context, _queue: &mut Queue, state: &mut AppState) {
         ui.set_height(HEIGHT as _);
 
         ui.horizontal(|ui| {
-            // volume1(ui, state);
             knobs_and_switches(ui, state);
             post_eq(ui, state);
 
             ui.add_space(8.0);
             let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", GREEN, YELLOW2));
-            if post_eq.changed() { state.shared_params.toggle_post_eq(state.local_params.post_eq) }
+            let post_eq_changed = post_eq.changed();
+            if post_eq_changed {
+                state.shared_params.toggle_post_eq(state.local_params.post_eq);
+                state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
         });
 
     });
 }
-
-// fn volume1(ui: &mut Ui, state: &mut AppState) {
-//     Frame::new()
-//         .corner_radius(8)
-//         .outer_margin(Margin::symmetric(2, 0))
-//         .inner_margin(Margin::symmetric(8, 10))
-//         .fill(Color32::from_rgb(0x28, 0x28, 0x28))
-//         .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
-//         .show(ui, |ui| {
-//             let layout = Layout::left_to_right(Align::Center);
-//             let builder = UiBuilder::new().layout(layout);
-//             ui.scope_builder(builder, |ui| {
-//                 ui.set_height(130.0);
-//                 let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume1", ORANGE));
-//                 if volume1_knob.changed() { state.shared_params.set_volume1(state.local_params.volume1) }
-//             })
-//         });
-// }
 
 #[inline]
 fn knobs_and_switches(ui: &mut Ui, state: &mut AppState) {
@@ -153,13 +136,33 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
                 let lead_drive_knob = ui.add(knob(&mut state.local_params.lead_drive, "Lead Drive", ORANGE));
                 let lead_master_knob = ui.add(knob(&mut state.local_params.lead_master, "Lead Master", ORANGE));
 
-                if volume1_knob.changed() { state.shared_params.set_volume1(state.local_params.volume1) }
-                if treble_knob.changed() { state.shared_params.set_treble(state.local_params.treble) }
-                if bass_knob.changed() { state.shared_params.set_bass(state.local_params.bass) }
-                if middle_knob.changed() { state.shared_params.set_middle(state.local_params.middle) }
-                if master_knob.changed() { state.shared_params.set_master(state.local_params.master) }
-                if lead_drive_knob.changed() { state.shared_params.set_lead_drive(state.local_params.lead_drive) }
-                if lead_master_knob.changed() { state.shared_params.set_lead_master(state.local_params.lead_master) }
+                let volume1_changed = volume1_knob.changed();
+                let treble_changed = treble_knob.changed();
+                let bass_changed = bass_knob.changed();
+                let middle_changed = middle_knob.changed();
+                let master_changed = master_knob.changed();
+                let lead_drive_changed = lead_drive_knob.changed();
+                let lead_master_changed = lead_master_knob.changed();
+
+                if volume1_changed { state.shared_params.set_volume1(state.local_params.volume1) }
+                if treble_changed { state.shared_params.set_treble(state.local_params.treble) }
+                if bass_changed { state.shared_params.set_bass(state.local_params.bass) }
+                if middle_changed { state.shared_params.set_middle(state.local_params.middle) }
+                if master_changed { state.shared_params.set_master(state.local_params.master) }
+                if lead_drive_changed { state.shared_params.set_lead_drive(state.local_params.lead_drive) }
+                if lead_master_changed { state.shared_params.set_lead_master(state.local_params.lead_master) }
+
+                let dirty = volume1_changed
+                    || treble_changed
+                    || bass_changed
+                    || middle_changed
+                    || master_changed
+                    || lead_drive_changed
+                    || lead_master_changed;
+
+                if dirty {
+                    state.shared_params.dirty.store(dirty, std::sync::atomic::Ordering::Relaxed);
+                }
             })
         });
 }
@@ -191,12 +194,30 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
                 let lead = ui.add(toggle(&mut state.local_params.lead, "Lead", ORANGE, RED1));
                 let lead_bright = ui.add(toggle(&mut state.local_params.lead_bright, "Lead Bright", ORANGE, RED1));
 
-                if treble_shift.changed() { state.shared_params.toggle_treble_shift(state.local_params.treble_shift) }
-                if bass_shift.changed() { state.shared_params.toggle_bass_shift(state.local_params.bass_shift) }
-                if deep.changed() { state.shared_params.toggle_deep(state.local_params.deep) }
-                if rhythm_bright.changed() { state.shared_params.toggle_rhythm_bright(state.local_params.rhythm_bright) }
-                if lead.changed() { state.shared_params.toggle_lead(state.local_params.lead) }
-                if lead_bright.changed() { state.shared_params.toggle_lead_bright(state.local_params.lead_bright) }
+                let rhythm_bright_changed = rhythm_bright.changed();
+                let treble_shift_changed = treble_shift.changed();
+                let bass_shift_changed = bass_shift.changed();
+                let deep_changed = deep.changed();
+                let lead_changed = lead.changed();
+                let lead_bright_changed = lead_bright.changed();
+
+                if treble_shift_changed { state.shared_params.toggle_treble_shift(state.local_params.treble_shift) }
+                if bass_shift_changed { state.shared_params.toggle_bass_shift(state.local_params.bass_shift) }
+                if deep_changed { state.shared_params.toggle_deep(state.local_params.deep) }
+                if rhythm_bright_changed { state.shared_params.toggle_rhythm_bright(state.local_params.rhythm_bright) }
+                if lead_changed { state.shared_params.toggle_lead(state.local_params.lead) }
+                if lead_bright_changed { state.shared_params.toggle_lead_bright(state.local_params.lead_bright) }
+
+                let dirty = rhythm_bright_changed
+                    || treble_shift_changed
+                    || bass_shift_changed
+                    || deep_changed
+                    || lead_changed
+                    || lead_bright_changed;
+
+                if dirty {
+                    state.shared_params.dirty.store(dirty, std::sync::atomic::Ordering::Relaxed);
+                }
             })
         });
 }
@@ -217,6 +238,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
             let builder = UiBuilder::new().layout(layout).style(style);
             ui.scope_builder(builder, |ui| {
                 ui.set_height(130.0);
+                let mut dirty = false;
 
                 let rect = ui.available_rect_before_wrap();
                 let max_x = rect.min.x + 40.0 * 4.0 + 18.0 * 5.0;
@@ -239,7 +261,10 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                 );
 
                 let eq80 = ui.add(slider(&mut state.local_params.post_eq_80));
-                if eq80.changed() { state.shared_params.set_80hz(state.local_params.post_eq_80) }
+                if eq80.changed() {
+                    dirty = true;
+                    state.shared_params.set_80hz(state.local_params.post_eq_80)
+                }
                 let rect = eq80.rect;
                 ui.painter().text(
                     pos2(rect.center().x, rect.max.y + 30.0),
@@ -250,7 +275,10 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                 );
 
                 let eq240 = ui.add(slider(&mut state.local_params.post_eq_240));
-                if eq240.changed() { state.shared_params.set_240hz(state.local_params.post_eq_240) }
+                if eq240.changed() {
+                    dirty = true;
+                    state.shared_params.set_240hz(state.local_params.post_eq_240)
+                }
                 let rect = eq240.rect;
                 ui.painter().text(
                     pos2(rect.center().x, rect.max.y + 30.0),
@@ -261,7 +289,10 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                 );
 
                 let eq750 = ui.add(slider(&mut state.local_params.post_eq_750));
-                if eq750.changed() { state.shared_params.set_750hz(state.local_params.post_eq_750) }
+                if eq750.changed() {
+                    dirty = true;
+                    state.shared_params.set_750hz(state.local_params.post_eq_750)
+                }
                 let rect = eq750.rect;
                 ui.painter().text(
                     pos2(rect.center().x, rect.max.y + 30.0),
@@ -272,7 +303,10 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                 );
             
                 let eq2200 = ui.add(slider(&mut state.local_params.post_eq_2200));
-                if eq2200.changed() { state.shared_params.set_2200hz(state.local_params.post_eq_2200) }
+                if eq2200.changed() {
+                    dirty = true;
+                    state.shared_params.set_2200hz(state.local_params.post_eq_2200)
+                }
                 let rect = eq2200.rect;
                 ui.painter().text(
                     pos2(rect.center().x, rect.max.y + 30.0),
@@ -283,7 +317,10 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                 );
             
                 let eq6600 = ui.add(slider(&mut state.local_params.post_eq_6600));
-                if eq6600.changed() { state.shared_params.set_6600hz(state.local_params.post_eq_6600) }
+                if eq6600.changed() {
+                    dirty = true;
+                    state.shared_params.set_6600hz(state.local_params.post_eq_6600)
+                }
                 let rect = eq6600.rect;
                 ui.painter().text(
                     pos2(rect.center().x, rect.max.y + 30.0),
@@ -292,13 +329,10 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     FontId::proportional(12.0),
                     FG
                 );
-                // ui.painter().text(
-                //     rect.max,
-                //     Align2::CENTER_CENTER,
-                //     rect,
-                //     FontId::proportional(12.0),
-                //     FG
-                // );
+
+                if dirty {
+                    state.shared_params.dirty.store(dirty, std::sync::atomic::Ordering::Relaxed);
+                }
             })
         });
 }
@@ -320,7 +354,6 @@ fn toggle_ui(
     active_stroke: Color32,
 ) -> Response {
     let desired_size = ui.spacing().interact_size.y * vec2(2.0, 1.0);
-    // let desired_size = vec2(80.0, ui.spacing().interact_size.y); // -- new
     let (rect, mut response) = ui.allocate_exact_size(desired_size, Sense::click());
     if response.clicked() {
         *on = !*on;
@@ -333,12 +366,6 @@ fn toggle_ui(
     if ui.is_rect_visible(rect) {
         let fill = if *on { active_color } else { GRAY };
         let stroke = if *on { active_stroke } else { GRAY2 };
-
-        // let rect = Rect {
-        //     min: pos2(rect.center().x - ds.x / 2.0, rect.min.y),
-        //     max: pos2(rect.center().x + ds.x / 2.0, rect.max.y),
-        // }; // -- new
-        // response.rect = rect; // -- new
 
         let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
         let visuals = ui.style().interact_selectable(&response, *on);

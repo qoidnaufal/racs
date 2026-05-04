@@ -54,6 +54,8 @@ pub struct SharedParams {
     pub post_eq_750: AtomicF32,
     pub post_eq_2200: AtomicF32,
     pub post_eq_6600: AtomicF32,
+
+    pub dirty: AtomicBool,
 }
 
 unsafe impl Send for SharedParams {}
@@ -108,6 +110,8 @@ impl SharedParams {
         post_eq_750: AtomicF32::new(DEFAULT_EQ750 as f32),
         post_eq_2200: AtomicF32::new(DEFAULT_EQ2200 as f32),
         post_eq_6600: AtomicF32::new(DEFAULT_EQ6600 as f32),
+
+        dirty: AtomicBool::new(true)
     };
 
     #[inline]

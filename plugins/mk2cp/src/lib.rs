@@ -44,7 +44,8 @@ impl DefaultPluginFactory for Mk2cp {
     fn get_descriptor() -> PluginDescriptor {
         PluginDescriptor::new("com.qnaa.mk2cp", "mk2cp")
             .with_vendor("qnaa")
-            .with_description("Mark iic+ preamp simulation")
+            .with_version("0.1.0")
+            .with_description("Mark iic+ preamp plugin")
             .with_features([AUDIO_EFFECT, STEREO, MONO])
     }
 

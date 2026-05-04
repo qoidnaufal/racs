@@ -24,18 +24,20 @@ pub struct AUv2Id {
 #[non_exhaustive]
 pub struct BundleInfo {
     pub plugin_info: PluginInfo,
-    pub formats: Vec<PluginFormat>,
+    pub formats: [PluginFormat; 3],
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum PluginFormat {
     Clap,
     Vst3,
     AUv2,
+    None,
 }
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut project_name = String::new();
+    let mut install = false;
 
     let mut env_arg = env::args();
     while let Some(arg) = env_arg.next() {
@@ -47,6 +49,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return Err("No package name was provided".into())
                 }
             }
+            "--install" | "-i" => install = true,
             _ => {}
         }
     }
@@ -81,6 +84,43 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     make_macos_bundle(&bundle_info, &bundled_dir, &dylib_path, &project_name)?;
 
+    // TODO: handle non-macos install
+    if install {
+        let executable_path = bundled_dir.join(&bundle_info.plugin_info.clap_name);
+        for format in &bundle_info.formats {
+            match format {
+                PluginFormat::Clap => {
+                    let target_path = format!("/Library/Audio/Plug-Ins/CLAP/{}.clap", bundle_info.plugin_info.clap_name);
+                    let executable = format!("{}.clap", executable_path.display());
+                    let status = Command::new("sudo")
+                        .args(["cp", "-r", executable.as_str(), target_path.as_str()])
+                        .status()?;
+                    println!("installed clap plugin into: {}", target_path);
+                    if !status.success() { return Err("failed to install clap plugin".into()) }
+                },
+                PluginFormat::Vst3 => {
+                    let target_path = format!("/Library/Audio/Plug-Ins/VST3/{}.vst3", bundle_info.plugin_info.clap_name);
+                    let executable = format!("{}.vst3", executable_path.display());
+                    let status = Command::new("sudo")
+                        .args(["cp", "-r", executable.as_str(), target_path.as_str()])
+                        .status()?;
+                    println!("installed vst3 plugin into: {}", target_path);
+                    if !status.success() { return Err("failed to install vst3 plugin".into()) }
+                },
+                PluginFormat::AUv2 => {
+                    let target_path = format!("/Library/Audio/Plug-Ins/Components/{}.component", bundle_info.plugin_info.clap_name);
+                    let executable = format!("{}.component", executable_path.display());
+                    let status = Command::new("sudo")
+                        .args(["cp", "-r", executable.as_str(), target_path.as_str()])
+                        .status()?;
+                    println!("installed au plugin into: {}", target_path);
+                    if !status.success() { return Err("failed to install au plugin".into()) }
+                },
+                PluginFormat::None => {},
+            }
+        }
+    }
+
     Ok(())
 }
 
@@ -102,16 +142,15 @@ fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>
     use std::ffi::OsString;
 
     unsafe {
-        let mut formats = vec![];
+        let mut formats = [PluginFormat::Clap, PluginFormat::None, PluginFormat::None];
         let library = libloading::Library::new(path)?;
         let clap_entry = &**library.get::<*const clap_plugin_entry>(c"clap_entry")?;
-        formats.push(PluginFormat::Clap);
 
         let has_vst3_entry = library.get::<*const c_void>(c"GetPluginFactory").is_ok();
-        if has_vst3_entry { formats.push(PluginFormat::Vst3) }
+        if has_vst3_entry { formats[1] = PluginFormat::Vst3 }
 
         let has_auv2_entry = library.get::<*const c_void>(c"GetPluginFactoryAUV2").is_ok();
-        if has_auv2_entry { formats.push(PluginFormat::AUv2) }
+        if has_auv2_entry { formats[2] = PluginFormat::AUv2 }
 
         let clap_init = clap_entry
             .init
@@ -211,9 +250,7 @@ fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>
 unsafe fn cstr_to_string(cstr: *const i8) -> Result<Option<String>, Box<dyn std::error::Error>> {
     use std::ffi::CStr;
 
-    if cstr.is_null() {
-        return Ok(None);
-    }
+    if cstr.is_null() { return Ok(None) }
 
     unsafe { Ok(Some(CStr::from_ptr(cstr).to_str()?.to_string())) }
 }
@@ -267,7 +304,7 @@ fn make_bundle(
                 );
                 std::fs::copy(dylib_path, bundle_path)?;
             },
-            PluginFormat::AUv2 => {},
+            PluginFormat::AUv2 | PluginFormat::None => {},
         }
     }
     Ok(())
@@ -350,6 +387,7 @@ fn make_macos_bundle(
                 std::fs::write(pkg_info_path, "BNDL????")?;
                 codesign(&bundle_path)?;
             },
+            PluginFormat::None => {}
         }
     }
 
@@ -481,7 +519,7 @@ fn au_plist(plugin: &PluginInfo) -> Result<String, Box<dyn std::error::Error>> {
         <integer>{}</integer>
         <key>sandboxSafe</key>
         <true/>
-        <key>resourceUsage<key>
+        <key>resourceUsage</key>
         <dict>
           <key>network.client</key>
           <true/>
