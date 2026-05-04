@@ -42,8 +42,9 @@ impl Plugin for Mk2cp {
 
 impl DefaultPluginFactory for Mk2cp {
     fn get_descriptor() -> PluginDescriptor {
-        PluginDescriptor::new("com.noval.mk2cp", "mk2cp")
-            .with_vendor("noval")
+        PluginDescriptor::new("com.qnaa.mk2cp", "mk2cp")
+            .with_vendor("qnaa")
+            .with_description("Mark iic+ preamp simulation")
             .with_features([AUDIO_EFFECT, STEREO, MONO])
     }
 
@@ -66,3 +67,5 @@ impl DefaultPluginFactory for Mk2cp {
 }
 
 clack_export_entry!(SinglePluginEntry<Mk2cp>);
+clap_wrapper::export_vst3!();
+clap_wrapper::export_auv2!();

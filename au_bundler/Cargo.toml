@@ -1,8 +1,0 @@
-[package]
-name = "au_bundler"
-version.workspace = true
-edition.workspace = true
-description.workspace = true
-
-[dependencies]
-clap-wrapper-bundler = { git = "https://github.com/blepfx/clap-wrapper-rs.git" }
