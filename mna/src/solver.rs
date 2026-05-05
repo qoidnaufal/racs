@@ -84,32 +84,69 @@ MnaState<NODES, ELEM, LEN> {
         circuit.stamp_dynamic(self, v_in);
         circuit.stamp_non_linear(x_guess, self, StampMode::AB(false));
 
-        self.a.rows().zip(&self.b).map(|(row, b)| unsafe {
-            let mut acc0 = vdupq_n_f64(0.0);
-            let mut acc1 = vdupq_n_f64(0.0);
-            let mut k = 0;
+        let a_ptr = self.a.data.as_ptr();
+        let x_ptr = x_guess.data.as_ptr();
+        let mut residual_norm = unsafe { vdupq_n_f64(0.0) };
 
-            while k + 4 <= ELEM {
-                let av0 = vld1q_f64(row.as_ptr().add(k));
-                let av1 = vld1q_f64(row.as_ptr().add(k + 2));
-                let xv0 = vld1q_f64(x_guess.data.as_ptr().add(k));
-                let xv1 = vld1q_f64(x_guess.data.as_ptr().add(k + 2));
-                acc0 = vfmaq_f64(acc0, av0, xv0);
-                acc1 = vfmaq_f64(acc1, av1, xv1);
-                k += 4;
+        let mut j = 0;
+        while j + 2 <= ELEM {
+            unsafe {
+                let row0 = a_ptr.add(j * ELEM);
+                let row1 = a_ptr.add((j + 1) * ELEM);
+
+                let mut acc00 = vdupq_n_f64(0.0);
+                let mut acc01 = vdupq_n_f64(0.0);
+                let mut acc10 = vdupq_n_f64(0.0);
+                let mut acc11 = vdupq_n_f64(0.0);
+
+                let mut k = 0;
+                while k + 4 <= ELEM {
+                    let xv0 = vld1q_f64(x_ptr.add(k));
+                    let xv1 = vld1q_f64(x_ptr.add(k + 2));
+
+                    acc00 = vfmaq_f64(acc00, vld1q_f64(row0.add(k)), xv0);
+                    acc01 = vfmaq_f64(acc01, vld1q_f64(row0.add(k + 2)), xv1);
+                    acc10 = vfmaq_f64(acc10, vld1q_f64(row1.add(k)), xv0);
+                    acc11 = vfmaq_f64(acc11, vld1q_f64(row1.add(k + 2)), xv1);
+
+                    k += 4;
+                }
+
+                let mut dot0 = vaddvq_f64(vaddq_f64(acc00, acc01));
+                let mut dot1 = vaddvq_f64(vaddq_f64(acc10, acc11));
+
+                while k < ELEM {
+                    let x = *x_ptr.add(k);
+                    dot0 += *row0.add(k) * x;
+                    dot1 += *row1.add(k) * x;
+                    k += 1;
+                }
+
+                let d0 = dot0 - self.b[j];
+                let d1 = dot1 - self.b[j + 1];
+
+                let dv = vcombine_f64(vdup_n_f64(d0), vdup_n_f64(d1));
+                residual_norm = vfmaq_f64(residual_norm, dv, dv);
+
+                j += 2;
             }
+        }
 
-            let mut dot = vaddvq_f64(vaddq_f64(acc0, acc1));
-
-            while k < ELEM {
-                dot += row[k] * x_guess[k];
-                k += 1;
+        if j < ELEM {
+            unsafe {
+                let row = a_ptr.add(j * ELEM);
+                let mut dot = 0.0_f64;
+                for k in 0..ELEM { dot += *row.add(k) * *x_ptr.add(k) }
+                let db = dot - self.b[j];
+                residual_norm = vfmaq_f64(
+                    residual_norm,
+                    vcombine_f64(vdup_n_f64(db), vdup_n_f64(0.0)),
+                    vcombine_f64(vdup_n_f64(db), vdup_n_f64(0.0)),
+                );
             }
+        }
 
-            let d = dot - b;
-            d * d
-        })
-        .sum()
+        unsafe { vaddvq_f64(residual_norm) }
     }
 
     #[inline(always)]
@@ -168,9 +205,8 @@ MnaState<NODES, ELEM, LEN> {
             // Step 2
             // ================================================================
 
-            let a_ptr  = self.a.data.as_ptr();
-            let x_ptr  = self.x.data.as_ptr();
-            let b_ptr  = self.b.data.as_ptr();
+            let a_ptr = self.a.data.as_ptr();
+            let x_ptr = self.x.data.as_ptr();
             let dx_ptr = delta_x.data.as_mut_ptr();
 
             let mut err_v = unsafe { vdupq_n_f64(0.0) };
@@ -191,7 +227,6 @@ MnaState<NODES, ELEM, LEN> {
                         let xv0 = vld1q_f64(x_ptr.add(k));
                         let xv1 = vld1q_f64(x_ptr.add(k + 2));
 
-                        // both rows reuse the same x loads
                         acc00 = vfmaq_f64(acc00, vld1q_f64(row0.add(k)), xv0);
                         acc01 = vfmaq_f64(acc01, vld1q_f64(row0.add(k + 2)), xv1);
                         acc10 = vfmaq_f64(acc10, vld1q_f64(row1.add(k)), xv0);
@@ -210,8 +245,8 @@ MnaState<NODES, ELEM, LEN> {
                         k += 1;
                     }
 
-                    let d0 = dot0 - *b_ptr.add(j);
-                    let d1 = dot1 - *b_ptr.add(j + 1);
+                    let d0 = dot0 - self.b[j];
+                    let d1 = dot1 - self.b[j + 1];
 
                     let dv = vcombine_f64(vdup_n_f64(d0), vdup_n_f64(d1));
                     vst1q_f64(dx_ptr.add(j), dv);
@@ -226,9 +261,8 @@ MnaState<NODES, ELEM, LEN> {
                 unsafe {
                     let row = a_ptr.add(j * ELEM);
                     let mut dot = 0.0_f64;
-                    let mut k = 0;
-                    while k < ELEM { dot += *row.add(k) * *x_ptr.add(k); k += 1; }
-                    let d = dot - *b_ptr.add(j);
+                    for k in 0..ELEM { dot += *row.add(k) * *x_ptr.add(k) }
+                    let d = dot - self.b[j];
                     *dx_ptr.add(j) = d;
                     err_v = vfmaq_f64(
                         err_v,
@@ -255,8 +289,8 @@ MnaState<NODES, ELEM, LEN> {
 
             for _ in 0..5 {
                 let v_scale = unsafe { vdupq_n_f64(-scale) };
-                let mut j = 0;
 
+                let mut j = 0;
                 while j + 4 <= ELEM {
                     unsafe {
                         let sxv0 = vld1q_f64(sxp.add(j));
@@ -297,22 +331,27 @@ MnaState<NODES, ELEM, LEN> {
             let mut n0 = unsafe { vdupq_n_f64(0.0) };
             let mut n1 = unsafe { vdupq_n_f64(0.0) };
 
-            x_chunks.by_ref().zip(nx_chunks.by_ref()).for_each(|(x, nx)| unsafe {
-                let xv  = vld1q_f64_x2(x.as_ptr());
-                let nxv = vld1q_f64_x2(nx.as_ptr());
-                let dx0 = vsubq_f64(nxv.0, xv.0);
-                let dx1 = vsubq_f64(nxv.1, xv.1);
+            x_chunks
+                .by_ref()
+                .zip(nx_chunks.by_ref())
+                .for_each(|(x, nx)| unsafe {
+                    let xv  = vld1q_f64_x2(x.as_ptr());
+                    let nxv = vld1q_f64_x2(nx.as_ptr());
+                    let dx0 = vsubq_f64(nxv.0, xv.0);
+                    let dx1 = vsubq_f64(nxv.1, xv.1);
 
-                d0 = vfmaq_f64(d0, dx0, dx0);
-                d1 = vfmaq_f64(d1, dx1, dx1);
-                n0 = vfmaq_f64(n0, nxv.0, nxv.0);
-                n1 = vfmaq_f64(n1, nxv.1, nxv.1);
-            });
+                    d0 = vfmaq_f64(d0, dx0, dx0);
+                    d1 = vfmaq_f64(d1, dx1, dx1);
+                    n0 = vfmaq_f64(n0, nxv.0, nxv.0);
+                    n1 = vfmaq_f64(n1, nxv.1, nxv.1);
+                });
 
             let mut delta_norm_sq = unsafe { vaddvq_f64(vaddq_f64(d0, d1)) };
             let mut x_norm_sq = unsafe { vaddvq_f64(vaddq_f64(n0, n1)) };
 
-            x_chunks.remainder().iter()
+            x_chunks
+                .remainder()
+                .iter()
                 .zip(nx_chunks.remainder())
                 .for_each(|(x, nx)| {
                     let d = nx - x;

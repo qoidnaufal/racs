@@ -95,7 +95,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let status = Command::new("sudo")
                         .args(["cp", "-r", executable.as_str(), target_path.as_str()])
                         .status()?;
-                    println!("installed clap plugin into: {}", target_path);
+                    println!("\x1B[1;32minstalled\x1B[0m clap plugin into: {}", target_path);
                     if !status.success() { return Err("failed to install clap plugin".into()) }
                 },
                 PluginFormat::Vst3 => {
@@ -104,7 +104,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let status = Command::new("sudo")
                         .args(["cp", "-r", executable.as_str(), target_path.as_str()])
                         .status()?;
-                    println!("installed vst3 plugin into: {}", target_path);
+                    println!("\x1B[1;32minstalled\x1B[0m vst3 plugin into: {}", target_path);
                     if !status.success() { return Err("failed to install vst3 plugin".into()) }
                 },
                 PluginFormat::AUv2 => {
@@ -113,7 +113,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let status = Command::new("sudo")
                         .args(["cp", "-r", executable.as_str(), target_path.as_str()])
                         .status()?;
-                    println!("installed au plugin into: {}", target_path);
+                    println!("\x1B[1;32minstalled\x1B[0m auv2 plugin into: {}", target_path);
                     if !status.success() { return Err("failed to install au plugin".into()) }
                 },
                 PluginFormat::None => {},
