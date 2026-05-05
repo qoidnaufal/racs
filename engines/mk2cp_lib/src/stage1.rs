@@ -128,7 +128,7 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
     const INIT: Self = Self {
         r1: 1e6,
         r2: 1.5e3,
-        r3: 22e3,
+        r3: 15e3,
         r4: 150e3,
         r5: 100e3,
         r6: 10e6,
@@ -143,13 +143,13 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         r_mid: R_MIDDLE * 0.33,
 
         c2: 0.47e-6,
-        c3: 15e-6, // 2.2e-6
+        c3: 15e-6,
         c4: 0.047e-6,
         c5: 0.1e-6,
         c6: 250e-12,
         c7: 750e-12,
-        c9: 22e-6,
-        c_bright: 180e-12,
+        c9: 15e-6,
+        c_bright: 120e-12,
 
         bass_shift: false,
         treble_shift: true,

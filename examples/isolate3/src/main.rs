@@ -1,7 +1,7 @@
 use mk2cp_lib::{
-    coupling::v1a_v1b_coupling::Stage1,
-    coupling::v3b_v4a_coupling::Stage2,
-    coupling::v2a_v2b_coupling::Stage3,
+    stage1::Stage1,
+    stage2::Stage2,
+    stage3::Stage3,
     post_eq_2::PostEq,
 };
 
@@ -20,10 +20,10 @@ impl Preamp {
         let factor = mode.factor_f();
 
         Self {
-            stage1: Stage1::with_sample_rate(sample_rate * factor),
-            stage2: Stage2::with_sample_rate(sample_rate * factor),
-            stage3: Stage3::with_sample_rate(sample_rate * factor),
-            post_eq: PostEq::with_sample_rate(sample_rate * factor),
+            stage1: Stage1::with_sample_rate(sample_rate, factor),
+            stage2: Stage2::with_sample_rate(sample_rate, factor),
+            stage3: Stage3::with_sample_rate(sample_rate, factor),
+            post_eq: PostEq::with_sample_rate(sample_rate, factor),
             oversampler: FixedOversampler::new(mode)
         }
     }

@@ -50,15 +50,15 @@ where
         }
     }
 
-    pub const fn with_sample_rate(sample_rate: f64) -> Self {
+    pub const fn with_sample_rate(sample_rate: f64, oversampling: f64) -> Self {
         Self {
             circuit: T::INIT,
-            mna: MnaState::new(sample_rate),
+            mna: MnaState::new(sample_rate, oversampling),
         }
     }
 
-    pub fn set_sample_rate(&mut self, sample_rate: f64, factor: f64) {
-        self.mna.set_sample_rate(sample_rate * factor);
+    pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
+        self.mna.set_sample_rate(sample_rate, oversampling);
     }
 
     #[inline(always)]

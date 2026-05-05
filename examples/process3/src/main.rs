@@ -1,6 +1,6 @@
-use mk2cp_lib::coupling::v1a_v1b_coupling::Stage1;
-use mk2cp_lib::coupling::v3b_v4a_coupling::Stage2;
-use mk2cp_lib::coupling::v2a_v2b_coupling::Stage3;
+use mk2cp_lib::stage1::Stage1;
+use mk2cp_lib::stage2::Stage2;
+use mk2cp_lib::stage3::Stage3;
 use mk2cp_lib::post_eq::PostEq;
 
 use oversampling::*;

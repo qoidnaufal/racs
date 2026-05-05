@@ -101,15 +101,6 @@ const DEFAULT_CONFIG: ChannelConfig = ChannelConfig {
         true, true, false,
         false, true, false,
     ]),
-    // rtop_gain: vecf!([R_GAIN * (1.0 - 0.75); 3]),
-    // rbot_gain: vecf!([R_GAIN * 0.75; 3]),
-    // rtop_treble: vecf!([R_TREBBLE * (1.0 - 0.8); 3]),
-    // rbot_treble: vecf!([R_TREBBLE * 0.8; 3]),
-    // r_bass: vecf!([R_BASS * 0.25; 3]),
-    // r_mid: vecf!([R_MIDDLE * 0.33; 3]),
-    // bright: vecb!([true, true, false]),
-    // treble_shift: vecb!([false, true, true]),
-    // bass_shift: vecb!([true, false, false]),
 };
 
 // ================================================================

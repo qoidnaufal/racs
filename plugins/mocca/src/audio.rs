@@ -54,11 +54,11 @@ pub struct PreAmp<'a> {
 impl<'a> PreAmp<'a> {
     pub fn new(sample_rate: f64, shared: &'a PluginSharedParams) -> Self {
         Self {
-            stage1: Stage1::with_sample_rate(sample_rate),
-            stage2: Stage2::with_sample_rate(sample_rate),
-            stage3: Stage3::with_sample_rate(sample_rate),
-            post_eq1: PostEq::with_sample_rate(sample_rate),
-            post_eq2: PostEq::with_sample_rate(sample_rate),
+            stage1: Stage1::with_sample_rate(sample_rate, 1.0),
+            stage2: Stage2::with_sample_rate(sample_rate, 1.0),
+            stage3: Stage3::with_sample_rate(sample_rate, 1.0),
+            post_eq1: PostEq::with_sample_rate(sample_rate, 1.0),
+            post_eq2: PostEq::with_sample_rate(sample_rate, 1.0),
             cached_params: CachedParams::from_shared_params(&shared.inner),
             shared_params: shared,
             channel1_dirty: ChannelDirtyParams::None,

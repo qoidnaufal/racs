@@ -9,7 +9,9 @@ use clack_plugin::prelude::*;
 use clack_plugin::utils::Cookie;
 
 use mk2cp_lib::{
-    coupling::{Stage1, Stage2, Stage3},
+    stage1::Stage1,
+    stage2::Stage2,
+    stage3::Stage3,
     post_eq_2::PostEq,
 };
 
@@ -73,10 +75,10 @@ pub struct Preamp<'a> {
 impl<'a> Preamp<'a> {
     pub fn new(sample_rate: f64, shared: &'a Mk2cpSharedParams) -> Self {
         Self {
-            stage1: Stage1::with_sample_rate(sample_rate),
-            stage2: Stage2::with_sample_rate(sample_rate),
-            stage3: Stage3::with_sample_rate(sample_rate),
-            post_eq: PostEq::with_sample_rate(sample_rate),
+            stage1: Stage1::with_sample_rate(sample_rate, 1.0),
+            stage2: Stage2::with_sample_rate(sample_rate, 1.0),
+            stage3: Stage3::with_sample_rate(sample_rate, 1.0),
+            post_eq: PostEq::with_sample_rate(sample_rate, 1.0),
 
             params: LocalParams::from_shared_params(&shared.params),
             shared,
@@ -434,20 +436,94 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
 
             let bounds = batch.sample_bounds();
 
-            for pair in paired_channels.iter_mut() {
-                match pair {
-                    ChannelPair::InputOnly(_) => {},
-                    ChannelPair::InputOutput(i, o) => {
-                        i[bounds].iter().zip(&mut o[bounds]).for_each(|(i, o)| {
-                            *o = self.preamp.process(*i as f64) as f32 * PITCH;
-                        });
-                    },
-                    ChannelPair::InPlace(b) | ChannelPair::OutputOnly(b) => {
-                        b[bounds].iter_mut().for_each(|s| {
-                            *s = self.preamp.process(*s as f64) as f32 * PITCH;
-                        });
-                    },
-                }
+            let mut channels = paired_channels.iter_mut();
+            let ch0 = channels.next();
+            let ch1 = channels.next();
+
+            match (ch0, ch1) {
+                (Some(channel_pair), None) => {
+                    match channel_pair {
+                        ChannelPair::InputOnly(_) => {},
+                        ChannelPair::InputOutput(i, o) => {
+                            i[bounds].iter().zip(&mut o[bounds]).for_each(|(i, o)| {
+                                *o = self.preamp.process(*i as f64) as f32 * PITCH;
+                            });
+                        },
+                        ChannelPair::InPlace(b) | ChannelPair::OutputOnly(b) => {
+                            b[bounds].iter_mut().for_each(|s| {
+                                *s = self.preamp.process(*s as f64) as f32 * PITCH;
+                            });
+                        },
+                    }
+                },
+                (Some(left), Some(right)) => {
+                    match (left, right) {
+                        (ChannelPair::OutputOnly(l), ChannelPair::OutputOnly(r)) => {
+                            l[bounds].iter_mut().zip(r[bounds].iter_mut()).for_each(|(l, r)| {
+                                let sample = (*l + *r) * 0.5;
+                                let processed = self.preamp.process(sample as f64) as f32 * PITCH;
+                                *l = processed;
+                                *r = processed;
+                            });
+                        },
+                        (ChannelPair::InputOutput(i_l, o_l), ChannelPair::InputOutput(i_r, o_r)) => {
+                            let i_l = &i_l[bounds];
+                            let i_r = &i_r[bounds];
+                            let o_l = &mut o_l[bounds];
+                            let o_r = &mut o_r[bounds];
+
+                            for i in 0..i_l.len() {
+                                let mono_in = (i_l[i] + i_r[i]) * 0.5;
+                                let processed = self.preamp.process(mono_in as f64) as f32 * PITCH;
+                                o_l[i] = processed;
+                                o_r[i] = processed;
+                            }
+                        },
+                        (ChannelPair::InPlace(l), ChannelPair::InPlace(r)) => {
+                            l[bounds].iter_mut().zip(r[bounds].iter_mut()).for_each(|(l, r)| {
+                                let sample = (*l + *r) / 2.0;
+                                let processed = self.preamp.process(sample as f64) as f32 * PITCH;
+                                *l = processed;
+                                *r = processed;
+                            });
+                        },
+                        (ChannelPair::InPlace(io), ChannelPair::InputOutput(i, o))
+                        | (ChannelPair::InputOutput(i, o), ChannelPair::InPlace(io)) => {
+                            let i0 = &i[bounds];
+                            let io = &mut io[bounds];
+                            let o0 = &mut o[bounds];
+
+                            for i in 0..i0.len() {
+                                let mono_in = (i0[i] + io[i]) * 0.5;
+                                let processed = self.preamp.process(mono_in as f64) as f32 * PITCH;
+                                io[i] = processed;
+                                o0[i] = processed;
+                            }
+                        }
+                        (ChannelPair::OutputOnly(o0), ChannelPair::InputOutput(i0, o1))
+                        | (ChannelPair::InputOutput(i0, o1), ChannelPair::OutputOnly(o0)) => {
+                            let i0 = &i0[bounds];
+                            let o0 = &mut o0[bounds];
+                            let o1 = &mut o1[bounds];
+
+                            for i in 0..i0.len() {
+                                let processed = self.preamp.process(i0[i] as f64) as f32 * PITCH;
+                                o0[i] = processed;
+                                o1[i] = processed;
+                            }
+                        }
+                        (ChannelPair::InPlace(io), ChannelPair::OutputOnly(o))
+                        | (ChannelPair::OutputOnly(o), ChannelPair::InPlace(io)) => {
+                            io[bounds].iter_mut().zip(o[bounds].iter_mut()).for_each(|(io, o)| {
+                                let processed = self.preamp.process(*io as f64) as f32 * PITCH;
+                                *io = processed;
+                                *o = processed;
+                            });
+                        }
+                        _ => {}
+                    }
+                },
+                _ => {}
             }
         }
 

@@ -62,10 +62,7 @@ impl TriodeModel {
     }
 
     #[inline(always)]
-    #[cfg(all(
-        not(target_feature = "neon"),
-        not(target_feature = "sse2")
-    ))]
+    #[cfg(not(target_feature = "neon"))]
     pub fn calc(self, v_p: f64, v_g: f64) -> State {
         match self {
             TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
@@ -331,7 +328,7 @@ impl Triode {
             let g_vec = vld1q_f64_x2([param1.g, param2.g, param3.g, param4.g].as_ptr());
             let y_vec = vld1q_f64_x2([param1.y, param2.y, param3.y, param4.y].as_ptr());
             let c_vec = vld1q_f64_x2(c_.as_ptr());
-            let gg_vec = vld1q_f64_x2([param1.gg, param2.gg, param3.gg, param4.g].as_ptr());
+            let gg_vec = vld1q_f64_x2([param1.gg, param2.gg, param3.gg, param4.gg].as_ptr());
             let e_vec = vld1q_f64_x2([param1.e, param2.e, param3.e, param4.e].as_ptr());
             let cg_vec = vld1q_f64_x2(cg_.as_ptr());
             let ig0_vec = vld1q_f64_x2([param1.ig0, param2.ig0, param3.ig0, param4.ig0].as_ptr());
@@ -355,10 +352,30 @@ impl Triode {
             let vk_eff_arg_ = core::mem::transmute::<_, [f64; 4]>(vk_eff_arg);
             let vg_eff_arg_ = core::mem::transmute::<_, [f64; 4]>(vg_eff_arg);
 
-            let ln1p_k = [softplus(vk_eff_arg_[0]), softplus(vk_eff_arg_[1]), softplus(vk_eff_arg_[2]), softplus(vk_eff_arg_[3])];
-            let ln1p_g = [softplus(vg_eff_arg_[0]), softplus(vg_eff_arg_[1]), softplus(vg_eff_arg_[2]), softplus(vg_eff_arg_[3])];
-            let sig_k = [sigmoid(vk_eff_arg_[0]), sigmoid(vk_eff_arg_[1]), sigmoid(vk_eff_arg_[2]), sigmoid(vk_eff_arg_[3])];
-            let sig_g = [sigmoid(vg_eff_arg_[0]), sigmoid(vg_eff_arg_[1]), sigmoid(vg_eff_arg_[2]), sigmoid(vg_eff_arg_[3])];
+            let ln1p_k = [
+                softplus(vk_eff_arg_[0]),
+                softplus(vk_eff_arg_[1]),
+                softplus(vk_eff_arg_[2]),
+                softplus(vk_eff_arg_[3])
+            ];
+            let ln1p_g = [
+                softplus(vg_eff_arg_[0]),
+                softplus(vg_eff_arg_[1]),
+                softplus(vg_eff_arg_[2]),
+                softplus(vg_eff_arg_[3])
+            ];
+            let sig_k = [
+                sigmoid(vk_eff_arg_[0]),
+                sigmoid(vk_eff_arg_[1]),
+                sigmoid(vk_eff_arg_[2]),
+                sigmoid(vk_eff_arg_[3])
+            ];
+            let sig_g = [
+                sigmoid(vg_eff_arg_[0]),
+                sigmoid(vg_eff_arg_[1]),
+                sigmoid(vg_eff_arg_[2]),
+                sigmoid(vg_eff_arg_[3])
+            ];
 
             let vk_eff = [
                 (ln1p_k[0] / c_[0]).powf(param1.y),
@@ -478,10 +495,7 @@ const RGI: f64 = 2000.0;
 
 impl Triode {
     #[inline(always)]
-    #[cfg(all(
-        not(target_feature = "neon"),
-        not(target_feature = "sse2")
-    ))]
+    #[cfg(not(target_feature = "neon"))]
     pub fn koren(v_p: f64, v_g: f64) -> State {
         let v_p = v_p.max(1e-6);
 

@@ -10,6 +10,7 @@ pub const GND: usize = usize::MAX;
 
 /// ELEM => (NODES + Voltage Sources)
 /// LEN => ELEM * ELEM
+/// if there are switches, make sure it's included in NODES
 pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub a: Matrix<LEN, ELEM>,
     pub x: VecF<ELEM>,
@@ -25,13 +26,6 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     // --- debug stats ---
     #[cfg(feature = "stats")]
     pub stats: Stats
-}
-
-impl<const NODES: usize, const ELEM: usize, const LEN: usize>
-Default for MnaState<NODES, ELEM, LEN> {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
 }
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
@@ -51,7 +45,8 @@ MnaState<NODES, ELEM, LEN> {
         stats: Stats::DEFAULT,
     };
 
-    pub const fn new(sample_rate: f64) -> Self {
+    pub const fn new(sample_rate: f64, oversampling: f64) -> Self {
+        let sample_rate = sample_rate * oversampling;
         Self {
             a: mat!(),
             x: vecf!(),
@@ -60,7 +55,7 @@ MnaState<NODES, ELEM, LEN> {
             b_linear: vecf!(),
             lu: LUMatrix::INIT,
             lu_linear: LUMatrix::INIT,
-            sample_rate: sample_rate,
+            sample_rate,
             is_dirty: true,
 
             #[cfg(feature = "stats")]
@@ -68,8 +63,8 @@ MnaState<NODES, ELEM, LEN> {
         }
     }
 
-    pub fn set_sample_rate(&mut self, sample_rate: f64) {
-        self.sample_rate = sample_rate;
+    pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
+        self.sample_rate = sample_rate * oversampling;
         self.is_dirty = true;
     }
 
@@ -126,6 +121,25 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
+    pub fn stamp_rc(&mut self, n1: usize, n2: usize, r: f64, c: f64) {
+        let gc = 2.0 * self.sample_rate * c;
+        let g_rc = gc / (1.0 + r * gc);
+
+        self.a_linear[n1 * ELEM + n1] += g_rc;
+        self.a_linear[n1 * ELEM + n2] -= g_rc;
+        self.a_linear[n2 * ELEM + n1] -= g_rc;
+        self.a_linear[n2 * ELEM + n2] += g_rc;
+    }
+
+    #[inline(always)]
+    pub fn stamp_rc_gnd(&mut self, node: usize, r: f64, c: f64) {
+        let gc = 2.0 * self.sample_rate * c;
+        let g_rc = gc / (1.0 + r * gc);
+
+        self.a_linear[node * ELEM + node] += g_rc
+    }
+
+    #[inline(always)]
     pub fn stamp_rl(&mut self, n1: usize, n2: usize, r: f64, l: f64) {
         let t = 1.0 / self.sample_rate;
         let grl = t / (2.0 * l + r * t);
@@ -147,22 +161,6 @@ MnaState<NODES, ELEM, LEN> {
     // ================================================================
     // Switch
     // ================================================================
-
-    #[inline(always)]
-    pub fn stamp_switch(&mut self, n1: usize, n2: usize, closed: bool) {
-        let g = closed as u8 as f64 * 1e6;
-
-        self.a_linear[n1 * ELEM + n1] += g;
-        self.a_linear[n1 * ELEM + n2] -= g;
-        self.a_linear[n2 * ELEM + n1] -= g;
-        self.a_linear[n2 * ELEM + n2] += g;
-    }
-
-    #[inline(always)]
-    pub fn stamp_switch_gnd(&mut self, node: usize, closed: bool) {
-        let g = closed as u8 as f64 * 1e6;
-        self.a_linear[node * ELEM + node] += g;
-    }
 
     #[inline(always)]
     pub fn stamp_switch_ideal(&mut self, n_1: usize, n_2: usize, count: usize, idx: usize, closed: bool) {
@@ -234,26 +232,6 @@ MnaState<NODES, ELEM, LEN> {
         }
     }
 
-    #[inline(always)]
-    pub fn stamp_opamp_vccs(
-        &mut self,
-        n_p: usize,
-        n_n: usize,
-        n_o: usize,
-        gain: f64,
-        r_out: f64,
-    ) {
-        self.a_linear[n_o * ELEM + n_p] += gain;
-        self.a_linear[n_o * ELEM + n_n] -= gain;
-        self.a_linear[n_o * ELEM + n_o] += r_out.recip();
-    }
-
-    #[inline(always)]
-    pub fn stamp_opamp_transconductance(&mut self, n_p: usize, n_n: usize, n_o: usize, gm: f64) {
-        if n_o != GND && n_p != GND { self.a[n_o * ELEM + n_p] += gm }
-        if n_o != GND && n_n != GND { self.a[n_o * ELEM + n_n] -= gm }
-    }
-
     // ================================================================
     // Non-linear stamps
     // ================================================================
@@ -313,20 +291,6 @@ MnaState<NODES, ELEM, LEN> {
         self.lu.lu[nk * ELEM + nk] += g_m;
     }
 
-    #[inline(always)]
-    pub fn stamp_bjt_transconductance(
-        &mut self,
-        nc: usize,
-        ne: usize,
-        nb: usize,
-        gm: f64
-    ) {
-        if nc != GND && nb != GND { self.a[nc * ELEM + nb] += gm }
-        if ne != GND && nb != GND { self.a[ne * ELEM + nb] -= gm }
-        if nc != GND && ne != GND { self.a[nc * ELEM + ne] -= gm }
-        if ne != GND { self.a[ne * ELEM + ne] += gm }
-    }
-
     // ================================================================
     // Z-state
     // ================================================================
@@ -340,6 +304,14 @@ MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
     pub fn stamp_capacitor_z_state_gnd(&mut self, node: usize, z_state: f64) {
         self.b[node] += z_state
+    }
+
+    #[inline(always)]
+    pub fn stamp_rc_z_state(&mut self, n1: usize, n2: usize, r: f64, c: f64, z_c: f64) {
+        let gc = 2.0 * self.sample_rate * c;
+        let z_eff = z_c / (1.0 + r * gc);
+        self.b[n1] += z_eff;
+        self.b[n2] -= z_eff;
     }
 
     #[inline(always)]
@@ -375,6 +347,18 @@ MnaState<NODES, ELEM, LEN> {
     ) {
         let gc = 2.0 * self.sample_rate * c;
         *z_state = 2.0 * gc * v - *z_state;
+    }
+
+    #[inline(always)]
+    pub fn update_r_capacitor_z_state(&mut self, v_n1: f64, v_n2: f64, r: f64, c: f64, z: &mut f64) {
+        let gc = 2.0 * self.sample_rate * c;
+        let denom = 1.0 + r * gc;
+        let g_rc = gc / denom;
+        let v_total = v_n1 - v_n2;
+        let i_n = g_rc * v_total + (*z / denom);
+        let v_c = (i_n - *z) / gc;
+    
+        *z = 2.0 * gc * v_c - *z;
     }
 
     #[inline(always)]

@@ -13,8 +13,54 @@ pub enum StampMode {
     B,
 }
 
-const MAX_ITER: usize = 40;
-const JACOBIAN_REFRESH_INTERVAL: usize = 5; // 7
+// ================================================================
+// Solve linear
+// ================================================================
+
+impl<const NODES: usize, const ELEM: usize, const LEN: usize>
+MnaState<NODES, ELEM, LEN> {
+    #[inline(always)]
+    pub fn solve_linear<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
+        if self.is_dirty {
+            self.a_linear = mat!();
+            self.b_linear = VecF::ZERO;
+            circuit.stamp_linear(self);
+
+            if !self.lu_linear.factorize_partial(&self.a_linear, linear_end) {
+                self.x = VecF::ZERO;
+                #[cfg(feature = "stats")] self.failed();
+                return;
+            }
+
+            self.lu.update_start(&self.lu_linear, linear_end);
+            self.is_dirty = false;
+        }
+
+        self.b = self.b_linear;
+        circuit.stamp_dynamic(self, input);
+
+        self.lu.update_end(&self.lu_linear, linear_end);
+        self.a = self.a_linear;
+
+        if !self.lu.factorize_remaining(linear_end) {
+            self.x = VecF::ZERO;
+            #[cfg(feature = "stats")] {
+                self.failed();
+                self.max_refactor(1);
+            };
+            return;
+        }
+
+        self.x = self.lu.solve(&self.b);
+        #[cfg(feature = "stats")] {
+            self.converged();
+            self.max_refactor(1);
+        }
+    }
+}
+
+const MAX_ITER: usize = 30;
+const JACOBIAN_REFRESH_INTERVAL: usize = 3; // 7
 
 const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
 const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
@@ -122,36 +168,77 @@ MnaState<NODES, ELEM, LEN> {
             // Step 2
             // ================================================================
 
-            let initial_error_sq = self.a.rows()
-                .zip(&self.b)
-                .zip(&mut delta_x)
-                .map(|((row, b), dx)| unsafe {
-                    let mut acc0 = vdupq_n_f64(0.0);
-                    let mut acc1 = vdupq_n_f64(0.0);
-                    let mut k = 0;
+            let a_ptr  = self.a.data.as_ptr();
+            let x_ptr  = self.x.data.as_ptr();
+            let b_ptr  = self.b.data.as_ptr();
+            let dx_ptr = delta_x.data.as_mut_ptr();
 
+            let mut err_v = unsafe { vdupq_n_f64(0.0) };
+            let mut j = 0;
+
+            while j + 2 <= ELEM {
+                unsafe {
+                    let row0 = a_ptr.add(j * ELEM);
+                    let row1 = a_ptr.add((j + 1) * ELEM);
+
+                    let mut acc00 = vdupq_n_f64(0.0);
+                    let mut acc01 = vdupq_n_f64(0.0);
+                    let mut acc10 = vdupq_n_f64(0.0);
+                    let mut acc11 = vdupq_n_f64(0.0);
+
+                    let mut k = 0;
                     while k + 4 <= ELEM {
-                        let av0 = vld1q_f64(row.as_ptr().add(k));
-                        let av1 = vld1q_f64(row.as_ptr().add(k + 2));
-                        let xv0 = vld1q_f64(self.x.data.as_ptr().add(k));
-                        let xv1 = vld1q_f64(self.x.data.as_ptr().add(k + 2));
-                        acc0 = vfmaq_f64(acc0, av0, xv0);
-                        acc1 = vfmaq_f64(acc1, av1, xv1);
+                        let xv0 = vld1q_f64(x_ptr.add(k));
+                        let xv1 = vld1q_f64(x_ptr.add(k + 2));
+
+                        // both rows reuse the same x loads
+                        acc00 = vfmaq_f64(acc00, vld1q_f64(row0.add(k)), xv0);
+                        acc01 = vfmaq_f64(acc01, vld1q_f64(row0.add(k + 2)), xv1);
+                        acc10 = vfmaq_f64(acc10, vld1q_f64(row1.add(k)), xv0);
+                        acc11 = vfmaq_f64(acc11, vld1q_f64(row1.add(k + 2)), xv1);
+
                         k += 4;
                     }
 
-                    let mut dot = vaddvq_f64(vaddq_f64(acc0, acc1));
+                    let mut dot0 = vaddvq_f64(vaddq_f64(acc00, acc01));
+                    let mut dot1 = vaddvq_f64(vaddq_f64(acc10, acc11));
 
                     while k < ELEM {
-                        dot += row[k] * self.x[k];
+                        let x = *x_ptr.add(k);
+                        dot0 += *row0.add(k) * x;
+                        dot1 += *row1.add(k) * x;
                         k += 1;
                     }
 
-                    let d = dot - b;
-                    *dx = d;
-                    d * d
-                })
-                .sum::<f64>();
+                    let d0 = dot0 - *b_ptr.add(j);
+                    let d1 = dot1 - *b_ptr.add(j + 1);
+
+                    let dv = vcombine_f64(vdup_n_f64(d0), vdup_n_f64(d1));
+                    vst1q_f64(dx_ptr.add(j), dv);
+
+                    err_v = vfmaq_f64(err_v, dv, dv);
+
+                    j += 2;
+                }
+            }
+
+            if j < ELEM {
+                unsafe {
+                    let row = a_ptr.add(j * ELEM);
+                    let mut dot = 0.0_f64;
+                    let mut k = 0;
+                    while k < ELEM { dot += *row.add(k) * *x_ptr.add(k); k += 1; }
+                    let d = dot - *b_ptr.add(j);
+                    *dx_ptr.add(j) = d;
+                    err_v = vfmaq_f64(
+                        err_v,
+                        vcombine_f64(vdup_n_f64(d), vdup_n_f64(0.0)),
+                        vcombine_f64(vdup_n_f64(d), vdup_n_f64(0.0))
+                    );
+                }
+            }
+
+            let initial_error_sq = unsafe { vaddvq_f64(err_v) };
 
             self.lu.solve_in_place(&mut delta_x);
 
@@ -280,13 +367,12 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64) {
+    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
             circuit.stamp_linear(self);
 
-            // --- new ---
             if !self.lu_linear.factorize_partial(&self.a_linear, linear_end) {
                 self.x = VecF::ZERO;
                 #[cfg(feature = "stats")] self.failed();
@@ -315,7 +401,6 @@ MnaState<NODES, ELEM, LEN> {
 
             if recompute_jacobian || i % JACOBIAN_REFRESH_INTERVAL == 0 {
                 #[cfg(feature = "stats")] { refactor_count += 1 };
-                // --- new ---
                 self.lu.update_end(&self.lu_linear, linear_end);
                 self.a = self.a_linear;
                 circuit.stamp_non_linear(&next_x, self, StampMode::AB(true));
@@ -337,7 +422,9 @@ MnaState<NODES, ELEM, LEN> {
             // Step 2
             // ================================================================
 
-            let initial_error_sq = self.a.rows().zip(&self.b).zip(&mut delta_x)
+            let initial_error_sq = self.a.rows()
+                .zip(&self.b)
+                .zip(&mut delta_x)
                 .map(|((row, b), dx)| {
                     let dot = row.iter().zip(&self.x)
                         .map(|(a, x)| a * x).sum::<f64>();

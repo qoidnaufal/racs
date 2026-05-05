@@ -28,7 +28,8 @@ const N047: usize = 18;
 const N048: usize = 19;
 const N049: usize = 20;
 
-const NODES: usize = 21;
+const SWITCHES: usize = 2;
+const NODES: usize = 21 + SWITCHES;
 const VS: usize = 3;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
@@ -217,8 +218,8 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_opamp_non_ideal(N044, N045, N046, 1, self.u1a.a_ol, self.u1a.r_out);
         mna.stamp_opamp_non_ideal(N048, N047, N049, 2, self.u1b.a_ol, self.u1b.r_out);
 
-        mna.stamp_switch(N046, N068, self.active);
-        mna.stamp_switch(N067, N049, self.active);
+        mna.stamp_switch_ideal(N046, N068, SWITCHES, 0, self.active);
+        mna.stamp_switch_ideal(N067, N049, SWITCHES, 1, self.active);
 
         mna.stamp_resistor_gnd(N044, self.r41);
         mna.stamp_resistor(N045, N046, self.r42);
