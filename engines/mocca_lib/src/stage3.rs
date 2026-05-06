@@ -3,7 +3,6 @@ use math::vector::VecF;
 use math::vecf;
 use mna::circuit::*;
 use mna::state::*;
-use mna::solver::StampMode;
 
 use crate::VC;
 use crate::Channel;
@@ -197,7 +196,41 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
+    fn stamp_non_linear_b(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
+        let vp_3a = x[N040];
+        let vg_3a = x[N041];
+        let vk_3a = x[N042];
+
+        let vp_3b = x[N043];
+        let vg_3b = x[N044];
+        let vk_3b = x[N045];
+
+        let SimdState {
+            ig,
+            ip,
+            g_grid,
+            g_plate,
+            g_m,
+        } = Triode::calc_simd_2(
+            self.v3a, self.v3b,
+            [vp_3a - vk_3a, vp_3b - vk_3b],
+            [vg_3a - vk_3a, vg_3b - vk_3b],
+        );
+
+        let i_p3a_lin = ip[0] - g_plate[0] * (vp_3a - vk_3a) - g_m[0] * (vg_3a - vk_3a);
+        let i_g3a_lin = ig[0] - g_grid[0] * (vg_3a - vk_3a);
+        let i_p3b_lin = ip[1] - g_plate[1] * (vp_3b - vk_3b) - g_m[1] * (vg_3b - vk_3b);
+        let i_g3b_lin = ig[1] - g_grid[1] * (vg_3b - vk_3b);
+
+        mna.stamp_current_source(N040, N042, i_p3a_lin);
+        mna.stamp_current_source(N041, N042, i_g3a_lin);
+        mna.stamp_current_source(N043, N045, i_p3b_lin);
+        mna.stamp_current_source(N044, N045, i_g3b_lin);
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    fn stamp_non_linear_ab(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let vp_3a = x[N040];
         let vg_3a = x[N041];
         let vk_3a = x[N042];
@@ -228,23 +261,60 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_current_source(N043, N045, i_p3b_lin);
         mna.stamp_current_source(N044, N045, i_g3b_lin);
 
-        match mode {
-            StampMode::AB(update_lu) => {
-                mna.stamp_conductance(N040, N042, g_plate[0], update_lu);
-                mna.stamp_conductance(N041, N042, g_grid[0], update_lu);
-                mna.stamp_transconductance(N040, N041, N042, g_m[0], update_lu);
+        mna.stamp_conductance(N040, N042, g_plate[0]);
+        mna.stamp_conductance(N041, N042, g_grid[0]);
+        mna.stamp_transconductance(N040, N041, N042, g_m[0]);
 
-                mna.stamp_conductance(N043, N045, g_plate[1], update_lu);
-                mna.stamp_conductance(N044, N045, g_grid[1], update_lu);
-                mna.stamp_transconductance(N043, N044, N045, g_m[1], update_lu);
-            },
-            _ => {}
-        }
+        mna.stamp_conductance(N043, N045, g_plate[1]);
+        mna.stamp_conductance(N044, N045, g_grid[1]);
+        mna.stamp_transconductance(N043, N044, N045, g_m[1]);
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    fn stamp_non_linear_with_lu(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
+        let vp_3a = x[N040];
+        let vg_3a = x[N041];
+        let vk_3a = x[N042];
+
+        let vp_3b = x[N043];
+        let vg_3b = x[N044];
+        let vk_3b = x[N045];
+
+        let SimdState {
+            ig,
+            ip,
+            g_grid,
+            g_plate,
+            g_m,
+        } = Triode::calc_simd_2(
+            self.v3a, self.v3b,
+            [vp_3a - vk_3a, vp_3b - vk_3b],
+            [vg_3a - vk_3a, vg_3b - vk_3b],
+        );
+
+        let i_p3a_lin = ip[0] - g_plate[0] * (vp_3a - vk_3a) - g_m[0] * (vg_3a - vk_3a);
+        let i_g3a_lin = ig[0] - g_grid[0] * (vg_3a - vk_3a);
+        let i_p3b_lin = ip[1] - g_plate[1] * (vp_3b - vk_3b) - g_m[1] * (vg_3b - vk_3b);
+        let i_g3b_lin = ig[1] - g_grid[1] * (vg_3b - vk_3b);
+
+        mna.stamp_current_source(N040, N042, i_p3a_lin);
+        mna.stamp_current_source(N041, N042, i_g3a_lin);
+        mna.stamp_current_source(N043, N045, i_p3b_lin);
+        mna.stamp_current_source(N044, N045, i_g3b_lin);
+
+        mna.stamp_conductance_with_lu(N040, N042, g_plate[0]);
+        mna.stamp_conductance_with_lu(N041, N042, g_grid[0]);
+        mna.stamp_transconductance_with_lu(N040, N041, N042, g_m[0]);
+
+        mna.stamp_conductance_with_lu(N043, N045, g_plate[1]);
+        mna.stamp_conductance_with_lu(N044, N045, g_grid[1]);
+        mna.stamp_transconductance_with_lu(N043, N044, N045, g_m[1]);
     }
 
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
+    fn stamp_non_linear_b(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let vp_3a = x[N040];
         let vg_3a = x[N041];
         let vk_3a = x[N042];
@@ -266,18 +336,79 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_current_source(N043, N045, i_p3b_lin);
         mna.stamp_current_source(N044, N045, i_g3b_lin);
 
-        match mode {
-            StampMode::AB(update_lu) => {
-                mna.stamp_conductance(N040, N042, s3a.g_plate, update_lu);
-                mna.stamp_conductance(N041, N042, s3a.g_grid, update_lu);
-                mna.stamp_transconductance(N040, N041, N042, s3a.g_m, update_lu);
+        mna.stamp_conductance(N040, N042, s3a.g_plate);
+        mna.stamp_conductance(N041, N042, s3a.g_grid);
+        mna.stamp_transconductance(N040, N041, N042, s3a.g_m);
 
-                mna.stamp_conductance(N043, N045, s3b.g_plate, update_lu);
-                mna.stamp_conductance(N044, N045, s3b.g_grid, update_lu);
-                mna.stamp_transconductance(N043, N044, N045, s3b.g_m, update_lu);
-            },
-            _ => {}
-        }
+        mna.stamp_conductance(N043, N045, s3b.g_plate);
+        mna.stamp_conductance(N044, N045, s3b.g_grid);
+        mna.stamp_transconductance(N043, N044, N045, s3b.g_m);
+    }
+
+    #[inline(always)]
+    #[cfg(not(target_feature = "neon"))]
+    fn stamp_non_linear_ab(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
+        let vp_3a = x[N040];
+        let vg_3a = x[N041];
+        let vk_3a = x[N042];
+
+        let vp_3b = x[N043];
+        let vg_3b = x[N044];
+        let vk_3b = x[N045];
+
+        let s3a = self.v3a.calc(vp_3a - vk_3a, vg_3a - vk_3a);
+        let s3b = self.v3b.calc(vp_3b - vk_3b, vg_3b - vk_3b);
+
+        let i_p3a_lin = s3a.ip - s3a.g_plate * (vp_3a - vk_3a) - s3a.g_m * (vg_3a - vk_3a);
+        let i_g3a_lin = s3a.ig - s3a.g_grid * (vg_3a - vk_3a);
+        let i_p3b_lin = s3b.ip - s3b.g_plate * (vp_3b - vk_3b) - s3b.g_m * (vg_3b - vk_3b);
+        let i_g3b_lin = s3b.ig - s3b.g_grid * (vg_3b - vk_3b);
+
+        mna.stamp_current_source(N040, N042, i_p3a_lin);
+        mna.stamp_current_source(N041, N042, i_g3a_lin);
+        mna.stamp_current_source(N043, N045, i_p3b_lin);
+        mna.stamp_current_source(N044, N045, i_g3b_lin);
+
+        mna.stamp_conductance(N040, N042, s3a.g_plate);
+        mna.stamp_conductance(N041, N042, s3a.g_grid);
+        mna.stamp_transconductance(N040, N041, N042, s3a.g_m);
+
+        mna.stamp_conductance(N043, N045, s3b.g_plate);
+        mna.stamp_conductance(N044, N045, s3b.g_grid);
+        mna.stamp_transconductance(N043, N044, N045, s3b.g_m);
+    }
+
+    #[inline(always)]
+    #[cfg(not(target_feature = "neon"))]
+    fn stamp_non_linear_with_lu(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
+        let vp_3a = x[N040];
+        let vg_3a = x[N041];
+        let vk_3a = x[N042];
+
+        let vp_3b = x[N043];
+        let vg_3b = x[N044];
+        let vk_3b = x[N045];
+
+        let s3a = self.v3a.calc(vp_3a - vk_3a, vg_3a - vk_3a);
+        let s3b = self.v3b.calc(vp_3b - vk_3b, vg_3b - vk_3b);
+
+        let i_p3a_lin = s3a.ip - s3a.g_plate * (vp_3a - vk_3a) - s3a.g_m * (vg_3a - vk_3a);
+        let i_g3a_lin = s3a.ig - s3a.g_grid * (vg_3a - vk_3a);
+        let i_p3b_lin = s3b.ip - s3b.g_plate * (vp_3b - vk_3b) - s3b.g_m * (vg_3b - vk_3b);
+        let i_g3b_lin = s3b.ig - s3b.g_grid * (vg_3b - vk_3b);
+
+        mna.stamp_current_source(N040, N042, i_p3a_lin);
+        mna.stamp_current_source(N041, N042, i_g3a_lin);
+        mna.stamp_current_source(N043, N045, i_p3b_lin);
+        mna.stamp_current_source(N044, N045, i_g3b_lin);
+
+        mna.stamp_conductance_with_lu(N040, N042, s3a.g_plate);
+        mna.stamp_conductance_with_lu(N041, N042, s3a.g_grid);
+        mna.stamp_transconductance_with_lu(N040, N041, N042, s3a.g_m);
+
+        mna.stamp_conductance_with_lu(N043, N045, s3b.g_plate);
+        mna.stamp_conductance_with_lu(N044, N045, s3b.g_grid);
+        mna.stamp_transconductance_with_lu(N043, N044, N045, s3b.g_m);
     }
 
     #[inline(always)]

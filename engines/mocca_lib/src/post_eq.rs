@@ -2,7 +2,6 @@ use math::vector::VecF;
 use math::vecf;
 use mna::circuit::*;
 use mna::state::*;
-use mna::solver::StampMode;
 use components::opamp::*;
 
 const N042: usize = 0;
@@ -248,7 +247,7 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     }
 
     #[inline(always)]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
+    fn stamp_non_linear_b(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let out_nodes = [N046, N049];
 
         for &node in &out_nodes {
@@ -257,9 +256,34 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
             let i_norton = i - g * v;
 
             mna.stamp_current_source_gnd(node, i_norton);
-            if let StampMode::AB(update) = mode {
-                mna.stamp_conductance_gnd(node, g, update);
-            }
+        }
+    }
+
+    #[inline(always)]
+    fn stamp_non_linear_ab(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
+        let out_nodes = [N046, N049];
+
+        for &node in &out_nodes {
+            let v = x[node];
+            let (i, g) = calc_i_g(v);
+            let i_norton = i - g * v;
+
+            mna.stamp_current_source_gnd(node, i_norton);
+            mna.stamp_conductance_gnd(node, g);
+        }
+    }
+
+    #[inline(always)]
+    fn stamp_non_linear_with_lu(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
+        let out_nodes = [N046, N049];
+
+        for &node in &out_nodes {
+            let v = x[node];
+            let (i, g) = calc_i_g(v);
+            let i_norton = i - g * v;
+
+            mna.stamp_current_source_gnd(node, i_norton);
+            mna.stamp_conductance_with_lu_gnd(node, g);
         }
     }
 

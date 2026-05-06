@@ -1,8 +1,8 @@
 use math::vector::VecF;
 use crate::state::MnaState;
-use crate::solver::StampMode;
 
 #[macro_export]
+/// wrap the circuit into [`ToneStack`]
 macro_rules! tonestack {
     ($name:ident, $inner:ident, $ns:ident, $vs:ident) => {
         pub type $name = ToneStack<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
@@ -13,7 +13,7 @@ macro_rules! tonestack {
 }
 
 // ================================================================
-// Block
+// Circuit
 // ================================================================
 
 /// ELEM => (NODES + Voltage Sources)
@@ -21,9 +21,23 @@ macro_rules! tonestack {
 pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
     const INIT: Self;
 
+    /// stamp the circuit topology
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>);
+
+    /// stamp the voltage input and capacitor & inductor z-state
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64);
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode);
+
+    /// only stamp the current sources from non-linear components
+    fn stamp_non_linear_b(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>);
+
+    /// stamp the current sources and conductances from non-linear components
+    /// this is used in backtracking line search
+    fn stamp_non_linear_ab(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>);
+
+    /// stamp non linear current & conductances, and update the remaining non-factorized lu
+    fn stamp_non_linear_with_lu(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>);
+
+    /// choose between [`MnaState::solve`] or [`MnaState::solve_newton_raphson`]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64;
 }
 
@@ -64,11 +78,6 @@ where
     #[inline(always)]
     pub fn set_dirty(&mut self) {
         self.mna.is_dirty = true;
-    }
-
-    #[inline(always)]
-    pub fn make_dirty(&mut self, dirty: bool) {
-        self.mna.is_dirty |= dirty;
     }
 
     #[inline(always)]

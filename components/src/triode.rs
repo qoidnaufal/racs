@@ -6,15 +6,15 @@ use core::arch::aarch64::*;
 
 pub struct State {
     /// Grid current
-    pub ig:   f64,
+    pub ig: f64,
     /// Plate current
-    pub ip:   f64,
+    pub ip: f64,
     /// Grid conductance (dIg / dVg)
     pub g_grid: f64,
     /// Plate conductance (dIp / dVp)
-    pub g_plate:  f64,
+    pub g_plate: f64,
     /// Transconductance (dIp / dVg)
-    pub g_m:  f64,
+    pub g_m: f64,
 }
 
 pub struct SimdState<const N: usize> {
@@ -45,8 +45,6 @@ pub enum TriodeModel {
     Rsd1,
     Rsd2,
     Ehx,
-    /// use [`Triode::koren`] or [`Triode::koren_simd_2`] or [`Triode::koren_simd_4`]
-    Koren,
 }
 
 impl TriodeModel {
@@ -57,7 +55,6 @@ impl TriodeModel {
             TriodeModel::Rsd1 => &RSD1,
             TriodeModel::Rsd2 => &RSD2,
             TriodeModel::Ehx => &EHX,
-            TriodeModel::Koren => unreachable!(),
         }
     }
 
@@ -68,31 +65,17 @@ impl TriodeModel {
             TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
             TriodeModel::Rsd2 => RSD2.calc(v_p, v_g),
             TriodeModel::Ehx => EHX.calc(v_p, v_g),
-            TriodeModel::Koren => Triode::koren(v_p, v_g),
         }
     }
 
     #[inline(always)]
     /// only use this if the models are same,
-    /// otherwise use [`Triode::calc_simd_2`] or [`Triode::koren_simd_2`]
+    /// otherwise use [`Triode::calc_simd_2`]
     pub fn calc_simd_2(self, v_p: [f64; 2], v_g: [f64; 2]) -> SimdState<2> {
         match self {
             TriodeModel::Rsd1 => Triode::calc_simd_2_inner(&RSD1, &RSD1, v_p, v_g),
             TriodeModel::Rsd2 => Triode::calc_simd_2_inner(&RSD2, &RSD2, v_p, v_g),
             TriodeModel::Ehx => Triode::calc_simd_2_inner(&EHX, &EHX, v_p, v_g),
-            TriodeModel::Koren => Triode::koren_simd_2(v_p, v_g),
-        }
-    }
-
-    #[inline(always)]
-    /// only use this if the models are same,
-    /// otherwise use [`Triode::koren_simd_4`]
-    pub fn calc_simd_4(self, v_p: [f64; 4], v_g: [f64; 4]) -> SimdState<4> {
-        match self {
-            TriodeModel::Rsd1 => todo!(),
-            TriodeModel::Rsd2 => todo!(),
-            TriodeModel::Ehx => todo!(),
-            TriodeModel::Koren => Triode::koren_simd_4(v_p, v_g),
         }
     }
 }
@@ -171,7 +154,6 @@ pub const EHX: Triode = Triode {
 
 impl Triode {
     #[inline(always)]
-    // #[cfg(not(target_feature = "neon"))]
     fn calc(&self, v_p: f64, v_g: f64) -> State {
         let vk_eff_arg = self.c * (v_p / self.mu + v_g);
         let ln1p_exp_k = softplus(vk_eff_arg);
@@ -456,7 +438,6 @@ impl Triode {
     }
 }
 
-/// `ln(1 + exp(x))` -> clamped to avoid overflow / underflow
 #[inline(always)]
 fn softplus(x: f64) -> f64 {
     if x > EXP_LIMIT {
@@ -465,10 +446,10 @@ fn softplus(x: f64) -> f64 {
         1e-12
     } else {
         x.exp().ln_1p()
+        // math::fast_exp_f64(x).ln_1p()
     }
 }
 
-/// `σ(x) = exp(x) / (1 + exp(x))` -> clamped for efficiency
 #[inline(always)]
 fn sigmoid(x: f64) -> f64 {
     if x > EXP_LIMIT {
@@ -476,313 +457,8 @@ fn sigmoid(x: f64) -> f64 {
     } else if x < -EXP_LIMIT {
         1e-12
     } else {
+        // let e = math::fast_exp_f64(x);
         let e = x.exp();
         e / (1.0 + e)
-    }
-}
-
-// ==========================================================================
-// Koren's model
-// ==========================================================================
-
-const MU: f64 = 96.20;
-const MU_RECIP: f64 = MU.recip();
-const EX: f64 = 1.437;
-const KG1: f64 = 613.4;
-const KP: f64 = 740.3;
-const KVB: f64 = 1672.0;
-const RGI: f64 = 2000.0;
-
-impl Triode {
-    #[inline(always)]
-    // #[cfg(not(target_feature = "neon"))]
-    pub fn koren(v_p: f64, v_g: f64) -> State {
-        let v_p = v_p.max(1e-6);
-
-        let mut state = State {
-            ig: 0.0,
-            ip: 0.0,
-            g_grid: 1e-12,
-            g_plate: 1e-12,
-            g_m: 1e-12,
-        };
-
-        let e1_den_sqrt = (KVB + v_p * v_p).sqrt();
-        let e1_den = v_g / e1_den_sqrt;
-
-        let e1_exp_arg = KP * (MU_RECIP + e1_den);
-        let softplus = if e1_exp_arg < EXP_LIMIT {
-            e1_exp_arg.exp().ln_1p()
-        } else {
-            e1_exp_arg
-        };
-        let e1 = ((v_p / KP) * softplus).max(0.0);
-        state.ip = (EX * e1.ln()).exp() / KG1;
-
-        if state.ip > 1e-12 {
-            let exp_val = e1_exp_arg.exp();
-            let log_val = exp_val.ln_1p();
-            let common_term1 = exp_val / (1.0 + exp_val);
-
-            let pow3 = e1_den_sqrt * e1_den_sqrt * e1_den_sqrt;
-            let de1_dvp = KP.recip() * log_val - (v_p * v_g * common_term1) / pow3;
-            let de1_dvg = (v_p / e1_den_sqrt) * common_term1;
-            let common_term2 = EX * ((1.0 - EX) * e1.ln()).exp() / KG1;
-
-            state.g_plate = common_term2 * de1_dvp;
-            state.g_m = common_term2 * de1_dvg;
-        }
-
-        if v_g > 0.6 {
-            state.ig = (v_g - 0.6) / RGI;
-            state.g_grid = 1.0 / RGI;
-        }
-
-        state.g_plate = state.g_plate.max(1e-12);
-        state.g_m = state.g_m.max(1e-12);
-        state.g_grid = state.g_grid.max(1e-12);
-
-        state
-    }
-
-    #[inline(always)]
-    #[cfg(target_feature = "neon")]
-    fn koren_simd_2(v_p: [f64; 2], v_g: [f64; 2]) -> SimdState<2> {
-        let v_p = v_p.map(|val| val.max(1e-6));
-        let v_p_vec = unsafe { vld1q_f64(v_p.as_ptr()) };
-        let v_g_vec = unsafe { vld1q_f64(v_g.as_ptr()) };
-
-        let mut state = SimdState {
-            ig: [0f64; 2],
-            ip: [0f64; 2],
-            g_grid: [0f64; 2],
-            g_plate: [0f64; 2],
-            g_m: [0f64; 2],
-        };
-
-        let kvb = unsafe { vdupq_n_f64(KVB) };
-        let e1_den_sqrt = unsafe {
-            let v1 = vfmaq_f64(kvb, v_p_vec, v_p_vec);
-            vsqrtq_f64(v1)
-        };
-        let e1_den = unsafe { vdivq_f64(v_g_vec, e1_den_sqrt) };
-        let mu_recip = unsafe { vdupq_n_f64(MU_RECIP) };
-        let kp = unsafe { vdupq_n_f64(KP) };
-        let e1_exp_arg = unsafe {
-            let sum = vaddq_f64(mu_recip, e1_den);
-            vmulq_f64(kp, sum)
-        };
-
-        let e1_exp_arg = unsafe { core::mem::transmute::<_, [f64; 2]>(e1_exp_arg) };
-        let softplus = e1_exp_arg.map(|val| {
-            if val < EXP_LIMIT { val.exp().ln_1p() } else { val }
-        });
-
-        let softplus = unsafe { vld1q_f64(softplus.as_ptr()) };
-
-        let e1 = unsafe {
-            let zero = vdupq_n_f64(0.0);
-            let mul = vmulq_f64(vdivq_f64(v_p_vec, kp), softplus);
-            let mask = vcgtq_f64(mul, zero);
-            vbslq_f64(mask, mul, zero)
-        };
-
-        let e1 = unsafe { core::mem::transmute::<_, [f64; 2]>(e1) };
-        state.ip.iter_mut().zip(&e1).for_each(|(ip, e1_val)| {
-            *ip = (EX * e1_val.ln()).exp() / KG1;
-        });
-
-        let e1_den_sqrt = unsafe { core::mem::transmute::<_, [f64; 2]>(e1_den_sqrt) };
-        let v_p_safe = unsafe { core::mem::transmute::<_, [f64; 2]>(v_p_vec) };
-
-        let mut g_plate_arr = [1e-12_f64; 2];
-        let mut g_m_arr = [1e-12_f64; 2];
-
-        for i in 0..4 {
-            if state.ip[i] > 1e-12 {
-                let exp_val = e1_exp_arg[i].exp();
-                let log_val = exp_val.ln_1p();
-                let common_term1 = exp_val / (1.0 + exp_val);
-
-                let pow3 = e1_den_sqrt[i] * e1_den_sqrt[i] * e1_den_sqrt[i];
-                let de1_dvp = KP.recip() * log_val - (v_p_safe[i] * v_g[i] * common_term1) / pow3;
-                let de1_dvg = (v_p_safe[i] / e1_den_sqrt[i]) * common_term1;
-                let common_term2 = EX * ((1.0 - EX) * e1[i].ln()).exp() / KG1;
-
-                g_plate_arr[i] = common_term2 * de1_dvp;
-                g_m_arr[i] = common_term2 * de1_dvg;
-            }
-        }
-
-        let (ig_vec, g_grid_vec) = unsafe {
-            let threshold = vdupq_n_f64(0.6);
-            let rgi_recip = vdupq_n_f64(1.0 / RGI);
-            let min_val = vdupq_n_f64(1e-12);
-            let zero = vdupq_n_f64(0.0);
-
-            let mask = vcgtq_f64(v_g_vec, threshold);
-
-            let ig = vbslq_f64(mask, vmulq_f64(vsubq_f64(v_g_vec, threshold), rgi_recip), zero);
-            let gg = vbslq_f64(mask, rgi_recip, min_val);
-
-            (ig, gg)
-        };
-
-        let (g_plate_vec, g_m_vec) = unsafe {
-            let min_val = vdupq_n_f64(1e-12);
-
-            let gp = vld1q_f64(g_plate_arr.as_ptr());
-            let gm = vld1q_f64(g_m_arr.as_ptr());
-
-            (vmaxnmq_f64(gp, min_val), vmaxnmq_f64(gm, min_val))
-        };
-
-        unsafe {
-            vst1q_f64(state.ig.as_mut_ptr(), ig_vec);
-            vst1q_f64(state.g_grid.as_mut_ptr(), g_grid_vec);
-            vst1q_f64(state.g_plate.as_mut_ptr(), g_plate_vec);
-            vst1q_f64(state.g_m.as_mut_ptr(), g_m_vec);
-        }
-
-        state
-    }
-
-    #[inline(always)]
-    #[cfg(target_feature = "neon")]
-    pub fn koren_simd_4(v_p: [f64; 4], v_g: [f64; 4]) -> SimdState<4> {
-        let v_p = v_p.map(|val| val.max(1e-6));
-        let v_p_vec = unsafe { vld1q_f64_x2(v_p.as_ptr()) };
-        let v_g_vec = unsafe { vld1q_f64_x2(v_g.as_ptr()) };
-
-        let mut state = SimdState {
-            ig: [0f64; 4],
-            ip: [0f64; 4],
-            g_grid: [0f64; 4],
-            g_plate: [0f64; 4],
-            g_m: [0f64; 4],
-        };
-
-        let kvb = unsafe { vdupq_n_f64(KVB) };
-        let e1_den_sqrt = unsafe {
-            let v1 = vfmaq_f64(kvb, v_p_vec.0, v_p_vec.0);
-            let v2 = vfmaq_f64(kvb, v_p_vec.1, v_p_vec.1);
-            float64x2x2_t(vsqrtq_f64(v1), vsqrtq_f64(v2))
-        };
-        let e1_den = unsafe {
-            float64x2x2_t(
-                vdivq_f64(v_g_vec.0, e1_den_sqrt.0),
-                vdivq_f64(v_g_vec.1, e1_den_sqrt.1)
-            )
-        };
-        let mu_recip = unsafe { vdupq_n_f64(MU_RECIP) };
-        let kp = unsafe { vdupq_n_f64(KP) };
-        let e1_exp_arg = unsafe {
-            let sum1 = vaddq_f64(mu_recip, e1_den.0);
-            let sum2 = vaddq_f64(mu_recip, e1_den.1);
-            float64x2x2_t(vmulq_f64(kp, sum1), vmulq_f64(kp, sum2))
-        };
-
-        let e1_exp_arg = unsafe { core::mem::transmute::<_, [f64; 4]>(e1_exp_arg) };
-        let softplus = e1_exp_arg.map(|val| {
-            if val < EXP_LIMIT { val.exp().ln_1p() } else { val }
-        });
-
-        let softplus = unsafe {
-            float64x2x2_t(
-                vld1q_f64(softplus.as_ptr()),
-                vld1q_f64(softplus.as_ptr().add(2)),
-            )
-        };
-
-        let e1 = unsafe {
-            let mul1 = vmulq_f64(vdivq_f64(v_p_vec.0, kp), softplus.0);
-            let mul2 = vmulq_f64(vdivq_f64(v_p_vec.1, kp), softplus.1);
-            let zero = vdupq_n_f64(0.0);
-            let mask1 = vcgtq_f64(mul1, zero);
-            let mask2 = vcgtq_f64(mul2, zero);
-            float64x2x2_t(
-                vbslq_f64(mask1, mul1, zero),
-                vbslq_f64(mask2, mul2, zero),
-            )
-        };
-
-        let e1 = unsafe { core::mem::transmute::<_, [f64; 4]>(e1) };
-        state.ip.iter_mut().zip(&e1).for_each(|(ip, e1_val)| {
-            *ip = (EX * e1_val.ln()).exp() / KG1;
-        });
-
-        let e1_den_sqrt = unsafe { core::mem::transmute::<_, [f64; 4]>(e1_den_sqrt) };
-        let v_p_vec = unsafe { core::mem::transmute::<_, [f64; 4]>(v_p_vec) };
-
-        let mut g_plate_arr = [1e-12f64; 4];
-        let mut g_m_arr = [1e-12f64; 4];
-
-        for i in 0..4 {
-            if state.ip[i] > 1e-12 {
-                let exp_val = e1_exp_arg[i].exp();
-                let log_val = exp_val.ln_1p();
-                let common_term1 = exp_val / (1.0 + exp_val);
-
-                let pow3 = e1_den_sqrt[i] * e1_den_sqrt[i] * e1_den_sqrt[i];
-                let de1_dvp = KP.recip() * log_val - (v_p_vec[i] * v_g[i] * common_term1) / pow3;
-                let de1_dvg = (v_p_vec[i] / e1_den_sqrt[i]) * common_term1;
-                let common_term2 = EX * ((1.0 - EX) * e1[i].ln()).exp() / KG1;
-
-                g_plate_arr[i] = common_term2 * de1_dvp;
-                g_m_arr[i] = common_term2 * de1_dvg;
-            }
-        }
-
-        let (ig_vec, g_grid_vec) = unsafe {
-            let threshold = vdupq_n_f64(0.6);
-            let rgi_recip = vdupq_n_f64(1.0 / RGI);
-            let min_val = vdupq_n_f64(1e-12);
-            let zero = vdupq_n_f64(0.0);
-
-            let mask0 = vcgtq_f64(v_g_vec.0, threshold);
-            let mask1 = vcgtq_f64(v_g_vec.1, threshold);
-
-            let ig0 = vbslq_f64(mask0, vmulq_f64(vsubq_f64(v_g_vec.0, threshold), rgi_recip), zero);
-            let ig1 = vbslq_f64(mask1, vmulq_f64(vsubq_f64(v_g_vec.1, threshold), rgi_recip), zero);
-
-            let gg0 = vbslq_f64(mask0, rgi_recip, min_val);
-            let gg1 = vbslq_f64(mask1, rgi_recip, min_val);
-
-            (float64x2x2_t(ig0, ig1), float64x2x2_t(gg0, gg1))
-        };
-
-        let (g_plate_vec, g_m_vec) = unsafe {
-            let min_val = vdupq_n_f64(1e-12);
-
-            let gp = float64x2x2_t(
-                vld1q_f64(g_plate_arr.as_ptr()),
-                vld1q_f64(g_plate_arr.as_ptr().add(2)),
-            );
-            let gm = float64x2x2_t(
-                vld1q_f64(g_m_arr.as_ptr()),
-                vld1q_f64(g_m_arr.as_ptr().add(2)),
-            );
-
-            (
-                float64x2x2_t(vmaxnmq_f64(gp.0, min_val), vmaxnmq_f64(gp.1, min_val)),
-                float64x2x2_t(vmaxnmq_f64(gm.0, min_val), vmaxnmq_f64(gm.1, min_val)),
-            )
-        };
-
-        unsafe {
-            vst1q_f64(state.ig.as_mut_ptr(), ig_vec.0);
-            vst1q_f64(state.ig.as_mut_ptr().add(2), ig_vec.1);
-
-            vst1q_f64(state.g_grid.as_mut_ptr(), g_grid_vec.0);
-            vst1q_f64(state.g_grid.as_mut_ptr().add(2), g_grid_vec.1);
-
-            vst1q_f64(state.g_plate.as_mut_ptr(), g_plate_vec.0);
-            vst1q_f64(state.g_plate.as_mut_ptr().add(2), g_plate_vec.1);
-
-            vst1q_f64(state.g_m.as_mut_ptr(), g_m_vec.0);
-            vst1q_f64(state.g_m.as_mut_ptr().add(2), g_m_vec.1);
-        }
-
-        state
     }
 }

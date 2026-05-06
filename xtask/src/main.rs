@@ -5,11 +5,11 @@ use std::process::Command;
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct PluginInfo {
-    pub clap_id: String,
-    pub clap_name: String,
-    pub clap_vendor: Option<String>,
-    pub clap_version: Option<String>,
-    pub clap_description: Option<String>,
+    pub id: String,
+    pub name: String,
+    pub vendor: Option<String>,
+    pub version: Option<String>,
+    pub description: Option<String>,
     pub auv2_id: AUv2Id,
 }
 
@@ -33,6 +33,35 @@ pub enum PluginFormat {
     Vst3,
     AUv2,
     None,
+}
+
+pub struct InstallInfo {
+    target: &'static str,
+    format: &'static str,
+    debug_info: &'static str,
+}
+
+impl PluginFormat {
+    const fn get_install_info(self) -> Option<InstallInfo> {
+        match self {
+            Self::Clap => Some(InstallInfo {
+                target: "CLAP",
+                format: "clap",
+                debug_info: "clap",
+            }),
+            Self::Vst3 => Some(InstallInfo {
+                target: "VST3",
+                format: "vst3",
+                debug_info: "vst3",
+            }),
+            Self::AUv2 => Some(InstallInfo {
+                target: "Components",
+                format: "component",
+                debug_info: "auv2",
+            }),
+            Self::None => None,
+        }
+    }
 }
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -86,39 +115,48 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // TODO: handle non-macos install
     if install {
-        let executable_path = bundled_dir.join(&bundle_info.plugin_info.clap_name);
+        let executable_path = bundled_dir.join(&bundle_info.plugin_info.name);
         for format in &bundle_info.formats {
-            match format {
-                PluginFormat::Clap => {
-                    let target_path = format!("/Library/Audio/Plug-Ins/CLAP/{}.clap", bundle_info.plugin_info.clap_name);
-                    let executable = format!("{}.clap", executable_path.display());
-                    let status = Command::new("sudo")
-                        .args(["cp", "-r", executable.as_str(), target_path.as_str()])
-                        .status()?;
-                    println!("\x1B[1;32minstalled\x1B[0m clap plugin into: {}", target_path);
-                    if !status.success() { return Err("failed to install clap plugin".into()) }
-                },
-                PluginFormat::Vst3 => {
-                    let target_path = format!("/Library/Audio/Plug-Ins/VST3/{}.vst3", bundle_info.plugin_info.clap_name);
-                    let executable = format!("{}.vst3", executable_path.display());
-                    let status = Command::new("sudo")
-                        .args(["cp", "-r", executable.as_str(), target_path.as_str()])
-                        .status()?;
-                    println!("\x1B[1;32minstalled\x1B[0m vst3 plugin into: {}", target_path);
-                    if !status.success() { return Err("failed to install vst3 plugin".into()) }
-                },
-                PluginFormat::AUv2 => {
-                    let target_path = format!("/Library/Audio/Plug-Ins/Components/{}.component", bundle_info.plugin_info.clap_name);
-                    let executable = format!("{}.component", executable_path.display());
-                    let status = Command::new("sudo")
-                        .args(["cp", "-r", executable.as_str(), target_path.as_str()])
-                        .status()?;
-                    println!("\x1B[1;32minstalled\x1B[0m auv2 plugin into: {}", target_path);
-                    if !status.success() { return Err("failed to install au plugin".into()) }
-                },
-                PluginFormat::None => {},
+            if let Some(install_info) = format.get_install_info() {
+                install_plugin(
+                    &bundle_info,
+                    &executable_path,
+                    install_info.target,
+                    install_info.format,
+                    install_info.debug_info
+                )?
             }
         }
+    }
+
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn install_plugin(
+    bundle_info: &BundleInfo,
+    executable_path: &Path,
+    target_path: &str,
+    format: &str,
+    debug_info: &str
+) -> Result<(), Box<dyn std::error::Error>> {
+    let target_path = format!(
+        "/Library/Audio/Plug-Ins/{target_path}/{}.{format}",
+        bundle_info.plugin_info.name
+    );
+    let executable = format!("{}.{format}", executable_path.display());
+    let remove_status = Command::new("sudo")
+        .args(["rm", "-rf", target_path.as_str()])
+        .status()?;
+    if !remove_status.success() {
+        return Err(format!("failed to remove existing {debug_info} plugin").into())
+    }
+    let status = Command::new("sudo")
+        .args(["cp", "-r", executable.as_str(), target_path.as_str()])
+        .status()?;
+    println!("\x1B[1;32minstalled\x1B[0m {debug_info} plugin into: {}", target_path);
+    if !status.success() {
+        return Err(format!("failed to install {debug_info} plugin").into())
     }
 
     Ok(())
@@ -230,11 +268,11 @@ fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>
             .unwrap_or_else(|| [b'q', b'n', b'a', b'a']);
 
         let plugin_info = PluginInfo {
-            clap_id: cstr_to_string(descriptor.id).map(Option::unwrap_or_default).unwrap_or_default(),
-            clap_name: cstr_to_string(descriptor.name).map(Option::unwrap_or_default).unwrap_or_default(),
-            clap_vendor: cstr_to_string(descriptor.vendor).ok().unwrap_or_default(),
-            clap_version: cstr_to_string(descriptor.version).ok().unwrap_or_default(),
-            clap_description: cstr_to_string(descriptor.description).ok().unwrap_or_default(),
+            id: cstr_to_string(descriptor.id).map(Option::unwrap_or_default).unwrap_or_default(),
+            name: cstr_to_string(descriptor.name).map(Option::unwrap_or_default).unwrap_or_default(),
+            vendor: cstr_to_string(descriptor.vendor).ok().unwrap_or_default(),
+            version: cstr_to_string(descriptor.version).ok().unwrap_or_default(),
+            description: cstr_to_string(descriptor.description).ok().unwrap_or_default(),
             auv2_id: AUv2Id { manufacturer, subtype, type_ }
         };
 
@@ -321,7 +359,7 @@ fn make_macos_bundle(
     for format in &bundle_info.formats {
         match format {
             PluginFormat::Clap => {
-                let bundle_name = format!("{}.clap", info.clap_name);
+                let bundle_name = format!("{}.clap", info.name);
                 let bundle_path = dist_dir.join(bundle_name);
 
                 remove_bundle_if_exists(&bundle_path);
@@ -342,7 +380,7 @@ fn make_macos_bundle(
                 std::fs::write(plist_path, plist)?;
             },
             PluginFormat::Vst3 => {
-                let bundle_name = format!("{}.vst3", info.clap_name);
+                let bundle_name = format!("{}.vst3", info.name);
                 let bundle_path = dist_dir.join(bundle_name);
 
                 remove_bundle_if_exists(&bundle_path);
@@ -363,7 +401,7 @@ fn make_macos_bundle(
                 std::fs::write(plist_path, plist)?;
             },
             PluginFormat::AUv2 => {
-                let bundle_name = format!("{}.component", info.clap_name);
+                let bundle_name = format!("{}.component", info.name);
                 let bundle_path = dist_dir.join(bundle_name);
 
                 remove_bundle_if_exists(&bundle_path);
@@ -463,7 +501,7 @@ fn info_plist(plugin: &PluginInfo) -> String {
     <string>{}</string>
 </dict>
 </plist>"#,
-        plugin.clap_name, plugin.clap_name, plugin.clap_id,
+        plugin.name, plugin.name, plugin.id,
     )
 }
 
@@ -530,18 +568,18 @@ fn au_plist(plugin: &PluginInfo) -> Result<String, Box<dyn std::error::Error>> {
     </array>
   </dict>
 </plist>"#,
-        plugin.clap_name,
-        plugin.clap_name,
-        plugin.clap_id,
-        plugin.clap_name,
-        plugin.clap_vendor.as_deref().unwrap_or("qnaa"),
-        plugin.clap_version.as_deref().unwrap_or("0.0.0"),
-        plugin.clap_version.as_deref().unwrap_or("0.0.0"),
-        plugin.clap_name,
+        plugin.name,
+        plugin.name,
+        plugin.id,
+        plugin.name,
+        plugin.vendor.as_deref().unwrap_or("qnaa"),
+        plugin.version.as_deref().unwrap_or("0.0.0"),
+        plugin.version.as_deref().unwrap_or("0.0.0"),
+        plugin.name,
         str::from_utf8(&plugin.auv2_id.manufacturer)?,
         str::from_utf8(&plugin.auv2_id.subtype)?,
         str::from_utf8(&plugin.auv2_id.type_)?,
-        parse_version(plugin.clap_version.as_deref().unwrap_or("0.0.0"))
+        parse_version(plugin.version.as_deref().unwrap_or("0.0.0"))
     ))
 }
 

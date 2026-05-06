@@ -11,6 +11,10 @@ pub enum PentodeModel {
     EL34
 }
 
+pub const CAG_PENTODE: f64 = 0.4e-12;
+pub const CAK_PENTODE: f64 = 12e-12;
+pub const CGK_PENTODE: f64 = 10e-12;
+
 pub struct Params {
     pub mu: f64,
     pub kp: f64,

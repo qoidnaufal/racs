@@ -15,10 +15,9 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub a: Matrix<LEN, ELEM>,
     pub x: VecF<ELEM>,
     pub b: VecF<ELEM>,
+    pub lu: LUMatrix<LEN, ELEM>,
     /// cached topology
     pub a_linear: Matrix<LEN, ELEM>,
-    pub b_linear: VecF<ELEM>,
-    pub lu: LUMatrix<LEN, ELEM>,
     pub lu_linear: LUMatrix<LEN, ELEM>,
     pub sample_rate: f64,
     pub is_dirty: bool,
@@ -34,9 +33,8 @@ MnaState<NODES, ELEM, LEN> {
         a: mat!(),
         x: vecf!(),
         b: vecf!(),
-        a_linear: mat!(),
-        b_linear: vecf!(),
         lu: LUMatrix::INIT,
+        a_linear: mat!(),
         lu_linear: LUMatrix::INIT,
         sample_rate: 48e3,
         is_dirty: true,
@@ -51,9 +49,8 @@ MnaState<NODES, ELEM, LEN> {
             a: mat!(),
             x: vecf!(),
             b: vecf!(),
-            a_linear: mat!(),
-            b_linear: vecf!(),
             lu: LUMatrix::INIT,
+            a_linear: mat!(),
             lu_linear: LUMatrix::INIT,
             sample_rate,
             is_dirty: true,
@@ -248,13 +245,19 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_conductance(&mut self, n1: usize, n2: usize, g: f64, update_lu: bool) {
+    pub fn stamp_conductance(&mut self, n1: usize, n2: usize, g: f64) {
         self.a[n1 * ELEM + n1] += g;
         self.a[n1 * ELEM + n2] -= g;
         self.a[n2 * ELEM + n1] -= g;
         self.a[n2 * ELEM + n2] += g;
+    }
 
-        if !update_lu { return }
+    #[inline(always)]
+    pub fn stamp_conductance_with_lu(&mut self, n1: usize, n2: usize, g: f64) {
+        self.a[n1 * ELEM + n1] += g;
+        self.a[n1 * ELEM + n2] -= g;
+        self.a[n2 * ELEM + n1] -= g;
+        self.a[n2 * ELEM + n2] += g;
 
         self.lu.lu[n1 * ELEM + n1] += g;
         self.lu.lu[n1 * ELEM + n2] -= g;
@@ -263,10 +266,14 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_conductance_gnd(&mut self, node: usize, g: f64, update_lu: bool) {
+    pub fn stamp_conductance_gnd(&mut self, node: usize, g: f64) {
         self.a[node * ELEM + node] += g;
+    }
 
-        if update_lu { self.lu.lu[node * ELEM + node] += g }
+    #[inline(always)]
+    pub fn stamp_conductance_with_lu_gnd(&mut self, node: usize, g: f64) {
+        self.a[node * ELEM + node] += g;
+        self.lu.lu[node * ELEM + node] += g
     }
 
     #[inline(always)]
@@ -276,14 +283,25 @@ MnaState<NODES, ELEM, LEN> {
         ng: usize,
         nk: usize,
         g_m: f64,
-        update_lu: bool
     ) {
         self.a[np * ELEM + ng] += g_m;
         self.a[np * ELEM + nk] -= g_m;
         self.a[nk * ELEM + ng] -= g_m;
         self.a[nk * ELEM + nk] += g_m;
+    }
 
-        if !update_lu { return }
+    #[inline(always)]
+    pub fn stamp_transconductance_with_lu(
+        &mut self,
+        np: usize,
+        ng: usize,
+        nk: usize,
+        g_m: f64,
+    ) {
+        self.a[np * ELEM + ng] += g_m;
+        self.a[np * ELEM + nk] -= g_m;
+        self.a[nk * ELEM + ng] -= g_m;
+        self.a[nk * ELEM + nk] += g_m;
 
         self.lu.lu[np * ELEM + ng] += g_m;
         self.lu.lu[np * ELEM + nk] -= g_m;
