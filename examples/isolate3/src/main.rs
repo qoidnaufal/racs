@@ -84,15 +84,18 @@ fn main() {
     let mut p = Preamp::new(sample_rate, mode);
     // p.post_eq.circuit.set_active(false);
 
-    println!("--- Warming up ---");
+    println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..100 { p.warm_up(0.0); }
     #[cfg(feature = "stats")] p.reset_stats();
-    println!("--- Working on: {input_path:?} ---");
+    println!("--- \x1B[1;32mWorking on:\x1B[0m {input_path:?} ---");
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
 
-    let mut min = 1.0;
-    let mut max = -1.0;
+    let mut in_min = 1.0;
+    let mut in_max = -1.0;
+
+    let mut out_min = 1.0;
+    let mut out_max = -1.0;
 
     let mut min_max = [
         1.0, -1.0,
@@ -103,15 +106,17 @@ fn main() {
     match wav::test_wav_file(
         input_path, |v_in, pct| {
             let out = p.process(v_in, &mut min_max);
-            if out > max { max = out }
-            if out < min { min = out }
+            if v_in > in_max { in_max = v_in }
+            if v_in < in_min { in_min = v_in }
+            if out > out_max { out_max = out }
+            if out < out_min { out_min = out }
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
         })
     {
         Ok(num_sample) => {
             #[cfg(feature = "stats")] let end = now.elapsed();
 
-            println!("\n--- FINISHED ---");
+            println!("\n--- \x1B[1;32mFINISHED\x1B[0m ---");
             let _ = num_sample;
 
             #[cfg(feature = "stats")]
@@ -125,12 +130,13 @@ fn main() {
                 println!(" > time per sample: {time_per_sample:?}");
                 println!(" > time per cycle: {:.2?}", time_per_sample * 48000);
             }
-            println!("\n--- PROCESSING OUTPUTS ---");
+            println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
+            println!(" > input_min: {in_min:.2} input_max: {in_max:.2}");
             min_max.chunks_exact(2).enumerate().for_each(|(i, val)| {
                 let i = i + 1;
                 println!(" > s{i}_min: {:.2}, s{i}_max: {:.2}", val[0], val[1]);
             });
-            println!(" > vmin: {min:.2} vmax: {max:.2}");
+            println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
         },
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");

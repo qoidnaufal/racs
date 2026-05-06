@@ -79,7 +79,7 @@ MnaState<NODES, ELEM, LEN> {
         let converged_pct = 100.0 * self.stats.converged as f64 / num_samples;
         let diverged_pct = 100.0 * self.stats.diverged as f64 / num_samples;
         let failed_pct = 100.0 * self.stats.failed as f64 / num_samples;
-        println!("--- Stats of {name} ---");
+        println!("\x1B[1;35m--- Stats of {name} ---\x1B[0m");
         println!(" > max_iter            : {}x", self.stats.max_iter);
         println!(" > iter per sample     : {:.2}x", self.stats.total_iter as f64 / num_samples);
         println!(" > max_refactor        : {}x", self.stats.max_refactor);

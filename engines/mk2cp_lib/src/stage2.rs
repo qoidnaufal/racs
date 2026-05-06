@@ -318,19 +318,19 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>, mode: StampMode) {
-        let v_p = x[N020];
-        let v_g = x[N019];
-        let v_k = x[N021];
+        let v_p_3b = x[N020];
+        let v_g_3b = x[N019];
+        let v_k_3b = x[N021];
 
         let v_p_4a = x[N024];
         let v_g_4a = x[N023];
         let v_k_4a = x[N025];
 
-        let ts = self.v3b.calc(v_p - v_k, v_g - v_k);
+        let ts_3b = self.v3b.calc(v_p_3b - v_k_3b, v_g_3b - v_k_3b);
         let ts_4a = self.v4a.calc(v_p_4a - v_k_4a, v_g_4a - v_k_4a);
 
-        let i_p3b_lin = ts.ip - ts.g_plate * (v_p - v_k) - ts.g_m * (v_g - v_k);
-        let i_g3b_lin = ts.ig - ts.g_grid * (v_g - v_k);
+        let i_p3b_lin = ts_3b.ip - ts_3b.g_plate * (v_p_3b - v_k_3b) - ts_3b.g_m * (v_g_3b - v_k_3b);
+        let i_g3b_lin = ts_3b.ig - ts_3b.g_grid * (v_g_3b - v_k_3b);
         let i_p4a_lin = ts_4a.ip - ts_4a.g_plate * (v_p_4a - v_k_4a) - ts_4a.g_m * (v_g_4a - v_k_4a);
         let i_g4a_lin = ts_4a.ig - ts_4a.g_grid * (v_g_4a - v_k_4a);
 
@@ -341,9 +341,9 @@ impl Circuit<NODES, ELEM, LEN> for V3BV4A {
 
         match mode {
             StampMode::AB(update_lu) => {
-                mna.stamp_conductance(N020, N021, ts.g_plate, update_lu);
-                mna.stamp_conductance(N019, N021, ts.g_grid, update_lu);
-                mna.stamp_transconductance(N020, N019, N021, ts.g_m, update_lu);
+                mna.stamp_conductance(N020, N021, ts_3b.g_plate, update_lu);
+                mna.stamp_conductance(N019, N021, ts_3b.g_grid, update_lu);
+                mna.stamp_transconductance(N020, N019, N021, ts_3b.g_m, update_lu);
 
                 mna.stamp_conductance(N024, N025, ts_4a.g_plate, update_lu);
                 mna.stamp_conductance(N023, N025, ts_4a.g_grid, update_lu);

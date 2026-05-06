@@ -235,13 +235,22 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 }
 
+impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
+    #[inline(always)]
+    pub fn initialize(&mut self, src: &Matrix<LEN, N>) {
+        self.lu = *src;
+        self.perm = VecU::SEQUENTIAL;
+    }
+}
+
 // =============================================================================
 // Square only: Neon
 // =============================================================================
 
+#[cfg(target_feature = "neon")]
+// #[cfg(not(target_feature = "neon"))]
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
-    #[cfg(target_feature = "neon")]
     pub fn factorize(&mut self, src: &Matrix<LEN, N>) -> bool {
         self.perm.data = core::array::from_fn(|i| i);
         self.lu = *src;
@@ -324,13 +333,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    pub fn initialize(&mut self, src: &Matrix<LEN, N>) {
-        self.lu = *src;
-        self.perm = VecU::SEQUENTIAL;
-    }
-
-    #[inline(always)]
-    #[cfg(target_feature = "neon")]
     pub fn factorize_partial(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
         self.lu = *src;
         self.perm = VecU::SEQUENTIAL;
@@ -402,7 +404,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    #[cfg(target_feature = "neon")]
     pub fn factorize_remaining(&mut self, start: usize) -> bool {
         for i in start..N {
             let i_offset = i * N;
@@ -471,7 +472,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    #[cfg(target_feature = "neon")]
     pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
 
@@ -525,7 +525,55 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    #[cfg(target_feature = "neon")]
+    pub fn solve_for(&self, b: &VecF<N>, x: &mut VecF<N>) {
+        for i in 0..N {
+            let offset = i * N;
+            let mut acc = b[self.perm[i]];
+
+            let mut j = 0;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= i {
+                let lu_v = unsafe { vld1q_f64(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f64(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
+                j += 2;
+            }
+
+            unsafe { acc += vaddvq_f64(acc_v) }
+
+            if j < i {
+                acc -= self.lu[offset + j] * x[j];
+            }
+
+            x[i] = acc;
+        }
+
+        for i in (0..N).rev() {
+            let offset = i * N;
+            let mut acc = x[i];
+
+            let mut j = i + 1;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= N {
+                let lu_v = unsafe { vld1q_f64(self.lu.data.as_ptr().add(offset + j)) };
+                let x_v = unsafe { vld1q_f64(x.data.as_ptr().add(j)) };
+                unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
+                j += 2;
+            }
+
+            unsafe { acc += vaddvq_f64(acc_v) }
+
+            if j < N {
+                acc -= self.lu[offset + j] * x[j];
+            }
+
+            x[i] = acc * self.lu[offset + i].recip();
+        }
+    }
+
+    #[inline(always)]
     pub fn solve_in_place(&self, x: &mut VecF<N>) {
         let b = *x;
 
@@ -581,9 +629,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 // Square only: Non-Neon
 // =============================================================================
 
+#[cfg(not(target_feature = "neon"))]
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
     pub fn factorize(&mut self, src: &Matrix<LEN, N>) -> bool {
         self.lu = *src;
         self.perm.data = core::array::from_fn(|i| i);
@@ -643,7 +691,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
     pub fn factorize_partial(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
         self.lu = *src;
         self.perm = VecU::SEQUENTIAL;
@@ -686,7 +733,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
     pub fn factorize_remaining(&mut self, start: usize) -> bool {
         for i in start..N {
             let i_offset = i * N;
@@ -726,7 +772,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
     pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
 
@@ -754,7 +799,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
     pub fn solve_in_place(&self, x: &mut VecF<N>) {
         let b = *x;
 

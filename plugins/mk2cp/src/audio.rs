@@ -392,7 +392,7 @@ impl<'a> Preamp<'a> {
 }
 
 // const PITCH: f32 = 1.0 / mk2cp_lib::VC as f32;
-const PITCH: f32 = 1.0 / 440.0;
+const PITCH: f32 = 1.0 / 410.0;
 
 pub struct Mk2cpAudioProcessor<'a> {
     pub preamp: Preamp<'a>,
@@ -459,14 +459,6 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
                 },
                 (Some(left), Some(right)) => {
                     match (left, right) {
-                        // (ChannelPair::OutputOnly(l), ChannelPair::OutputOnly(r)) => {
-                        //     l[bounds].iter_mut().zip(r[bounds].iter_mut()).for_each(|(l, r)| {
-                        //         let sample = (*l + *r) * 0.5;
-                        //         let processed = self.preamp.process(sample as f64) as f32 * PITCH;
-                        //         *l = processed;
-                        //         *r = processed;
-                        //     });
-                        // },
                         (ChannelPair::InputOutput(i_l, o_l), ChannelPair::InputOutput(i_r, o_r)) => {
                             let i_l = &i_l[bounds];
                             let i_r = &i_r[bounds];

@@ -59,8 +59,8 @@ MnaState<NODES, ELEM, LEN> {
     }
 }
 
-const MAX_ITER: usize = 30;
-const JACOBIAN_REFRESH_INTERVAL: usize = 3; // 7
+const MAX_ITER: usize = 60;
+const JACOBIAN_REFRESH_INTERVAL: usize = 5; // 7
 
 const REL_TOL_SQ: f64 = 1e-4 * 1e-4;
 const ABS_TOL_SQ: f64 = 1e-6 * 1e-6;
@@ -150,14 +150,22 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
+    pub fn solve_wtih_backtracking_line_search<T>(
+        &mut self,
+        circuit: &T,
+        input: f64,
+        linear_end: usize
+    )
+    where
+        T: Circuit<NODES, ELEM, LEN>
+    {
         if self.is_dirty {
             self.a_linear = mat!();
-            self.b_linear = VecF::ZERO;
+            self.b_linear = vecf!();
             circuit.stamp_linear(self);
 
             if !self.lu_linear.factorize_partial(&self.a_linear, linear_end) {
-                self.x = VecF::ZERO;
+                self.x = vecf!();
                 #[cfg(feature = "stats")] self.failed();
                 return;
             }
@@ -168,7 +176,7 @@ MnaState<NODES, ELEM, LEN> {
 
         let mut recompute_jacobian = true;
         let mut next_x = self.x;
-        let mut delta_x = vecf!();
+        let mut delta_x: VecF<ELEM> = vecf!();
 
         #[cfg(feature = "stats")] let mut refactor_count = 0;
 
@@ -196,7 +204,7 @@ MnaState<NODES, ELEM, LEN> {
                     };
                     return;
                 }
-                recompute_jacobian = false;
+             // recompute_jacobian = false;
             } else {
                 circuit.stamp_non_linear(&next_x, self, StampMode::B);
             }
@@ -375,6 +383,63 @@ MnaState<NODES, ELEM, LEN> {
             self.max_refactor(refactor_count);
         }
     }
+
+    #[inline(always)]
+    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
+        if self.is_dirty {
+            self.a_linear = mat!();
+            self.b_linear = vecf!();
+            circuit.stamp_linear(self);
+
+            if !self.lu_linear.factorize_partial(&self.a_linear, linear_end) {
+                self.x = vecf!();
+                #[cfg(feature = "stats")] self.failed();
+                return;
+            }
+
+            self.lu.update_start(&self.lu_linear, linear_end);
+            self.is_dirty = false;
+        }
+
+        let next_x = &self.x as *const VecF<ELEM>;
+
+        #[cfg(feature = "stats")] let mut refactor_count = 0;
+
+        #[cfg(feature = "stats")] self.max_iter(1);
+
+        // ================================================================
+        // Step 1: adaptive Jacobian update
+        // ================================================================
+        
+        self.b = self.b_linear;
+        circuit.stamp_dynamic(self, input);
+
+        #[cfg(feature = "stats")] { refactor_count += 1 };
+        self.lu.update_end(&self.lu_linear, linear_end);
+        self.a = self.a_linear;
+        circuit.stamp_non_linear(unsafe { &*next_x }, self, StampMode::AB(true));
+
+        if !self.lu.factorize_remaining(linear_end) {
+            self.x = vecf!();
+            #[cfg(feature = "stats")] {
+                self.failed();
+                self.max_refactor(refactor_count);
+            };
+            return;
+        }
+
+        // ================================================================
+        // Step 2: Solve x
+        // ================================================================
+
+        self.lu.solve_for(&self.b, &mut self.x);
+
+        #[cfg(feature = "stats")]
+        {
+            self.converged();
+            self.max_refactor(refactor_count);
+        }
+    }
 }
 
 // ================================================================
@@ -406,7 +471,12 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
+    pub fn solve_with_backtracking_line_search<T: Circuit<NODES, ELEM, LEN>>(
+        &mut self,
+        circuit: &T,
+        input: f64,
+        linear_end: usize
+    ) {
         if self.is_dirty {
             self.a_linear = mat!();
             self.b_linear = VecF::ZERO;
@@ -485,7 +555,7 @@ MnaState<NODES, ELEM, LEN> {
             let mut improved = false;
 
             for _ in 0..5 {
-                for j in 0..M {
+                for j in 0..ELEM {
                     next_x[j] = self.x[j] - scale * delta_x[j]
                 }
 
@@ -524,6 +594,63 @@ MnaState<NODES, ELEM, LEN> {
 
         #[cfg(feature = "stats")] {
             self.diverged();
+            self.max_refactor(refactor_count);
+        }
+    }
+
+    #[inline(always)]
+    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
+        if self.is_dirty {
+            self.a_linear = mat!();
+            self.b_linear = VecF::ZERO;
+            circuit.stamp_linear(self);
+
+            if !self.lu_linear.factorize_partial(&self.a_linear, linear_end) {
+                self.x = VecF::ZERO;
+                #[cfg(feature = "stats")] self.failed();
+                return;
+            }
+
+            self.lu.update_start(&self.lu_linear, linear_end);
+            self.is_dirty = false;
+        }
+
+        let next_x = &self.x as *const VecF<ELEM>;
+
+        #[cfg(feature = "stats")] let mut refactor_count = 0;
+
+        #[cfg(feature = "stats")] self.max_iter(i + 1);
+
+        // ================================================================
+        // Step 1: adaptive Jacobian update
+        // ================================================================
+        
+        self.b = self.b_linear;
+        circuit.stamp_dynamic(self, input);
+
+        #[cfg(feature = "stats")] { refactor_count += 1 };
+        self.lu.update_end(&self.lu_linear, linear_end);
+        self.a = self.a_linear;
+        circuit.stamp_non_linear(unsafe { &*next_x }, self, StampMode::AB(true));
+
+        if !self.lu.factorize_remaining(linear_end) {
+            self.x = VecF::ZERO;
+            #[cfg(feature = "stats")] {
+                self.failed();
+                self.max_refactor(refactor_count);
+            };
+            return;
+        }
+        recompute_jacobian = false;
+
+        // ================================================================
+        // Step 2
+        // ================================================================
+
+        self.lu.solve_for(&self.b, &mut self.x);
+
+        #[cfg(feature = "stats")] {
+            self.converged();
             self.max_refactor(refactor_count);
         }
     }

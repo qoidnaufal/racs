@@ -5,9 +5,8 @@ edition.workspace = true
 description.workspace = true
 
 [dependencies]
-wav = { path = "../../wav" }
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }
-oversampling = { path = "../../oversampling" }
+components = { path = "../../components" }
 
 [features]
 stats = ["mk2cp_lib/stats"]

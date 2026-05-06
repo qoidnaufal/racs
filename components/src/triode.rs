@@ -62,7 +62,7 @@ impl TriodeModel {
     }
 
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
+    // #[cfg(not(target_feature = "neon"))]
     pub fn calc(self, v_p: f64, v_g: f64) -> State {
         match self {
             TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
@@ -171,7 +171,7 @@ pub const EHX: Triode = Triode {
 
 impl Triode {
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
+    // #[cfg(not(target_feature = "neon"))]
     fn calc(&self, v_p: f64, v_g: f64) -> State {
         let vk_eff_arg = self.c * (v_p / self.mu + v_g);
         let ln1p_exp_k = softplus(vk_eff_arg);
@@ -495,7 +495,7 @@ const RGI: f64 = 2000.0;
 
 impl Triode {
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
+    // #[cfg(not(target_feature = "neon"))]
     pub fn koren(v_p: f64, v_g: f64) -> State {
         let v_p = v_p.max(1e-6);
 
