@@ -7,17 +7,6 @@ use crate::stats::*;
 
 pub const GND: usize = usize::MAX;
 
-// pub struct MnaState2<
-//     const NODES: usize,
-//     const ELEM: usize,
-//     const LEN: usize,
-//     const NL_NODES: usize,
-//     const NL_ELEM: usize,
-// > {
-//     pub g_linear: math::matrix::Matrix<LEN, ELEM>,
-//     pub b: math::matrix::Matrix<>
-// }
-
 /// NODES => Nodes + Switches
 /// ELEM  => NODES + Voltage Sources
 /// LEN   => ELEM * ELEM
@@ -174,9 +163,16 @@ MnaState<NODES, ELEM, LEN> {
     // ================================================================
 
     #[inline(always)]
-    pub fn stamp_switch_ideal(&mut self, n_1: usize, n_2: usize, count: usize, idx: usize, closed: bool) {
+    pub fn stamp_switch_ideal(
+        &mut self,
+        n_1: usize,
+        n_2: usize,
+        total_switches: usize,
+        idx: usize,
+        closed: bool
+    ) {
         let p = closed as u8 as f64;
-        let idx = NODES - count + idx;
+        let idx = NODES - total_switches + idx;
         self.a_linear[n_1 * ELEM + idx] = 1.0;
         self.a_linear[n_2 * ELEM + idx] = -1.0;
         self.a_linear[idx * ELEM + n_1] = p;
@@ -185,9 +181,15 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_switch_ideal_gnd(&mut self, n_0: usize, count: usize, idx: usize, closed: bool) {
+    pub fn stamp_switch_ideal_gnd(
+        &mut self,
+        n_0: usize,
+        total_switches: usize,
+        idx: usize,
+        closed: bool
+    ) {
         let p = closed as u8 as f64;
-        let idx = NODES - count + idx;
+        let idx = NODES - total_switches + idx;
         self.a_linear[n_0 * ELEM + idx] = 1.0;
         self.a_linear[idx * ELEM + n_0] = p;
         self.a_linear[idx * ELEM + idx] = 1.0 - p;
@@ -260,6 +262,32 @@ MnaState<NODES, ELEM, LEN> {
             self.a_linear[idx * ELEM + idx] -= r_out / a_ol;
             self.a_linear[n_o * ELEM + idx] += 1.0;
         }
+    }
+
+    // ================================================================
+    // Transformer
+    // ================================================================
+
+    #[inline(always)]
+    pub fn stamp_transformer(
+        &mut self,
+        n0_top: usize,
+        n0_mid: usize,
+        n0_bot: usize,
+        n1_top: usize,
+        idx0_top: usize,
+        idx0_bot: usize,
+        idx1_top: usize,
+    ) {
+        let idx0_top = NODES + idx0_top;
+        let idx0_bot = NODES + idx0_bot;
+        let idx1_top = NODES + idx1_top;
+
+        self.a_linear[n0_top * ELEM + idx0_top] += 1.0;
+        self.a_linear[n0_mid * ELEM + idx0_top] -= 1.0;
+        self.a_linear[n0_mid * ELEM + idx0_bot] -= 1.0;
+        self.a_linear[n0_bot * ELEM + idx0_bot] += 1.0;
+        self.a_linear[n1_top * ELEM + idx1_top] += 1.0;
     }
 
     // ================================================================
@@ -363,7 +391,7 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn update_r_capacitor_z_state(&mut self, v_n1: f64, v_n2: f64, r: f64, c: f64, z: &mut f64) {
+    pub fn update_rc_z_state(&mut self, v_n1: f64, v_n2: f64, r: f64, c: f64, z: &mut f64) {
         let gc = 2.0 * self.sample_rate * c;
         let denom = 1.0 + r * gc;
         let g_rc = gc / denom;
@@ -388,7 +416,7 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn update_r_inductor_z_state(
+    pub fn update_rl_z_state(
         &self,
         v_n1: f64,
         v_n2: f64,

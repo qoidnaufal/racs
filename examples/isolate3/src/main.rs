@@ -65,7 +65,7 @@ impl Preamp {
 
     #[cfg(feature = "stats")]
     pub fn print_stats(&self, num_samples: usize) {
-        let factor = self.oversampler.mode.factor_f();
+        let factor = self.oversampler.mode.factor();
         self.stage1.mna.print_stats("stage1", num_samples as f64 * factor);
         self.stage2.mna.print_stats("stage2", num_samples as f64 * factor);
         self.stage3.mna.print_stats("stage3", num_samples as f64 * factor);

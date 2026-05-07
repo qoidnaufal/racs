@@ -275,11 +275,11 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.update_capacitor_z_state(mna.x[N062], mna.x[N066], self.c63, &mut self.cap_z_state[5]);
         mna.update_capacitor_z_state(mna.x[N065], mna.x[N066], self.c64, &mut self.cap_z_state[6]);
 
-        mna.update_r_inductor_z_state(mna.x[N051], mna.x[N053], self.r60, self.l60, &mut self.ind_z_state[0]);
-        mna.update_r_inductor_z_state(mna.x[N054], mna.x[N056], self.r61, self.l61, &mut self.ind_z_state[1]);
-        mna.update_r_inductor_z_state(mna.x[N057], mna.x[N059], self.r62, self.l62, &mut self.ind_z_state[2]);
-        mna.update_r_inductor_z_state(mna.x[N060], mna.x[N062], self.r63, self.l63, &mut self.ind_z_state[3]);
-        mna.update_r_inductor_z_state(mna.x[N063], mna.x[N065], self.r64, self.l64, &mut self.ind_z_state[4]);
+        mna.update_rl_z_state(mna.x[N051], mna.x[N053], self.r60, self.l60, &mut self.ind_z_state[0]);
+        mna.update_rl_z_state(mna.x[N054], mna.x[N056], self.r61, self.l61, &mut self.ind_z_state[1]);
+        mna.update_rl_z_state(mna.x[N057], mna.x[N059], self.r62, self.l62, &mut self.ind_z_state[2]);
+        mna.update_rl_z_state(mna.x[N060], mna.x[N062], self.r63, self.l63, &mut self.ind_z_state[3]);
+        mna.update_rl_z_state(mna.x[N063], mna.x[N065], self.r64, self.l64, &mut self.ind_z_state[4]);
 
         mna.x[N050]
     }
@@ -292,11 +292,6 @@ mod post_eq2_test {
     #[test]
     fn opamp() {
         let mut c = PostEq::new();
-        // c.circuit.set_80_hz(0.5);
-        // c.circuit.set_240_hz(0.5);
-        // c.circuit.set_750_hz(0.5);
-        // c.circuit.set_2200_hz(0.5);
-        // c.circuit.set_6600_hz(0.5);
         c.circuit.set_active(false);
 
         let inputs = [-1.0, 0.0, 1.0];
@@ -310,5 +305,6 @@ mod post_eq2_test {
         println!("N066: {:.2}", c.mna.x[N066]);
         println!("N047: {:.2}", c.mna.x[N047]);
         println!("N048: {:.2}", c.mna.x[N048]);
+        println!("{:?}", c.mna.a.matrix);
     }
 }

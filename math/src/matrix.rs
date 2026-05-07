@@ -92,15 +92,57 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn transpose<const T_LEN: usize>(&self) -> Matrix<T_LEN, COL, ROW> {
-        debug_assert_eq!(T_LEN, COL * ROW);
-        let mut out = Matrix::<T_LEN, COL, ROW>::ZERO;
+    pub fn transpose(&self) -> Matrix<LEN, COL, ROW> {
+        debug_assert_eq!(LEN, COL * ROW);
+        let mut out = Matrix::<LEN, COL, ROW>::ZERO;
         for r in 0..ROW {
             for c in 0..COL {
-                out.data[c * ROW + r] = self.data[r * COL + c];
+                out[c * ROW + r] = self[r * COL + c];
             }
         }
         out
+    }
+
+    #[inline(always)]
+    pub fn matmul<
+        const LEN3: usize,
+        const LEN2: usize,
+        const COL2: usize,
+    >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<LEN3, ROW, COL2> {
+        let mut result: Matrix<LEN3, ROW, COL2> = crate::mat!();
+        for i in 0..ROW {
+            // let row = &self[i * COL..i * COL + COL];
+            for j in 0..COL2 {
+                let mut sum = 0.0;
+                for k in 0..COL {
+                    // let a_val = row[k];
+                    let a_val = self[i * COL + k];
+                    let b_val = rhs[k * COL2 + j];
+                    sum += a_val * b_val;
+                }
+                result[i * COL2 + j] = sum;
+            }
+        }
+        result
+    }
+
+    #[inline(always)]
+    pub fn matmul_into<
+        const LEN3: usize,
+        const LEN2: usize,
+        const COL2: usize,
+    >(&self, rhs: &Matrix<LEN2, COL, COL2>, result: &mut Matrix<LEN3, ROW, COL2>) {
+        for i in 0..ROW {
+            for j in 0..COL2 {
+                let mut sum = 0.0;
+                for k in 0..COL {
+                    let a_val = self[i * COL + k];
+                    let b_val = rhs[k * COL2 + j];
+                    sum += a_val * b_val;
+                }
+                result[i * COL2 + j] = sum;
+            }
+        }
     }
 }
 
@@ -186,9 +228,8 @@ impl<'a, const LEN: usize, const ROW: usize, const COL: usize> IntoIterator
     }
 }
 
-
 // =============================================================================
-// Matmul
+// Matmul: Matrix x Vec
 // =============================================================================
 
 impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<VecF<COL>>
