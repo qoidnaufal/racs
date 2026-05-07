@@ -65,31 +65,65 @@ impl Decimator2x {
 // Oversampling mode
 // ================================================================
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum OversamplingMode {
     #[default]
-    None,
-    X2,
-    X4,
+    None = 1,
+    X2 = 2,
+    X4 = 4,
 }
 
 impl OversamplingMode {
     #[inline(always)]
-    pub fn factor_u(&self) -> usize {
-        match self {
-            OversamplingMode::None => 1,
-            OversamplingMode::X2 => 2,
-            OversamplingMode::X4 => 4,
-        }
-    }
-
-    #[inline(always)]
-    pub fn factor_f(&self) -> f64 {
+    pub const fn factor(&self) -> f64 {
         match self {
             OversamplingMode::None => 1.0,
             OversamplingMode::X2 => 2.0,
             OversamplingMode::X4 => 4.0,
         }
+    }
+}
+
+impl From<f32> for OversamplingMode {
+    fn from(value: f32) -> Self {
+        let value = value as u8;
+        match value {
+            0..=1 => Self::None,
+            2..=3 => Self::X2,
+            _ => Self::X4,
+        }
+    }
+}
+
+impl From<u8> for OversamplingMode {
+    fn from(value: u8) -> Self {
+        match value {
+            0..=1 => Self::None,
+            2..=3 => Self::X2,
+            _ => Self::X4,
+        }
+    }
+}
+
+impl From<OversamplingMode> for f32 {
+    fn from(value: OversamplingMode) -> Self {
+        match value {
+            OversamplingMode::None => 1.0,
+            OversamplingMode::X2 => 2.0,
+            OversamplingMode::X4 => 4.0,
+        }
+    }
+}
+
+impl core::fmt::Display for OversamplingMode {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let txt = match self {
+            OversamplingMode::None => "x1",
+            OversamplingMode::X2 => "x2",
+            OversamplingMode::X4 => "x4",
+        };
+
+        write!(f, "{txt}")
     }
 }
 
@@ -99,9 +133,9 @@ impl OversamplingMode {
 
 pub struct FixedOversampler {
     pub mode: OversamplingMode,
-    stage1_a: Decimator2x, 
-    stage1_b: Decimator2x,
-    stage2: Decimator2x,
+    stage1a: Decimator2x, 
+    stage1b: Decimator2x,
+    stage02: Decimator2x,
     prev_in: f64,
 }
 
@@ -109,9 +143,9 @@ impl FixedOversampler {
     pub const fn new(mode: OversamplingMode) -> Self {
         Self {
             mode,
-            stage1_a: Decimator2x::new(),
-            stage1_b: Decimator2x::new(),
-            stage2:   Decimator2x::new(),
+            stage1a: Decimator2x::new(),
+            stage1b: Decimator2x::new(),
+            stage02: Decimator2x::new(),
             prev_in: 0.0,
         }
     }
@@ -137,7 +171,7 @@ impl FixedOversampler {
                 let out_1 = f(in_1);
                 let out_2 = f(in_2);
 
-                self.stage2.process_pair(out_1, out_2)
+                self.stage02.process_pair(out_1, out_2)
             }
             OversamplingMode::X4 => {
                 let delta = (input - self.prev_in) * 0.25;
@@ -152,10 +186,10 @@ impl FixedOversampler {
                 let out_3 = f(in_3);
                 let out_4 = f(in_4);
 
-                let mid_1 = self.stage1_a.process_pair(out_1, out_2);
-                let mid_2 = self.stage1_b.process_pair(out_3, out_4);
+                let mid_1 = self.stage1a.process_pair(out_1, out_2);
+                let mid_2 = self.stage1b.process_pair(out_3, out_4);
 
-                self.stage2.process_pair(mid_1, mid_2)
+                self.stage02.process_pair(mid_1, mid_2)
             }
         }
     }

@@ -1,10 +1,13 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::*;
+
 use clack_plugin::events::UnknownEvent;
 use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::plugin::PluginShared;
 use clack_plugin::utils::ClapId;
+
+use oversampling::OversamplingMode;
 
 use crate::atomic::AtomicF32;
 
@@ -31,6 +34,8 @@ pub const POST_EQ750_ID: ClapId = ClapId::new(16);
 pub const POST_EQ2200_ID: ClapId = ClapId::new(17);
 pub const POST_EQ6600_ID: ClapId = ClapId::new(18);
 
+pub const OVERSAMPLING_ID: ClapId = ClapId::new(19);
+
 pub struct SharedParams {
     pub volume1: AtomicF32,
     pub treble: AtomicF32,
@@ -54,6 +59,8 @@ pub struct SharedParams {
     pub post_eq_750: AtomicF32,
     pub post_eq_2200: AtomicF32,
     pub post_eq_6600: AtomicF32,
+
+    pub oversampling: AtomicF32,
 
     pub dirty: AtomicBool,
 }
@@ -111,8 +118,15 @@ impl SharedParams {
         post_eq_2200: AtomicF32::new(DEFAULT_EQ2200 as f32),
         post_eq_6600: AtomicF32::new(DEFAULT_EQ6600 as f32),
 
+        oversampling: AtomicF32::new(0.0),
+
         dirty: AtomicBool::new(true)
     };
+
+    #[inline]
+    pub fn set_oversampling(&self, value: f32) {
+        self.oversampling.store(value);
+    }
 
     #[inline]
     pub fn set_volume1(&self, value: f32) {
@@ -254,6 +268,8 @@ pub struct LocalParams {
     pub post_eq_750: f32,
     pub post_eq_2200: f32,
     pub post_eq_6600: f32,
+
+    pub oversampling: OversamplingMode,
 }
 
 impl LocalParams {
@@ -280,6 +296,8 @@ impl LocalParams {
             post_eq_750: shared.post_eq_750.load(),
             post_eq_2200: shared.post_eq_2200.load(),
             post_eq_6600: shared.post_eq_6600.load(),
+
+            oversampling: shared.oversampling.load().into()
         }
     }
 
@@ -306,6 +324,8 @@ impl LocalParams {
         self.post_eq_750 = shared.post_eq_750.load();
         self.post_eq_2200 = shared.post_eq_2200.load();
         self.post_eq_6600 = shared.post_eq_6600.load();
+
+        self.oversampling = shared.oversampling.load().into();
     }
 
     #[inline]
@@ -332,6 +352,8 @@ impl LocalParams {
         shared.post_eq_750.store(self.post_eq_750);
         shared.post_eq_2200.store(self.post_eq_2200);
         shared.post_eq_6600.store(self.post_eq_6600);
+
+        shared.oversampling.store(self.oversampling.into());
     }
 
     pub fn handle_events(&mut self, event: &UnknownEvent) {
@@ -362,6 +384,8 @@ impl LocalParams {
                 Some(16) => { self.post_eq_750 = val }
                 Some(17) => { self.post_eq_2200 = val }
                 Some(18) => { self.post_eq_6600 = val }
+
+                Some(19) => { self.oversampling = val.into() }
 
                 _ => {}
             }

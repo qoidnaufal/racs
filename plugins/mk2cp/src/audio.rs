@@ -15,6 +15,8 @@ use mk2cp_lib::{
     post_eq_2::PostEq,
 };
 
+use oversampling::*;
+
 use crate::params::*;
 use crate::Mk2cpMainThread;
 
@@ -40,6 +42,7 @@ pub enum DirtyParams {
     PostEq750,
     PostEq2200,
     PostEq6600,
+    Oversampling,
 }
 
 macro_rules! param_value_event {
@@ -67,6 +70,7 @@ pub struct Preamp<'a> {
     pub stage2: Stage2,
     pub stage3: Stage3,
     pub post_eq: PostEq,
+    pub oversampler: FixedOversampler,
     pub params: LocalParams,
     pub shared: &'a Mk2cpSharedParams,
     pub dirty_param_id: u32,
@@ -74,13 +78,17 @@ pub struct Preamp<'a> {
 
 impl<'a> Preamp<'a> {
     pub fn new(sample_rate: f64, shared: &'a Mk2cpSharedParams) -> Self {
+        let params = LocalParams::from_shared_params(&shared.params);
+        let mode = params.oversampling;
+        let factor = mode.factor();
         Self {
-            stage1: Stage1::with_sample_rate(sample_rate, 1.0),
-            stage2: Stage2::with_sample_rate(sample_rate, 1.0),
-            stage3: Stage3::with_sample_rate(sample_rate, 1.0),
-            post_eq: PostEq::with_sample_rate(sample_rate, 1.0),
+            stage1: Stage1::with_sample_rate(sample_rate, factor),
+            stage2: Stage2::with_sample_rate(sample_rate, factor),
+            stage3: Stage3::with_sample_rate(sample_rate, factor),
+            post_eq: PostEq::with_sample_rate(sample_rate, factor),
+            oversampler: FixedOversampler::new(mode),
 
-            params: LocalParams::from_shared_params(&shared.params),
+            params,
             shared,
             dirty_param_id: 0,
         }
@@ -88,10 +96,41 @@ impl<'a> Preamp<'a> {
 
     #[inline]
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
-        self.stage1.set_sample_rate(sample_rate, 1.0);
-        self.stage2.set_sample_rate(sample_rate, 1.0);
-        self.stage3.set_sample_rate(sample_rate, 1.0);
-        self.post_eq.set_sample_rate(sample_rate, 1.0);
+        if self.stage1.mna.base_sample_rate != sample_rate {
+            let factor = self.oversampler.mode.factor();
+            self.stage1.set_sample_rate(sample_rate, factor);
+            self.stage2.set_sample_rate(sample_rate, factor);
+            self.stage3.set_sample_rate(sample_rate, factor);
+            self.post_eq.set_sample_rate(sample_rate, factor);
+
+            self.stage1.set_dirty();
+            self.stage2.set_dirty();
+            self.stage3.set_dirty();
+            self.post_eq.set_dirty();
+        }
+    }
+
+    #[inline]
+    pub fn set_oversampling(&mut self, mode: OversamplingMode) {
+        if mode != self.oversampler.mode {
+            self.oversampler.mode = mode;
+            self.params.oversampling = mode;
+
+            let sample_rate = self.stage1.mna.base_sample_rate;
+            let factor = mode.factor();
+
+            self.stage1.set_sample_rate(sample_rate, factor);
+            self.stage2.set_sample_rate(sample_rate, factor);
+            self.stage3.set_sample_rate(sample_rate, factor);
+            self.post_eq.set_sample_rate(sample_rate, factor);
+
+            self.stage1.set_dirty();
+            self.stage2.set_dirty();
+            self.stage3.set_dirty();
+            self.post_eq.set_dirty();
+
+            self.push_dirty_params(DirtyParams::Oversampling);
+        }
     }
 
     #[inline]
@@ -317,6 +356,8 @@ impl<'a> Preamp<'a> {
         self.set_750hz(self.shared.params.post_eq_750.load());
         self.set_2200hz(self.shared.params.post_eq_2200.load());
         self.set_6600hz(self.shared.params.post_eq_6600.load());
+
+        self.set_oversampling(self.shared.params.oversampling.load().into());
     }
 
     #[inline]
@@ -347,6 +388,8 @@ impl<'a> Preamp<'a> {
                 Some(16) => self.set_750hz(val),
                 Some(17) => self.set_2200hz(val),
                 Some(18) => self.set_6600hz(val),
+
+                Some(19) => self.set_oversampling(val.into()),
                 _ => {}
             }
         }
@@ -376,6 +419,7 @@ impl<'a> Preamp<'a> {
                 17 => send_event!(16, output, POST_EQ750_ID, self.params.post_eq_750),
                 18 => send_event!(17, output, POST_EQ2200_ID, self.params.post_eq_2200),
                 19 => send_event!(18, output, POST_EQ6600_ID, self.params.post_eq_6600),
+                20 => send_event!(19, output, OVERSAMPLING_ID, self.params.oversampling as u8),
                 _ => {}
             }
             self.dirty_param_id &= !(1 << idx);
@@ -384,10 +428,12 @@ impl<'a> Preamp<'a> {
 
     #[inline]
     pub fn process(&mut self, input: f64) -> f64 {
-        let s1_out = self.stage1.process(input);
-        let s2_out = self.stage2.process(s1_out);
-        let s3_out = self.stage3.process(s2_out);
-        self.post_eq.process(s3_out)
+        self.oversampler.process(input, |v_in| {
+            let s1_out = self.stage1.process(v_in);
+            let s2_out = self.stage2.process(s1_out);
+            let s3_out = self.stage3.process(s2_out);
+            self.post_eq.process(s3_out)
+        })
     }
 }
 

@@ -7,6 +7,17 @@ use crate::stats::*;
 
 pub const GND: usize = usize::MAX;
 
+// pub struct MnaState2<
+//     const NODES: usize,
+//     const ELEM: usize,
+//     const LEN: usize,
+//     const NL_NODES: usize,
+//     const NL_ELEM: usize,
+// > {
+//     pub g_linear: math::matrix::Matrix<LEN, ELEM>,
+//     pub b: math::matrix::Matrix<>
+// }
+
 /// NODES => Nodes + Switches
 /// ELEM  => NODES + Voltage Sources
 /// LEN   => ELEM * ELEM
@@ -18,8 +29,10 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     // ==================================
     // cached linear nodes
     // ==================================
+
     pub a_linear: LUMatrix<LEN, ELEM>,
 
+    pub base_sample_rate: f64,
     pub sample_rate: f64,
     pub is_dirty: bool,
 
@@ -35,6 +48,7 @@ MnaState<NODES, ELEM, LEN> {
         x: vecf!(),
         b: vecf!(),
         a_linear: LUMatrix::INIT,
+        base_sample_rate: 48e3,
         sample_rate: 48e3,
         is_dirty: true,
 
@@ -43,12 +57,14 @@ MnaState<NODES, ELEM, LEN> {
     };
 
     pub const fn new(sample_rate: f64, oversampling: f64) -> Self {
+        let cached_sample_rate = sample_rate;
         let sample_rate = sample_rate * oversampling;
         Self {
             a: LUMatrix::INIT,
             x: vecf!(),
             b: vecf!(),
             a_linear: LUMatrix::INIT,
+            base_sample_rate: cached_sample_rate,
             sample_rate,
             is_dirty: true,
 
@@ -58,6 +74,7 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
+        self.base_sample_rate = sample_rate;
         self.sample_rate = sample_rate * oversampling;
         self.is_dirty = true;
     }

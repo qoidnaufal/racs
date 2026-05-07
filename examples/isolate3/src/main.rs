@@ -17,7 +17,7 @@ pub struct Preamp {
 
 impl Preamp {
     fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
-        let factor = mode.factor_f();
+        let factor = mode.factor();
 
         Self {
             stage1: Stage1::with_sample_rate(sample_rate, factor),

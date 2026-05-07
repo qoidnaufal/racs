@@ -1620,6 +1620,7 @@ dependencies = [
  "clap-wrapper",
  "egui-baseview",
  "mk2cp_lib",
+ "oversampling",
 ]
 
 [[package]]

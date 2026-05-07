@@ -6,6 +6,7 @@ use egui_baseview::egui::style::HandleShape;
 use egui_baseview::{EguiWindow, Queue};
 use egui_baseview::egui::*;
 use clack_extensions::gui::Window;
+use oversampling::OversamplingMode;
 
 use crate::params::{Mk2cpSharedParams, LocalParams, SharedParams};
 use crate::knob::*;
@@ -16,6 +17,7 @@ pub const TITLE: &'static str = "mk2cp";
 
 pub const BG: Color32 = Color32::from_rgb(0x28, 0x28, 0x28);
 pub const FG: Color32 = Color32::from_rgb(0xeb, 0xdb, 0xb2);
+pub const FG2: Color32 = Color32::from_rgb(0x3c, 0x38, 0x36);
 pub const GRAY: Color32 = Color32::from_rgb(0x50, 0x49, 0x45);
 pub const GRAY2: Color32 = Color32::from_rgb(0x92, 0x83, 0x74);
 pub const ORANGE: Color32 = Color32::from_rgb(0xfe, 0x80, 0x19);
@@ -86,19 +88,33 @@ fn update(cx: &Context, _queue: &mut Queue, state: &mut AppState) {
         ui.set_width(WIDTH as _);
         ui.set_height(HEIGHT as _);
 
-        ui.horizontal(|ui| {
-            knobs_and_switches(ui, state);
-            post_eq(ui, state);
-
-            ui.add_space(8.0);
-            let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", GREEN, YELLOW2));
-            let post_eq_changed = post_eq.changed();
-            if post_eq_changed {
-                state.shared_params.toggle_post_eq(state.local_params.post_eq);
+        ui.vertical_centered(|ui| {
+            let before = state.local_params.oversampling;
+            ComboBox::from_label("Oversampling Mode")
+                .selected_text(state.local_params.oversampling.to_string())
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::None, "x1");
+                    ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::X2, "x2");
+                    ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::X4, "x4");
+                });
+            if before != state.local_params.oversampling {
+                state.shared_params.set_oversampling(state.local_params.oversampling.into());
                 state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
             }
-        });
 
+            ui.horizontal(|ui| {
+                knobs_and_switches(ui, state);
+                post_eq(ui, state);
+
+                ui.add_space(8.0);
+                let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", GREEN, YELLOW2));
+                let post_eq_changed = post_eq.changed();
+                if post_eq_changed {
+                    state.shared_params.toggle_post_eq(state.local_params.post_eq);
+                    state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+        });
     });
 }
 
@@ -118,8 +134,8 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
         .corner_radius(8)
         .outer_margin(Margin::symmetric(2, 0))
         .inner_margin(Margin::symmetric(10, 10))
-        .fill(Color32::from_rgb(0x28, 0x28, 0x28))
-        .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
+        .fill(BG)
+        .stroke(Stroke::new(2.0, FG2))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Min);
             let mut style = Style::default();
@@ -173,8 +189,8 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
         .corner_radius(8)
         .outer_margin(Margin::symmetric(2, 0))
         .inner_margin(Margin::symmetric(10, 2))
-        .fill(Color32::from_rgb(0x28, 0x28, 0x28))
-        .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
+        .fill(BG)
+        .stroke(Stroke::new(2.0, FG2))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Center);
             let mut style = Style::default();
@@ -228,8 +244,9 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
         .corner_radius(8)
         .outer_margin(Margin::symmetric(2, 0))
         .inner_margin(Margin::symmetric(10, 10))
-        .fill(Color32::from_rgb(0x28, 0x28, 0x28))
-        .stroke(Stroke::new(2.0, Color32::from_rgb(0x3c, 0x38, 0x36)))
+        // .fill(BG)
+        .fill(GRAY)
+        .stroke(Stroke::new(2.0, FG2))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Min);
             let mut style = Style::default();
