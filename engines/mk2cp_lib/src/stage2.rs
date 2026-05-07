@@ -186,42 +186,42 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         // Rhythm path
         // ================================================================
 
-        mna.stamp_resistor_gnd(N016, 100e3); // r10
+        mna.stamp_resistor_gnd(N016, 100e3);   // r10
         mna.stamp_resistor(N016, N030, 3.3e6); // r11
-        mna.stamp_resistor_gnd(N030, 680e3); // r12
+        mna.stamp_resistor_gnd(N030, 680e3);   // r12
 
         mna.stamp_capacitor(N014, N016, 0.047e-6); // c10
-        mna.stamp_capacitor(N016, N030, 20e-12); // c11
-        mna.stamp_capacitor_gnd(N030, 47e-12); // c12
+        mna.stamp_capacitor(N016, N030, 20e-12);   // c11
+        mna.stamp_capacitor_gnd(N030, 47e-12);     // c12
 
         // ================================================================
         // Lead path
         // ================================================================
 
         mna.stamp_resistor(N017, N018, 680e3); // r13
-        mna.stamp_resistor_gnd(N019, 470e3); // r14
-        mna.stamp_resistor_gnd(N021, 1.5e3); // r15
-        mna.stamp_resistor(N027, N020, 82e3); // r16
+        mna.stamp_resistor_gnd(N019, 470e3);   // r14
+        mna.stamp_resistor_gnd(N021, 1.5e3);   // r15
+        mna.stamp_resistor(N027, N020, 82e3);  // r16
         mna.stamp_resistor(N022, N023, 270e3); // r17
-        mna.stamp_resistor_gnd(N023, 68e3); // r18
+        mna.stamp_resistor_gnd(N023, 68e3);    // r18
         mna.stamp_resistor(N027, N024, 270e3); // r19
-        mna.stamp_resistor_gnd(N026, 22e3); // r20
-        mna.stamp_resistor_gnd(N025, 3.3e3); // r21
+        mna.stamp_resistor_gnd(N026, 22e3);    // r20 -> r_bright
+        mna.stamp_resistor_gnd(N025, 3.3e3);   // r21
         mna.stamp_resistor(N028, N029, 220e3); // r22
-        mna.stamp_resistor_gnd(N029, 100e3); // r23
+        mna.stamp_resistor_gnd(N029, 100e3);   // r23
 
         mna.stamp_resistor(N018, N019, self.rtop_lead_drive);
         mna.stamp_resistor_gnd(N019,  self.rbot_lead_drive);
 
-        mna.stamp_capacitor(N021, N019, 120e-12); // c14
-        mna.stamp_capacitor_gnd(N021, 2.2e-6); // c15
+        mna.stamp_capacitor(N021, N019, 120e-12);  // c14
+        mna.stamp_capacitor_gnd(N021, 2.2e-6);     // c15
         mna.stamp_capacitor(N020, N022, 0.022e-6); // c17
-        mna.stamp_capacitor_gnd(N023, 1000e-12); // c18
-        mna.stamp_capacitor(N027, N024, 500e-12); // c19
-        mna.stamp_capacitor(N025, N026, 0.22e-6); // c20
+        mna.stamp_capacitor_gnd(N023, 1000e-12);   // c18
+        mna.stamp_capacitor(N027, N024, 500e-12);  // c19
+        mna.stamp_capacitor(N025, N026, 0.22e-6);  // c20
         mna.stamp_capacitor(N024, N028, 0.047e-6); // c21
-        mna.stamp_capacitor(N028, N029, 250e-12); // c22
-        mna.stamp_capacitor_gnd(N029, 500e-12); // c23
+        mna.stamp_capacitor(N028, N029, 250e-12);  // c22
+        mna.stamp_capacitor_gnd(N029, 500e-12);    // c23
 
         mna.stamp_capacitor(N019, N021, CGK);
         mna.stamp_capacitor(N020, N019, CAG);
@@ -243,7 +243,7 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
 
         mna.stamp_capacitor_z_state(N014, N016, self.cap_z_state[0]);  // self.c10
         mna.stamp_capacitor_z_state(N016, N030, self.cap_z_state[1]);  // self.c11
-        mna.stamp_capacitor_z_state_gnd(N030, self.cap_z_state[2]);  // self.c12
+        mna.stamp_capacitor_z_state_gnd(N030, self.cap_z_state[2]);    // self.c12
 
         // ================================================================
         // Lead path
@@ -270,42 +270,7 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
-    fn stamp_non_linear_b(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let v_p = x[N020];
-        let v_g = x[N019];
-        let v_k = x[N021];
-
-        let v_p_4a = x[N024];
-        let v_g_4a = x[N023];
-        let v_k_4a = x[N025];
-
-        let SimdState {
-            ig,
-            ip,
-            g_grid,
-            g_plate,
-            g_m,
-        } = Triode::calc_simd_2(
-            self.v3b,
-            self.v4a,
-            [v_p - v_k, v_p_4a - v_k_4a],
-            [v_g - v_k, v_g_4a - v_k_4a],
-        );
-
-        let i_p3b_lin = ip[0] - g_plate[0] * (v_p - v_k) - g_m[0] * (v_g - v_k);
-        let i_g3b_lin = ig[0] - g_grid[0] * (v_g - v_k);
-        let i_p4a_lin = ip[1] - g_plate[1] * (v_p_4a - v_k_4a) - g_m[1] * (v_g_4a - v_k_4a);
-        let i_g4a_lin = ig[1] - g_grid[1] * (v_g_4a - v_k_4a);
-
-        mna.stamp_current_source(N020, N021, i_p3b_lin);
-        mna.stamp_current_source(N019, N021, i_g3b_lin);
-        mna.stamp_current_source(N024, N025, i_p4a_lin);
-        mna.stamp_current_source(N023, N025, i_g4a_lin);
-    }
-
-    #[inline(always)]
-    #[cfg(target_feature = "neon")]
-    fn stamp_non_linear_ab(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p = x[N020];
         let v_g = x[N019];
         let v_k = x[N021];
@@ -347,76 +312,8 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     }
 
     #[inline(always)]
-    #[cfg(target_feature = "neon")]
-    fn stamp_non_linear_with_lu(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let v_p = x[N020];
-        let v_g = x[N019];
-        let v_k = x[N021];
-
-        let v_p_4a = x[N024];
-        let v_g_4a = x[N023];
-        let v_k_4a = x[N025];
-
-        let SimdState {
-            ig,
-            ip,
-            g_grid,
-            g_plate,
-            g_m,
-        } = Triode::calc_simd_2(
-            self.v3b,
-            self.v4a,
-            [v_p - v_k, v_p_4a - v_k_4a],
-            [v_g - v_k, v_g_4a - v_k_4a],
-        );
-
-        let i_p3b_lin = ip[0] - g_plate[0] * (v_p - v_k) - g_m[0] * (v_g - v_k);
-        let i_g3b_lin = ig[0] - g_grid[0] * (v_g - v_k);
-        let i_p4a_lin = ip[1] - g_plate[1] * (v_p_4a - v_k_4a) - g_m[1] * (v_g_4a - v_k_4a);
-        let i_g4a_lin = ig[1] - g_grid[1] * (v_g_4a - v_k_4a);
-
-        mna.stamp_current_source(N020, N021, i_p3b_lin);
-        mna.stamp_current_source(N019, N021, i_g3b_lin);
-        mna.stamp_current_source(N024, N025, i_p4a_lin);
-        mna.stamp_current_source(N023, N025, i_g4a_lin);
-
-        mna.stamp_conductance_with_lu(N020, N021, g_plate[0]);
-        mna.stamp_conductance_with_lu(N019, N021, g_grid[0]);
-        mna.stamp_transconductance_with_lu(N020, N019, N021, g_m[0]);
-
-        mna.stamp_conductance_with_lu(N024, N025, g_plate[1]);
-        mna.stamp_conductance_with_lu(N023, N025, g_grid[1]);
-        mna.stamp_transconductance_with_lu(N024, N023, N025, g_m[1]);
-    }
-
-    #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear_b(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let v_p_3b = x[N020];
-        let v_g_3b = x[N019];
-        let v_k_3b = x[N021];
-
-        let v_p_4a = x[N024];
-        let v_g_4a = x[N023];
-        let v_k_4a = x[N025];
-
-        let ts_3b = self.v3b.calc(v_p_3b - v_k_3b, v_g_3b - v_k_3b);
-        let ts_4a = self.v4a.calc(v_p_4a - v_k_4a, v_g_4a - v_k_4a);
-
-        let i_p3b_lin = ts_3b.ip - ts_3b.g_plate * (v_p_3b - v_k_3b) - ts_3b.g_m * (v_g_3b - v_k_3b);
-        let i_g3b_lin = ts_3b.ig - ts_3b.g_grid * (v_g_3b - v_k_3b);
-        let i_p4a_lin = ts_4a.ip - ts_4a.g_plate * (v_p_4a - v_k_4a) - ts_4a.g_m * (v_g_4a - v_k_4a);
-        let i_g4a_lin = ts_4a.ig - ts_4a.g_grid * (v_g_4a - v_k_4a);
-
-        mna.stamp_current_source(N020, N021, i_p3b_lin);
-        mna.stamp_current_source(N019, N021, i_g3b_lin);
-        mna.stamp_current_source(N024, N025, i_p4a_lin);
-        mna.stamp_current_source(N023, N025, i_g4a_lin);
-    }
-
-    #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear_ab(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p_3b = x[N020];
         let v_g_3b = x[N019];
         let v_k_3b = x[N021];
@@ -448,39 +345,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     }
 
     #[inline(always)]
-    #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear_with_lu(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let v_p_3b = x[N020];
-        let v_g_3b = x[N019];
-        let v_k_3b = x[N021];
-
-        let v_p_4a = x[N024];
-        let v_g_4a = x[N023];
-        let v_k_4a = x[N025];
-
-        let ts_3b = self.v3b.calc(v_p_3b - v_k_3b, v_g_3b - v_k_3b);
-        let ts_4a = self.v4a.calc(v_p_4a - v_k_4a, v_g_4a - v_k_4a);
-
-        let i_p3b_lin = ts_3b.ip - ts_3b.g_plate * (v_p_3b - v_k_3b) - ts_3b.g_m * (v_g_3b - v_k_3b);
-        let i_g3b_lin = ts_3b.ig - ts_3b.g_grid * (v_g_3b - v_k_3b);
-        let i_p4a_lin = ts_4a.ip - ts_4a.g_plate * (v_p_4a - v_k_4a) - ts_4a.g_m * (v_g_4a - v_k_4a);
-        let i_g4a_lin = ts_4a.ig - ts_4a.g_grid * (v_g_4a - v_k_4a);
-
-        mna.stamp_current_source(N020, N021, i_p3b_lin);
-        mna.stamp_current_source(N019, N021, i_g3b_lin);
-        mna.stamp_current_source(N024, N025, i_p4a_lin);
-        mna.stamp_current_source(N023, N025, i_g4a_lin);
-
-        mna.stamp_conductance_with_lu(N020, N021, ts_3b.g_plate);
-        mna.stamp_conductance_with_lu(N019, N021, ts_3b.g_grid);
-        mna.stamp_transconductance_with_lu(N020, N019, N021, ts_3b.g_m);
-
-        mna.stamp_conductance_with_lu(N024, N025, ts_4a.g_plate);
-        mna.stamp_conductance_with_lu(N023, N025, ts_4a.g_grid);
-        mna.stamp_transconductance_with_lu(N024, N023, N025, ts_4a.g_m);
-    }
-
-    #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
         mna.solve(self, v_in, N019);
@@ -490,8 +354,8 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         // ================================================================
 
         mna.update_capacitor_z_state(mna.x[N014], mna.x[N016], 0.047e-6, &mut self.cap_z_state[0]); // c10
-        mna.update_capacitor_z_state(mna.x[N016], mna.x[N030], 20e-12, &mut self.cap_z_state[1]); // c11
-        mna.update_capacitor_z_state_gnd(mna.x[N030], 47e-12, &mut self.cap_z_state[2]); // c12
+        mna.update_capacitor_z_state(mna.x[N016], mna.x[N030], 20e-12, &mut self.cap_z_state[1]);   // c11
+        mna.update_capacitor_z_state_gnd(mna.x[N030], 47e-12, &mut self.cap_z_state[2]);            // c12
 
         // ================================================================
         // Lead path

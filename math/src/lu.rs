@@ -10,20 +10,31 @@ pub struct LUMatrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> 
     /// a row major ROW x COL matrix stored in flat array of LEN (ROW * COL) elements
     pub lu: Matrix<LEN, ROW, COL>,
     pub perm: VecU<ROW>,
-    pub rank: usize,
+}
+
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Index<usize>
+for LUMatrix<LEN, ROW, COL> {
+    type Output = f64;
+
+    #[inline]
+    fn index(&self, index: usize) -> &Self::Output {
+        self.lu.index(index)
+    }
+}
+
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::IndexMut<usize>
+for LUMatrix<LEN, ROW, COL> {
+    #[inline]
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        self.lu.index_mut(index)
+    }
 }
 
 impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, COL> {
     pub const INIT: Self = Self {
         lu: Matrix::ZERO,
         perm: VecU::SEQUENTIAL,
-        rank: 0,
     };
-
-    #[inline(always)]
-    pub fn is_full_rank(&self) -> bool {
-        self.rank == ROW.min(COL)
-    }
 
     #[inline(always)]
     pub fn update_start(&mut self, other: &Self, end: usize) {
@@ -58,6 +69,11 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
             );
         }
     }
+
+    #[inline(always)]
+    pub fn reset(&mut self) {
+        self.lu = crate::mat!()
+    }
 }
 
 // =============================================================================
@@ -67,10 +83,9 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, COL> {
     #[inline(always)]
     #[cfg(target_feature = "neon")]
-    pub fn factorize_generic(&mut self, src: &Matrix<LEN, ROW, COL>) -> bool {
+    pub fn factorize_generic_from(&mut self, src: &Matrix<LEN, ROW, COL>) -> bool {
         self.lu = *src;
         self.perm = VecU::SEQUENTIAL;
-        self.rank = 0;
 
         let n = ROW.min(COL);
 
@@ -88,8 +103,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                 }
             }
 
-            if max_val < 1e-12 { continue }
-            self.rank += 1;
+            if max_val < 1e-12 { return false }
 
             // --- Swap rows ---
             if max_row != i {
@@ -138,15 +152,14 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
             }
         }
 
-        self.rank == n
+        true
     }
 
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
-    pub fn factorize_generic(&mut self, src: &Matrix<LEN, ROW, COL>) -> bool {
-        self.lu.data.copy_from_slice(&src.data);
-        self.perm.data = core::array::from_fn(|i| i);
-        self.rank = 0;
+    pub fn factorize_generic_from(&mut self, src: &Matrix<LEN, ROW, COL>) -> bool {
+        self.lu = *src;
+        self.perm = VecU::SEQUENTIAL;
 
         let k = ROW.min(COL);
 
@@ -161,8 +174,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                 if v > max_val { max_val = v; max_row = j; }
             }
 
-            if max_val < 1e-12 { continue; }
-            self.rank += 1;
+            if max_val < 1e-12 { return false }
 
             // --- Swap rows ---
             if max_row != i {
@@ -191,10 +203,9 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
             }
         }
 
-        self.rank == k
+        true
     }
 
-    /// Solve A·x = b.
     #[inline(always)]
     pub fn solve_generic(&self, b: &VecF<ROW>) -> (VecF<COL>, f64) {
         let k = ROW.min(COL);
@@ -248,11 +259,91 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 // =============================================================================
 
 #[cfg(target_feature = "neon")]
-// #[cfg(not(target_feature = "neon"))]
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
-    pub fn factorize(&mut self, src: &Matrix<LEN, N>) -> bool {
-        self.perm.data = core::array::from_fn(|i| i);
+    pub fn factorize(&mut self) -> bool {
+        self.perm = VecU::SEQUENTIAL;
+
+        for i in 0..N {
+            let i_offset = i * N;
+
+            // =================================================================
+            // Find pivot
+            // =================================================================
+
+            let mut max_val = self.lu[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..N {
+                let v = self.lu[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false; }
+
+            // =================================================================
+            // Swap rows
+            // =================================================================
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            // =================================================================
+            // get multipliers & eliminate
+            // =================================================================
+
+            let pivot = self.lu[i_offset + i].recip();
+
+            for j in i + 1..N {
+                let (left, right) = self.lu.split_at_mut(j * N);
+                let lower = &mut right[..N];
+                let upper = &left[i_offset..i_offset + N];
+        
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
+
+                let factor_v = unsafe { vdupq_n_f64(-factor) };
+                let rlo = &mut lower[i + 1..N];
+                let rup = &upper[i + 1..N];
+
+                let len = rlo.len();
+                let mut k = 0;
+
+                while k + 4 <= len {
+                    unsafe {
+                        let rlo_p = rlo.as_mut_ptr().add(k);
+                        let rup_p = rup.as_ptr().add(k);
+                        let rlo_v = vld1q_f64_x2(rlo_p);
+                        let rup_v = vld1q_f64_x2(rup_p);
+                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                            vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
+                            vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
+                        ));
+                    }
+
+                    k += 4;
+                }
+
+                while k < len {
+                    rlo[k] -= factor * rup[k];
+                    k += 1;
+                }
+            }
+        }
+        true
+    }
+
+    #[inline(always)]
+    pub fn factorize_from(&mut self, src: &Matrix<LEN, N>) -> bool {
+        self.perm = VecU::SEQUENTIAL;
         self.lu = *src;
 
         for i in 0..N {
@@ -333,7 +424,77 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    pub fn factorize_partial(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
+    pub fn factorize_partial(&mut self, stop: usize) -> bool {
+        self.perm = VecU::SEQUENTIAL;
+
+        for i in 0..stop {
+            let i_offset = i * N;
+
+            let mut max_val = self.lu[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..stop {
+                let v = self.lu[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false }
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            let pivot = self.lu[i_offset + i].recip();
+
+            for j in i + 1..N {
+                let (left, right) = self.lu.split_at_mut(j * N);
+                let lower = &mut right[..N];
+                let upper = &left[i_offset..i_offset + N];
+        
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
+
+                let factor_v = unsafe { vdupq_n_f64(-factor) };
+                let rlo = &mut lower[i + 1..N];
+                let rup = &upper[i + 1..N];
+
+                let len = rlo.len();
+                let mut k = 0;
+
+                while k + 4 <= len {
+                    unsafe {
+                        let rlo_p = rlo.as_mut_ptr().add(k);
+                        let rup_p = rup.as_ptr().add(k);
+                        let rlo_v = vld1q_f64_x2(rlo_p);
+                        let rup_v = vld1q_f64_x2(rup_p);
+                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                            vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
+                            vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
+                        ));
+                    }
+
+                    k += 4;
+                }
+
+                while k < len {
+                    rlo[k] -= factor * rup[k];
+                    k += 1;
+                }
+            }
+        }
+
+        true
+    }
+
+    #[inline(always)]
+    pub fn factorize_partial_from(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
         self.lu = *src;
         self.perm = VecU::SEQUENTIAL;
 
@@ -632,7 +793,65 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 #[cfg(not(target_feature = "neon"))]
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
-    pub fn factorize(&mut self, src: &Matrix<LEN, N>) -> bool {
+    pub fn factorize(&mut self) -> bool {
+        self.perm = VecU::SEQUENTIAL;
+
+        for i in 0..N {
+            let i_offset = i * N;
+
+            // =================================================================
+            // Find pivot
+            // =================================================================
+
+            let mut max_val = self.lu[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..N {
+                let v = self.lu[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false; }
+
+            // =================================================================
+            // Swap rows
+            // =================================================================
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            // =================================================================
+            // get multipliers & eliminate
+            // =================================================================
+
+            let pivot = self.lu[i_offset + i].recip();
+
+            for j in i + 1..N {
+                let (left, right) = self.lu.split_at_mut(j * N);
+                let lower = &mut right[..N];
+                let upper = &left[i_offset..i_offset + N];
+            
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
+
+                for k in i + 1..N {
+                    lower[k] -= factor * upper[k]
+                }
+            }
+        }
+        true
+    }
+
+    #[inline(always)]
+    pub fn factorize_from(&mut self, src: &Matrix<LEN, N>) -> bool {
         self.lu = *src;
         self.perm.data = core::array::from_fn(|i| i);
 
@@ -691,8 +910,49 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    pub fn factorize_partial(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
+    pub fn factorize_partial_from(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
         self.lu = *src;
+        self.perm = VecU::SEQUENTIAL;
+
+        for i in 0..stop {
+            let i_offset = i * N;
+
+            let mut max_val = self.lu[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..stop {
+                let v = self.lu[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false }
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.lu[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.lu[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            let pivot = self.lu[i_offset + i].recip();
+            for j in i + 1..N {
+                let factor = self.lu[j * N + i] * pivot;
+                self.lu[j * N + i] = factor;
+                for k in i + 1..N {
+                    self.lu[j * N + k] -= factor * self.lu[i * N + k];
+                }
+            }
+        }
+
+        true
+    }
+
+    #[inline(always)]
+    pub fn factorize_partial(&mut self, stop: usize) -> bool {
         self.perm = VecU::SEQUENTIAL;
 
         for i in 0..stop {
@@ -799,6 +1059,29 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
+    pub fn solve_for(&self, b: &VecF<N>, x: &mut VecF<N>) {
+        // --- Forward substitution: L ---
+        for i in 0..N {
+            let offset = i * N;
+            let mut acc = residual[self.perm[i]];
+            for j in 0..i {
+                acc -= self.lu[offset + j] * x[j];
+            }
+            x[i] = acc;
+        }
+
+        // --- Back substitution: U ---
+        for i in (0..N).rev() {
+            let offset = i * N;
+            let mut acc = x[i];
+            for j in i + 1..N {
+                acc -= self.lu[offset + j] * x[j];
+            }
+            x[i] = acc * self.lu[offset + i].recip();
+        }
+    }
+
+    #[inline(always)]
     pub fn solve_in_place(&self, x: &mut VecF<N>) {
         let b = *x;
 
@@ -858,5 +1141,38 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         }
 
         x
+    }
+
+    #[inline(always)]
+    pub fn solve_mat_for(&self, b: &Matrix<LEN, N>, x: &mut Matrix<LEN, N>) -> Matrix<LEN, N> {
+        for i in 0..N {
+            let row_i  = i * N;
+            let perm_i = self.perm[i] * N;
+            for c in 0..N {
+                x[row_i + c] = b[perm_i + c];
+            }
+            for j in 0..i {
+                let l_ij  = self.lu[row_i + j];
+                let row_j = j * N;
+                for c in 0..N {
+                    x[row_i + c] -= l_ij * x[row_j + c];
+                }
+            }
+        }
+
+        for i in (0..N).rev() {
+            let row_i = i * N;
+            for j in i + 1..N {
+                let u_ij  = self.lu[row_i + j];
+                let row_j = j * N;
+                for c in 0..N {
+                    x[row_i + c] -= u_ij * x[row_j + c];
+                }
+            }
+            let u_ii_inv = self.lu[row_i + i].recip();
+            for c in 0..N {
+                x[row_i + c] *= u_ii_inv;
+            }
+        }
     }
 }

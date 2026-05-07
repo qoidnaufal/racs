@@ -24,20 +24,13 @@ pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
     /// stamp the circuit topology
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>);
 
-    /// stamp the voltage input and capacitor & inductor z-state
+    /// stamp the voltage input and reactive components (capacitor & inductor z-state)
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64);
 
-    /// only stamp the current sources from non-linear components
-    fn stamp_non_linear_b(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>);
+    /// stamp non linear contributions, and update the remaining non-factorized nodes
+    fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>);
 
-    /// stamp the current sources and conductances from non-linear components
-    /// this is used in backtracking line search
-    fn stamp_non_linear_ab(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>);
-
-    /// stamp non linear current & conductances, and update the remaining non-factorized lu
-    fn stamp_non_linear_with_lu(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>);
-
-    /// choose between [`MnaState::solve`] or [`MnaState::solve_newton_raphson`]
+    /// process the sample
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64;
 }
 

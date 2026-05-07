@@ -250,15 +250,7 @@ impl Circuit<NODES, ELEM, LEN> for PowerAmp {
         todo!()
     }
 
-    fn stamp_non_linear_b(&self, _x: &VecF<ELEM>, _mna: &mut MnaState<NODES, ELEM, LEN>) {
-        todo!()
-    }
-
-    fn stamp_non_linear_ab(&self, _x: &VecF<ELEM>, _mna: &mut MnaState<NODES, ELEM, LEN>) {
-        todo!()
-    }
-
-    fn stamp_non_linear_with_lu(&self, _x: &VecF<ELEM>, _mna: &mut MnaState<NODES, ELEM, LEN>) {
+    fn stamp_non_linear(&self, _x: &VecF<ELEM>, _mna: &mut MnaState<NODES, ELEM, LEN>) {
         todo!()
     }
 

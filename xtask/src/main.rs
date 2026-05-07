@@ -151,13 +151,14 @@ fn install_plugin(
     if !remove_status.success() {
         return Err(format!("failed to remove existing {debug_info} plugin").into())
     }
+    println!("  \x1B[1;35mremoved\x1B[0m existing \x1B[1;33m{debug_info}\x1B[0m   : {}", target_path);
     let status = Command::new("sudo")
         .args(["cp", "-r", executable.as_str(), target_path.as_str()])
         .status()?;
-    println!("\x1B[1;32minstalled\x1B[0m {debug_info} plugin into: {}", target_path);
     if !status.success() {
         return Err(format!("failed to install {debug_info} plugin").into())
     }
+    println!("\x1B[1;32minstalled\x1B[0m \x1B[1;33m{debug_info}\x1B[0m plugin into: {}", target_path);
 
     Ok(())
 }

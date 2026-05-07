@@ -1,24 +1,25 @@
-use math::matrix::*;
 use math::vector::VecF;
 use math::lu::LUMatrix;
-use math::{vecf, mat};
+use math::vecf;
 
 #[cfg(feature = "stats")]
 use crate::stats::*;
 
 pub const GND: usize = usize::MAX;
 
-/// ELEM => (NODES + Voltage Sources)
-/// LEN => ELEM * ELEM
-/// if there are switches, make sure it's included in NODES
+/// NODES => Nodes + Switches
+/// ELEM  => NODES + Voltage Sources
+/// LEN   => ELEM * ELEM
 pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
-    pub a: Matrix<LEN, ELEM>,
+    pub a: LUMatrix<LEN, ELEM>,
     pub x: VecF<ELEM>,
     pub b: VecF<ELEM>,
-    pub lu: LUMatrix<LEN, ELEM>,
-    /// cached topology
-    pub a_linear: Matrix<LEN, ELEM>,
-    pub lu_linear: LUMatrix<LEN, ELEM>,
+
+    // ==================================
+    // cached linear nodes
+    // ==================================
+    pub a_linear: LUMatrix<LEN, ELEM>,
+
     pub sample_rate: f64,
     pub is_dirty: bool,
 
@@ -30,12 +31,10 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
     pub const DEFAULT: Self = Self {
-        a: mat!(),
+        a: LUMatrix::INIT,
         x: vecf!(),
         b: vecf!(),
-        lu: LUMatrix::INIT,
-        a_linear: mat!(),
-        lu_linear: LUMatrix::INIT,
+        a_linear: LUMatrix::INIT,
         sample_rate: 48e3,
         is_dirty: true,
 
@@ -46,12 +45,10 @@ MnaState<NODES, ELEM, LEN> {
     pub const fn new(sample_rate: f64, oversampling: f64) -> Self {
         let sample_rate = sample_rate * oversampling;
         Self {
-            a: mat!(),
+            a: LUMatrix::INIT,
             x: vecf!(),
             b: vecf!(),
-            lu: LUMatrix::INIT,
-            a_linear: mat!(),
-            lu_linear: LUMatrix::INIT,
+            a_linear: LUMatrix::INIT,
             sample_rate,
             is_dirty: true,
 
@@ -220,6 +217,25 @@ MnaState<NODES, ELEM, LEN> {
     ) {
         let idx = NODES + v_idx;
 
+        self.a_linear[idx * ELEM + n_p] += 1.0;
+        self.a_linear[idx * ELEM + n_n] -= 1.0;
+        self.a_linear[idx * ELEM + n_o] -= a_ol.recip(); 
+        self.a_linear[idx * ELEM + idx] -= r_out / a_ol;
+        self.a_linear[n_o * ELEM + idx] += 1.0;
+    }
+
+    #[inline(always)]
+    pub fn stamp_opamp_non_ideal_with_gnd(
+        &mut self, 
+        n_p: usize, 
+        n_n: usize, 
+        n_o: usize, 
+        v_idx: usize, 
+        a_ol: f64,
+        r_out: f64
+    ) {
+        let idx = NODES + v_idx;
+
         if n_p != GND { self.a_linear[idx * ELEM + n_p] += 1.0; }
         if n_n != GND { self.a_linear[idx * ELEM + n_n] -= 1.0; }
         if n_o != GND {
@@ -253,27 +269,8 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_conductance_with_lu(&mut self, n1: usize, n2: usize, g: f64) {
-        self.a[n1 * ELEM + n1] += g;
-        self.a[n1 * ELEM + n2] -= g;
-        self.a[n2 * ELEM + n1] -= g;
-        self.a[n2 * ELEM + n2] += g;
-
-        self.lu.lu[n1 * ELEM + n1] += g;
-        self.lu.lu[n1 * ELEM + n2] -= g;
-        self.lu.lu[n2 * ELEM + n1] -= g;
-        self.lu.lu[n2 * ELEM + n2] += g;
-    }
-
-    #[inline(always)]
     pub fn stamp_conductance_gnd(&mut self, node: usize, g: f64) {
         self.a[node * ELEM + node] += g;
-    }
-
-    #[inline(always)]
-    pub fn stamp_conductance_with_lu_gnd(&mut self, node: usize, g: f64) {
-        self.a[node * ELEM + node] += g;
-        self.lu.lu[node * ELEM + node] += g
     }
 
     #[inline(always)]
@@ -288,25 +285,6 @@ MnaState<NODES, ELEM, LEN> {
         self.a[np * ELEM + nk] -= g_m;
         self.a[nk * ELEM + ng] -= g_m;
         self.a[nk * ELEM + nk] += g_m;
-    }
-
-    #[inline(always)]
-    pub fn stamp_transconductance_with_lu(
-        &mut self,
-        np: usize,
-        ng: usize,
-        nk: usize,
-        g_m: f64,
-    ) {
-        self.a[np * ELEM + ng] += g_m;
-        self.a[np * ELEM + nk] -= g_m;
-        self.a[nk * ELEM + ng] -= g_m;
-        self.a[nk * ELEM + nk] += g_m;
-
-        self.lu.lu[np * ELEM + ng] += g_m;
-        self.lu.lu[np * ELEM + nk] -= g_m;
-        self.lu.lu[nk * ELEM + ng] -= g_m;
-        self.lu.lu[nk * ELEM + nk] += g_m;
     }
 
     // ================================================================
