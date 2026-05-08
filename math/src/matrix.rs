@@ -104,6 +104,30 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
+    pub fn partition_from<
+        const LEN2: usize,
+        const ROW2: usize,
+        const COL2: usize
+    >(
+        &mut self,
+        src: &Matrix<LEN2, ROW2, COL2>,
+        row_start: usize,
+        column_start: usize,
+    ) {
+        for i in 0..ROW {
+            let src_offset = (row_start + i) * COL2 + column_start;
+            let src_row = &src[src_offset..src_offset + COL];
+
+            let dst_offset = i * COL;
+            let dst_row = &mut self[dst_offset..dst_offset + COL];
+
+            unsafe {
+                core::ptr::copy_nonoverlapping(src_row.as_ptr(), dst_row.as_mut_ptr(), COL);
+            }
+        }
+    }
+
+    #[inline(always)]
     pub fn matmul<
         const LEN3: usize,
         const LEN2: usize,
@@ -111,16 +135,12 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<LEN3, ROW, COL2> {
         let mut result: Matrix<LEN3, ROW, COL2> = crate::mat!();
         for i in 0..ROW {
-            // let row = &self[i * COL..i * COL + COL];
-            for j in 0..COL2 {
-                let mut sum = 0.0;
-                for k in 0..COL {
-                    // let a_val = row[k];
-                    let a_val = self[i * COL + k];
+            for k in 0..COL {
+                let a_val = self[i * COL + k];
+                for j in 0..COL2 {
                     let b_val = rhs[k * COL2 + j];
-                    sum += a_val * b_val;
+                    result[i * COL2 + j] += a_val * b_val;
                 }
-                result[i * COL2 + j] = sum;
             }
         }
         result
@@ -131,19 +151,65 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
         const LEN3: usize,
         const LEN2: usize,
         const COL2: usize,
-    >(&self, rhs: &Matrix<LEN2, COL, COL2>, result: &mut Matrix<LEN3, ROW, COL2>) {
+    >(
+        &self,
+        rhs: &Matrix<LEN2, COL, COL2>,
+        result: &mut Matrix<LEN3, ROW, COL2>,
+    ) {
+        *result = crate::mat!();
         for i in 0..ROW {
-            for j in 0..COL2 {
-                let mut sum = 0.0;
-                for k in 0..COL {
-                    let a_val = self[i * COL + k];
+            for k in 0..COL {
+                let a_val = self[i * COL + k];
+                for j in 0..COL2 {
                     let b_val = rhs[k * COL2 + j];
-                    sum += a_val * b_val;
+                    result[i * COL2 + j] += a_val * b_val;
                 }
-                result[i * COL2 + j] = sum;
             }
         }
     }
+
+    // #[inline(always)]
+    // #[cfg(target_feature = "neon")]
+    // pub fn matmul<
+    //     const LEN3: usize,
+    //     const LEN2: usize,
+    //     const COL2: usize,
+    // >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<LEN3, ROW, COL2> {
+    //     let mut result: Matrix<LEN3, ROW, COL2> = crate::mat!();
+    //     for i in 0..ROW {
+    //         let i_offset = i * COL2;
+    //         let res_ptr = result[i_offset..i_offset + COL2].as_mut_ptr();
+    //         for k in 0..COL {
+    //             let a_val = self[i * COL + k];
+    //             let a_v = unsafe { vdupq_n_f64(a_val) };
+
+    //             let k_offset = k * COL2;
+    //             let rhs_ptr = rhs[k_offset..k_offset + COL2].as_ptr();
+
+    //             let mut j = 0;
+    //             while j + 4 <= COL2 {
+    //                 unsafe {
+    //                     let b_v = vld1q_f64_x2(rhs_ptr.add(j));
+    //                     let res_v = vld1q_f64_x2(res_ptr.add(j));
+    //                     let mul = float64x2x2_t(
+    //                         vfmaq_f64(res_v.0, b_v.0, a_v),
+    //                         vfmaq_f64(res_v.1, b_v.1, a_v),
+    //                     );
+    //                     vst1q_f64_x2(res_ptr.add(j), mul);
+    //                 }
+    //                 j += 4
+    //             }
+
+    //             while j < COL2 {
+    //                 unsafe {
+    //                     *res_ptr.add(j) += a_val * *rhs_ptr.add(j)
+    //                 }
+    //                 j += 1;
+    //             }
+    //         }
+    //     }
+    //     result
+    // }
 }
 
 // =============================================================================
@@ -396,5 +462,18 @@ mod matrix_test {
         assert_eq!(mul, exp);
         println!("{m:?}");
         println!("{mul:?}");
+    }
+
+    #[test]
+    fn partition() {
+        let src = mat!(4 =>
+            1, 1, 1, 1,
+            2, 2, 2, 2,
+            3, 3, 3, 3,
+            4, 4, 4, 4,
+        );
+        let mut dst: Matrix<9, 3> = mat!();
+        dst.partition_from(&src, 1, 1);
+        println!("{dst:?}");
     }
 }

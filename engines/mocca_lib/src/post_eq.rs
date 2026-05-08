@@ -264,20 +264,20 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N066);
 
-        mna.update_capacitor_z_state(mna.x[N042], mna.x[N044], self.c41, &mut self.cap_z_state[0]);
-        mna.update_capacitor_z_state(mna.x[N049], mna.x[N050], self.c46, &mut self.cap_z_state[1]);
+        mna.update_capacitor_z_state(N042, N044, self.c41, &mut self.cap_z_state[0]);
+        mna.update_capacitor_z_state(N049, N050, self.c46, &mut self.cap_z_state[1]);
 
-        mna.update_capacitor_z_state(mna.x[N053], mna.x[N066], self.c60, &mut self.cap_z_state[2]);
-        mna.update_capacitor_z_state(mna.x[N056], mna.x[N066], self.c61, &mut self.cap_z_state[3]);
-        mna.update_capacitor_z_state(mna.x[N059], mna.x[N066], self.c62, &mut self.cap_z_state[4]);
-        mna.update_capacitor_z_state(mna.x[N062], mna.x[N066], self.c63, &mut self.cap_z_state[5]);
-        mna.update_capacitor_z_state(mna.x[N065], mna.x[N066], self.c64, &mut self.cap_z_state[6]);
+        mna.update_capacitor_z_state(N053, N066, self.c60, &mut self.cap_z_state[2]);
+        mna.update_capacitor_z_state(N056, N066, self.c61, &mut self.cap_z_state[3]);
+        mna.update_capacitor_z_state(N059, N066, self.c62, &mut self.cap_z_state[4]);
+        mna.update_capacitor_z_state(N062, N066, self.c63, &mut self.cap_z_state[5]);
+        mna.update_capacitor_z_state(N065, N066, self.c64, &mut self.cap_z_state[6]);
 
-        mna.update_rl_z_state(mna.x[N051], mna.x[N053], self.r60, self.l60, &mut self.ind_z_state[0]);
-        mna.update_rl_z_state(mna.x[N054], mna.x[N056], self.r61, self.l61, &mut self.ind_z_state[1]);
-        mna.update_rl_z_state(mna.x[N057], mna.x[N059], self.r62, self.l62, &mut self.ind_z_state[2]);
-        mna.update_rl_z_state(mna.x[N060], mna.x[N062], self.r63, self.l63, &mut self.ind_z_state[3]);
-        mna.update_rl_z_state(mna.x[N063], mna.x[N065], self.r64, self.l64, &mut self.ind_z_state[4]);
+        mna.update_rl_z_state(N051, N053, self.r60, self.l60, &mut self.ind_z_state[0]);
+        mna.update_rl_z_state(N054, N056, self.r61, self.l61, &mut self.ind_z_state[1]);
+        mna.update_rl_z_state(N057, N059, self.r62, self.l62, &mut self.ind_z_state[2]);
+        mna.update_rl_z_state(N060, N062, self.r63, self.l63, &mut self.ind_z_state[3]);
+        mna.update_rl_z_state(N063, N065, self.r64, self.l64, &mut self.ind_z_state[4]);
 
         mna.x[N050]
     }

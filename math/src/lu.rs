@@ -303,27 +303,23 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let pivot = self.matrix[i_offset + i].recip();
 
             for j in i + 1..N {
-                let (left, right) = self.matrix.split_at_mut(j * N);
-                let lower = &mut right[..N];
-                let upper = &left[i_offset..i_offset + N];
+                let (upper, lower) = self.matrix.split_at_mut(j * N);
         
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-                let rlo = &mut lower[i + 1..N];
-                let rup = &upper[i + 1..N];
 
-                let len = rlo.len();
+                let len = N - (i + 1);
                 let mut k = 0;
 
+                let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
+                let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
                 while k + 4 <= len {
                     unsafe {
-                        let rlo_p = rlo.as_mut_ptr().add(k);
-                        let rup_p = rup.as_ptr().add(k);
-                        let rlo_v = vld1q_f64_x2(rlo_p);
-                        let rup_v = vld1q_f64_x2(rup_p);
-                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                        let rlo_v = vld1q_f64_x2(l_ptr.add(k));
+                        let rup_v = vld1q_f64_x2(u_ptr.add(k));
+                        vst1q_f64_x2(l_ptr.add(k), float64x2x2_t(
                             vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
                             vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
                         ));
@@ -333,7 +329,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
 
                 while k < len {
-                    rlo[k] -= factor * rup[k];
+                    unsafe {
+                        *l_ptr.add(k) -= factor * *u_ptr.add(k);
+                    }
                     k += 1;
                 }
             }
@@ -385,27 +383,23 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let pivot = self.matrix[i_offset + i].recip();
 
             for j in i + 1..N {
-                let (left, right) = self.matrix.split_at_mut(j * N);
-                let lower = &mut right[..N];
-                let upper = &left[i_offset..i_offset + N];
+                let (upper, lower) = self.matrix.split_at_mut(j * N);
         
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-                let rlo = &mut lower[i + 1..N];
-                let rup = &upper[i + 1..N];
 
-                let len = rlo.len();
+                let len = N - (i + 1);
                 let mut k = 0;
 
+                let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
+                let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
                 while k + 4 <= len {
                     unsafe {
-                        let rlo_p = rlo.as_mut_ptr().add(k);
-                        let rup_p = rup.as_ptr().add(k);
-                        let rlo_v = vld1q_f64_x2(rlo_p);
-                        let rup_v = vld1q_f64_x2(rup_p);
-                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                        let rlo_v = vld1q_f64_x2(l_ptr.add(k));
+                        let rup_v = vld1q_f64_x2(u_ptr.add(k));
+                        vst1q_f64_x2(l_ptr.add(k), float64x2x2_t(
                             vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
                             vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
                         ));
@@ -415,7 +409,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
 
                 while k < len {
-                    rlo[k] -= factor * rup[k];
+                    unsafe {
+                        *l_ptr.add(k) -= factor * *u_ptr.add(k);
+                    }
                     k += 1;
                 }
             }
@@ -454,27 +450,23 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let pivot = self.matrix[i_offset + i].recip();
 
             for j in i + 1..N {
-                let (left, right) = self.matrix.split_at_mut(j * N);
-                let lower = &mut right[..N];
-                let upper = &left[i_offset..i_offset + N];
+                let (upper, lower) = self.matrix.split_at_mut(j * N);
         
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-                let rlo = &mut lower[i + 1..N];
-                let rup = &upper[i + 1..N];
 
-                let len = rlo.len();
+                let len = N - (i + 1);
                 let mut k = 0;
 
+                let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
+                let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
                 while k + 4 <= len {
                     unsafe {
-                        let rlo_p = rlo.as_mut_ptr().add(k);
-                        let rup_p = rup.as_ptr().add(k);
-                        let rlo_v = vld1q_f64_x2(rlo_p);
-                        let rup_v = vld1q_f64_x2(rup_p);
-                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                        let rlo_v = vld1q_f64_x2(l_ptr.add(k));
+                        let rup_v = vld1q_f64_x2(u_ptr.add(k));
+                        vst1q_f64_x2(l_ptr.add(k), float64x2x2_t(
                             vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
                             vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
                         ));
@@ -484,7 +476,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
 
                 while k < len {
-                    rlo[k] -= factor * rup[k];
+                    unsafe {
+                        *l_ptr.add(k) -= factor * *u_ptr.add(k);
+                    }
                     k += 1;
                 }
             }
@@ -525,27 +519,23 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let pivot = self.matrix[i_offset + i].recip();
 
             for j in i + 1..N {
-                let (left, right) = self.matrix.split_at_mut(j * N);
-                let lower = &mut right[..N];
-                let upper = &left[i_offset..i_offset + N];
+                let (upper, lower) = self.matrix.split_at_mut(j * N);
         
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-                let rlo = &mut lower[i + 1..N];
-                let rup = &upper[i + 1..N];
 
-                let len = rlo.len();
+                let len = N - (i + 1);
                 let mut k = 0;
 
+                let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
+                let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
                 while k + 4 <= len {
                     unsafe {
-                        let rlo_p = rlo.as_mut_ptr().add(k);
-                        let rup_p = rup.as_ptr().add(k);
-                        let rlo_v = vld1q_f64_x2(rlo_p);
-                        let rup_v = vld1q_f64_x2(rup_p);
-                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                        let rlo_v = vld1q_f64_x2(l_ptr.add(k));
+                        let rup_v = vld1q_f64_x2(u_ptr.add(k));
+                        vst1q_f64_x2(l_ptr.add(k), float64x2x2_t(
                             vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
                             vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
                         ));
@@ -555,7 +545,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
 
                 while k < len {
-                    rlo[k] -= factor * rup[k];
+                    unsafe {
+                        *l_ptr.add(k) -= factor * *u_ptr.add(k);
+                    }
                     k += 1;
                 }
             }
@@ -593,27 +585,23 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let pivot = self.matrix[i_offset + i].recip();
 
             for j in i + 1..N {
-                let (left, right) = self.matrix.split_at_mut(j * N);
-                let lower = &mut right[..N];
-                let upper = &left[i_offset..i_offset + N];
+                let (upper, lower) = self.matrix.split_at_mut(j * N);
         
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-                let rlo = &mut lower[i + 1..N];
-                let rup = &upper[i + 1..N];
 
-                let len = rlo.len();
+                let len = N - (i + 1);
                 let mut k = 0;
 
+                let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
+                let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
                 while k + 4 <= len {
                     unsafe {
-                        let rlo_p = rlo.as_mut_ptr().add(k);
-                        let rup_p = rup.as_ptr().add(k);
-                        let rlo_v = vld1q_f64_x2(rlo_p);
-                        let rup_v = vld1q_f64_x2(rup_p);
-                        vst1q_f64_x2(rlo_p, float64x2x2_t(
+                        let rlo_v = vld1q_f64_x2(l_ptr.add(k));
+                        let rup_v = vld1q_f64_x2(u_ptr.add(k));
+                        vst1q_f64_x2(l_ptr.add(k), float64x2x2_t(
                             vfmaq_f64(rlo_v.0, factor_v, rup_v.0),
                             vfmaq_f64(rlo_v.1, factor_v, rup_v.1)
                         ));
@@ -623,7 +611,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
 
                 while k < len {
-                    rlo[k] -= factor * rup[k];
+                    unsafe {
+                        *l_ptr.add(k) -= factor * *u_ptr.add(k);
+                    }
                     k += 1;
                 }
             }
@@ -980,6 +970,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             }
 
             let pivot = self.matrix[i_offset + i].recip();
+
             for j in i + 1..N {
                 let factor = self.matrix[j * N + i] * pivot;
                 self.matrix[j * N + i] = factor;
@@ -1019,6 +1010,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             }
 
             let pivot = self.matrix[i_offset + i].recip();
+
             for j in i + 1..N {
                 let factor = self.matrix[j * N + i] * pivot;
                 self.matrix[j * N + i] = factor;
@@ -1105,7 +1097,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             x[i] = acc * self.matrix[offset + i].recip();
         }
     }
+}
 
+impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     pub fn solve_mat(&self, b: &Matrix<LEN, N>) -> Matrix<LEN, N> {
         let mut x = Matrix::ZERO;
@@ -1144,7 +1138,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    pub fn solve_mat_for(&self, b: &Matrix<LEN, N>, x: &mut Matrix<LEN, N>) -> Matrix<LEN, N> {
+    pub fn solve_mat_for(&self, b: &Matrix<LEN, N>, x: &mut Matrix<LEN, N>) {
         for i in 0..N {
             let row_i  = i * N;
             let perm_i = self.perm[i] * N;

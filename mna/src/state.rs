@@ -369,33 +369,40 @@ MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
     pub fn update_capacitor_z_state(
         &mut self,
-        v_n1: f64,
-        v_n2: f64,
+        n1: usize,
+        n2: usize,
         c: f64,
         z_state: &mut f64,
     ) {
         let gc = 2.0 * self.sample_rate * c;
-        let vc = v_n1 - v_n2;
+        let vc = self.x[n1] - self.x[n2];
         *z_state = 2.0 * gc * vc - *z_state;
     }
 
     #[inline(always)]
     pub fn update_capacitor_z_state_gnd(
         &mut self,
-        v: f64,
+        node: usize,
         c: f64,
         z_state: &mut f64,
     ) {
         let gc = 2.0 * self.sample_rate * c;
-        *z_state = 2.0 * gc * v - *z_state;
+        *z_state = 2.0 * gc * self.x[node] - *z_state;
     }
 
     #[inline(always)]
-    pub fn update_rc_z_state(&mut self, v_n1: f64, v_n2: f64, r: f64, c: f64, z: &mut f64) {
+    pub fn update_rc_z_state(
+        &mut self,
+        n1: usize,
+        n2: usize,
+        r: f64,
+        c: f64,
+        z: &mut f64
+    ) {
         let gc = 2.0 * self.sample_rate * c;
         let denom = 1.0 + r * gc;
         let g_rc = gc / denom;
-        let v_total = v_n1 - v_n2;
+        let v_total = self.x[n1] - self.x[n2];
         let i_n = g_rc * v_total + (*z / denom);
         let v_c = (i_n - *z) / gc;
     
@@ -405,21 +412,21 @@ MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
     pub fn update_inductor_z_state(
         &mut self,
-        v_n1: f64,
-        v_n2: f64,
+        n1: usize,
+        n2: usize,
         l: f64,
         z_state: &mut f64
     ) {
         let gl = 1.0 / (2.0 * self.sample_rate * l);
-        let vl = v_n1 - v_n2;
+        let vl = self.x[n1] - self.x[n2];
         *z_state += 2.0 * gl * vl;
     }
 
     #[inline(always)]
     pub fn update_rl_z_state(
         &self,
-        v_n1: f64,
-        v_n2: f64,
+        n1: usize,
+        n2: usize,
         r: f64,
         l: f64,
         z: &mut f64
@@ -428,7 +435,7 @@ MnaState<NODES, ELEM, LEN> {
         let lrt = 2.0 * l + r * t;
         let g_rl = t / lrt;
         let beta  = (2.0 * l - r * t) / lrt;
-        let v_n = v_n1 - v_n2;
+        let v_n = self.x[n1] - self.x[n2];
         let i_n = g_rl * v_n + *z;
         *z = beta * i_n + g_rl * v_n;
     }
