@@ -93,11 +93,19 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 
     #[inline(always)]
     pub fn transpose(&self) -> Matrix<LEN, COL, ROW> {
-        debug_assert_eq!(LEN, COL * ROW);
         let mut out = Matrix::<LEN, COL, ROW>::ZERO;
-        for r in 0..ROW {
-            for c in 0..COL {
-                out[c * ROW + r] = self[r * COL + c];
+
+        for r_tile in (0..ROW).step_by(8) {
+            for c_tile in (0..COL).step_by(8) {
+                let r_end = (r_tile + 8).min(ROW);
+                let c_end = (c_tile + 8).min(COL);
+
+                for r in r_tile..r_end {
+                    let r_offset = r * COL;
+                    for c in c_tile..c_end {
+                        out[c * ROW + r] = self[r_offset + c];
+                    }
+                }
             }
         }
         out
