@@ -379,43 +379,8 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
         b: &Matrix<LEN2, ROW2, COL>, 
         x: &mut Matrix<LEN2, ROW2, COL>
     ) {
-        for i in 0..COL {
-            for c in 0..ROW2 {
-                x[c * COL + i] = b[c * COL + self.perm[i]];
-            }
-
-            for j in 0..i {
-                let u_ji = self.matrix[j * COL + i];
-                for c in 0..ROW2 {
-                    x[c * COL + i] -= u_ji * x[c * COL + j];
-                }
-            }
-
-            let u_ii_inv = self.matrix[i * COL + i].recip();
-            for c in 0..ROW2 {
-                x[c * COL + i] *= u_ii_inv;
-            }
-        }
-
-        for i in (0..COL).rev() {
-            for j in i + 1..COL {
-                let l_ji = self.matrix[j * COL + i];
-
-                for c in 0..ROW2 {
-                    x[c * COL + i] -= l_ji * x[c * COL + j];
-                }
-            }
-        }
-    }
-
-    #[inline(always)]
-    pub fn solve_mat_generic_by_column2<const LEN2: usize, const ROW2: usize>(
-        &self, 
-        b: &Matrix<LEN2, ROW2, COL>, 
-        x: &mut Matrix<LEN2, ROW2, COL>
-    ) {
-        for c in 0..ROW2 {
-            let row_offset = c * COL;
+        for row in 0..ROW2 {
+            let row_offset = row * COL;
 
             for i in 0..COL {
                 x[row_offset + i] = b[row_offset + self.perm[i]];
