@@ -131,27 +131,6 @@ pub struct NodalDKState<
     pub stats: Stats,
 }
 
-pub struct LinearMatrix<const NODES: usize, const LEN: usize> {
-    pub matrix: LUMatrix<LEN, NODES>,
-}
-
-impl<const NODES: usize, const LEN: usize> LinearMatrix<NODES, LEN> {
-    #[inline(always)]
-    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: f64) {
-        let gr = r.recip();
-        self.matrix[n1 * NODES + n1] += gr;
-        self.matrix[n1 * NODES + n2] -= gr;
-        self.matrix[n2 * NODES + n1] -= gr;
-        self.matrix[n2 * NODES + n2] += gr;
-    }
-
-    #[inline(always)]
-    pub fn stamp_resistor_grounded(&mut self, node: usize, r: f64) {
-        let gr = r.recip();
-        self.matrix[node * NODES + node] += gr;
-    }
-}
-
 impl<const NODES: usize,
     const ELEM: usize,
     const LEN: usize,

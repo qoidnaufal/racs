@@ -1736,6 +1736,7 @@ dependencies = [
 name = "nodal_dk"
 version = "0.1.0"
 dependencies = [
+ "components",
  "math",
 ]
 

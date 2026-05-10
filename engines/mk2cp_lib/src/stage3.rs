@@ -28,7 +28,6 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-math::create_vec!(CapZState => [f64; 11]);
 mna::tonestack!(Stage3, V2aV2b, NODES, VS);
 
 pub struct V2aV2b {
@@ -47,9 +46,6 @@ pub struct V2aV2b {
     pub lead_master: Potentiometer1,
     pub master: Potentiometer1,
 
-    // pub r_lead_master: f64,
-    // pub r_master: f64,
-
     pub c26: Capacitor,
     pub c31: Capacitor,
     pub c32: Capacitor,
@@ -59,7 +55,6 @@ pub struct V2aV2b {
     pub lead: bool,
     pub deep: bool,
 
-    // pub cap_z_state: CapZState,
     pub v2a: Triode,
     pub v2b: Triode,
 }
@@ -70,12 +65,10 @@ const R_LEAD_MASTER: f64 = 250e3;
 impl V2aV2b {
     pub fn set_master(&mut self, val: f64) {
         self.master.update(R_MASTER, val);
-        // self.r_master = (R_MASTER * val).max(1e-3)
     }
 
     pub fn set_lead_master(&mut self, val: f64) {
         self.lead_master.update(R_LEAD_MASTER, val);
-        // self.r_lead_master = (R_LEAD_MASTER * val).max(1e-3)
     }
 
     pub fn deep(&mut self, active: bool) {
@@ -144,9 +137,6 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_potentiometer1(N034, N035, &self.lead_master);
         mna.stamp_potentiometer1_gnd(N042, &self.master);
 
-        // mna.stamp_resistor(N034, N035, self.r_lead_master);
-        // mna.stamp_resistor_gnd(N042, self.r_master);
-
         mna.stamp_capacitor(N031, N033, &self.c26);
         mna.stamp_capacitor(N039, N040, &self.c31);
         mna.stamp_capacitor_gnd(N039, &self.c32);
@@ -167,19 +157,19 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC3);
 
-        mna.stamp_capacitor_z_state(N031, N033, &self.c26); // self.c26;
-        mna.stamp_capacitor_z_state(N039, N040, &self.c31); // self.c31;
-        mna.stamp_capacitor_z_state_gnd(N039, &self.c32);  // self.c32;
-        mna.stamp_capacitor_z_state(N038, N041, &self.c34); // self.c34;
+        mna.stamp_capacitor_z_state(N031, N033, &self.c26);
+        mna.stamp_capacitor_z_state(N039, N040, &self.c31);
+        mna.stamp_capacitor_z_state_gnd(N039, &self.c32);
+        mna.stamp_capacitor_z_state(N038, N041, &self.c34);
         mna.stamp_capacitor_z_state(N043, N038, &self.c33);
 
-        mna.stamp_capacitor_z_state(N031, N030, &self.v2a.cag); // CAG;
-        mna.stamp_capacitor_z_state(N031, N032, &self.v2a.cak); // CAK;
-        mna.stamp_capacitor_z_state(N030, N032, &self.v2a.cgk); // CGK;
+        mna.stamp_capacitor_z_state(N031, N030, &self.v2a.cag);
+        mna.stamp_capacitor_z_state(N031, N032, &self.v2a.cak);
+        mna.stamp_capacitor_z_state(N030, N032, &self.v2a.cgk);
 
-        mna.stamp_capacitor_z_state(N038, N037, &self.v2b.cag); // CAG;
-        mna.stamp_capacitor_z_state(N038, N039, &self.v2b.cak); // CAK;
-        mna.stamp_capacitor_z_state(N037, N039, &self.v2b.cgk); // CGK;
+        mna.stamp_capacitor_z_state(N038, N037, &self.v2b.cag);
+        mna.stamp_capacitor_z_state(N038, N039, &self.v2b.cak);
+        mna.stamp_capacitor_z_state(N037, N039, &self.v2b.cgk);
     }
 
     #[inline(always)]

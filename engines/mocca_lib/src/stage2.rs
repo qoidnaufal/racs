@@ -32,7 +32,6 @@ const NODES: usize = 17 + SWITCHES;
 const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
-const CACHE: usize = ELEM + ELEM + ELEM;
 
 math::create_vec!(CapZState => [f64; 18]);
 mna::tonestack!(Stage2, V2AV2B, NODES, VS);
@@ -67,8 +66,6 @@ pub struct V2AV2B {
     pub r23: Resistor,
 
     pub lead_drive: Potentiometer2,
-    // pub rtop_lead_drive: f64,
-    // pub rbot_lead_drive: f64,
 
     pub c14: Capacitor,
     pub c15: Capacitor,
@@ -80,11 +77,9 @@ pub struct V2AV2B {
     pub c22: Capacitor,
     pub c23: Capacitor,
 
-    // pub cap_z_state: CapZState,
-
     pub channel: Channel,
     pub bright_lead: bool,
-    cached_x: VecF<CACHE>,
+    cached_x: [VecF<ELEM>; 3],
     cache_index: Option<usize>,
 
     pub v2a: Triode,
@@ -95,8 +90,6 @@ impl V2AV2B {
     #[inline]
     pub fn set_lead_drive(&mut self, val: f64) -> bool {
         self.lead_drive.update(R_LEAD_DRIVE, val);
-        // self.rtop_lead_drive = (R_LEAD_DRIVE * (1.0 - val)).max(1e-3);
-        // self.rbot_lead_drive = (R_LEAD_DRIVE * val).max(1e-3);
         self.channel.is_lead_channel()
     }
 
@@ -117,18 +110,20 @@ impl V2AV2B {
     #[inline(always)]
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
-            unsafe {
-                core::ptr::copy_nonoverlapping(
-                    mna.x.data.as_ptr(),
-                    self.cached_x.data.as_mut_ptr().add(idx * ELEM),
-                    ELEM
-                );
-                core::ptr::copy_nonoverlapping(
-                    self.cached_x.data.as_ptr().add(self.channel as usize * ELEM),
-                    mna.x.data.as_mut_ptr(),
-                    ELEM
-                );
-            }
+            self.cached_x[idx] = mna.x;
+            mna.x = self.cached_x[self.channel as usize];
+            // unsafe {
+            //     core::ptr::copy_nonoverlapping(
+            //         mna.x.data.as_ptr(),
+            //         self.cached_x.data.as_mut_ptr().add(idx * ELEM),
+            //         ELEM
+            //     );
+            //     core::ptr::copy_nonoverlapping(
+            //         self.cached_x.data.as_ptr().add(self.channel as usize * ELEM),
+            //         mna.x.data.as_mut_ptr(),
+            //         ELEM
+            //     );
+            // }
         }
     }
 }
@@ -165,9 +160,6 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
 
         lead_drive: Potentiometer2::new(R_LEAD_DRIVE, 0.7),
 
-        // rtop_lead_drive: R_LEAD_DRIVE * (1.0 - 0.7),
-        // rbot_lead_drive: R_LEAD_DRIVE * 0.7,
-
         c14: Capacitor::new(120e-12),
         c15: Capacitor::new(2.2e-6),
         c17: Capacitor::new(0.022e-6),
@@ -178,11 +170,9 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         c22: Capacitor::new(250e-12),
         c23: Capacitor::new(500e-12),
 
-        // cap_z_state: vecf!(),
-
         channel: Channel::Lead,
         bright_lead: true,
-        cached_x: vecf!(),
+        cached_x: [vecf!(); 3],
         cache_index: None,
 
         v2a: Triode::new(TriodeModel::Rsd1),
@@ -229,9 +219,6 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_resistor_gnd(N021, &self.r23);
 
         mna.stamp_potentiometer2_gnd(N017, N025, &self.lead_drive);
-
-        // mna.stamp_resistor(N017, N025, self.rtop_lead_drive);
-        // mna.stamp_resistor_gnd(N025, self.rbot_lead_drive);
 
         mna.stamp_capacitor(N026, N025, &self.c14);
         mna.stamp_capacitor_gnd(N026, &self.c15);

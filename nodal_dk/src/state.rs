@@ -1,6 +1,7 @@
-// use math::lu::LUMatrix;
+use math::lu::LUMatrix;
 use math::matrix::Matrix;
 use math::vector::VecF;
+use components::linear::*;
 
 /// S => Number of State elements (Capacitors, Inductors)
 /// N => Number of Nonlinear elements (Tube pins, Diodes)
@@ -51,4 +52,27 @@ pub struct NodalDkState<
     pub v_nl: VecF<N>, // Current nonlinear voltages
     
     pub sample_rate: f64,
+}
+
+pub struct Linear<const NODES: usize, const LEN: usize> {
+    pub matrix: LUMatrix<LEN, NODES>,
+}
+
+impl<const NODES: usize, const LEN: usize> Linear<NODES, LEN> {
+    #[inline(always)]
+    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: &Resistor) {
+        self.matrix[n1 * NODES + n1] += r.g;
+        self.matrix[n1 * NODES + n2] -= r.g;
+        self.matrix[n2 * NODES + n1] -= r.g;
+        self.matrix[n2 * NODES + n2] += r.g;
+    }
+
+    #[inline(always)]
+    pub fn stamp_resistor_grounded(&mut self, node: usize, r: &Resistor) {
+        self.matrix[node * NODES + node] += r.g;
+    }
+}
+
+pub struct NonLinear<const NODES: usize, const LEN: usize> {
+    pub matrix: LUMatrix<LEN, NODES>
 }

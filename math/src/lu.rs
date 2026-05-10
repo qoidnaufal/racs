@@ -212,7 +212,116 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 
     #[inline(always)]
-    pub fn solve_generic(&self, b: &VecF<ROW>) -> (VecF<COL>, f64) {
+    #[cfg(target_feature = "neon")]
+    pub fn solve_generic(&self, b: &VecF<ROW>) -> VecF<COL> {
+        let k = ROW.min(COL);
+
+        let mut z: VecF<COL> = crate::vecf!();
+
+        for i in 0..k {
+            let i_offset = i * COL;
+            let mut acc = b[self.perm[i]];
+
+            let mut j = 0;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= i {
+                unsafe {
+                    let lu_v = vld1q_f64(self.matrix.data.as_ptr().add(i_offset + j));
+                    let x_v = vld1q_f64(z.data.as_ptr().add(j));
+                    acc_v = vfmsq_f64(acc_v, lu_v, x_v);
+                }
+                j += 2;
+            }
+            unsafe { acc += vaddvq_f64(acc_v) }
+            if j < i {
+                acc -= self.matrix[i_offset + j] * z[j];
+            }
+            z[i] = acc;
+        }
+
+        let mut x = VecF::ZERO;
+
+        for i in (0..k).rev() {
+            let i_offset = i * COL;
+            let mut acc = z[i];
+
+            let mut j = i + 1;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= COL {
+                unsafe {
+                    let lu_v = vld1q_f64(self.matrix.data.as_ptr().add(i_offset + j));
+                    let x_v = vld1q_f64(x.data.as_ptr().add(j));
+                    acc_v = vfmsq_f64(acc_v, lu_v, x_v);
+                }
+                j += 2;
+            }
+            unsafe { acc += vaddvq_f64(acc_v) }
+            if j < COL {
+                acc -= self.matrix[i_offset + j] * x[j]
+            }
+            x[i] = acc * self.matrix[i_offset + i].recip();
+        }
+
+        x
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    pub fn solve_generic_for(&self, b: &VecF<ROW>, x: &mut VecF<COL>) {
+        let k = ROW.min(COL);
+
+        let mut z: VecF<COL> = crate::vecf!();
+
+        for i in 0..k {
+            let i_offset = i * COL;
+            let mut acc = b[self.perm[i]];
+
+            let mut j = 0;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= i {
+                unsafe {
+                    let lu_v = vld1q_f64(self.matrix.data.as_ptr().add(i_offset + j));
+                    let x_v = vld1q_f64(z.data.as_ptr().add(j));
+                    acc_v = vfmsq_f64(acc_v, lu_v, x_v);
+                }
+                j += 2;
+            }
+            unsafe { acc += vaddvq_f64(acc_v) }
+            if j < i {
+                acc -= self.matrix[i_offset + j] * z[j];
+            }
+            z[i] = acc;
+        }
+
+        for i in (0..k).rev() {
+            let i_offset = i * COL;
+            let mut acc = z[i];
+
+            let mut j = i + 1;
+            let mut acc_v = unsafe { vdupq_n_f64(0.0) };
+
+            while j + 2 <= COL {
+                unsafe {
+                    let lu_v = vld1q_f64(self.matrix.data.as_ptr().add(i_offset + j));
+                    let x_v = vld1q_f64(x.data.as_ptr().add(j));
+                    acc_v = vfmsq_f64(acc_v, lu_v, x_v);
+                }
+                j += 2;
+            }
+            unsafe { acc += vaddvq_f64(acc_v) }
+            if j < COL {
+                acc -= self.matrix[i_offset + j] * x[j]
+            }
+            x[i] = acc * self.matrix[i_offset + i].recip();
+        }
+    }
+
+    #[inline(always)]
+    #[cfg(not(target_feature = "neon"))]
+    pub fn solve_generic(&self, b: &VecF<ROW>) -> VecF<COL> {
         let k = ROW.min(COL);
 
         let mut z: VecF<COL> = crate::vecf!();
@@ -226,28 +335,44 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
             z[i] = acc;
         }
 
-        let mut residual_sq: f64 = 0.0;
-        for i in k..ROW {
-            let i_offset = i * COL;
-            let mut acc = b[self.perm[i]];
-            for j in 0..k {
-                acc -= self.matrix[i_offset + j] * z[j];
-            }
-            residual_sq += acc * acc;
-        }
-
-        let mut x = VecF::<COL>::ZERO;
+        let mut x = VecF::ZERO;
 
         for i in (0..k).rev() {
             let i_offset = i * COL;
             let mut acc = z[i];
-            for j in i + 1..k {
+            for j in i + 1..COL {
                 acc -= self.matrix[i_offset + j] * x[j];
             }
             x[i] = acc * self.matrix[i_offset + i].recip();
         }
 
-        (x, residual_sq.sqrt())
+        x
+    }
+
+    #[inline(always)]
+    #[cfg(not(target_feature = "neon"))]
+    pub fn solve_generic_for(&self, b: &VecF<ROW>, x: &mut VecF<COL>) {
+        let k = ROW.min(COL);
+
+        let mut z: VecF<COL> = crate::vecf!();
+
+        for i in 0..k {
+            let i_offset = i * COL;
+            let mut acc = b[self.perm[i]];
+            for j in 0..i {
+                acc -= self.matrix[i_offset + j] * z[j];
+            }
+            z[i] = acc;
+        }
+
+        for i in (0..k).rev() {
+            let i_offset = i * COL;
+            let mut acc = z[i];
+            for j in i + 1..COL {
+                acc -= self.matrix[i_offset + j] * x[j];
+            }
+            x[i] = acc * self.matrix[i_offset + i].recip();
+        }
     }
 
     #[inline(always)]
@@ -605,7 +730,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
             }
 
-            if max_val < 1e-12 { return false; }
+            if max_val < 1e-12 { return false }
 
             // =================================================================
             // Swap rows
@@ -1327,20 +1452,18 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    pub fn solve(&self, residual: &VecF<N>) -> VecF<N> {
+    pub fn solve(&self, b: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
 
-        // --- Forward substitution: L ---
         for i in 0..N {
             let offset = i * N;
-            let mut acc = residual[self.perm[i]];
+            let mut acc = b[self.perm[i]];
             for j in 0..i {
                 acc -= self.matrix[offset + j] * x[j];
             }
             x[i] = acc;
         }
 
-        // --- Back substitution: U ---
         for i in (0..N).rev() {
             let offset = i * N;
             let mut acc = x[i];
@@ -1358,7 +1481,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         // --- Forward substitution: L ---
         for i in 0..N {
             let offset = i * N;
-            let mut acc = residual[self.perm[i]];
+            let mut acc = b[self.perm[i]];
             for j in 0..i {
                 acc -= self.matrix[offset + j] * x[j];
             }

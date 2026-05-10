@@ -34,8 +34,6 @@ const VS: usize = 3;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-// math::create_vec!(CapZState => [f64; 7]);
-// math::create_vec!(IndZState => [f64; 5]);
 mna::tonestack!(PostEq, GraphEq, NODES, VS);
 
 pub struct GraphEq {
@@ -49,48 +47,25 @@ pub struct GraphEq {
     pub c41: Capacitor,
     pub c46: Capacitor,
 
-    // pub rtop_80hz: f64,
-    // pub rbot_80hz: f64,
-    // pub r50: f64,
-    // pub c50: f64,
     pub pot80: Potentiometer2,
     pub rl50: RInductor,
     pub c50: Capacitor,
 
-    // pub rtop_240hz: f64,
-    // pub rbot_240hz: f64,
-    // pub r51: f64,
-    // pub l51: f64,
     pub pot240: Potentiometer2,
     pub rl51: RInductor,
     pub c51: Capacitor,
 
-    // pub rtop_750hz: f64,
-    // pub rbot_750hz: f64,
-    // pub r52: f64,
-    // pub l52: f64,
     pub pot750: Potentiometer2,
     pub rl52: RInductor,
     pub c52: Capacitor,
 
-    // pub rtop_2200hz: f64,
-    // pub rbot_2200hz: f64,
-    // pub r53: f64,
-    // pub l53: f64,
     pub pot2200: Potentiometer2,
     pub rl53: RInductor,
     pub c53: Capacitor,
 
-    // pub rtop_6600hz: f64,
-    // pub rbot_6600hz: f64,
-    // pub r54: f64,
-    // pub l54: f64,
     pub pot6600: Potentiometer2,
     pub rl54: RInductor,
     pub c54: Capacitor,
-
-    // pub cap_z_state: CapZState,
-    // pub ind_z_state: IndZState,
 
     u1a: OpAmp,
     u1b: OpAmp,
@@ -114,57 +89,40 @@ impl GraphEq {
     #[inline]
     pub fn set_80_hz(&mut self, val: f64) {
         self.pot80.update(R_POT, val);
-        // self.rtop_80hz = (R_POT * (1.0 - val)).max(1e-2);
-        // self.rbot_80hz = (R_POT * val).max(1e-2);
     }
 
     /// val between 0-1
     #[inline]
     pub fn set_240_hz(&mut self, val: f64) {
         self.pot240.update(R_POT, val);
-        // self.rtop_240hz = (R_POT * (1.0 - val)).max(1e-2);
-        // self.rbot_240hz = (R_POT * val).max(1e-2);
     }
 
     /// val between 0-1
     #[inline]
     pub fn set_750_hz(&mut self, val: f64) {
         self.pot750.update(R_POT, val);
-        // self.rtop_750hz = (R_POT * (1.0 - val)).max(1e-2);
-        // self.rbot_750hz = (R_POT * val).max(1e-2);
     }
 
     /// val between 0-1
     #[inline]
     pub fn set_2200_hz(&mut self, val: f64) {
         self.pot2200.update(R_POT, val);
-        // self.rtop_2200hz = (R_POT * (1.0 - val)).max(1e-2);
-        // self.rbot_2200hz = (R_POT * val).max(1e-2);
     }
 
     /// val between 0-1
     #[inline]
     pub fn set_6600_hz(&mut self, val: f64) {
         self.pot6600.update(R_POT, val);
-        // self.rtop_6600hz = (R_POT * (1.0 - val)).max(1e-2);
-        // self.rbot_6600hz = (R_POT * val).max(1e-2);
     }
 
     #[inline(always)]
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
-            let stored = &mut self.cached_x[idx];
-            *stored = mna.x;
+            self.cached_x[idx] = mna.x;
             mna.x = self.cached_x[1 - idx];
         }
     }
 }
-
-// pub const DEFAULT_EQ80: f64 = 0.5;
-// pub const DEFAULT_EQ240: f64 = 0.5;
-// pub const DEFAULT_EQ750: f64 = 0.5;
-// pub const DEFAULT_EQ2200: f64 = 0.5;
-// pub const DEFAULT_EQ6600: f64 = 0.5;
 
 pub const DEFAULT_EQ80: f64 = 0.75;
 pub const DEFAULT_EQ240: f64 = 0.7;
@@ -184,48 +142,26 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         c41: Capacitor::new(0.1e-6),
         c46: Capacitor::new(10e-6),
 
-        // rtop_80hz: R_POT * 0.5,
-        // rbot_80hz: R_POT * 0.5,
-        // r50: 470.0,
-        // l50: 1.0,
         pot80: Potentiometer2::new(R_POT, 0.5),
         rl50: RInductor::new(470.0, 1.0),
         c50: Capacitor::new(3.3e-6),
 
-        // rtop_240hz: R_POT * 0.5,
-        // rbot_240hz: R_POT * 0.5,
-        // r51: 470.0,
-        // l51: 0.39,
         pot240: Potentiometer2::new(R_POT, 0.5),
         rl51: RInductor::new(470.0, 0.39),
         c51: Capacitor::new(0.47e-6),
 
-        // rtop_750hz: R_POT * 0.5,
-        // rbot_750hz: R_POT * 0.5,
-        // r52: 470.0,
-        // l52: 0.22,
         pot750: Potentiometer2::new(R_POT, 0.5),
         rl52: RInductor::new(470.0, 0.22),
         c52: Capacitor::new(0.22e-6),
 
-        // rtop_2200hz: R_POT * 0.5,
-        // rbot_2200hz: R_POT * 0.5,
-        // r53: 1e3,
-        // l53: 0.068,
         pot2200: Potentiometer2::new(R_POT, 0.5),
         rl53: RInductor::new(1e3, 0.068),
         c53: Capacitor::new(0.15e-6),
 
-        // rtop_6600hz: R_POT * 0.5,
-        // rbot_6600hz: R_POT * 0.5,
-        // r54: 1e3,
-        // l54: 0.033,
         pot6600: Potentiometer2::new(R_POT, 0.5),
         rl54: RInductor::new(1e3, 0.033),
         c54: Capacitor::new(0.033e-6),
 
-        // cap_z_state: vecf!(),
-        // ind_z_state: vecf!(),
         u1a: OpAmp::OPA2134,
         u1b: OpAmp::OPA2134,
         active: true,
@@ -254,32 +190,22 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_capacitor(N042, N044, &self.c41);
         mna.stamp_capacitor(N049, N050, &self.c46);
 
-        // mna.stamp_resistor(N066, N051, self.rtop_80hz);
-        // mna.stamp_resistor(N051, N067, self.rbot_80hz);
         mna.stamp_potentiometer2(N066, N051, N067, &self.pot80);
         mna.stamp_rl(N051, N053, &self.rl50);
         mna.stamp_capacitor(N053, N047, &self.c50);
 
-        // mna.stamp_resistor(N066, N054, self.rtop_240hz);
-        // mna.stamp_resistor(N054, N067, self.rbot_240hz);
         mna.stamp_potentiometer2(N066, N054, N067, &self.pot240);
         mna.stamp_rl(N054, N056, &self.rl51);
         mna.stamp_capacitor(N056, N047, &self.c51);
 
-        // mna.stamp_resistor(N066, N057, self.rtop_750hz);
-        // mna.stamp_resistor(N057, N067, self.rbot_750hz);
         mna.stamp_potentiometer2(N066, N057, N067, &self.pot750);
         mna.stamp_rl(N057, N059, &self.rl52);
         mna.stamp_capacitor(N059, N047, &self.c52);
 
-        // mna.stamp_resistor(N066, N060, self.rtop_2200hz);
-        // mna.stamp_resistor(N060, N067, self.rbot_2200hz);
         mna.stamp_potentiometer2(N066, N060, N067, &self.pot2200);
         mna.stamp_rl(N060, N062, &self.rl53);
         mna.stamp_capacitor(N062, N047, &self.c53);
 
-        // mna.stamp_resistor(N066, N063, self.rtop_6600hz);
-        // mna.stamp_resistor(N063, N067, self.rbot_6600hz);
         mna.stamp_potentiometer2(N066, N063, N067, &self.pot6600);
         mna.stamp_rl(N063, N065, &self.rl54);
         mna.stamp_capacitor(N065, N047, &self.c54);

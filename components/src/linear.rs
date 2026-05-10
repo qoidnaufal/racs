@@ -3,12 +3,12 @@ pub struct Resistor {
 }
 
 pub struct Potentiometer1 {
-    pub r: f64,
+    pub g: f64,
 }
 
 pub struct Potentiometer2 {
-    pub rtop: f64,
-    pub rbot: f64,
+    pub g_top: f64,
+    pub g_bot: f64,
 }
 
 pub struct Capacitor {
@@ -46,27 +46,28 @@ impl Resistor {
 impl Potentiometer1 {
     #[inline(always)]
     pub const fn new(r: f64, scale: f64) -> Self {
-        Self { r: (r * scale).max(1e-3) }
+        Self { g: (r * scale).max(1e-3).recip() }
     }
 
     #[inline(always)]
     pub fn update(&mut self, r: f64, scale: f64) {
-        self.r = (r * scale).max(1e-3)
+        self.g = (r * scale).max(1e-3).recip()
     }
 }
 
 impl Potentiometer2 {
     #[inline(always)]
     pub const fn new(r: f64, scale: f64) -> Self {
-        let rtop = (r * (1.0 - scale)).max(1e-3);
-        let rbot = (r * scale).max(1e-3);
-        Self { rtop, rbot }
+        Self {
+            g_top: (r * (1.0 - scale)).max(1e-3).recip(),
+            g_bot: (r * scale).max(1e-3).recip(),
+        }
     }
 
     #[inline(always)]
     pub const fn update(&mut self, r: f64, scale: f64) {
-        self.rtop = (r * (1.0 - scale)).max(1e-3);
-        self.rbot = (r * scale).max(1e-3)
+        self.g_top = (r * (1.0 - scale)).max(1e-3).recip();
+        self.g_bot = (r * scale).max(1e-3).recip();
     }
 }
 

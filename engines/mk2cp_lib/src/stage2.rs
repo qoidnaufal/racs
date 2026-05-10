@@ -31,8 +31,6 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-// math::create_vec!(CapZState => [f64; 12]);
-// math::create_vec!(TriodeZState => [f64; 6]);
 mna::tonestack!(Stage2, V3bV4a, NODES, VS);
 
 pub struct V3bV4a {
@@ -66,9 +64,6 @@ pub struct V3bV4a {
 
     pub lead_drive: Potentiometer2,
 
-    // pub rtop_lead_drive: f64,
-    // pub rbot_lead_drive: f64,
-
     pub c14: Capacitor,
     pub c15: Capacitor,
     pub c18: Capacitor,
@@ -82,9 +77,6 @@ pub struct V3bV4a {
     pub lead: bool,
     pub bright_lead: bool,
 
-    // pub cap_z_state: CapZState,
-    // pub triode_z_state: TriodeZState,
-
     // 0: rhythm, 1: lead
     cached_x: [VecF<ELEM>; 2],
     cache_index: Option<usize>,
@@ -97,8 +89,6 @@ impl V3bV4a {
     #[inline]
     pub fn set_lead_drive(&mut self, val: f64) {
         self.lead_drive.update(R_GAIN, val);
-        // self.rtop_lead_drive = (R_GAIN * (1.0 - val)).max(1e-3);
-        // self.rbot_lead_drive = (R_GAIN * val).max(1e-3);
     }
 
     #[inline]
@@ -117,8 +107,7 @@ impl V3bV4a {
     #[inline(always)]
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
-            let stored = &mut self.cached_x[idx];
-            *stored = mna.x;
+            self.cached_x[idx] = mna.x;
             mna.x = self.cached_x[1 - idx];
         }
     }
@@ -220,9 +209,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_resistor_gnd(N029, &self.r23);
 
         mna.stamp_potentiometer2_gnd(N018, N019, &self.lead_drive);
-
-        // mna.stamp_resistor(N018, N019, self.rtop_lead_drive);
-        // mna.stamp_resistor_gnd(N019, self.rbot_lead_drive);
 
         mna.stamp_capacitor(N021, N019, &self.c14);
         mna.stamp_capacitor_gnd(N021, &self.c15);

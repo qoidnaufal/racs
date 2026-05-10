@@ -1,4 +1,4 @@
-use math::{vecf, create_vec};
+use math::vecf;
 use math::vector::*;
 use mna::{circuit::*, state::*, tonestack};
 use components::triode::{self, TriodeModel, Triode, SimdState};
@@ -29,11 +29,7 @@ const NODES: usize = 15 + SWITCHES;
 const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
-const CACHE: usize = ELEM + ELEM + ELEM;
 
-// const CH_CAPS: usize = 5;
-create_vec!(CapZState => [f64; 9]);
-create_vec!(ChannelZState => [f64; 15]);
 tonestack!(Stage1, V1AV1B, NODES, VS);
 
 pub struct V1AV1B {
@@ -59,7 +55,7 @@ pub struct V1AV1B {
     pub c8: Capacitor,
 
     pub channel: Channel,
-    pub cached_x: VecF<CACHE>,
+    pub cached_x: [VecF<ELEM>; 3],
     pub cache_index: Option<usize>,
 
     pub v1a: Triode,
@@ -139,13 +135,6 @@ pub struct Configs {
     ch3: ChannelConfig,
 }
 
-// const DEFAULT_GAIN_TOP: f64 = R_GAIN * (1.0 - 0.75);
-// const DEFAULT_GAIN_BOT: f64 = R_GAIN * 0.75;
-// const DEFAULT_TREBLE_TOP: f64 = R_TREBBLE * (1.0 - 0.8);
-// const DEFAULT_TREBLE_BOT: f64 = R_TREBBLE * 0.8;
-// const DEFAULT_MIDDLE: f64 = R_MIDDLE * 0.33;
-// const DEFAULT_BASS: f64 = R_BASS * 0.25;
-
 const DEFAULT_CONFIG: Configs = Configs {
     ch1: ChannelConfig::new(0.5, 0.6, 0.33, 0.3, false, false, true),
     ch2: ChannelConfig::new(0.5, 0.6, 0.46, 0.3, true, true, false),
@@ -181,18 +170,20 @@ impl V1AV1B {
     #[inline(always)]
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
-            unsafe {
-                core::ptr::copy_nonoverlapping(
-                    mna.x.data.as_ptr(),
-                    self.cached_x.data.as_mut_ptr().add(idx * ELEM),
-                    ELEM
-                );
-                core::ptr::copy_nonoverlapping(
-                    self.cached_x.data.as_ptr().add(self.channel as usize * ELEM),
-                    mna.x.data.as_mut_ptr(),
-                    ELEM
-                );
-            }
+            self.cached_x[idx] = mna.x;
+            mna.x = self.cached_x[self.channel as usize];
+            // unsafe {
+            //     core::ptr::copy_nonoverlapping(
+            //         mna.x.data.as_ptr(),
+            //         self.cached_x.data.as_mut_ptr().add(idx * ELEM),
+            //         ELEM
+            //     );
+            //     core::ptr::copy_nonoverlapping(
+            //         self.cached_x.data.as_ptr().add(self.channel as usize * ELEM),
+            //         mna.x.data.as_mut_ptr(),
+            //         ELEM
+            //     );
+            // }
         }
     }
 }
@@ -221,7 +212,7 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         c7: Capacitor::new(750e-12),
         c8: Capacitor::new(120e-12),
 
-        cached_x: vecf!(),
+        cached_x: [vecf!(); 3],
         cache_index: None,
         channel: Channel::Lead,
 

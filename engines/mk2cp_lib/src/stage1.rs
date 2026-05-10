@@ -54,12 +54,6 @@ pub struct V1aV1b {
     pub c7: Capacitor,
     pub c_bright: Capacitor,
 
-    // pub rtop_vol1: f64,
-    // pub rbot_vol1: f64,
-    // pub rtop_treble: f64,
-    // pub rbot_treble: f64,
-    // pub r_bass: f64,
-    // pub r_mid: f64,
     pub vol: Potentiometer2,
     pub treble: Potentiometer2,
     pub bass: Potentiometer1,
@@ -91,27 +85,21 @@ impl V1aV1b {
     /// val between 0-1
     pub fn set_volume1(&mut self, scale: f64) {
         self.vol.update(R_VOL1, scale);
-        // self.rtop_vol1 = (R_VOL1 * (1.0 - scale)).max(1e-3);
-        // self.rbot_vol1 = (R_VOL1 * scale).max(1e-3);
     }
 
     /// val between 0-1
     pub fn set_treble(&mut self, scale: f64) {
         self.treble.update(R_TREBBLE, scale);
-        // self.rtop_treble = (R_TREBBLE * (1.0 - scale)).max(1e-3);
-        // self.rbot_treble = (R_TREBBLE * scale).max(1e-3);
     }
 
     /// val between 0-1
     pub fn set_bass(&mut self, scale: f64) {
         self.bass.update(R_BASS, scale);
-        // self.r_bass = (R_BASS * scale).max(1e-3);
     }
 
     /// val between 0-1
     pub fn set_middle(&mut self, scale: f64) {
         self.mid.update(R_MIDDLE, scale);
-        // self.r_mid = (R_MIDDLE * scale).max(1e-3);
     }
 
     pub fn bass_shift(&mut self, active: bool) {
@@ -149,13 +137,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         r8: Resistor::new(100e3),
         r9: Resistor::new(1.5e3),
 
-        // rtop_vol1: R_VOL1 * (1.0 - 0.75),
-        // rbot_vol1: R_VOL1 * 0.75,
-        // rtop_treble: R_TREBBLE * (1.0 - 0.8),
-        // rbot_treble: R_TREBBLE * 0.8,
-        // r_bass: R_BASS * 0.25,
-        // r_mid: R_MIDDLE * 0.33,
-
         vol: Potentiometer2::new(R_VOL1, 0.75),
         treble: Potentiometer2::new(R_TREBBLE, 0.8),
         bass: Potentiometer1::new(R_BASS, 0.25),
@@ -174,8 +155,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         treble_shift: true,
         bright: false,
 
-        // cap_z_state: vecf!(),
-        // triode_z_state: vecf!(),
         v1a: Triode::new(TriodeModel::Rsd1),
         v1b: Triode::new(TriodeModel::Rsd1),
     };
@@ -197,13 +176,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_resistor(N005, N006, &self.r6); // treble-shift
         mna.stamp_resistor(N010, N014, &self.r8);
         mna.stamp_resistor_gnd(N015, &self.r9);
-
-        // mna.stamp_resistor(N006, N007, self.rtop_treble);
-        // mna.stamp_resistor(N007, N008, self.rbot_treble);
-        // mna.stamp_resistor(N008, N009, self.r_bass);
-        // mna.stamp_resistor_gnd(N009, self.r_mid);
-        // mna.stamp_resistor(N007, N013, self.rtop_vol1);
-        // mna.stamp_resistor_gnd(N013, self.rbot_vol1);
 
         mna.stamp_potentiometer2(N006, N007, N008, &self.treble);
         mna.stamp_potentiometer1(N008, N009, &self.bass);

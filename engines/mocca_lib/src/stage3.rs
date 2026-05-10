@@ -31,7 +31,6 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-math::create_vec!(CapZState => [f64; 11]);
 mna::tonestack!(Stage3, V3AV3B, NODES, VS);
 
 pub struct V3AV3B {
@@ -47,11 +46,6 @@ pub struct V3AV3B {
     pub r33: Resistor,
     pub r34: Resistor,
 
-    // pub r_lead_master: f64,
-    // pub r_rhythm2_master: f64,
-    // pub r_rhythm1_master: f64,
-    // pub r_master: f64,
-
     pub rhythm1_master: Potentiometer1,
     pub rhythm2_master: Potentiometer1,
     pub lead_master: Potentiometer1,
@@ -65,7 +59,6 @@ pub struct V3AV3B {
 
     pub channel: Channel,
 
-    // pub cap_z_state: CapZState,
     pub v3a: Triode,
     pub v3b: Triode,
 }
@@ -78,24 +71,20 @@ const R_RHYTHM1_MASTER: f64 = 250e3;
 impl V3AV3B {
     pub fn set_master(&mut self, scale: f64) {
         self.master.update(R_MASTER, scale);
-        // self.r_master = (R_MASTER * scale).max(1e-3)
     }
 
     pub fn set_lead_master(&mut self, scale: f64) -> bool {
         self.lead_master.update(R_LEAD_MASTER, scale);
-        // self.r_lead_master = (R_LEAD_MASTER * scale).max(1e-3);
         self.channel.is_lead_channel()
     }
 
     pub fn set_rhythm2_master(&mut self, scale: f64) -> bool {
         self.rhythm2_master.update(R_RHYTHM2_MASTER, scale);
-        // self.r_rhythm2_master = (R_RHYTHM2_MASTER * scale).max(1e-3);
         self.channel.is_rhythm2_channel()
     }
 
     pub fn set_rhythm1_master(&mut self, scale: f64) -> bool {
         self.rhythm1_master.update(R_RHYTHM1_MASTER, scale);
-        // self.r_rhythm1_master = (R_RHYTHM1_MASTER * scale).max(1e-3);
         self.channel.is_rhythm1_channel()
     }
 
@@ -126,11 +115,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         r33: Resistor::new(22e3),
         r34: Resistor::new(22e3),
 
-        // r_lead_master: R_LEAD_MASTER * 0.5,
-        // r_rhythm2_master: R_RHYTHM2_MASTER * 0.5,
-        // r_rhythm1_master: R_RHYTHM1_MASTER * 0.5,
-        // r_master: R_MASTER * 0.5,
-
         rhythm1_master: Potentiometer1::new(R_RHYTHM1_MASTER, 0.5),
         rhythm2_master: Potentiometer1::new(R_RHYTHM2_MASTER, 0.5),
         lead_master: Potentiometer1::new(R_LEAD_MASTER, 0.5),
@@ -144,7 +128,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
 
         channel: Channel::Lead,
 
-        // cap_z_state: vecf!(),
         v3a: Triode::new(TriodeModel::Rsd1),
         v3b: Triode::new(TriodeModel::Rsd1),
     };
@@ -170,11 +153,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_resistor(N030, N043, &self.r32);
         mna.stamp_resistor(N037, N038, &self.r33);
         mna.stamp_resistor_gnd(N039, &self.r34);
-
-        // mna.stamp_resistor(N032, N033, self.r_lead_master);
-        // mna.stamp_resistor(N032, N034, self.r_rhythm2_master);
-        // mna.stamp_resistor(N035, N036, self.r_rhythm1_master);
-        // mna.stamp_resistor_gnd(N038, self.r_master);
 
         mna.stamp_potentiometer1(N032, N033, &self.lead_master);
         mna.stamp_potentiometer1(N032, N034, &self.rhythm2_master);

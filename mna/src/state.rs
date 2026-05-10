@@ -88,17 +88,15 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn stamp_potentiometer1(&mut self, n1: usize, n2: usize, pot: &Potentiometer1) {
-        let g = pot.r.recip();
-        self.a_linear[n1 * ELEM + n1] += g;
-        self.a_linear[n1 * ELEM + n2] -= g;
-        self.a_linear[n2 * ELEM + n1] -= g;
-        self.a_linear[n2 * ELEM + n2] += g;
+        self.a_linear[n1 * ELEM + n1] += pot.g;
+        self.a_linear[n1 * ELEM + n2] -= pot.g;
+        self.a_linear[n2 * ELEM + n1] -= pot.g;
+        self.a_linear[n2 * ELEM + n2] += pot.g;
     }
 
     #[inline(always)]
     pub fn stamp_potentiometer1_gnd(&mut self, node: usize, pot: &Potentiometer1) {
-        let g = pot.r.recip();
-        self.a_linear[node * ELEM + node] += g;
+        self.a_linear[node * ELEM + node] += pot.g;
     }
 
     #[inline(always)]
@@ -109,29 +107,25 @@ MnaState<NODES, ELEM, LEN> {
         n_bot: usize,
         pot: &Potentiometer2
     ) {
-        let gtop = pot.rtop.recip();
-        self.a_linear[n_top * ELEM + n_top] += gtop;
-        self.a_linear[n_top * ELEM + n_mid] -= gtop;
-        self.a_linear[n_mid * ELEM + n_top] -= gtop;
-        self.a_linear[n_mid * ELEM + n_mid] += gtop;
+        self.a_linear[n_top * ELEM + n_top] += pot.g_top;
+        self.a_linear[n_top * ELEM + n_mid] -= pot.g_top;
+        self.a_linear[n_mid * ELEM + n_top] -= pot.g_top;
+        self.a_linear[n_mid * ELEM + n_mid] += pot.g_top;
 
-        let gbot = pot.rbot.recip();
-        self.a_linear[n_mid * ELEM + n_mid] += gbot;
-        self.a_linear[n_mid * ELEM + n_bot] -= gbot;
-        self.a_linear[n_bot * ELEM + n_mid] -= gbot;
-        self.a_linear[n_bot * ELEM + n_bot] += gbot;
+        self.a_linear[n_mid * ELEM + n_mid] += pot.g_bot;
+        self.a_linear[n_mid * ELEM + n_bot] -= pot.g_bot;
+        self.a_linear[n_bot * ELEM + n_mid] -= pot.g_bot;
+        self.a_linear[n_bot * ELEM + n_bot] += pot.g_bot;
     }
 
     #[inline(always)]
     pub fn stamp_potentiometer2_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer2) {
-        let gtop = pot.rtop.recip();
-        self.a_linear[n_top * ELEM + n_top] += gtop;
-        self.a_linear[n_top * ELEM + n_mid] -= gtop;
-        self.a_linear[n_mid * ELEM + n_top] -= gtop;
-        self.a_linear[n_mid * ELEM + n_mid] += gtop;
+        self.a_linear[n_top * ELEM + n_top] += pot.g_top;
+        self.a_linear[n_top * ELEM + n_mid] -= pot.g_top;
+        self.a_linear[n_mid * ELEM + n_top] -= pot.g_top;
+        self.a_linear[n_mid * ELEM + n_mid] += pot.g_top;
 
-        let gbot = pot.rbot.recip();
-        self.a_linear[n_mid * ELEM + n_mid] += gbot;
+        self.a_linear[n_mid * ELEM + n_mid] += pot.g_bot;
     }
 
     #[inline(always)]

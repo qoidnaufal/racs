@@ -204,13 +204,13 @@ MnaState<NODES, ELEM, LEN> {
             self.b = vecf!();
             circuit.stamp_dynamic(self, input);
             self.a.update_end(&self.a_linear, linear_end);
-            circuit.stamp_non_linear_with_lu(&next_x, self);
+            circuit.stamp_non_linear(&next_x, self);
 
             if !self.a.factorize_remaining(linear_end) {
                 self.x = vecf!();
                 #[cfg(feature = "stats")] {
                     self.failed();
-                    self.max_refactor(max_refactor);
+                    self.max_refactor(refactor_count);
                 };
                 return;
             }

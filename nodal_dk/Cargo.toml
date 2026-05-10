@@ -6,3 +6,4 @@ description.workspace = true
 
 [dependencies]
 math = { path = "../math" }
+components = { path = "../components" }
