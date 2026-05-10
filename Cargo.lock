@@ -138,6 +138,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bassman_lib"
+version = "0.1.0"
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1636,6 +1640,7 @@ dependencies = [
 name = "mna"
 version = "0.1.0"
 dependencies = [
+ "components",
  "math",
 ]
 
@@ -1725,6 +1730,13 @@ dependencies = [
  "cfg-if",
  "libc",
  "memoffset 0.6.5",
+]
+
+[[package]]
+name = "nodal_dk"
+version = "0.1.0"
+dependencies = [
+ "math",
 ]
 
 [[package]]
@@ -2936,15 +2948,6 @@ name = "wav"
 version = "0.1.0"
 dependencies = [
  "math",
-]
-
-[[package]]
-name = "wdf"
-version = "0.1.0"
-dependencies = [
- "components",
- "math",
- "mna",
 ]
 
 [[package]]

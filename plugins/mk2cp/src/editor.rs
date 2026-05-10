@@ -16,7 +16,8 @@ pub const HEIGHT: f64 = 300.0;
 pub const TITLE: &'static str = "mk2cp";
 
 pub const BG: Color32 = Color32::from_rgb(0x28, 0x28, 0x28);
-pub const FG: Color32 = Color32::from_rgb(0xeb, 0xdb, 0xb2);
+pub const FG0: Color32 = Color32::from_rgb(0xfb, 0xf1, 0xc7);
+pub const FG1: Color32 = Color32::from_rgb(0xeb, 0xdb, 0xb2);
 pub const FG2: Color32 = Color32::from_rgb(0x3c, 0x38, 0x36);
 pub const GRAY: Color32 = Color32::from_rgb(0x50, 0x49, 0x45);
 pub const GRAY2: Color32 = Color32::from_rgb(0x92, 0x83, 0x74);
@@ -245,7 +246,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
         .outer_margin(Margin::symmetric(2, 0))
         .inner_margin(Margin::symmetric(10, 10))
         // .fill(BG)
-        .fill(GRAY)
+        .fill(FG0)
         .stroke(Stroke::new(2.0, FG2))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Min);
@@ -268,13 +269,13 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                         max: pos2(max_x + 1.0, max_y - (max_y - center_y) / 4.0),
                     },
                     CornerRadius::same(5),
-                    Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1)),
+                    Stroke::new(0.5, BG),
                     StrokeKind::Outside
                 );
                 ui.painter().hline(
                     rect.min.x + 20.0..=max_x - 21.0,
                     rect.center().y,
-                    Stroke::new(0.5, Color32::from_rgb(0xd5, 0xc4, 0xa1))
+                    Stroke::new(0.5, BG)
                 );
 
                 let eq80 = ui.add(slider(&mut state.local_params.post_eq_80));
@@ -288,7 +289,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     Align2::CENTER_BOTTOM,
                     "80 hz",
                     FontId::proportional(12.0),
-                    FG
+                    FG1
                 );
 
                 let eq240 = ui.add(slider(&mut state.local_params.post_eq_240));
@@ -302,7 +303,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     Align2::CENTER_BOTTOM,
                     "240 hz",
                     FontId::proportional(12.0),
-                    FG
+                    FG1
                 );
 
                 let eq750 = ui.add(slider(&mut state.local_params.post_eq_750));
@@ -316,7 +317,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     Align2::CENTER_BOTTOM,
                     "750 hz",
                     FontId::proportional(12.0),
-                    FG
+                    FG1
                 );
             
                 let eq2200 = ui.add(slider(&mut state.local_params.post_eq_2200));
@@ -330,7 +331,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     Align2::CENTER_BOTTOM,
                     "2200 hz",
                     FontId::proportional(12.0),
-                    FG
+                    FG1
                 );
             
                 let eq6600 = ui.add(slider(&mut state.local_params.post_eq_6600));
@@ -344,7 +345,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     Align2::CENTER_BOTTOM,
                     "6600 hz",
                     FontId::proportional(12.0),
-                    FG
+                    FG1
                 );
 
                 if dirty {
@@ -404,7 +405,7 @@ fn toggle_ui(
             Align2::CENTER_BOTTOM,
             label,
             FontId::proportional(12.0),
-            FG
+            FG1
         );
     }
 

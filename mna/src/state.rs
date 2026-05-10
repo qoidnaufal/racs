@@ -1,6 +1,7 @@
 use math::vector::VecF;
 use math::lu::LUMatrix;
 use math::vecf;
+use components::linear::*;
 
 #[cfg(feature = "stats")]
 use crate::stats::*;
@@ -73,24 +74,70 @@ MnaState<NODES, ELEM, LEN> {
     // ================================================================
 
     #[inline(always)]
-    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: f64) {
-        let gr = r.recip();
-
-        self.a_linear[n1 * ELEM + n1] += gr;
-        self.a_linear[n1 * ELEM + n2] -= gr;
-        self.a_linear[n2 * ELEM + n1] -= gr;
-        self.a_linear[n2 * ELEM + n2] += gr;
+    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: &Resistor) {
+        self.a_linear[n1 * ELEM + n1] += r.g;
+        self.a_linear[n1 * ELEM + n2] -= r.g;
+        self.a_linear[n2 * ELEM + n1] -= r.g;
+        self.a_linear[n2 * ELEM + n2] += r.g;
     }
 
     #[inline(always)]
-    pub fn stamp_resistor_gnd(&mut self, node: usize, r: f64) {
-        let gr = r.recip();
-        self.a_linear[node * ELEM + node] += gr;
+    pub fn stamp_resistor_gnd(&mut self, node: usize, r: &Resistor) {
+        self.a_linear[node * ELEM + node] += r.g;
     }
 
     #[inline(always)]
-    pub fn stamp_capacitor(&mut self, n1: usize, n2: usize, c: f64) {
-        let gc = 2.0 * self.sample_rate * c;
+    pub fn stamp_potentiometer1(&mut self, n1: usize, n2: usize, pot: &Potentiometer1) {
+        let g = pot.r.recip();
+        self.a_linear[n1 * ELEM + n1] += g;
+        self.a_linear[n1 * ELEM + n2] -= g;
+        self.a_linear[n2 * ELEM + n1] -= g;
+        self.a_linear[n2 * ELEM + n2] += g;
+    }
+
+    #[inline(always)]
+    pub fn stamp_potentiometer1_gnd(&mut self, node: usize, pot: &Potentiometer1) {
+        let g = pot.r.recip();
+        self.a_linear[node * ELEM + node] += g;
+    }
+
+    #[inline(always)]
+    pub fn stamp_potentiometer2(
+        &mut self,
+        n_top: usize,
+        n_mid: usize,
+        n_bot: usize,
+        pot: &Potentiometer2
+    ) {
+        let gtop = pot.rtop.recip();
+        self.a_linear[n_top * ELEM + n_top] += gtop;
+        self.a_linear[n_top * ELEM + n_mid] -= gtop;
+        self.a_linear[n_mid * ELEM + n_top] -= gtop;
+        self.a_linear[n_mid * ELEM + n_mid] += gtop;
+
+        let gbot = pot.rbot.recip();
+        self.a_linear[n_mid * ELEM + n_mid] += gbot;
+        self.a_linear[n_mid * ELEM + n_bot] -= gbot;
+        self.a_linear[n_bot * ELEM + n_mid] -= gbot;
+        self.a_linear[n_bot * ELEM + n_bot] += gbot;
+    }
+
+    #[inline(always)]
+    pub fn stamp_potentiometer2_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer2) {
+        let gtop = pot.rtop.recip();
+        self.a_linear[n_top * ELEM + n_top] += gtop;
+        self.a_linear[n_top * ELEM + n_mid] -= gtop;
+        self.a_linear[n_mid * ELEM + n_top] -= gtop;
+        self.a_linear[n_mid * ELEM + n_mid] += gtop;
+
+        let gbot = pot.rbot.recip();
+        self.a_linear[n_mid * ELEM + n_mid] += gbot;
+    }
+
+    #[inline(always)]
+    pub fn stamp_capacitor(&mut self, n1: usize, n2: usize, c: &Capacitor) {
+        // let gc = 2.0 * self.sample_rate * c;
+        let gc = c.get_conductance(self.sample_rate);
 
         self.a_linear[n1 * ELEM + n1] += gc;
         self.a_linear[n1 * ELEM + n2] -= gc;
@@ -99,14 +146,16 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_capacitor_gnd(&mut self, node: usize, c: f64) {
-        let gc = 2.0 * self.sample_rate * c;
+    pub fn stamp_capacitor_gnd(&mut self, node: usize, c: &Capacitor) {
+        // let gc = 2.0 * self.sample_rate * c;
+        let gc = c.get_conductance(self.sample_rate);
         self.a_linear[node * ELEM + node] += gc;
     }
 
     #[inline(always)]
-    pub fn stamp_inductor(&mut self, n1: usize, n2: usize, l: f64) {
-        let gl = 1.0 / (2.0 * self.sample_rate * l);
+    pub fn stamp_inductor(&mut self, n1: usize, n2: usize, l: &Inductor) {
+        // let gl = 1.0 / (2.0 * self.sample_rate * l);
+        let gl = l.get_conductance(self.sample_rate);
 
         self.a_linear[n1 * ELEM + n1] += gl;
         self.a_linear[n1 * ELEM + n2] -= gl;
@@ -115,15 +164,17 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_inductor_gnd(&mut self, node: usize, l: f64) {
-        let gl = 1.0 / (2.0 * self.sample_rate * l);
+    pub fn stamp_inductor_gnd(&mut self, node: usize, l: &Inductor) {
+        // let gl = 1.0 / (2.0 * self.sample_rate * l);
+        let gl = l.get_conductance(self.sample_rate);
         self.a_linear[node * ELEM + node] += gl;
     }
 
     #[inline(always)]
-    pub fn stamp_rc(&mut self, n1: usize, n2: usize, r: f64, c: f64) {
-        let gc = 2.0 * self.sample_rate * c;
-        let g_rc = gc / (1.0 + r * gc);
+    pub fn stamp_rc(&mut self, n1: usize, n2: usize, rc: &RCapacitor) {
+        // let gc = 2.0 * self.sample_rate * c;
+        // let g_rc = gc / (1.0 + r * gc);
+        let g_rc = rc.get_conductance(self.sample_rate);
 
         self.a_linear[n1 * ELEM + n1] += g_rc;
         self.a_linear[n1 * ELEM + n2] -= g_rc;
@@ -132,17 +183,19 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_rc_gnd(&mut self, node: usize, r: f64, c: f64) {
-        let gc = 2.0 * self.sample_rate * c;
-        let g_rc = gc / (1.0 + r * gc);
+    pub fn stamp_rc_gnd(&mut self, node: usize, rc: &RCapacitor) {
+        // let gc = 2.0 * self.sample_rate * c;
+        // let g_rc = gc / (1.0 + r * gc);
+        let g_rc = rc.get_conductance(self.sample_rate);
 
         self.a_linear[node * ELEM + node] += g_rc
     }
 
     #[inline(always)]
-    pub fn stamp_rl(&mut self, n1: usize, n2: usize, r: f64, l: f64) {
-        let t = 1.0 / self.sample_rate;
-        let grl = t / (2.0 * l + r * t);
+    pub fn stamp_rl(&mut self, n1: usize, n2: usize, rl: &RInductor) {
+        // let t = 1.0 / self.sample_rate;
+        // let grl = t / (2.0 * l + r * t);
+        let grl = rl.get_conductance(self.sample_rate);
 
         self.a_linear[n1 * ELEM + n1] += grl;
         self.a_linear[n1 * ELEM + n2] -= grl;
@@ -151,9 +204,10 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_rl_gnd(&mut self, node: usize, r: f64, l: f64) {
-        let t = 1.0 / self.sample_rate;
-        let grl = t / (2.0 * l + r * t);
+    pub fn stamp_rl_gnd(&mut self, node: usize, rl: &RInductor) {
+        // let t = 1.0 / self.sample_rate;
+        // let grl = t / (2.0 * l + r * t);
+        let grl = rl.get_conductance(self.sample_rate);
 
         self.a_linear[node * ELEM + node] += grl
     }
@@ -337,33 +391,45 @@ MnaState<NODES, ELEM, LEN> {
     // ================================================================
 
     #[inline(always)]
-    pub fn stamp_capacitor_z_state(&mut self, n1: usize, n2: usize, z_state: f64) {
+    pub fn stamp_capacitor_z_state(&mut self, n1: usize, n2: usize, c: &Capacitor) {
+        self.b[n1] += c.z_state;
+        self.b[n2] -= c.z_state;
+    }
+
+    #[inline(always)]
+    pub fn stamp_capacitor_z_state_gnd(&mut self, node: usize, c: &Capacitor) {
+        self.b[node] += c.z_state
+    }
+
+    #[inline(always)]
+    pub fn stamp_rc_z_state(&mut self, n1: usize, n2: usize, rc: &RCapacitor) {
+        // let gc = 2.0 * self.sample_rate * c;
+        // let z_eff = z_c / (1.0 + r * gc);
+        let z_state = rc.get_z_state(self.sample_rate);
         self.b[n1] += z_state;
         self.b[n2] -= z_state;
     }
 
     #[inline(always)]
-    pub fn stamp_capacitor_z_state_gnd(&mut self, node: usize, z_state: f64) {
-        self.b[node] += z_state
+    pub fn stamp_inductor_z_state(&mut self, n1: usize, n2: usize, l: &Inductor) {
+        self.b[n1] -= l.z_state;
+        self.b[n2] += l.z_state;
     }
 
     #[inline(always)]
-    pub fn stamp_rc_z_state(&mut self, n1: usize, n2: usize, r: f64, c: f64, z_c: f64) {
-        let gc = 2.0 * self.sample_rate * c;
-        let z_eff = z_c / (1.0 + r * gc);
-        self.b[n1] += z_eff;
-        self.b[n2] -= z_eff;
+    pub fn stamp_inductor_z_state_gnd(&mut self, node: usize, l: &Inductor) {
+        self.b[node] -= l.z_state;
     }
 
     #[inline(always)]
-    pub fn stamp_inductor_z_state(&mut self, n1: usize, n2: usize, z_state: f64) {
-        self.b[n1] -= z_state;
-        self.b[n2] += z_state;
+    pub fn stamp_rl_z_state(&mut self, n1: usize, n2: usize, rl: &RInductor) {
+        self.b[n1] -= rl.z_state;
+        self.b[n2] += rl.z_state;
     }
 
     #[inline(always)]
-    pub fn stamp_inductor_z_state_gnd(&mut self, node: usize, z_state: f64) {
-        self.b[node] -= z_state
+    pub fn stamp_rl_z_state_gnd(&mut self, node: usize, rl: &RInductor) {
+        self.b[node] -= rl.z_state;
     }
 
     #[inline(always)]
@@ -371,23 +437,23 @@ MnaState<NODES, ELEM, LEN> {
         &mut self,
         n1: usize,
         n2: usize,
-        c: f64,
-        z_state: &mut f64,
+        c: &mut Capacitor,
     ) {
-        let gc = 2.0 * self.sample_rate * c;
-        let vc = self.x[n1] - self.x[n2];
-        *z_state = 2.0 * gc * vc - *z_state;
+        c.update_z_state(self.sample_rate, self.x[n1] - self.x[n2]);
+        // let gc = 2.0 * self.sample_rate * c;
+        // let vc = self.x[n1] - self.x[n2];
+        // *z_state = 2.0 * gc * vc - *z_state;
     }
 
     #[inline(always)]
     pub fn update_capacitor_z_state_gnd(
         &mut self,
         node: usize,
-        c: f64,
-        z_state: &mut f64,
+        c: &mut Capacitor,
     ) {
-        let gc = 2.0 * self.sample_rate * c;
-        *z_state = 2.0 * gc * self.x[node] - *z_state;
+        c.update_z_state(self.sample_rate, self.x[node]);
+        // let gc = 2.0 * self.sample_rate * c;
+        // *z_state = 2.0 * gc * self.x[node] - *z_state;
     }
 
     #[inline(always)]
@@ -395,18 +461,17 @@ MnaState<NODES, ELEM, LEN> {
         &mut self,
         n1: usize,
         n2: usize,
-        r: f64,
-        c: f64,
-        z: &mut f64
+        rc: &mut RCapacitor,
     ) {
-        let gc = 2.0 * self.sample_rate * c;
-        let denom = 1.0 + r * gc;
-        let g_rc = gc / denom;
-        let v_total = self.x[n1] - self.x[n2];
-        let i_n = g_rc * v_total + (*z / denom);
-        let v_c = (i_n - *z) / gc;
+        rc.update_z_state(self.sample_rate, self.x[n1] - self.x[n2]);
+        // let gc = 2.0 * self.sample_rate * c;
+        // let denom = 1.0 + r * gc;
+        // let g_rc = gc / denom;
+        // let v_total = self.x[n1] - self.x[n2];
+        // let i_n = g_rc * v_total + (*z / denom);
+        // let v_c = (i_n - *z) / gc;
     
-        *z = 2.0 * gc * v_c - *z;
+        // *z = 2.0 * gc * v_c - *z;
     }
 
     #[inline(always)]
@@ -414,12 +479,12 @@ MnaState<NODES, ELEM, LEN> {
         &mut self,
         n1: usize,
         n2: usize,
-        l: f64,
-        z_state: &mut f64
+        l: &mut Inductor,
     ) {
-        let gl = 1.0 / (2.0 * self.sample_rate * l);
-        let vl = self.x[n1] - self.x[n2];
-        *z_state += 2.0 * gl * vl;
+        l.update_z_state(self.sample_rate, self.x[n1] - self.x[n2]);
+        // let gl = 1.0 / (2.0 * self.sample_rate * l);
+        // let vl = self.x[n1] - self.x[n2];
+        // *z_state += 2.0 * gl * vl;
     }
 
     #[inline(always)]
@@ -427,16 +492,15 @@ MnaState<NODES, ELEM, LEN> {
         &self,
         n1: usize,
         n2: usize,
-        r: f64,
-        l: f64,
-        z: &mut f64
+        rl: &mut RInductor,
     ) {
-        let t = 1.0 / self.sample_rate;
-        let lrt = 2.0 * l + r * t;
-        let g_rl = t / lrt;
-        let beta  = (2.0 * l - r * t) / lrt;
-        let v_n = self.x[n1] - self.x[n2];
-        let i_n = g_rl * v_n + *z;
-        *z = beta * i_n + g_rl * v_n;
+        rl.update_z_state(self.sample_rate, self.x[n1] - self.x[n2]);
+        // let t = 1.0 / self.sample_rate;
+        // let lrt = 2.0 * l + r * t;
+        // let g_rl = t / lrt;
+        // let beta  = (2.0 * l - r * t) / lrt;
+        // let v_n = self.x[n1] - self.x[n2];
+        // let i_n = g_rl * v_n + *z;
+        // *z = beta * i_n + g_rl * v_n;
     }
 }

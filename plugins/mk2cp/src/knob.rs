@@ -160,7 +160,7 @@ impl<'a> KnobRenderer<'a> {
             let galley = painter.fonts_mut(|f| f.layout_no_wrap(
                 val,
                 font_id.clone(),
-                FG
+                FG1
             ));
     
             painter.add(Shape::Text(TextShape {
@@ -189,7 +189,7 @@ impl<'a> KnobRenderer<'a> {
                 Align2::CENTER_BOTTOM,
                 label_text,
                 font_id,
-                FG,
+                FG1,
             );
         }
     }

@@ -6,19 +6,21 @@ description = "Real Audio Component Simulation"
 [workspace]
 resolver = "3"
 members = [
-  "components",
   "math",
+  "components",
   "mna",
+  "nodal_dk",
   "oversampling",
   "wav",
-  "wdf",
   "xtask",
   "engines/mk2cp_lib",
   "engines/mocca_lib",
+  "engines/bassman_lib",
   "plugins/mk2cp",
+  "plugins/mocca",
   "examples/isolate",
   "examples/isolate3",
-  "examples/process3", "plugins/mocca",
+  "examples/process3",
 ]
 
 [profile.release]

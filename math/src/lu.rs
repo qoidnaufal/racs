@@ -1508,6 +1508,13 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 }
 
+impl<const LEN: usize, const ROW: usize, const COL: usize>
+    core::fmt::Debug for LUMatrix<LEN, ROW, COL> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.matrix.fmt(f)
+    }
+}
+
 #[cfg(test)]
 mod lu_test {
     use super::*;

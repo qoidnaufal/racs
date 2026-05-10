@@ -131,6 +131,27 @@ pub struct NodalDKState<
     pub stats: Stats,
 }
 
+pub struct LinearMatrix<const NODES: usize, const LEN: usize> {
+    pub matrix: LUMatrix<LEN, NODES>,
+}
+
+impl<const NODES: usize, const LEN: usize> LinearMatrix<NODES, LEN> {
+    #[inline(always)]
+    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: f64) {
+        let gr = r.recip();
+        self.matrix[n1 * NODES + n1] += gr;
+        self.matrix[n1 * NODES + n2] -= gr;
+        self.matrix[n2 * NODES + n1] -= gr;
+        self.matrix[n2 * NODES + n2] += gr;
+    }
+
+    #[inline(always)]
+    pub fn stamp_resistor_grounded(&mut self, node: usize, r: f64) {
+        let gr = r.recip();
+        self.matrix[node * NODES + node] += gr;
+    }
+}
+
 impl<const NODES: usize,
     const ELEM: usize,
     const LEN: usize,
@@ -161,32 +182,32 @@ impl<const NODES: usize,
     pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: f64) {
         let gr = r.recip();
 
-        self.m[n1 * ELEM + n1] += gr;
-        self.m[n1 * ELEM + n2] -= gr;
-        self.m[n2 * ELEM + n1] -= gr;
-        self.m[n2 * ELEM + n2] += gr;
+        self.a_lin[n1 * ELEM + n1] += gr;
+        self.a_lin[n1 * ELEM + n2] -= gr;
+        self.a_lin[n2 * ELEM + n1] -= gr;
+        self.a_lin[n2 * ELEM + n2] += gr;
     }
 
     #[inline(always)]
     pub fn stamp_resistor_gnd(&mut self, node: usize, r: f64) {
         let gr = r.recip();
-        self.m[node * ELEM + node] += gr
+        self.a_lin[node * ELEM + node] += gr
     }
 
     #[inline(always)]
     pub fn stamp_capacitor(&mut self, n1: usize, n2: usize, c: f64) {
         let gc = 2.0 * self.sample_rate * c;
 
-        self.m[n1 * ELEM + n1] += gc;
-        self.m[n1 * ELEM + n2] -= gc;
-        self.m[n2 * ELEM + n1] -= gc;
-        self.m[n2 * ELEM + n2] += gc;
+        self.a_lin[n1 * ELEM + n1] += gc;
+        self.a_lin[n1 * ELEM + n2] -= gc;
+        self.a_lin[n2 * ELEM + n1] -= gc;
+        self.a_lin[n2 * ELEM + n2] += gc;
     }
 
     #[inline(always)]
     pub fn stamp_capacitor_gnd(&mut self, node: usize, c: f64) {
         let gc = 2.0 * self.sample_rate * c;
-        self.m[node * ELEM + node] += gc;
+        self.a_lin[node * ELEM + node] += gc;
     }
 
     #[inline(always)]
