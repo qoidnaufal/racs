@@ -33,7 +33,7 @@ macro_rules! impl_vec {
             }
 
             #[inline(always)]
-            pub fn swap(&mut self, a: usize, b: usize) {
+            pub const fn swap(&mut self, a: usize, b: usize) {
                 self.data.swap(a, b)
             }
 

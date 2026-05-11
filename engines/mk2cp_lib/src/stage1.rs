@@ -1,4 +1,4 @@
-use math::{create_vec, vector::VecF};
+use math::vector::VecF;
 use mna::{circuit::*, state::*, tonestack};
 use components::triode::{self, Triode, TriodeModel, SimdState};
 use components::linear::*;
@@ -28,8 +28,6 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-create_vec!(CapZState => [f64; 8]);
-create_vec!(TriodeZState => [f64; 6]);
 tonestack!(Stage1, V1aV1b, NODES, VS);
 
 pub struct V1aV1b {
@@ -70,8 +68,6 @@ pub struct V1aV1b {
     pub treble_shift: bool,
     pub bright: bool,
 
-    // pub cap_z_state: CapZState,
-    // pub triode_z_state: TriodeZState,
     pub v1a: Triode,
     pub v1b: Triode,
 }
@@ -126,6 +122,19 @@ impl V1aV1b {
     }
 }
 
+// use mna::build_resistor;
+// use math::matrix::Matrix;
+// const GR: Matrix<LEN, ELEM> = build_resistor!(ELEM =>
+//     (Resistor::new(1e6), N000,),
+//     (Resistor::new(1.5e3),, N002),
+//     (Resistor::new(15e3), N003,),
+//     (Resistor::new(150e3), N010, N001),
+//     (Resistor::new(100e3), N001, N004),
+//     (Resistor::new(10e6), N005, N006),
+//     (Resistor::new(100e3), N010, N014),
+//     (Resistor::new(1.5e3), N015,),
+// );
+
 impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     const INIT: Self = Self {
         r1: Resistor::new(1e6),
@@ -143,12 +152,12 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mid: Potentiometer1::new(R_MIDDLE, 0.33),
 
         c2: Capacitor::new(0.47e-6),
-        c3: Capacitor::new(15e-6),
+        c3: Capacitor::new(15e-6), // -> 22e-6
         c4: Capacitor::new(0.047e-6),
         c5: Capacitor::new(0.1e-6),
         c6: Capacitor::new(250e-12),
         c7: Capacitor::new(750e-12),
-        c9: Capacitor::new(15e-6),
+        c9: Capacitor::new(15e-6), // 22e-6
         c_bright: Capacitor::new(180e-12),
 
         bass_shift: false,
@@ -161,6 +170,7 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
 
     #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
+        // mna.a_linear.matrix = GR;
         mna.stamp_voltage_source_a_gnd(N000, 0);
         mna.stamp_voltage_source_a_gnd(N010, 1);
 
@@ -205,22 +215,22 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE3);
 
-        mna.stamp_capacitor_z_state_gnd(N002, &self.c2);   // self.c2;
-        mna.stamp_capacitor_z_state(N002, N003, &self.c3);  // self.c3;
-        mna.stamp_capacitor_z_state(N004, N009, &self.c4);  // self.c4;
-        mna.stamp_capacitor_z_state(N004, N008, &self.c5);  // self.c5;
-        mna.stamp_capacitor_z_state(N001, N006, &self.c6);  // self.c6;
-        mna.stamp_capacitor_z_state(N001, N005, &self.c7);  // self.c7;
-        mna.stamp_capacitor_z_state(N011, N013, &self.c_bright);  // self.c_bright;
-        mna.stamp_capacitor_z_state_gnd(N015, &self.c9);   // self.c9;
+        mna.stamp_capacitor_z_state_gnd(N002, &self.c2);
+        mna.stamp_capacitor_z_state(N002, N003, &self.c3);
+        mna.stamp_capacitor_z_state(N004, N009, &self.c4);
+        mna.stamp_capacitor_z_state(N004, N008, &self.c5);
+        mna.stamp_capacitor_z_state(N001, N006, &self.c6);
+        mna.stamp_capacitor_z_state(N001, N005, &self.c7);
+        mna.stamp_capacitor_z_state(N011, N013, &self.c_bright);
+        mna.stamp_capacitor_z_state_gnd(N015, &self.c9);
 
-        mna.stamp_capacitor_z_state(N001, N000, &self.v1a.cag); // Triode::CAG;
-        mna.stamp_capacitor_z_state(N001, N002, &self.v1a.cak); // Triode::CAK;
-        mna.stamp_capacitor_z_state(N000, N002, &self.v1a.cgk); // Triode::CGK;
+        mna.stamp_capacitor_z_state(N001, N000, &self.v1a.cag);
+        mna.stamp_capacitor_z_state(N001, N002, &self.v1a.cak);
+        mna.stamp_capacitor_z_state(N000, N002, &self.v1a.cgk);
 
-        mna.stamp_capacitor_z_state(N014, N013, &self.v1b.cag); // Triode::CAG;
-        mna.stamp_capacitor_z_state(N014, N015, &self.v1b.cak); // Triode::CAK;
-        mna.stamp_capacitor_z_state(N013, N015, &self.v1b.cgk); // Triode::CGK;
+        mna.stamp_capacitor_z_state(N014, N013, &self.v1b.cag);
+        mna.stamp_capacitor_z_state(N014, N015, &self.v1b.cak);
+        mna.stamp_capacitor_z_state(N013, N015, &self.v1b.cgk);
     }
 
     #[inline(always)]

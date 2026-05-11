@@ -245,8 +245,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
         .corner_radius(8)
         .outer_margin(Margin::symmetric(2, 0))
         .inner_margin(Margin::symmetric(10, 10))
-        // .fill(BG)
-        .fill(FG0)
+        .fill(BG)
         .stroke(Stroke::new(2.0, FG2))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Min);
@@ -269,13 +268,13 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                         max: pos2(max_x + 1.0, max_y - (max_y - center_y) / 4.0),
                     },
                     CornerRadius::same(5),
-                    Stroke::new(0.5, BG),
+                    Stroke::new(0.5, FG0),
                     StrokeKind::Outside
                 );
                 ui.painter().hline(
                     rect.min.x + 20.0..=max_x - 21.0,
                     rect.center().y,
-                    Stroke::new(0.5, BG)
+                    Stroke::new(0.5, FG0)
                 );
 
                 let eq80 = ui.add(slider(&mut state.local_params.post_eq_80));

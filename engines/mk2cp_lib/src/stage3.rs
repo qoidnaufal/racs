@@ -59,7 +59,7 @@ pub struct V2aV2b {
     pub v2b: Triode,
 }
 
-const R_MASTER: f64 = 1e5;
+const R_MASTER: f64 = 1e6;
 const R_LEAD_MASTER: f64 = 250e3;
 
 impl V2aV2b {
@@ -89,7 +89,8 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         r28: Resistor::new(2.2e3),
         r29: Resistor::new(4.7e3),
         r30: Resistor::new(47e3),
-        r31: Resistor::new(15e3),
+        // r31: Resistor::new(15e3),
+        r31: Resistor::new(68e3),
         r32: Resistor::new(1e3),
         r33: Resistor::new(120e3),
         r34: Resistor::new(15e3),
@@ -97,11 +98,9 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         lead_master: Potentiometer1::new(R_LEAD_MASTER, 0.5),
         master: Potentiometer1::new(R_MASTER, 0.5),
 
-        // r_lead_master: R_LEAD_MASTER * 0.5,
-        // r_master: R_MASTER * 0.5,
-
         c26: Capacitor::new(0.047e-6),
-        c31: Capacitor::new(15e-6),
+        // c31: Capacitor::new(15e-6),
+        c31: Capacitor::new(22e-6),
         c32: Capacitor::new(0.47e-6),
         c33: Capacitor::new(500e-12),
         c34: Capacitor::new(0.047e-6),
@@ -109,7 +108,6 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         lead: true,
         deep: true,
 
-        // cap_z_state: vecf!(),
         v2a: Triode::new(TriodeModel::Rsd1),
         v2b: Triode::new(TriodeModel::Rsd1),
     };
