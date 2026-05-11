@@ -311,6 +311,23 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
         }
         result
     }
+
+    #[inline(always)]
+    pub const fn const_add_mut<
+        const LEN2: usize,
+        const ROW2: usize,
+        const COL2: usize,
+    >(&mut self, rhs: &Matrix<LEN2, ROW2, COL2>) {
+        let mut i = 0;
+        while i < ROW2 {
+            let mut j = 0;
+            while j < COL2 {
+                self.data[i * COL + j] += rhs.data[i * COL2 + j];
+                j += 1;
+            }
+            i += 1;
+        }
+    }
 }
 
 // =============================================================================
