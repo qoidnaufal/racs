@@ -54,6 +54,38 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
         self.data.chunks_exact_mut(COL)
     }
 
+    #[inline]
+    pub const fn const_scalar_mul(&self, scalar: f64) -> Self {
+        let mut result = Self::ZERO;
+        let mut row = 0;
+        while row < ROW {
+            let offset = row * COL;
+            let mut col = 0;
+            while col < COL {
+                result.data[offset + col] = self.data[offset + col] * scalar;
+                col += 1;
+            }
+            row += 1;
+        }
+        result
+    }
+
+    #[inline]
+    pub const fn const_sub_by_mat(&self, rhs: &Self) -> Self {
+        let mut result = Self::ZERO;
+        let mut row = 0;
+        while row < ROW {
+            let offset = row * COL;
+            let mut col = 0;
+            while col < COL {
+                result.data[offset + col] = self.data[offset + col] - rhs.data[offset + col];
+                col += 1;
+            }
+            row += 1;
+        }
+        result
+    }
+
     #[inline(always)]
     pub const fn const_factorize(&self) -> Option<LUMatrix<LEN, ROW, COL>> {
         LUMatrix::const_factorize(self)
