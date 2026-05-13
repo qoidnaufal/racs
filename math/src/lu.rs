@@ -205,16 +205,74 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
         true
     }
 
+    pub const fn const_factorize(src: &Matrix<LEN, ROW, COL>) -> Option<Self> {
+        let mut perm = VecU::SEQUENTIAL;
+        let mut matrix = *src;
+        let k = if ROW < COL { ROW } else { COL };
+
+        let mut i = 0;
+        while i < k {
+            let i_offset = i * COL;
+
+            let mut max_val = matrix.data[i_offset + i].abs();
+            let mut max_row = i;
+            let mut j = i + 1;
+            while j < ROW {
+                let v = matrix.data[j * COL + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+                j += 1;
+            }
+
+            if max_val < 1e-12 { return None }
+
+            if max_row != i {
+                unsafe {
+                    let row_i_start = i_offset;
+                    let row_m_start = max_row * COL;
+                    let ptr_i = matrix.data.as_mut_ptr().add(row_i_start);
+                    let ptr_m = matrix.data.as_mut_ptr().add(row_m_start);
+                    core::ptr::swap_nonoverlapping(ptr_i, ptr_m, COL);
+                    perm.swap(max_row, i);
+                }
+            }
+
+            let pivot = matrix.data[i_offset + i].recip();
+
+            let mut j = i + 1;
+            while j < ROW {
+                let (upper, lower) = matrix.split_at_mut(j * COL);
+                let factor = lower[i] * pivot;
+                lower[i] = factor;
+                let upper = unsafe { upper.as_ptr().add(i_offset) };
+                let mut kk = i + 1;
+                while kk < COL {
+                    unsafe { lower[kk] -= factor * *upper.add(kk) }
+                    kk += 1;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+
+        Some(Self {
+            matrix,
+            perm,
+        })
+    }
+
     #[inline(always)]
-    pub fn solve_generic(&self, b: &VecF<ROW>) -> VecF<COL> {
+    pub fn solve_vec_generic(&self, b: &VecF<ROW>) -> VecF<COL> {
         let mut x = VecF::ZERO;
-        self.solve_generic_for(b, &mut x);
+        self.solve_vec_generic_for(b, &mut x);
         x
     }
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
-    pub fn solve_generic_for(&self, b: &VecF<ROW>, x: &mut VecF<COL>) {
+    pub fn solve_vec_generic_for(&self, b: &VecF<ROW>, x: &mut VecF<COL>) {
         let k = ROW.min(COL);
 
         let mut z: VecF<COL> = crate::vecf!();
@@ -266,7 +324,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
-    pub fn solve_generic_for(&self, b: &VecF<ROW>, x: &mut VecF<COL>) {
+    pub fn solve_vec_generic_for(&self, b: &VecF<ROW>, x: &mut VecF<COL>) {
         let k = ROW.min(COL);
 
         let mut z: VecF<COL> = crate::vecf!();
@@ -413,6 +471,67 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
         }
     }
 
+    pub const fn const_solve_mat_generic<
+        const LEN2: usize,
+        const COL2: usize
+    >(&self, b: &Matrix<LEN2, COL, COL2>) -> Matrix<LEN2, COL, COL2> {
+        let mut x = Matrix::<LEN2, COL, COL2>::ZERO;
+        let mut i = 0;
+        while i < COL {
+            let i_offset = i * COL;
+            let x_i_off = i * COL2;
+            let b_offset = self.perm.data[i] * COL2;
+
+            let mut c = 0;
+            while c < COL2 {
+                x.data[x_i_off + c] = b.data[b_offset + c];
+                c += 1;
+            }
+
+            let mut j = 0;
+            while j < i {
+                let l_ij = self.matrix.data[i_offset + j];
+                let x_j_off = j * COL2;
+                
+                let mut c = 0;
+                while c < COL2 {
+                    x.data[x_i_off + c] -= l_ij * x.data[x_j_off + c];
+                    c += 1;
+                }
+                j += 1;
+            }
+            i += 1;
+        }
+
+        let mut i = COL - 1;
+        while i > 0 {
+            let i_offset = i * COL;
+            let x_i_off = i * COL2;
+
+            let mut j = i + 1;
+            while j < COL {
+                let u_ij = self.matrix.data[i_offset + j];
+                let x_j_off = j * COL2;
+
+                let mut c = 0;
+                while c < COL2 {
+                    x.data[x_i_off + c] -= u_ij * x.data[x_j_off + c];
+                    c += 1;
+                }
+                j += 1;
+            }
+
+            let u_ii_inv = self.matrix.data[i_offset + i].recip();
+            let mut c = 0;
+            while c < COL2 {
+                x.data[x_i_off + c] *= u_ii_inv;
+                c += 1;
+            }
+            i -= 1;
+        }
+        x
+    }
+
     #[inline(always)]
     pub fn solve_mat_by_column<const LEN2: usize, const ROW2: usize>(
         &self, 
@@ -448,7 +567,18 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 
     #[inline(always)]
-    pub const fn const_solve_mat_by_column<const LEN2: usize, const ROW2: usize>(
+    pub const fn const_solve_mat_by_column<
+        const LEN2: usize, const ROW2: usize
+    >(&self, b: &Matrix<LEN2, ROW2, COL>) -> Matrix<LEN2, ROW2, COL> {
+        let mut x = Matrix::ZERO;
+        self.const_solve_mat_by_column_for(b, &mut x);
+        x
+    }
+
+    #[inline(always)]
+    pub const fn const_solve_mat_by_column_for<
+        const LEN2: usize, const ROW2: usize
+    >(
         &self, 
         b: &Matrix<LEN2, ROW2, COL>, 
         x: &mut Matrix<LEN2, ROW2, COL>

@@ -1,34 +1,41 @@
+#[derive(Debug)]
 pub struct Resistor {
     pub g: f64,
 }
 
+#[derive(Debug)]
 pub struct Potentiometer1 {
     pub g: f64,
 }
 
+#[derive(Debug)]
 pub struct Potentiometer2 {
     pub g_top: f64,
     pub g_bot: f64,
 }
 
+#[derive(Debug)]
 pub struct Capacitor {
     /// get conductance: g * sample_rate
     pub g0: f64,
     pub z_state: f64,
 }
 
+#[derive(Debug)]
 pub struct RCapacitor {
     pub r: f64,
     pub gc0: f64,
     pub z_state: f64,
 }
 
+#[derive(Debug)]
 pub struct Inductor {
     /// get conductance: g / sample_rate
     pub g0: f64,
     pub z_state: f64,
 }
 
+#[derive(Debug)]
 pub struct RInductor {
     pub r: f64,
     pub gl0: f64,

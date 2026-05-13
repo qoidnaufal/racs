@@ -1,5 +1,6 @@
 use core::arch::aarch64::*;
 use crate::vector::VecF;
+use crate::lu::LUMatrix;
 
 // =============================================================================
 // Matrix
@@ -54,58 +55,8 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub const fn factorize(&mut self) -> Option<VecF<COL>> {
-        let mut perm = VecF::SEQUENTIAL;
-        let k = if ROW < COL { ROW } else { COL };
-
-        let mut i = 0;
-        while i < k {
-            let i_offset = i * COL;
-
-            let mut max_val = self.data[i_offset + i].abs();
-            let mut max_row = i;
-            let mut j = i + 1;
-            while j < ROW {
-                let v = self.data[j * COL + i].abs();
-                if v > max_val {
-                    max_val = v;
-                    max_row = j;
-                }
-                j += 1;
-            }
-
-            if max_val < 1e-12 { return None }
-
-            if max_row != i {
-                unsafe {
-                    let row_i_start = i_offset;
-                    let row_m_start = max_row * COL;
-                    let ptr_i = self.data.as_mut_ptr().add(row_i_start);
-                    let ptr_m = self.data.as_mut_ptr().add(row_m_start);
-                    core::ptr::swap_nonoverlapping(ptr_i, ptr_m, COL);
-                    perm.swap(max_row, i);
-                }
-            }
-
-            let pivot = self.data[i_offset + i].recip();
-
-            let mut j = i + 1;
-            while j < ROW {
-                let (upper, lower) = self.split_at_mut(j * COL);
-                let factor = lower[i] * pivot;
-                lower[i] = factor;
-                let upper = unsafe { upper.as_ptr().add(i_offset) };
-                let mut kk = i + 1;
-                while kk < COL {
-                    unsafe { lower[kk] -= factor * *upper.add(kk) }
-                    kk += 1;
-                }
-                j += 1;
-            }
-            i += 1;
-        }
-
-        Some(perm)
+    pub const fn const_factorize(&self) -> Option<LUMatrix<LEN, ROW, COL>> {
+        LUMatrix::const_factorize(self)
     }
 
     #[inline(always)]
@@ -317,12 +268,19 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
         const LEN2: usize,
         const ROW2: usize,
         const COL2: usize,
-    >(&mut self, rhs: &Matrix<LEN2, ROW2, COL2>) {
+    >(
+        &mut self,
+        rhs: &Matrix<LEN2, ROW2, COL2>,
+        row_start: usize, col_start: usize,
+    ) {
         let mut i = 0;
-        while i < ROW2 {
+        while i < ROW2 && (i + row_start) < ROW {
             let mut j = 0;
-            while j < COL2 {
-                self.data[i * COL + j] += rhs.data[i * COL2 + j];
+            while j < COL2 && (j + col_start) < COL {
+                let self_idx = (i + row_start) * COL + (j + col_start);
+                let rhs_idx = i * COL2 + j;
+        
+                self.data[self_idx] += rhs.data[rhs_idx];
                 j += 1;
             }
             i += 1;
