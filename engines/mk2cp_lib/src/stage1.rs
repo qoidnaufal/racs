@@ -52,10 +52,10 @@ pub struct V1aV1b {
     pub c7: Capacitor,
     pub c_bright: Capacitor,
 
-    pub vol: Potentiometer2,
-    pub treble: Potentiometer2,
-    pub bass: Potentiometer1,
-    pub mid: Potentiometer1,
+    pub vol: Potentiometer,
+    pub treble: Potentiometer,
+    pub bass: VariResistor,
+    pub mid: VariResistor,
 
     // --- v1b plate supply resistor
     pub r8: Resistor,
@@ -146,10 +146,10 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         r8: Resistor::new(100e3),
         r9: Resistor::new(1.5e3),
 
-        vol: Potentiometer2::new(R_VOL1, 0.75),
-        treble: Potentiometer2::new(R_TREBBLE, 0.8),
-        bass: Potentiometer1::new(R_BASS, 0.25),
-        mid: Potentiometer1::new(R_MIDDLE, 0.33),
+        vol: Potentiometer::new(R_VOL1, 0.75),
+        treble: Potentiometer::new(R_TREBBLE, 0.8),
+        bass: VariResistor::new(R_BASS, 0.25),
+        mid: VariResistor::new(R_MIDDLE, 0.33),
 
         c2: Capacitor::new(0.47e-6),
         c3: Capacitor::new(15e-6), // -> 22e-6
@@ -187,10 +187,10 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_resistor(N010, N014, &self.r8);
         mna.stamp_resistor_gnd(N015, &self.r9);
 
-        mna.stamp_potentiometer2(N006, N007, N008, &self.treble);
-        mna.stamp_potentiometer1(N008, N009, &self.bass);
-        mna.stamp_potentiometer1_gnd(N009, &self.mid);
-        mna.stamp_potentiometer2_gnd(N007, N013, &self.vol);
+        mna.stamp_potentiometer(N006, N007, N008, &self.treble);
+        mna.stamp_vari_resistor(N008, N009, &self.bass);
+        mna.stamp_vari_resistor_gnd(N009, &self.mid);
+        mna.stamp_potentiometer_gnd(N007, N013, &self.vol);
 
         mna.stamp_capacitor_gnd(N002, &self.c2);
         mna.stamp_capacitor(N002, N003, &self.c3); // bass_shift -> 22e-6

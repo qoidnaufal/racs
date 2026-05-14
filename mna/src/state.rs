@@ -87,7 +87,7 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_potentiometer1(&mut self, n1: usize, n2: usize, pot: &Potentiometer1) {
+    pub fn stamp_vari_resistor(&mut self, n1: usize, n2: usize, pot: &VariResistor) {
         self.a_linear[n1 * ELEM + n1] += pot.g;
         self.a_linear[n1 * ELEM + n2] -= pot.g;
         self.a_linear[n2 * ELEM + n1] -= pot.g;
@@ -95,17 +95,17 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_potentiometer1_gnd(&mut self, node: usize, pot: &Potentiometer1) {
+    pub fn stamp_vari_resistor_gnd(&mut self, node: usize, pot: &VariResistor) {
         self.a_linear[node * ELEM + node] += pot.g;
     }
 
     #[inline(always)]
-    pub fn stamp_potentiometer2(
+    pub fn stamp_potentiometer(
         &mut self,
         n_top: usize,
         n_mid: usize,
         n_bot: usize,
-        pot: &Potentiometer2
+        pot: &Potentiometer
     ) {
         self.a_linear[n_top * ELEM + n_top] += pot.g_top;
         self.a_linear[n_top * ELEM + n_mid] -= pot.g_top;
@@ -119,7 +119,7 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline(always)]
-    pub fn stamp_potentiometer2_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer2) {
+    pub fn stamp_potentiometer_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer) {
         self.a_linear[n_top * ELEM + n_top] += pot.g_top;
         self.a_linear[n_top * ELEM + n_mid] -= pot.g_top;
         self.a_linear[n_mid * ELEM + n_top] -= pot.g_top;

@@ -43,8 +43,8 @@ pub struct V2aV2b {
     pub r33: Resistor,
     pub r34: Resistor,
 
-    pub lead_master: Potentiometer1,
-    pub master: Potentiometer1,
+    pub lead_master: VariResistor,
+    pub master: VariResistor,
 
     pub c26: Capacitor,
     pub c31: Capacitor,
@@ -95,8 +95,8 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         r33: Resistor::new(120e3),
         r34: Resistor::new(15e3),
 
-        lead_master: Potentiometer1::new(R_LEAD_MASTER, 0.5),
-        master: Potentiometer1::new(R_MASTER, 0.5),
+        lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
+        master: VariResistor::new(R_MASTER, 0.5),
 
         c26: Capacitor::new(0.047e-6),
         // c31: Capacitor::new(15e-6),
@@ -132,8 +132,8 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_resistor(N043, N038, &self.r33);
         mna.stamp_resistor(N041, N042, &self.r34);
 
-        mna.stamp_potentiometer1(N034, N035, &self.lead_master);
-        mna.stamp_potentiometer1_gnd(N042, &self.master);
+        mna.stamp_vari_resistor(N034, N035, &self.lead_master);
+        mna.stamp_vari_resistor_gnd(N042, &self.master);
 
         mna.stamp_capacitor(N031, N033, &self.c26);
         mna.stamp_capacitor(N039, N040, &self.c31);

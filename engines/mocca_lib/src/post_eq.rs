@@ -42,23 +42,23 @@ pub struct GraphEq {
     pub c41: Capacitor,
     pub c46: Capacitor,
 
-    pub pot80: Potentiometer2,
+    pub pot80: Potentiometer,
     pub rl60: RInductor,
     pub c60: Capacitor,
 
-    pub pot240: Potentiometer2,
+    pub pot240: Potentiometer,
     pub rl61: RInductor,
     pub c61: Capacitor,
 
-    pub pot750: Potentiometer2,
+    pub pot750: Potentiometer,
     pub rl62: RInductor,
     pub c62: Capacitor,
 
-    pub pot2200: Potentiometer2,
+    pub pot2200: Potentiometer,
     pub rl63: RInductor,
     pub c63: Capacitor,
 
-    pub pot6600: Potentiometer2,
+    pub pot6600: Potentiometer,
     pub rl64: RInductor,
     pub c64: Capacitor,
 
@@ -126,23 +126,23 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         c41: Capacitor::new(0.1e-6),
         c46: Capacitor::new(10e-6),
 
-        pot80: Potentiometer2::new(R_POT, DEFAULT_EQ80),
+        pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
         rl60: RInductor::new(470.0, 1.0),
         c60: Capacitor::new(3.3e-6),
 
-        pot240: Potentiometer2::new(R_POT, DEFAULT_EQ240),
+        pot240: Potentiometer::new(R_POT, DEFAULT_EQ240),
         rl61: RInductor::new(470.0, 0.39),
         c61: Capacitor::new(0.47e-6),
 
-        pot750: Potentiometer2::new(R_POT, DEFAULT_EQ750),
+        pot750: Potentiometer::new(R_POT, DEFAULT_EQ750),
         rl62: RInductor::new(470.0, 0.22),
         c62: Capacitor::new(0.22e-6),
 
-        pot2200: Potentiometer2::new(R_POT, DEFAULT_EQ2200),
+        pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
         rl63: RInductor::new(1e3, 0.068),
         c63: Capacitor::new(0.15e-6),
 
-        pot6600: Potentiometer2::new(R_POT, DEFAULT_EQ6600),
+        pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
         rl64: RInductor::new(1e3, 0.033),
         c64: Capacitor::new(0.033e-6),
 
@@ -169,23 +169,23 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_capacitor(N042, N044, &self.c41);
         mna.stamp_capacitor(N049, N050, &self.c46);
 
-        mna.stamp_potentiometer2(N048, N051, N047, &self.pot80);
+        mna.stamp_potentiometer(N048, N051, N047, &self.pot80);
         mna.stamp_rl(N051, N053, &self.rl60);
         mna.stamp_capacitor(N053, N066, &self.c60);
 
-        mna.stamp_potentiometer2(N048, N054, N047, &self.pot240);
+        mna.stamp_potentiometer(N048, N054, N047, &self.pot240);
         mna.stamp_rl(N054, N056, &self.rl61);
         mna.stamp_capacitor(N056, N066, &self.c61);
 
-        mna.stamp_potentiometer2(N048, N057, N047, &self.pot750);
+        mna.stamp_potentiometer(N048, N057, N047, &self.pot750);
         mna.stamp_rl(N057, N059, &self.rl62);
         mna.stamp_capacitor(N059, N066, &self.c62);
 
-        mna.stamp_potentiometer2(N048, N060, N047, &self.pot2200);
+        mna.stamp_potentiometer(N048, N060, N047, &self.pot2200);
         mna.stamp_rl(N060, N062, &self.rl63);
         mna.stamp_capacitor(N062, N066, &self.c63);
 
-        mna.stamp_potentiometer2(N048, N063, N047, &self.pot6600);
+        mna.stamp_potentiometer(N048, N063, N047, &self.pot6600);
         mna.stamp_rl(N063, N065, &self.rl64);
         mna.stamp_capacitor(N065, N066, &self.c64);
     }

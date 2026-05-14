@@ -46,10 +46,10 @@ pub struct V3AV3B {
     pub r33: Resistor,
     pub r34: Resistor,
 
-    pub rhythm1_master: Potentiometer1,
-    pub rhythm2_master: Potentiometer1,
-    pub lead_master: Potentiometer1,
-    pub master: Potentiometer1,
+    pub rhythm1_master: VariResistor,
+    pub rhythm2_master: VariResistor,
+    pub lead_master: VariResistor,
+    pub master: VariResistor,
 
     pub c26: Capacitor,
     pub c30: Capacitor,
@@ -115,10 +115,10 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         r33: Resistor::new(22e3),
         r34: Resistor::new(22e3),
 
-        rhythm1_master: Potentiometer1::new(R_RHYTHM1_MASTER, 0.5),
-        rhythm2_master: Potentiometer1::new(R_RHYTHM2_MASTER, 0.5),
-        lead_master: Potentiometer1::new(R_LEAD_MASTER, 0.5),
-        master: Potentiometer1::new(R_MASTER, 0.5),
+        rhythm1_master: VariResistor::new(R_RHYTHM1_MASTER, 0.5),
+        rhythm2_master: VariResistor::new(R_RHYTHM2_MASTER, 0.5),
+        lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
+        master: VariResistor::new(R_MASTER, 0.5),
 
         c26: Capacitor::new(0.047e-6),
         c30: Capacitor::new(120e-12),
@@ -154,10 +154,10 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_resistor(N037, N038, &self.r33);
         mna.stamp_resistor_gnd(N039, &self.r34);
 
-        mna.stamp_potentiometer1(N032, N033, &self.lead_master);
-        mna.stamp_potentiometer1(N032, N034, &self.rhythm2_master);
-        mna.stamp_potentiometer1(N035, N036, &self.rhythm1_master);
-        mna.stamp_potentiometer1_gnd(N038, &self.master);
+        mna.stamp_vari_resistor(N032, N033, &self.lead_master);
+        mna.stamp_vari_resistor(N032, N034, &self.rhythm2_master);
+        mna.stamp_vari_resistor(N035, N036, &self.rhythm1_master);
+        mna.stamp_vari_resistor_gnd(N038, &self.master);
 
         mna.stamp_capacitor(N040, N031, &self.c26);
         mna.stamp_capacitor(N045, N044, &self.c30);

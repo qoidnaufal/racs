@@ -65,7 +65,7 @@ pub struct V2AV2B {
     pub r22: Resistor,
     pub r23: Resistor,
 
-    pub lead_drive: Potentiometer2,
+    pub lead_drive: Potentiometer,
 
     pub c14: Capacitor,
     pub c15: Capacitor,
@@ -158,7 +158,7 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         r22: Resistor::new(220e3),
         r23: Resistor::new(100e3),
 
-        lead_drive: Potentiometer2::new(R_LEAD_DRIVE, 0.7),
+        lead_drive: Potentiometer::new(R_LEAD_DRIVE, 0.7),
 
         c14: Capacitor::new(120e-12),
         c15: Capacitor::new(2.2e-6),
@@ -218,7 +218,7 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_resistor(N020, N021, &self.r22);
         mna.stamp_resistor_gnd(N021, &self.r23);
 
-        mna.stamp_potentiometer2_gnd(N017, N025, &self.lead_drive);
+        mna.stamp_potentiometer_gnd(N017, N025, &self.lead_drive);
 
         mna.stamp_capacitor(N026, N025, &self.c14);
         mna.stamp_capacitor_gnd(N026, &self.c15);

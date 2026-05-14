@@ -4,12 +4,12 @@ pub struct Resistor {
 }
 
 #[derive(Debug)]
-pub struct Potentiometer1 {
+pub struct VariResistor {
     pub g: f64,
 }
 
 #[derive(Debug)]
-pub struct Potentiometer2 {
+pub struct Potentiometer {
     pub g_top: f64,
     pub g_bot: f64,
 }
@@ -50,7 +50,7 @@ impl Resistor {
     }
 }
 
-impl Potentiometer1 {
+impl VariResistor {
     #[inline(always)]
     pub const fn new(r: f64, scale: f64) -> Self {
         Self { g: (r * scale).max(1e-3).recip() }
@@ -62,7 +62,7 @@ impl Potentiometer1 {
     }
 }
 
-impl Potentiometer2 {
+impl Potentiometer {
     #[inline(always)]
     pub const fn new(r: f64, scale: f64) -> Self {
         Self {
@@ -90,11 +90,13 @@ impl Capacitor {
 
     #[inline(always)]
     pub const fn get_conductance(&self, sample_rate: f64) -> f64 {
+        // 2C/T
         self.g0 * sample_rate
     }
 
     #[inline(always)]
     pub const fn update_z_state(&mut self, sample_rate: f64, v: f64) {
+        // 2(2C/T) - z_prev
         self.z_state = 2.0 * self.g0 * sample_rate * v - self.z_state;
     }
 }
@@ -142,11 +144,13 @@ impl Inductor {
 
     #[inline(always)]
     pub const fn get_conductance(&self, sample_rate: f64) -> f64 {
+        // T/2L
         self.g0 / sample_rate
     }
 
     #[inline(always)]
     pub const fn update_z_state(&mut self, sample_rate: f64, v: f64) {
+        // -2(T/2L) + z_prev
         self.z_state += 2.0 * self.g0 / sample_rate * v
     }
 }

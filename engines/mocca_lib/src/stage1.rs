@@ -68,10 +68,10 @@ const R_MIDDLE: f64 = 10e3;
 const R_TREBBLE: f64 = 250e3;
 
 pub struct ChannelConfig {
-    pub gain: Potentiometer2,
-    pub trebble: Potentiometer2,
-    pub mid: Potentiometer1,
-    pub bass: Potentiometer1,
+    pub gain: Potentiometer,
+    pub trebble: Potentiometer,
+    pub mid: VariResistor,
+    pub bass: VariResistor,
     pub bright: bool,
     pub treble_shift: bool,
     pub bass_shift: bool,
@@ -88,10 +88,10 @@ impl ChannelConfig {
         bass_shift: bool
     ) -> Self {
         Self {
-            gain: Potentiometer2::new(R_GAIN, gain),
-            trebble: Potentiometer2::new(R_TREBBLE, trebble),
-            mid: Potentiometer1::new(R_MIDDLE, mid),
-            bass: Potentiometer1::new(R_BASS, bass),
+            gain: Potentiometer::new(R_GAIN, gain),
+            trebble: Potentiometer::new(R_TREBBLE, trebble),
+            mid: VariResistor::new(R_MIDDLE, mid),
+            bass: VariResistor::new(R_BASS, bass),
             bright,
             treble_shift,
             bass_shift,
@@ -231,30 +231,30 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
                 mna.stamp_switch_ideal(N000, N001, SWITCHES, 1, self.config.ch1.treble_shift);
                 mna.stamp_switch_ideal_gnd(N007, SWITCHES, 2, self.config.ch1.bass_shift);
 
-                mna.stamp_potentiometer2_gnd(N002, N013, &self.config.ch1.gain);
-                mna.stamp_potentiometer2(N001, N002, N003, &self.config.ch1.trebble);
-                mna.stamp_potentiometer1(N003, N005, &self.config.ch1.bass);
-                mna.stamp_potentiometer1_gnd(N005, &self.config.ch1.mid);
+                mna.stamp_potentiometer_gnd(N002, N013, &self.config.ch1.gain);
+                mna.stamp_potentiometer(N001, N002, N003, &self.config.ch1.trebble);
+                mna.stamp_vari_resistor(N003, N005, &self.config.ch1.bass);
+                mna.stamp_vari_resistor_gnd(N005, &self.config.ch1.mid);
             },
             Channel::Rhythm2 => {
                 mna.stamp_switch_ideal(N002, N006, SWITCHES, 0, self.config.ch2.bright);
                 mna.stamp_switch_ideal(N000, N001, SWITCHES, 1, self.config.ch2.treble_shift);
                 mna.stamp_switch_ideal_gnd(N007, SWITCHES, 2, self.config.ch2.bass_shift);
 
-                mna.stamp_potentiometer2_gnd(N002, N013, &self.config.ch2.gain);
-                mna.stamp_potentiometer2(N001, N002, N003, &self.config.ch2.trebble);
-                mna.stamp_potentiometer1(N003, N005, &self.config.ch2.bass);
-                mna.stamp_potentiometer1_gnd(N005, &self.config.ch2.mid);
+                mna.stamp_potentiometer_gnd(N002, N013, &self.config.ch2.gain);
+                mna.stamp_potentiometer(N001, N002, N003, &self.config.ch2.trebble);
+                mna.stamp_vari_resistor(N003, N005, &self.config.ch2.bass);
+                mna.stamp_vari_resistor_gnd(N005, &self.config.ch2.mid);
             },
             Channel::Lead => {
                 mna.stamp_switch_ideal(N002, N006, SWITCHES, 0, false);
                 mna.stamp_switch_ideal(N000, N001, SWITCHES, 1, self.config.ch3.treble_shift);
                 mna.stamp_switch_ideal_gnd(N007, SWITCHES, 2, self.config.ch3.bass_shift);
 
-                mna.stamp_potentiometer2_gnd(N002, N013, &self.config.ch3.gain);
-                mna.stamp_potentiometer2(N001, N002, N003, &self.config.ch3.trebble);
-                mna.stamp_potentiometer1(N003, N005, &self.config.ch3.bass);
-                mna.stamp_potentiometer1_gnd(N005, &self.config.ch3.mid);
+                mna.stamp_potentiometer_gnd(N002, N013, &self.config.ch3.gain);
+                mna.stamp_potentiometer(N001, N002, N003, &self.config.ch3.trebble);
+                mna.stamp_vari_resistor(N003, N005, &self.config.ch3.bass);
+                mna.stamp_vari_resistor_gnd(N005, &self.config.ch3.mid);
             },
         }
 
