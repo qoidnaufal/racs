@@ -55,6 +55,18 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline]
+    pub fn scalar_mul(&self, scalar: f64) -> Self {
+        let mut result = Self::ZERO;
+        for row in 0..ROW {
+            let offset = row * COL;
+            for col in 0..COL {
+                result[offset + col] = self[offset + col] * scalar;
+            }
+        }
+        result
+    }
+
+    #[inline]
     pub const fn const_scalar_mul(&self, scalar: f64) -> Self {
         let mut result = Self::ZERO;
         let mut row = 0;
@@ -307,14 +319,31 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     ) {
         let mut i = 0;
         while i < ROW2 && (i + row_start) < ROW {
+            let lhs_offset = (i + row_start) * COL;
+            let rhs_offset = i * COL2;
+
             let mut j = 0;
             while j < COL2 && (j + col_start) < COL {
-                let self_idx = (i + row_start) * COL + (j + col_start);
-                let rhs_idx = i * COL2 + j;
+                let lhs_idx = lhs_offset + (j + col_start);
+                let rhs_idx = rhs_offset + j;
         
-                self.data[self_idx] += rhs.data[rhs_idx];
+                self.data[lhs_idx] += rhs.data[rhs_idx];
                 j += 1;
             }
+            i += 1;
+        }
+    }
+
+    #[inline(always)]
+    pub const fn const_add_diagonal_mut<const LEN2: usize>(
+        &mut self,
+        rhs: &Matrix<LEN2, LEN2, 1>,
+        start: usize,
+    ) {
+        let mut i = 0;
+        while i < LEN2 && (i + start) < ROW {
+            let offset = (i + start) * COL;
+            self.data[offset + i] = rhs.data[i];
             i += 1;
         }
     }

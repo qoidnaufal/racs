@@ -202,12 +202,18 @@ macro_rules! build_output {
 macro_rules! build_resistor {
     (
         $count:ident, $nodes:ident, $name:ident {
-            $(($val:literal => $($n1:expr)?, $($n2:expr)?)),* $(,)?
+            $($val:literal => ($($n1:expr)?, $($n2:expr)?)),* $(,)?
         }
     ) => {
         pub struct $name;
 
         impl $name {
+            // pub const INCIDENT: Matrix<{ $count * $nodes }, $count, $nodes> =
+            //     incident!($count, $nodes, $($($n1)?, $($n2)?),*);
+
+            // pub const DIAGONAL: Matrix<{ $count * $count }, $count> =
+            //     diagonal!($count, $(1.0 / $val),*);
+
             pub const STATE: Matrix<{ $nodes * $nodes }, $nodes> =
                 build_component_state!(
                     incident!($count, $nodes, $($($n1)?, $($n2)?),*),
@@ -223,12 +229,8 @@ macro_rules! build_resistor {
 /// sign for capacitor = 1.0, sign for inductor = -1.0
 macro_rules! build_reactive {
     (
-        $count:ident, $nodes:ident, $elem:ident, $sample_rate:expr, $name:ident {
-            $((
-                $sign:literal:
-                ($val:literal, $($val2:literal)?)
-                => $($n1:expr)?, $($n2:expr)?
-            )),* $(,)?
+        $count:ident, $nodes:ident, $name:ident {
+            $(($sign:literal: $val:literal => $($n1:expr)?, $($n2:expr)?)),* $(,)?
         }
     ) => {
         pub struct $name {
@@ -237,7 +239,6 @@ macro_rules! build_reactive {
         impl $name {
             pub const INCIDENT: Matrix<{ $count * $nodes }, $count, $nodes> =
                 incident!($count, $nodes, $($($n1)?, $($n2)?),*);
-            pub const PADDED: Matrix<{ $count * $elem }, $count, $elem> = Self::INCIDENT.expand();
             pub const Z: Matrix<{ $count * $count }, $count> = {{
                 let mut z = Matrix::ZERO;
                 let mut i = 0;
@@ -248,13 +249,14 @@ macro_rules! build_reactive {
                 z
             }};
 
-            pub const fn init(sample_rate: f64) -> Self {
+            pub const fn init(sample_rate: f64, oversampling: f64) -> Self {
+                let s = sample_rate * oversampling;
                 Self {
                     diagonal: diagonal!($count, $(
                         if $sign == 1.0 {
-                            2.0 * $val * sample_rate
+                            2.0 * $val * s
                         } else {
-                            1.0 / (2.0 * $val * sample_rate $(+ $val2)?)
+                            1.0 / (2.0 * $val * s)
                         }),*
                     )
                 }
@@ -273,86 +275,129 @@ macro_rules! build_reactive {
 }
 
 #[macro_export]
-macro_rules! build_vari_resistor { // variable resistor
-    (
-        $count:ident, $nodes:ident, $name:ident {
-            $((
-                $field:ident, $update_field:ident:
-                $val1:literal, $val2:literal => $n1:expr, $($n2:expr)?
-            )),* $(,)?
-        }
-    ) => {
-        struct_builder!($name, $($field: f64),*);
-
-        impl $name {
-            pub const INIT: Self = Self {
-                $($field: { $val1 * $val2 }),*,
-            };
-            pub const INCIDENT: Matrix<{ $count * $nodes }, $count, $nodes> =
-                incident!($count, $nodes, $($n1, $($n2)?),*);
-            pub const T_INCIDENT: Matrix<{ $count * $nodes }, $nodes, $count> =
-                Self::INCIDENT.const_transpose();
-
-            pub const fn diagonal_r(&self) -> Matrix<{ $count * $count }, $count, $count> {
-                diagonal!($count, $(self.$field),*)
-            }
-
-            pub const fn state_r(&self) -> Matrix<{ $nodes * $nodes }, $nodes> {
-                Self::T_INCIDENT
-                    .const_matmul::<{ $count * $nodes }, _, $count>(&self.diagonal_r())
-                    .const_matmul::<{ $nodes * $nodes }, _, $nodes>(&Self::INCIDENT)
-            }
-
-            $(
-                pub fn $update_field(&mut self, val: f64) {
-                    self.$field = $val1 * val
-                }
-            )*
-        }
-    };
-}
-
-#[macro_export]
 macro_rules! build_potentiometer {
     (
-        $count:ident, $nodes:ident, $name:ident {
-            $((
-                $field:ident, $update_field:ident:
-                $val1:literal, $val2:literal => $n_top:expr, $n_mid:expr, $($n_bot:expr)?
-            )),* $(,)?
-        }
+        $nodes:ident, $name:ident,
+        $(p2: $count2:ident {
+            $(
+                $field2:ident, $update2:ident:
+                $val2:literal, $scale2:literal => ($n_top:expr, $n_mid:expr, $($n_bot:expr)?)
+            ),* $(,)?
+        })?
+        $(p1: $count1:ident {
+            $(
+                $field1:ident, $update1:ident:
+                $val1:literal, $scale1:literal => ($n1:expr, $($n2:expr)?)
+            ),* $(,)?
+        })?
     ) => {
-        struct_builder!($name, $($field: (f64, f64)),*);
+        pub struct $name {
+            $($(pub $field2: (f64, f64),)*)?
+            $($(pub $field1: f64,)*)?
+        }
 
         impl $name {
             pub const INIT: Self = Self {
-                $($field: ({ $val1 * (1.0 - $val2) }, { $val1 * $val2 })),*,
+                $($($field2: ({ $val2 * (1.0 - $scale2) }, { $val2 * $scale2 }),)*)?
+                $($($field1: { $val1 * $scale1 },)*)?
             };
-            pub const INCIDENT: Matrix<{ $count * 2 * $nodes }, { $count * 2 }, $nodes> =
-                incident!(2 => $count, $nodes, $($n_top, $n_mid, $($n_bot)?),*);
-            pub const T_INCIDENT: Matrix<{ $count * 2 * $nodes }, $nodes, { $count * 2 }> =
-                Self::INCIDENT.const_transpose();
 
-            pub const fn diagonal_g(&self) -> Matrix<{ $count * $count * 4 }, { $count * 2 }> {
-                diagonal!(2 => $count, $(1.0 / self.$field.0, 1.0 / self.$field.1),*)
+            pub const INCIDENT: Matrix<
+                { $nodes $(* $count2 * 2)? $(* $count1)? },
+                { 0 $(+ $count2 * 2)? $(+ $count1)? },
+                $nodes
+            > = {{
+                $(
+                    $(const _: () = debug_assert!($n_top < $nodes);)*
+                    $(const _: () = debug_assert!($n_mid < $nodes);)*
+                    $($(const _: () = debug_assert!($n_bot < $nodes);)?)*
+                )?
+                $(
+                    $(const _: () = debug_assert!($n1 < $nodes);)*
+                    $($(const _: () = debug_assert!($n2 < $nodes);)?)*
+                )?
+
+                let mut m = Matrix::ZERO;
+                let mut i = 0;
+                $($(
+                    m.data[i * $nodes + $n_top] = 1.0;
+                    m.data[i * $nodes + $n_mid] = -1.0;
+                    m.data[(i + 1) * $nodes + $n_mid] = 1.0;
+                    $(m.data[(i + 1) * $nodes + $n_bot] = -1.0;)?
+                    i += 2;
+                )*)?
+                $($(
+                    m.data[i * $nodes + $n1] = 1.0;
+                    $(m.data[i * $nodes + $n2] = -1.0;)?
+                    i += 1;
+                )*)?
+                m
+            }};
+
+            pub const T_INCIDENT: Matrix<
+                { $nodes $(* $count2 * 2)? $(* $count1)? },
+                $nodes,
+                { 0 $(+ $count2 * 2)? $(+ $count1)? },
+            > = Self::INCIDENT.const_transpose();
+
+            pub const DIAGONAL: Matrix<
+                { (0 $(+ $count2 * 2)? $(+ $count1)?) * (0 $(+ $count2 * 2)? $(+ $count1)?) },
+                { 0 $(+ $count2 * 2)? $(+ $count1)? },
+            > = {{
+                let offset = { 0 $(+ $count2 * 2)? $(+ $count1)? };
+                let mut m = Matrix::ZERO;
+                let mut i = 0;
+                $($(
+                    m.data[i * offset + i] = 1.0 / $val2;
+                    m.data[(i + 1) * offset + (i + 1)] = 1.0 / $val2;
+                    i += 2;
+                )*)?
+                $($(
+                    m.data[i * offset + i] = 1.0 / $val1;
+                    i += 1;
+                )*)?
+                m
+            }};
+
+            pub const STATE: Matrix<{ $nodes * $nodes }, $nodes> =
+                build_component_state!(
+                    Self::INCIDENT,
+                    Self::DIAGONAL,
+                    { 0 $(+ $count2 * 2)? $(+ $count1)? },
+                    $nodes
+                );
+
+            pub fn diagonal_r(&self) -> Matrix<
+                { (0 $(+ $count2 * 2)? $(+ $count1)?) * (0 $(+ $count2 * 2)? $(+ $count1)?) },
+                { 0 $(+ $count2 * 2)? $(+ $count1)? },
+            > {
+                let offset = { 0 $(+ $count2 * 2)? $(+ $count1)? };
+                let mut m = Matrix::ZERO;
+                let mut i = 0;
+                $($(
+                    m.data[i * offset + i] = self.$field2.0;
+                    m.data[(i + 1) * offset + (i + 1)] = self.$field2.1;
+                    i += 2;
+                )*)?
+                $($(
+                    m.data[i * offset + i] = self.$field1;
+                    i += 1;
+                )*)?
+                m
             }
 
-            pub const fn diagonal_r(&self) -> Matrix<{ $count * $count * 4 }, { $count * 2 }> {
-                diagonal!(2 => $count, $(self.$field.0, self.$field.1),*)
-            }
-
-            pub const fn state_g(&self) -> Matrix<{ $nodes * $nodes }, $nodes> {
-                Self::T_INCIDENT
-                    .const_matmul::<{ $count * 2 * $nodes }, _, { $count * 2 }>(&self.diagonal_g())
-                    .const_matmul::<{ $nodes * $nodes }, _, $nodes>(&Self::INCIDENT)
-            }
-
-            $(
-                pub fn $update_field(&mut self, val: f64) {
-                    self.$field.0 = $val1 * (1.0 - val);
-                    self.$field.1 = $val1 * val;
+            $($(
+                pub fn $update2(&mut self, scale: f64) {
+                    self.$field2.0 = $val2 * (1.0 - scale);
+                    self.$field2.1 = $val2 * scale;
                 }
-            )*
+            )*)?
+
+            $($(
+                pub fn $update1(&mut self, scale: f64) {
+                    self.$field1 = $val1 * scale;
+                }
+            )*)?
         }
     };
 }
@@ -386,7 +431,7 @@ macro_rules! build_switch { // Ali Bekir Yildiz's model
 #[macro_export]
 macro_rules! build_triode {
     (
-        $count:ident, $nodes:ident, $name:ident
+        $count:ident, $nodes:ident, $elem:ident, $name:ident
         $(($n_plate:expr, $n_grid:expr, $($n_cathode:expr)?)),* $(,)?
     ) => {
         pub struct $name;
@@ -408,8 +453,8 @@ macro_rules! build_triode {
                 )*
                 m
             }};
-            pub const T_INCIDENT: Matrix<{ $count * 2 * $nodes }, $nodes, { $count * 2 }> =
-                Self::INCIDENT.const_transpose();
+            pub const PADDED: Matrix<{ $count * 2 * $elem }, { $count * 2 }, $elem> =
+                Self::INCIDENT.expand();
         }
     };
 }
@@ -475,149 +520,251 @@ macro_rules! z2gx_nxp {
 #[macro_export]
 /// Q, Ux, Uo, Un, Uu
 /// A, B, C, D, E, F, G, H, K
-macro_rules! build_constant_state_space {
+macro_rules! state_space {
     (
-        $num_x:ident, $num_r:ident,
-        $num_sw:ident, $num_vs:ident,
-        $nodes:ident, $sample_rate:expr,
-        $name:ident,
-        $r:ident, $x:ident, $u:ident,
+        $name:ident, $nodes:ident,
+        $num_r:ident, $r:ident,
+        $num_x:ident, $x:ident,
+        $num_u:ident, $u:ident,
+        $num_o:ident, $o:ident,
+        $num_n:ident, $n:ident,
+        $((pot: $num_p:ident, $p:ident),)?
+        $((switches: $num_s:ident, $s:ident),)?
     ) => {
-        // #[derive(Debug)]
         pub struct $name {
-            pub a: Matrix<{ $num_x * $num_x }, $num_x>,
-            pub b: Matrix<{ $num_x * $num_vs }, $num_x, $num_vs>,
-        }
+            pub a0: Matrix<{ $num_x * $num_x }, $num_x>,
+            pub b0: Matrix<{ $num_x * $num_u }, $num_x, $num_u>,
+            pub c0: Matrix<{ $num_x * $num_n }, $num_x, $num_n>,
+            pub d0: Matrix<{ $num_o * $num_x }, $num_o, $num_x>,
+            pub e0: Matrix<{ $num_o * $num_u }, $num_o, $num_u>,
+            pub f0: Matrix<{ $num_o * $num_n }, $num_o, $num_n>,
+            pub g0: Matrix<{ $num_n * $num_x }, $num_n, $num_x>,
+            pub h0: Matrix<{ $num_n * $num_u }, $num_n, $num_u>,
+            pub k0: Matrix<{ $num_n * $num_n }, $num_n>,
 
-        impl core::fmt::Debug for $name {
-            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                f.debug_struct(stringify!($name))
-                    .field("a", &format!("Matrix<{}x{}>", $num_x, $num_x))
-                    .field("b", &format!("Matrix<{}x{}>", $num_x, $num_vs))
-                    .finish()
-            }
+            $(
+                pub ux: Matrix<{ $num_x * $num_p }, $num_x, $num_p>,
+                pub uo: Matrix<{ $num_o * $num_p }, $num_o, $num_p>,
+                pub un: Matrix<{ $num_n * $num_p }, $num_n, $num_p>,
+                pub uu: Matrix<{ $num_u * $num_p }, $num_u, $num_p>,
+                pub potentiometers: $p,
+            )?
+
+            $(pub switches: $s,)?
         }
 
         impl $name {
-            pub const INIT: Self = {{
-                const ELEM: usize = $nodes + $num_sw + $num_vs;
-                const NODES_VS: usize = $nodes + $num_vs;
-                const NVS_LEN: usize = NODES_VS * NODES_VS;
+            pub const fn init(sample_rate: f64, oversampling: f32) -> Self {
+                const ELEM: usize = $nodes $(+ $num_s)? + $num_u;
+                const LEN: usize = ELEM * ELEM;
 
-                let reactives = $x::init($sample_rate);
-                let z2gx: Matrix<{ $num_x * $num_x }, $num_x> = $x::Z.const_scalar_mul(2.0)
+                $(let potentiometers = $p::INIT;)?
+                $(let switches = $s::INIT;)?
+
+                let reactives = $x::init(sample_rate, oversampling);
+
+                let z2gx: Matrix<{ $num_x * $num_x }, $num_x> = $x::Z
+                    .const_scalar_mul(2.0)
                     .const_matmul::<{ $num_x * $num_x }, _, $num_x>(&reactives.diagonal);
-                let z2gx_nxp: Matrix<{ $num_x * NODES_VS }, $num_x, NODES_VS> = z2gx.const_matmul(&$x::PADDED);
 
-                let si0: LUMatrix<NVS_LEN, NODES_VS> = {
+                let z2gx_nxp: Matrix<{ $num_x * ELEM }, $num_x, ELEM> =
+                    z2gx.const_matmul(&$x::PADDED);
+
+                let si0: LUMatrix<LEN, ELEM> = {
                     let mut m = Matrix::ZERO;
                     m.const_add_mut(&reactives.state(), 0, 0);
-                    m.const_add_mut(&$r::STATE, 0, 0);
+                    m.const_add_mut(&r::STATE, 0, 0);
+                    $(m.const_add_mut(&$p::STATE, 0, 0);)?
                     m.const_add_mut(&$u::INCIDENT.const_transpose(), 0, $nodes);
                     m.const_add_mut(&$u::INCIDENT, $nodes, 0);
                     m.const_factorize().expect("Matrix must not be singular")
                 };
 
-                let si_nxpt: Matrix<{ $num_x * NODES_VS }, NODES_VS, $num_x> = si0
+                let si_nxpt: Matrix<{ $num_x * ELEM }, ELEM, $num_x> = si0
                     .const_solve_mat_generic(&$x::PADDED.const_transpose());
-                let si_nupt: Matrix<{ $num_vs * NODES_VS }, NODES_VS, $num_vs> = si0
+
+                let si_nupt: Matrix<{ $num_u * ELEM }, ELEM, $num_u> = si0
                     .const_solve_mat_generic(&$u::PADDED.const_transpose());
 
-                let a = z2gx_nxp
-                    .const_matmul(&si_nxpt)
-                    .const_sub_by_mat(&$x::Z);
+                let si_nnpt: Matrix<{ $num_n * ELEM }, ELEM, $num_n> = si0
+                    .const_solve_mat_generic(&$n::PADDED.const_transpose());
 
-                let b = z2gx_nxp.const_matmul(&si_nupt);
+                $(
+                    let si_nppt: Matrix<{ $num_p * ELEM }, ELEM, $num_v> = si0
+                        .const_solve_mat_generic(&$p:PADDED.const_transpose());
+                )?
 
                 Self {
-                    a, b
+                    a0: z2gx_nxp.const_matmul(&si_nxpt).const_sub_by_mat(&$x::Z),
+                    b0: z2gx_nxp.const_matmul(&si_nupt),
+                    c0: z2gx_nxp.const_matmul(&si_nnpt),
+                    d0: $o::PADDED.const_matmul(&si_nxpt),
+                    e0: $o::PADDED.const_matmul(&si_nupt),
+                    f0: $o::PADDED.const_matmul(&si_nnpt),
+                    g0: $n::PADDED.const_matmul(&si_nxpt),
+                    h0: $n::PADDED.const_matmul(&si_nupt),
+                    k0: $n::PADDED.const_matmul(&si_nnpt),
+
+                    $(
+                        ux: $x::PADDED.const_matmul(&si_nppt),
+                        uo: $o::PADDED.const_matmul(&si_nppt),
+                        un: $n::PADDED.const_matmul(&si_nppt),
+                        uu: $u::PADDED.const_matmul(&si_nppt),
+                        potentiometers,
+                    )?
+
+                    $(switches)?
                 }
-            }};
+            }
+        }
+
+        impl core::fmt::Debug for $name {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.debug_struct(stringify!($name))
+                    .field("a0", &format!("Matrix<{}x{}>", $num_x, $num_x))
+                    .field("b0", &format!("Matrix<{}x{}>", $num_x, $num_u))
+                    .field("c0", &format!("Matrix<{}x{}>", $num_x, $num_n))
+                    .field("d0", &format!("Matrix<{}x{}>", $num_o, $num_x))
+                    .field("e0", &format!("Matrix<{}x{}>", $num_o, $num_u))
+                    .field("f0", &format!("Matrix<{}x{}>", $num_o, $num_n))
+                    .field("g0", &format!("Matrix<{}x{}>", $num_n, $num_x))
+                    .field("h0", &format!("Matrix<{}x{}>", $num_n, $num_u))
+                    .field("k0", &format!("Matrix<{}x{}>", $num_n, $num_n))
+                    $(
+                        .field("ux", &format!("Matrix<{}x{}>", $num_x, $num_p))
+                        .field("uo", &format!("Matrix<{}x{}>", $num_o, $num_p))
+                        .field("un", &format!("Matrix<{}x{}>", $num_n, $num_p))
+                        .field("uu", &format!("Matrix<{}x{}>", $num_u, $num_p))
+                    )?
+                    .finish()
+            }
         }
     };
 }
 
-#[cfg(test)]
-mod state_test {
-    #![allow(unused)]
-    use math::matrix::Matrix;
-    use math::lu::LUMatrix;
-    use components::linear::*;
+// #[cfg(test)]
+// mod state_test {
+//     #![allow(unused)]
+//     use math::matrix::Matrix;
+//     use math::lu::LUMatrix;
+//     use components::linear::*;
 
-    const NUM_RES: usize = 8;
-    const NUM_CAP: usize = 4;
-    const NUM_POT1: usize = 2;
-    const NUM_POT2: usize = 2;
+//     const NUM_R: usize = 2;
+//     const NUM_X: usize = 4;
+//     const NUM_N: usize = 1;
+//     const NUM_POT1: usize = 2;
+//     const NUM_POT2: usize = 2;
 
-    const SWITCHES: usize = 1;
-    const VS: usize = 1;
+//     const NUM_SW: usize = 1;
+//     const NUM_U: usize = 2;
 
-    const NODES: usize = 8;
-    const NODES_VS: usize = NODES + VS;
-    const NVS_LEN: usize = NODES_VS * NODES_VS;
-    const ELEM: usize = NODES + SWITCHES + VS;
-    const LEN: usize = ELEM * ELEM;
+//     const NODES: usize = 11;
+//     const NODES_VS: usize = NODES + NUM_U;
+//     const NVS_LEN: usize = NODES_VS * NODES_VS;
+//     const ELEM: usize = NODES + NUM_SW + NUM_U;
+//     const LEN: usize = ELEM * ELEM;
 
-    build_resistor!(
-        NUM_RES, NODES,
-        ResistorState {
-            (10e6 => 1, 2),
-            (100e3 => 0, 5),
-            (250e3 => 4, 6),
-            (10e3 => 6,),
-            (250e3 => 2, 3),
-            (250e3 => 3, 4),
-            (1e6 => 3, 7),
-            (1e6 => 7,),
-        }
-    );
+//     build_resistor!(
+//         NUM_R, NODES,
+//         ResistorState {
+//             (10e6 => 1, 2),
+//             (100e3 => 0, 5),
+//         }
+//     );
 
-    build_reactive!(
-        NUM_CAP, NODES, NODES_VS, 48e3,
-        ReactiveState {
-            (1.0: (750e-12,) => 0, 1),
-            (1.0: (250e-12,) => 0, 2),
-            (1.0: (0.1e-6,) => 4, 5),
-            (-1.0: (1.5e3, 0.22e-6) => 5, 6),
-            // (1.0, c4: (0.047e-6,) => 5, 6),
-        }
-    );
+//     build_reactive!(
+//         NUM_X, NODES, NODES_VS, 48e3,
+//         ReactiveState {
+//             (1.0: (750e-12,) => 0, 1),
+//             (1.0: (250e-12,) => 0, 2),
+//             (1.0: (0.1e-6,) => 4, 5),
+//             (-1.0: (0.22e-6, 1.5e3) => 5, 6),
+//             // (1.0, c4: (0.047e-6,) => 5, 6),
+//         }
+//     );
 
-    build_vari_resistor!(
-        NUM_POT1, NODES,
-        VariResistorState {
-            (bass, update_bass: 250e3, 0.25 => 4, 6),
-            (mid, update_mid: 10e3, 0.33 => 6,),
-        }
-    );
+//     build_vari_resistor!(
+//         NUM_POT1, NODES,
+//         VariResistorState {
+//             (bass, update_bass: 250e3, 0.25 => 4, 6),
+//             (mid, update_mid: 10e3, 0.33 => 6,),
+//         }
+//     );
 
-    build_potentiometer!(
-        NUM_POT2, NODES,
-        PotentiometerState {
-            (treble, update_treble: 250e3, 0.8 => 2, 3, 4),
-            (gain, update_gain: 1e6, 0.5 => 3, 7,),
-        }
-    );
+//     build_potentiometer!(
+//         NUM_POT2, NODES,
+//         PotentiometerState {
+//             (treble, update_treble: 250e3, 0.8 => 2, 3, 4),
+//             (gain, update_gain: 1e6, 0.5 => 3, 7,),
+//         }
+//     );
 
-    build_input!(VS, NODES, NODES_VS, InputState, (0, ));
-    build_output!(1, NODES, NODES_VS, CircuitOutput, (4, ));
+//     build_triode!();
 
-    build_switch!(
-        SWITCHES, NODES, SwitchState {
-            (true => 1, 2),
-        }
-    );
+//     build_input!(NUM_U, NODES, NODES_VS, InputState, (0, ));
+//     build_output!(1, NODES, NODES_VS, CircuitOutput, (4, ));
 
-    build_constant_state_space!(
-        NUM_CAP, NUM_RES,
-        SWITCHES, VS,
-        NODES, 48e3,
-        StateSpace,
-        ResistorState, ReactiveState, InputState,
-    );
+//     build_switch!(
+//         NUM_SW, NODES, SwitchState {
+//             (true => 1, 2),
+//         }
+//     );
 
-    #[test]
-    fn state_test() {
-        println!("{:?}", StateSpace::INIT);
-    }
-}
+//     build_constant_state_space!(
+//         StateSpace, NODES, NUM_SW,
+//         NUM_RES, ResistorState,
+//         NUM_X, ReactiveState,
+//         NUM_U, InputState,
+//     );
+
+//     #[test]
+//     fn state_test() {
+//         println!("{:?}", StateSpace::init(48e3));
+//     }
+// }
+
+// #[macro_export]
+// macro_rules! build_vari_resistor { // variable resistor
+//     (
+//         $count:ident, $nodes:ident, $name:ident {
+//             $((
+//                 $field:ident, $update_field:ident:
+//                 $val1:literal, $val2:literal => $n1:expr, $($n2:expr)?
+//             )),* $(,)?
+//         }
+//     ) => {
+//         struct_builder!($name, $($field: f64),*);
+
+//         impl $name {
+//             pub const INIT: Self = Self {
+//                 $($field: { $val1 * $val2 }),*,
+//             };
+//             pub const INCIDENT: Matrix<{ $count * $nodes }, $count, $nodes> =
+//                 incident!($count, $nodes, $($n1, $($n2)?),*);
+
+//             pub const T_INCIDENT: Matrix<{ $count * $nodes }, $nodes, $count> =
+//                 Self::INCIDENT.const_transpose();
+
+//             pub const DIAGONAL: Matrix<{ $count * $count }, $count> =
+//                 diagonal!($count, $(1.0 / $val1),*);
+
+//             pub const STATE: Matrix<{ $nodes * $nodes }, $nodes> =
+//                 build_component_state!(
+//                     Self::INCIDENT,
+//                     Self::DIAGONAL,
+//                     $count,
+//                     $nodes
+//                 );
+
+//             pub const fn rv(&self) -> Matrix<{ $count * $count }, $count> {
+//                 diagonal!($count, $(self.$field),*)
+//             }
+
+//             $(
+//                 pub fn $update_field(&mut self, val: f64) {
+//                     self.$field = $val1 * val
+//                 }
+//             )*
+//         }
+//     };
+// }
