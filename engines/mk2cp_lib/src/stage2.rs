@@ -1,6 +1,8 @@
 use components::triode::{self, Triode, TriodeModel, SimdState};
 use math::vector::VecF;
 use math::vecf;
+use math::matrix::Matrix;
+use mna::build_resistor;
 use mna::circuit::*;
 use mna::state::*;
 use components::linear::*;
@@ -38,10 +40,6 @@ pub struct V3bV4a {
     // Rhythm path
     // ============================
 
-    pub r10: Resistor,
-    pub r11: Resistor,
-    pub r12: Resistor,
-
     pub c10: Capacitor,
     pub c11: Capacitor,
     pub c12: Capacitor,
@@ -49,18 +47,6 @@ pub struct V3bV4a {
     // ============================
     // Lead path
     // ============================
-
-    pub r13: Resistor,
-    pub r14: Resistor,
-    pub r15: Resistor,
-    pub r18: Resistor,
-    pub r17: Resistor,
-    pub r16: Resistor,
-    pub r19: Resistor,
-    pub r20: Resistor,
-    pub r21: Resistor,
-    pub r22: Resistor,
-    pub r23: Resistor,
 
     pub lead_drive: Potentiometer,
 
@@ -116,13 +102,31 @@ impl V3bV4a {
 const R_GAIN: f64 = 1e6;
 
 impl Circuit<NODES, ELEM, LEN> for V3bV4a {
+    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+        NODES, ELEM, 14 {
+            // --- rhythm path ---
+            r10: 100e3 => (N016,),
+            r11: 3.3e6 => (N016, N030),
+            r12: 680e3 => (N030,),
+            // --- lead path ---
+            r13: 680e3 => (N017, N018),
+            r14: 470e3 => (N019,),
+            r15: 1.5e3 => (N021,),
+            r16: 82e3  => (N027, N020),
+            r17: 270e3 => (N022, N023),
+            r18: 68e3  => (N023,),
+            r19: 270e3 => (N027, N024),
+            r20: 22e3  => (N026,), // 15e3 / 6.8e3 / (22e3) mark iv
+            r21: 3.3e3 => (N025,),
+            r22: 220e3 => (N028, N029),
+            r23: 100e3 => (N029,),
+        }
+    );
+
     const INIT: Self = Self {
         // ============================
         // Rhythm path
         // ============================
-        r10: Resistor::new(100e3),
-        r11: Resistor::new(3.3e6),
-        r12: Resistor::new(680e3),
 
         c10: Capacitor::new(0.047e-6),
         c11: Capacitor::new(20e-12),
@@ -131,17 +135,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         // ============================
         // Lead path
         // ============================
-        r13: Resistor::new(680e3),
-        r14: Resistor::new(470e3),
-        r15: Resistor::new(1.5e3),
-        r16: Resistor::new(82e3),
-        r17: Resistor::new(270e3),
-        r18: Resistor::new(68e3),
-        r19: Resistor::new(270e3),
-        r20: Resistor::new(22e3),
-        r21: Resistor::new(3.3e3),
-        r22: Resistor::new(220e3),
-        r23: Resistor::new(100e3),
 
         lead_drive: Potentiometer::new(R_GAIN, 0.7),
 
@@ -149,8 +142,8 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         c15: Capacitor::new(2.2e-6),
         c17: Capacitor::new(0.022e-6),
         c18: Capacitor::new(1000e-12),
-        c19: Capacitor::new(500e-12),
-        c20: Capacitor::new(0.22e-6),
+        c19: Capacitor::new(500e-12), // 1000pF / (500pF) mark iv
+        c20: Capacitor::new(0.22e-6), // c_bright
         c21: Capacitor::new(0.047e-6),
         c22: Capacitor::new(250e-12),
         c23: Capacitor::new(500e-12),
@@ -178,10 +171,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         // Rhythm path
         // ================================================================
 
-        mna.stamp_resistor_gnd(N016, &self.r10);
-        mna.stamp_resistor(N016, N030, &self.r11);
-        mna.stamp_resistor_gnd(N030, &self.r12);
-
         mna.stamp_capacitor(N014, N016, &self.c10);
         mna.stamp_capacitor(N016, N030, &self.c11);
         mna.stamp_capacitor_gnd(N030, &self.c12);
@@ -189,18 +178,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         // ================================================================
         // Lead path
         // ================================================================
-
-        mna.stamp_resistor(N017, N018, &self.r13);
-        mna.stamp_resistor_gnd(N019, &self.r14);
-        mna.stamp_resistor_gnd(N021, &self.r15);
-        mna.stamp_resistor(N027, N020, &self.r16);
-        mna.stamp_resistor(N022, N023, &self.r17);
-        mna.stamp_resistor_gnd(N023, &self.r18);
-        mna.stamp_resistor(N027, N024, &self.r19);
-        mna.stamp_resistor_gnd(N026, &self.r20);   // r_bright
-        mna.stamp_resistor_gnd(N025, &self.r21);
-        mna.stamp_resistor(N028, N029, &self.r22);
-        mna.stamp_resistor_gnd(N029, &self.r23);
 
         mna.stamp_potentiometer_gnd(N018, N019, &self.lead_drive);
 

@@ -1,8 +1,10 @@
 use components::triode::{self, TriodeModel, Triode, SimdState};
 use components::linear::*;
 use math::vector::VecF;
+use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
+use mna::build_resistor;
 
 use crate::VC;
 use crate::Channel;
@@ -34,18 +36,6 @@ const LEN: usize = ELEM * ELEM;
 mna::tonestack!(Stage3, V3AV3B, NODES, VS);
 
 pub struct V3AV3B {
-    pub r24: Resistor,
-    pub r25: Resistor,
-    pub r26: Resistor,
-    pub r27: Resistor,
-    pub r28: Resistor,
-    pub r29: Resistor,
-    pub r30: Resistor,
-    pub r31: Resistor,
-    pub r32: Resistor,
-    pub r33: Resistor,
-    pub r34: Resistor,
-
     pub rhythm1_master: VariResistor,
     pub rhythm2_master: VariResistor,
     pub lead_master: VariResistor,
@@ -102,19 +92,23 @@ impl V3AV3B {
 }
 
 impl Circuit<NODES, ELEM, LEN> for V3AV3B {
-    const INIT: Self = Self {
-        r24: Resistor::new(100e3),
-        r25: Resistor::new(1.5e3),
-        r26: Resistor::new(47e3),
-        r27: Resistor::new(150e3),
-        r28: Resistor::new(3.3e3),
-        r29: Resistor::new(4.7e3),
-        r30: Resistor::new(47e3),
-        r31: Resistor::new(1e3),
-        r32: Resistor::new(120e3),
-        r33: Resistor::new(22e3),
-        r34: Resistor::new(22e3),
+    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+        NODES, ELEM, 11 {
+            r24: 100e3 => (N030, N040),
+            r25: 1.5e3 => (N042,),
+            r26: 47e3  => (N031, N032),
+            r27: 150e3 => (N032, N035),
+            r28: 3.3e3 => (N035, N044),
+            r29: 4.7e3 => (N035,),
+            r30: 47e3  => (N044,),
+            r31: 1e3   => (N045,),
+            r32: 120e3 => (N030, N043),
+            r33: 22e3  => (N037, N038),
+            r34: 22e3  => (N039,),
+        }
+    );
 
+    const INIT: Self = Self {
         rhythm1_master: VariResistor::new(R_RHYTHM1_MASTER, 0.5),
         rhythm2_master: VariResistor::new(R_RHYTHM2_MASTER, 0.5),
         lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
@@ -141,18 +135,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_switch_ideal_gnd(N034, SWITCHES, 1, self.channel.is_rhythm2_channel());
         mna.stamp_switch_ideal_gnd(N036, SWITCHES, 2, self.channel.is_rhythm1_channel());
         mna.stamp_switch_ideal_gnd(N039, SWITCHES, 3, self.channel.is_rhythm2_channel());
-
-        mna.stamp_resistor(N030, N040, &self.r24);
-        mna.stamp_resistor_gnd(N042, &self.r25);
-        mna.stamp_resistor(N031, N032, &self.r26);
-        mna.stamp_resistor(N032, N035, &self.r27);
-        mna.stamp_resistor(N035, N044, &self.r28);
-        mna.stamp_resistor_gnd(N035, &self.r29);
-        mna.stamp_resistor_gnd(N044, &self.r30);
-        mna.stamp_resistor_gnd(N045, &self.r31);
-        mna.stamp_resistor(N030, N043, &self.r32);
-        mna.stamp_resistor(N037, N038, &self.r33);
-        mna.stamp_resistor_gnd(N039, &self.r34);
 
         mna.stamp_vari_resistor(N032, N033, &self.lead_master);
         mna.stamp_vari_resistor(N032, N034, &self.rhythm2_master);

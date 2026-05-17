@@ -2,8 +2,10 @@ use components::triode::{self, TriodeModel, Triode, SimdState};
 use components::linear::*;
 use math::vector::VecF;
 use math::vecf;
+use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
+use mna::build_resistor;
 
 use crate::VC;
 use crate::Channel;
@@ -41,9 +43,9 @@ pub struct V2AV2B {
     // Rhythm path
     // ============================
 
-    pub r10: Resistor,
-    pub r11: Resistor,
-    pub r12: Resistor,
+    // pub r10: Resistor,
+    // pub r11: Resistor,
+    // pub r12: Resistor,
 
     pub c10: Capacitor,
     pub c11: Capacitor,
@@ -53,17 +55,17 @@ pub struct V2AV2B {
     // Lead path
     // ============================
 
-    pub r13: Resistor,
-    pub r14: Resistor,
-    pub r15: Resistor,
-    pub r16: Resistor,
-    pub r17: Resistor,
-    pub r18: Resistor,
-    pub r19: Resistor,
-    pub r20: Resistor,
-    pub r21: Resistor,
-    pub r22: Resistor,
-    pub r23: Resistor,
+    // pub r13: Resistor,
+    // pub r14: Resistor,
+    // pub r15: Resistor,
+    // pub r16: Resistor,
+    // pub r17: Resistor,
+    // pub r18: Resistor,
+    // pub r19: Resistor,
+    // pub r20: Resistor,
+    // pub r21: Resistor,
+    // pub r22: Resistor,
+    // pub r23: Resistor,
 
     pub lead_drive: Potentiometer,
 
@@ -112,18 +114,6 @@ impl V2AV2B {
         if let Some(idx) = self.cache_index.take() {
             self.cached_x[idx] = mna.x;
             mna.x = self.cached_x[self.channel as usize];
-            // unsafe {
-            //     core::ptr::copy_nonoverlapping(
-            //         mna.x.data.as_ptr(),
-            //         self.cached_x.data.as_mut_ptr().add(idx * ELEM),
-            //         ELEM
-            //     );
-            //     core::ptr::copy_nonoverlapping(
-            //         self.cached_x.data.as_ptr().add(self.channel as usize * ELEM),
-            //         mna.x.data.as_mut_ptr(),
-            //         ELEM
-            //     );
-            // }
         }
     }
 }
@@ -131,13 +121,34 @@ impl V2AV2B {
 const R_LEAD_DRIVE: f64 = 1e6;
 
 impl Circuit<NODES, ELEM, LEN> for V2AV2B {
+    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+        NODES, ELEM, 14 {
+            // --- rhythm path ---
+            r10: 100e3 => (N015,),
+            r11: 3.3e6 => (N015, N041),
+            r12: 680e3 => (N041, N022),
+            // --- lead path ---
+            r13: 680e3 => (N016, N017),
+            r14: 475e3 => (N025,),
+            r15: 1.5e3 => (N026,),
+            r16: 82e3  => (N018, N024),
+            r17: 270e3 => (N019, N028),
+            r18: 68e3  => (N028,),
+            r19: 270e3 => (N018, N027),
+            r20: 22e3  => (N023,),
+            r21: 3.3e3 => (N029,),
+            r22: 220e3 => (N020, N021),
+            r23: 100e3 => (N021,),
+        }
+    );
+
     const INIT: Self = Self {
         // ============================
         // Rhythm path
         // ============================
-        r10: Resistor::new(100e3),
-        r11: Resistor::new(3.3e6),
-        r12: Resistor::new(680e3),
+        // r10: Resistor::new(100e3),
+        // r11: Resistor::new(3.3e6),
+        // r12: Resistor::new(680e3),
 
         c10: Capacitor::new(0.047e-6),
         c11: Capacitor::new(20e-12),
@@ -146,17 +157,17 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         // ============================
         // Lead path
         // ============================
-        r13: Resistor::new(680e3),
-        r14: Resistor::new(475e3),
-        r15: Resistor::new(1.5e3),
-        r16: Resistor::new(82e3),
-        r17: Resistor::new(270e3),
-        r18: Resistor::new(68e3),
-        r19: Resistor::new(270e3),
-        r20: Resistor::new(22e3),
-        r21: Resistor::new(3.3e3),
-        r22: Resistor::new(220e3),
-        r23: Resistor::new(100e3),
+        // r13: Resistor::new(680e3),
+        // r14: Resistor::new(475e3),
+        // r15: Resistor::new(1.5e3),
+        // r16: Resistor::new(82e3),
+        // r17: Resistor::new(270e3),
+        // r18: Resistor::new(68e3),
+        // r19: Resistor::new(270e3),
+        // r20: Resistor::new(22e3),
+        // r21: Resistor::new(3.3e3),
+        // r22: Resistor::new(220e3),
+        // r23: Resistor::new(100e3),
 
         lead_drive: Potentiometer::new(R_LEAD_DRIVE, 0.7),
 
@@ -194,9 +205,9 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         // Rhythm path
         // ================================================================
 
-        mna.stamp_resistor_gnd(N015, &self.r10);
-        mna.stamp_resistor(N015, N041, &self.r11);
-        mna.stamp_resistor(N041, N022, &self.r12);
+        // mna.stamp_resistor_gnd(N015, &self.r10);
+        // mna.stamp_resistor(N015, N041, &self.r11);
+        // mna.stamp_resistor(N041, N022, &self.r12);
 
         mna.stamp_capacitor(N012, N015, &self.c10);
         mna.stamp_capacitor(N015, N041, &self.c11);
@@ -206,17 +217,17 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         // Lead path
         // ================================================================
 
-        mna.stamp_resistor(N016, N017, &self.r13);
-        mna.stamp_resistor_gnd(N025, &self.r14);
-        mna.stamp_resistor_gnd(N026, &self.r15);
-        mna.stamp_resistor(N018, N024, &self.r16);
-        mna.stamp_resistor(N019, N028, &self.r17);
-        mna.stamp_resistor_gnd(N028, &self.r18);
-        mna.stamp_resistor(N018, N027, &self.r19);
-        mna.stamp_resistor_gnd(N023, &self.r20);
-        mna.stamp_resistor_gnd(N029, &self.r21);
-        mna.stamp_resistor(N020, N021, &self.r22);
-        mna.stamp_resistor_gnd(N021, &self.r23);
+        // mna.stamp_resistor(N016, N017, &self.r13);
+        // mna.stamp_resistor_gnd(N025, &self.r14);
+        // mna.stamp_resistor_gnd(N026, &self.r15);
+        // mna.stamp_resistor(N018, N024, &self.r16);
+        // mna.stamp_resistor(N019, N028, &self.r17);
+        // mna.stamp_resistor_gnd(N028, &self.r18);
+        // mna.stamp_resistor(N018, N027, &self.r19);
+        // mna.stamp_resistor_gnd(N023, &self.r20);
+        // mna.stamp_resistor_gnd(N029, &self.r21);
+        // mna.stamp_resistor(N020, N021, &self.r22);
+        // mna.stamp_resistor_gnd(N021, &self.r23);
 
         mna.stamp_potentiometer_gnd(N017, N025, &self.lead_drive);
 

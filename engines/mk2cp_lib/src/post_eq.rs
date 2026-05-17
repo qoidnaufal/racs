@@ -1,7 +1,9 @@
 use math::vector::VecF;
+use math::matrix::Matrix;
 use math::vecf;
 use mna::circuit::*;
 use mna::state::*;
+use mna::build_resistor;
 use components::opamp::*;
 use components::linear::*;
 
@@ -37,12 +39,12 @@ const LEN: usize = ELEM * ELEM;
 mna::tonestack!(PostEq, GraphEq, NODES, VS);
 
 pub struct GraphEq {
-    pub r41: Resistor,
-    pub r42: Resistor,
-    pub r43: Resistor,
-    pub r44: Resistor,
-    pub r46: Resistor,
-    pub r47: Resistor,
+    // pub r41: Resistor,
+    // pub r42: Resistor,
+    // pub r43: Resistor,
+    // pub r44: Resistor,
+    // pub r46: Resistor,
+    // pub r47: Resistor,
 
     pub c41: Capacitor,
     pub c46: Capacitor,
@@ -131,13 +133,24 @@ pub const DEFAULT_EQ2200: f64 = 0.625;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
 impl Circuit<NODES, ELEM, LEN> for GraphEq {
+    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+        NODES, ELEM, 5 {
+            r41: 1e6 => (N044,),
+            r42: 3.3e3 => (N045, N046),
+            r43: 3.3e3 => (N046, N047),
+            r44: 100e3 => (N048,),
+            r46: 3.3e3 => (N047, N049),
+            r47: 3.3e3 => (N068, N066),
+        }
+    );
+
     const INIT: Self = Self {
-        r41: Resistor::new(1e6),
-        r42: Resistor::new(3.3e3),
-        r43: Resistor::new(3.3e3),
-        r44: Resistor::new(100e3),
-        r46: Resistor::new(3.3e3),
-        r47: Resistor::new(3.3e3),
+        // r41: Resistor::new(1e6),
+        // r42: Resistor::new(3.3e3),
+        // r43: Resistor::new(3.3e3),
+        // r44: Resistor::new(100e3),
+        // r46: Resistor::new(3.3e3),
+        // r47: Resistor::new(3.3e3),
 
         c41: Capacitor::new(0.1e-6),
         c46: Capacitor::new(10e-6),
@@ -180,12 +193,12 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_switch_ideal(N046, N068, SWITCHES, 0, self.active);
         mna.stamp_switch_ideal(N067, N049, SWITCHES, 1, self.active);
 
-        mna.stamp_resistor_gnd(N044, &self.r41);
-        mna.stamp_resistor(N045, N046, &self.r42);
-        mna.stamp_resistor(N046, N047, &self.r43);
-        mna.stamp_resistor_gnd(N048, &self.r44);
-        mna.stamp_resistor(N047, N049, &self.r46);
-        mna.stamp_resistor(N068, N066, &self.r47);
+        // mna.stamp_resistor_gnd(N044, &self.r41);
+        // mna.stamp_resistor(N045, N046, &self.r42);
+        // mna.stamp_resistor(N046, N047, &self.r43);
+        // mna.stamp_resistor_gnd(N048, &self.r44);
+        // mna.stamp_resistor(N047, N049, &self.r46);
+        // mna.stamp_resistor(N068, N066, &self.r47);
 
         mna.stamp_capacitor(N042, N044, &self.c41);
         mna.stamp_capacitor(N049, N050, &self.c46);

@@ -18,7 +18,7 @@ MnaState<NODES, ELEM, LEN> {
         T: Circuit<NODES, ELEM, LEN>
     {
         if self.is_dirty {
-            self.a_linear.reset();
+            self.a_linear.matrix = T::LINEAR;
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize_partial(linear_end) {
@@ -67,7 +67,7 @@ MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
     pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
         if self.is_dirty {
-            self.a_linear.reset();
+            self.a_linear.matrix = T::LINEAR;
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize_partial(linear_end) {
@@ -81,6 +81,8 @@ MnaState<NODES, ELEM, LEN> {
         }
 
         let mut next_x = self.x;
+        // self.b = vecf!();
+        // circuit.stamp_dynamic(self, input);
 
         #[cfg(feature = "stats")] let mut refactor_count = 0;
 
@@ -174,7 +176,7 @@ MnaState<NODES, ELEM, LEN> {
     #[inline(always)]
     pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
         if self.is_dirty {
-            self.a_linear.reset();
+            self.a_linear.matrix = T::LINEAR;
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize_partial(linear_end) {

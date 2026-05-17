@@ -1,6 +1,8 @@
 use math::vector::VecF;
+use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
+use mna::build_resistor;
 use components::opamp::*;
 use components::linear::*;
 
@@ -33,12 +35,6 @@ const LEN: usize = ELEM * ELEM;
 mna::tonestack!(PostEq, GraphEq, NODES, VS);
 
 pub struct GraphEq {
-    pub r41: Resistor,
-    pub r42: Resistor,
-    pub r43: Resistor,
-    pub r45: Resistor,
-    pub r46: Resistor,
-
     pub c41: Capacitor,
     pub c46: Capacitor,
 
@@ -116,13 +112,17 @@ pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
 impl Circuit<NODES, ELEM, LEN> for GraphEq {
-    const INIT: Self = Self {
-        r41: Resistor::new(1e6),
-        r42: Resistor::new(3.32e3),
-        r43: Resistor::new(47e3),
-        r45: Resistor::new(3.32e3),
-        r46: Resistor::new(100e3),
+    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+        NODES, ELEM, 5 {
+            r41: 1e6 => (N044,),
+            r42: 3.32e3 => (N046, N047),
+            r43: 47e3 => (N066,),
+            r45: 3.32e3 => (N049, N048),
+            r46: 100e3 => (N050,),
+        }
+    );
 
+    const INIT: Self = Self {
         c41: Capacitor::new(0.1e-6),
         c46: Capacitor::new(10e-6),
 
@@ -159,12 +159,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_opamp_non_ideal(N047, N048, N049, 2, self.u1b.a_ol, self.u1b.r_out);
 
         mna.stamp_switch_ideal_gnd(N066, SWITCHES, 0, self.active);
-
-        mna.stamp_resistor_gnd(N044, &self.r41);
-        mna.stamp_resistor(N046, N047, &self.r42);
-        mna.stamp_resistor_gnd(N066, &self.r43);
-        mna.stamp_resistor(N049, N048, &self.r45);
-        mna.stamp_resistor_gnd(N050, &self.r46);
 
         mna.stamp_capacitor(N042, N044, &self.c41);
         mna.stamp_capacitor(N049, N050, &self.c46);

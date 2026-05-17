@@ -1,8 +1,10 @@
 use components::triode::{self, Triode, TriodeModel, SimdState};
 use components::linear::*;
 use math::vector::VecF;
+use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
+use mna::build_resistor;
 
 use crate::VC3;
 
@@ -31,18 +33,6 @@ const LEN: usize = ELEM * ELEM;
 mna::tonestack!(Stage3, V2aV2b, NODES, VS);
 
 pub struct V2aV2b {
-    pub r24: Resistor,
-    pub r25: Resistor,
-    pub r26: Resistor,
-    pub r27: Resistor,
-    pub r28: Resistor,
-    pub r29: Resistor,
-    pub r30: Resistor,
-    pub r31: Resistor,
-    pub r32: Resistor,
-    pub r33: Resistor,
-    pub r34: Resistor,
-
     pub lead_master: VariResistor,
     pub master: VariResistor,
 
@@ -81,20 +71,24 @@ impl V2aV2b {
 }
 
 impl Circuit<NODES, ELEM, LEN> for V2aV2b {
-    const INIT: Self = Self {
-        r24: Resistor::new(1.5e3),
-        r25: Resistor::new(100e3),
-        r26: Resistor::new(47e3),
-        r27: Resistor::new(150e3),
-        r28: Resistor::new(2.2e3),
-        r29: Resistor::new(4.7e3),
-        r30: Resistor::new(47e3),
-        // r31: Resistor::new(15e3),
-        r31: Resistor::new(68e3),
-        r32: Resistor::new(1e3),
-        r33: Resistor::new(120e3),
-        r34: Resistor::new(15e3),
+    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+        NODES, ELEM, 11 {
+            r24: 1.5e3 => (N032,),
+            r25: 100e3 => (N043, N031),
+            r26: 47e3 => (N033, N034),
+            r27: 150e3 => (N034, N036),
+            r28: 2.2e3 => (N036, N037),
+            r29: 4.7e3 => (N036,),
+            r30: 47e3 => (N037,),
+            // r31: 15e3 => (N040,),
+            r31: 68e3 => (N040,),
+            r32: 1e3 => (N039,),
+            r33: 120e3 => (N043, N038),
+            r34: 15e3 => (N041, N042),
+        }
+    );
 
+    const INIT: Self = Self {
         lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
         master: VariResistor::new(R_MASTER, 0.5),
 
@@ -119,18 +113,6 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
 
         mna.stamp_switch_ideal_gnd(N035, SWITCHES, 0, self.lead);
         mna.stamp_switch_ideal_gnd(N040, SWITCHES, 1, self.deep);
-
-        mna.stamp_resistor_gnd(N032, &self.r24);
-        mna.stamp_resistor(N043, N031, &self.r25);
-        mna.stamp_resistor(N033, N034, &self.r26);
-        mna.stamp_resistor(N034, N036, &self.r27);
-        mna.stamp_resistor(N036, N037, &self.r28);
-        mna.stamp_resistor_gnd(N036, &self.r29);
-        mna.stamp_resistor_gnd(N037, &self.r30);
-        mna.stamp_resistor_gnd(N040, &self.r31);
-        mna.stamp_resistor_gnd(N039, &self.r32);
-        mna.stamp_resistor(N043, N038, &self.r33);
-        mna.stamp_resistor(N041, N042, &self.r34);
 
         mna.stamp_vari_resistor(N034, N035, &self.lead_master);
         mna.stamp_vari_resistor_gnd(N042, &self.master);

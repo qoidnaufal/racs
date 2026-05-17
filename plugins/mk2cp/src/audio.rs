@@ -438,7 +438,7 @@ impl<'a> Preamp<'a> {
 }
 
 // const PITCH: f32 = 1.0 / mk2cp_lib::VC as f32;
-const PITCH: f32 = 1.0 / 410.0;
+const PITCH: f32 = 1.0 / 440.0;
 
 pub struct Mk2cpAudioProcessor<'a> {
     pub preamp: Preamp<'a>,

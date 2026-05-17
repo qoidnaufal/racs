@@ -8,6 +8,17 @@ use crate::stats::*;
 
 pub const GND: usize = usize::MAX;
 
+// │ A B │
+// │ C D │
+// 
+// (A + BCD)⁻¹ = A⁻¹ - A⁻¹B(D⁻¹ + CA⁻¹B)⁻¹CA⁻¹
+// M/A = D - CA⁻¹B
+// 
+// A: Constant linear nodes
+// B: Switches & voltage sources
+// C: Switches & voltage sources
+// D: ?
+
 /// NODES => Nodes + Switches
 /// ELEM  => NODES + Voltage Sources
 /// LEN   => ELEM * ELEM

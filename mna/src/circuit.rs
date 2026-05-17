@@ -1,4 +1,5 @@
 use math::vector::VecF;
+use math::matrix::Matrix;
 use crate::state::MnaState;
 
 #[macro_export]
@@ -20,6 +21,7 @@ macro_rules! tonestack {
 /// LEN => ELEM * ELEM
 pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
     const INIT: Self;
+    const LINEAR: Matrix<LEN, ELEM>;
 
     /// stamp the circuit topology
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>);

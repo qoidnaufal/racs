@@ -36,7 +36,7 @@
 //! Uu = Nu_I · Sⁱ · Nvar_pᵀ
 //! 
 //! # Update
-//! Variables: `VariResistor`, `Potentiometer`, `Switch`
+//! Variables: `Potentiometer`, `Switch`
 //! 
 //! S  = S₀ + Nvar_pᵀ · Rvarⁱ · Nvar_p
 //! Sⁱ = S₀ⁱ - S₀ⁱ · Nvar_pᵀ · (Rvarⁱ + Q)ⁱ · Nvar_p · S₀ⁱ
@@ -230,7 +230,7 @@ macro_rules! build_resistor {
 macro_rules! build_reactive {
     (
         $count:ident, $nodes:ident, $name:ident {
-            $(($sign:literal: $val:literal => $($n1:expr)?, $($n2:expr)?)),* $(,)?
+            $($sign:literal: $val:literal => ($($n1:expr)?, $($n2:expr)?)),* $(,)?
         }
     ) => {
         pub struct $name {
@@ -431,8 +431,8 @@ macro_rules! build_switch { // Ali Bekir Yildiz's model
 #[macro_export]
 macro_rules! build_triode {
     (
-        $count:ident, $nodes:ident, $elem:ident, $name:ident
-        $(($n_plate:expr, $n_grid:expr, $($n_cathode:expr)?)),* $(,)?
+        $count:ident, $nodes:ident, $elem:ident, $name:ident,
+        $(($n_grid:expr, $n_plate:expr, $($n_cathode:expr)?)),* $(,)?
     ) => {
         pub struct $name;
         impl $name {
@@ -520,7 +520,7 @@ macro_rules! z2gx_nxp {
 #[macro_export]
 /// Q, Ux, Uo, Un, Uu
 /// A, B, C, D, E, F, G, H, K
-macro_rules! state_space {
+macro_rules! constant_state_space {
     (
         $name:ident, $nodes:ident,
         $num_r:ident, $r:ident,
@@ -528,71 +528,73 @@ macro_rules! state_space {
         $num_u:ident, $u:ident,
         $num_o:ident, $o:ident,
         $num_n:ident, $n:ident,
-        $((pot: $num_p:ident, $p:ident),)?
-        $((switches: $num_s:ident, $s:ident),)?
+        // $(pot: $num_p:ident, $p:ident,)?
+        // $(switches: $num_s:ident, $s:ident,)?
     ) => {
         pub struct $name {
             pub a0: Matrix<{ $num_x * $num_x }, $num_x>,
             pub b0: Matrix<{ $num_x * $num_u }, $num_x, $num_u>,
-            pub c0: Matrix<{ $num_x * $num_n }, $num_x, $num_n>,
+            pub c0: Matrix<{ $num_x * $num_n * 2 }, $num_x, { $num_n * 2 }>,
             pub d0: Matrix<{ $num_o * $num_x }, $num_o, $num_x>,
             pub e0: Matrix<{ $num_o * $num_u }, $num_o, $num_u>,
-            pub f0: Matrix<{ $num_o * $num_n }, $num_o, $num_n>,
-            pub g0: Matrix<{ $num_n * $num_x }, $num_n, $num_x>,
-            pub h0: Matrix<{ $num_n * $num_u }, $num_n, $num_u>,
-            pub k0: Matrix<{ $num_n * $num_n }, $num_n>,
+            pub f0: Matrix<{ $num_o * $num_n * 2 }, $num_o, { $num_n * 2 }>,
+            pub g0: Matrix<{ $num_n * 2 * $num_x }, { $num_n * 2 }, $num_x>,
+            pub h0: Matrix<{ $num_n * 2 * $num_u }, { $num_n * 2 }, $num_u>,
+            pub k0: Matrix<{ $num_n * 4 * $num_n }, { $num_n * 2 }>,
 
-            $(
-                pub ux: Matrix<{ $num_x * $num_p }, $num_x, $num_p>,
-                pub uo: Matrix<{ $num_o * $num_p }, $num_o, $num_p>,
-                pub un: Matrix<{ $num_n * $num_p }, $num_n, $num_p>,
-                pub uu: Matrix<{ $num_u * $num_p }, $num_u, $num_p>,
-                pub potentiometers: $p,
-            )?
+            // $(
+            //     pub ux: Matrix<{ $num_x * $num_p }, $num_x, $num_p>,
+            //     pub uo: Matrix<{ $num_o * $num_p }, $num_o, $num_p>,
+            //     pub un: Matrix<{ $num_n * $num_p }, $num_n, $num_p>,
+            //     pub uu: Matrix<{ $num_u * $num_p }, $num_u, $num_p>,
+            //     pub potentiometers: $p,
+            // )?
 
-            $(pub switches: $s,)?
+            // $(pub switches: $s,)?
         }
 
         impl $name {
-            pub const fn init(sample_rate: f64, oversampling: f32) -> Self {
-                const ELEM: usize = $nodes $(+ $num_s)? + $num_u;
+            pub const fn init(sample_rate: f64, oversampling: f64) -> Self {
+                // const ELEM: usize = $nodes $(+ $num_s)? + $num_u;
+                const ELEM: usize = $nodes + $num_u;
                 const LEN: usize = ELEM * ELEM;
 
-                $(let potentiometers = $p::INIT;)?
-                $(let switches = $s::INIT;)?
+                // $(let potentiometers = $p::INIT;)?
+                // $(let switches = $s::INIT;)?
 
                 let reactives = $x::init(sample_rate, oversampling);
+                let nxp: Matrix<{ $num_x * ELEM }, $num_x, ELEM> = $x::INCIDENT.expand();
 
                 let z2gx: Matrix<{ $num_x * $num_x }, $num_x> = $x::Z
                     .const_scalar_mul(2.0)
                     .const_matmul::<{ $num_x * $num_x }, _, $num_x>(&reactives.diagonal);
 
                 let z2gx_nxp: Matrix<{ $num_x * ELEM }, $num_x, ELEM> =
-                    z2gx.const_matmul(&$x::PADDED);
+                    z2gx.const_matmul(&nxp);
 
                 let si0: LUMatrix<LEN, ELEM> = {
                     let mut m = Matrix::ZERO;
                     m.const_add_mut(&reactives.state(), 0, 0);
-                    m.const_add_mut(&r::STATE, 0, 0);
-                    $(m.const_add_mut(&$p::STATE, 0, 0);)?
+                    m.const_add_mut(&$r::STATE, 0, 0);
+                    // $(m.const_add_mut(&$p::STATE, 0, 0);)?
                     m.const_add_mut(&$u::INCIDENT.const_transpose(), 0, $nodes);
                     m.const_add_mut(&$u::INCIDENT, $nodes, 0);
                     m.const_factorize().expect("Matrix must not be singular")
                 };
 
                 let si_nxpt: Matrix<{ $num_x * ELEM }, ELEM, $num_x> = si0
-                    .const_solve_mat_generic(&$x::PADDED.const_transpose());
+                    .const_solve_mat_generic(&nxp.const_transpose());
 
                 let si_nupt: Matrix<{ $num_u * ELEM }, ELEM, $num_u> = si0
                     .const_solve_mat_generic(&$u::PADDED.const_transpose());
 
-                let si_nnpt: Matrix<{ $num_n * ELEM }, ELEM, $num_n> = si0
+                let si_nnpt: Matrix<{ $num_n * 2 * ELEM }, ELEM, { $num_n * 2 }> = si0
                     .const_solve_mat_generic(&$n::PADDED.const_transpose());
 
-                $(
-                    let si_nppt: Matrix<{ $num_p * ELEM }, ELEM, $num_v> = si0
-                        .const_solve_mat_generic(&$p:PADDED.const_transpose());
-                )?
+                // $(
+                //     let si_nppt: Matrix<{ $num_p * ELEM }, ELEM, $num_v> = si0
+                //         .const_solve_mat_generic(&$p:PADDED.const_transpose());
+                // )?
 
                 Self {
                     a0: z2gx_nxp.const_matmul(&si_nxpt).const_sub_by_mat(&$x::Z),
@@ -605,15 +607,15 @@ macro_rules! state_space {
                     h0: $n::PADDED.const_matmul(&si_nupt),
                     k0: $n::PADDED.const_matmul(&si_nnpt),
 
-                    $(
-                        ux: $x::PADDED.const_matmul(&si_nppt),
-                        uo: $o::PADDED.const_matmul(&si_nppt),
-                        un: $n::PADDED.const_matmul(&si_nppt),
-                        uu: $u::PADDED.const_matmul(&si_nppt),
-                        potentiometers,
-                    )?
+                    // $(
+                    //     ux: $x::PADDED.const_matmul(&si_nppt),
+                    //     uo: $o::PADDED.const_matmul(&si_nppt),
+                    //     un: $n::PADDED.const_matmul(&si_nppt),
+                    //     uu: $u::PADDED.const_matmul(&si_nppt),
+                    //     potentiometers,
+                    // )?
 
-                    $(switches)?
+                    // $(switches)?
                 }
             }
         }
@@ -630,12 +632,12 @@ macro_rules! state_space {
                     .field("g0", &format!("Matrix<{}x{}>", $num_n, $num_x))
                     .field("h0", &format!("Matrix<{}x{}>", $num_n, $num_u))
                     .field("k0", &format!("Matrix<{}x{}>", $num_n, $num_n))
-                    $(
-                        .field("ux", &format!("Matrix<{}x{}>", $num_x, $num_p))
-                        .field("uo", &format!("Matrix<{}x{}>", $num_o, $num_p))
-                        .field("un", &format!("Matrix<{}x{}>", $num_n, $num_p))
-                        .field("uu", &format!("Matrix<{}x{}>", $num_u, $num_p))
-                    )?
+                    // $(
+                    //     .field("ux", &format!("Matrix<{}x{}>", $num_x, $num_p))
+                    //     .field("uo", &format!("Matrix<{}x{}>", $num_o, $num_p))
+                    //     .field("un", &format!("Matrix<{}x{}>", $num_n, $num_p))
+                    //     .field("uu", &format!("Matrix<{}x{}>", $num_u, $num_p))
+                    // )?
                     .finish()
             }
         }
@@ -649,77 +651,87 @@ macro_rules! state_space {
 //     use math::lu::LUMatrix;
 //     use components::linear::*;
 
-//     const NUM_R: usize = 2;
-//     const NUM_X: usize = 4;
+//     const NUM_R: usize = 4;
+//     const NUM_X: usize = 2;
 //     const NUM_N: usize = 1;
-//     const NUM_POT1: usize = 2;
-//     const NUM_POT2: usize = 2;
+//     // const NUM_POT1: usize = 2;
+//     // const NUM_POT2: usize = 2;
 
-//     const NUM_SW: usize = 1;
+//     // const NUM_S: usize = 1;
 //     const NUM_U: usize = 2;
+//     const NUM_O: usize = 1;
 
-//     const NODES: usize = 11;
-//     const NODES_VS: usize = NODES + NUM_U;
-//     const NVS_LEN: usize = NODES_VS * NODES_VS;
-//     const ELEM: usize = NODES + NUM_SW + NUM_U;
-//     const LEN: usize = ELEM * ELEM;
+//     const NODES: usize = 5;
+//     const ELEM: usize = NODES + NUM_U;
+//     // const ELEM: usize = NODES + NUM_S + NUM_U;
+//     // const LEN: usize = ELEM * ELEM;
 
 //     build_resistor!(
 //         NUM_R, NODES,
 //         ResistorState {
-//             (10e6 => 1, 2),
-//             (100e3 => 0, 5),
+//             1e6 => (0, ),
+//             1.5e3 => (1, ),
+//             15e3 => (2, ),
+//             150e3 => (3, 4),
 //         }
 //     );
 
 //     build_reactive!(
-//         NUM_X, NODES, NODES_VS, 48e3,
+//         NUM_X, NODES,
 //         ReactiveState {
-//             (1.0: (750e-12,) => 0, 1),
-//             (1.0: (250e-12,) => 0, 2),
-//             (1.0: (0.1e-6,) => 4, 5),
-//             (-1.0: (0.22e-6, 1.5e3) => 5, 6),
-//             // (1.0, c4: (0.047e-6,) => 5, 6),
+//             1.0: 0.047e-6 => (1, ),
+//             1.0: 15e-6 => (1, 2),
 //         }
 //     );
 
-//     build_vari_resistor!(
-//         NUM_POT1, NODES,
-//         VariResistorState {
-//             (bass, update_bass: 250e3, 0.25 => 4, 6),
-//             (mid, update_mid: 10e3, 0.33 => 6,),
-//         }
+//     // build_potentiometer!(
+//     //     NODES, PotentiometerState,
+//     //     p2: POT_2 {
+//     //         treble, update_treble: 250e3, 0.8 => (2, 3, 4),
+//     //         gain, update_gain: 1e6, 0.5 => (3, 7,),
+//     //     }
+//     //     p1: POT_1 {
+//     //         bass, update_bass: 250e3, 0.25 => (4, 6),
+//     //         mid, update_mid: 10e3, 0.33 => (6,),
+//     //     }
+//     // );
+
+//     build_triode!(
+//         NUM_N, NODES, ELEM, V1aState,
+//         (0, 2, 1)
 //     );
 
-//     build_potentiometer!(
-//         NUM_POT2, NODES,
-//         PotentiometerState {
-//             (treble, update_treble: 250e3, 0.8 => 2, 3, 4),
-//             (gain, update_gain: 1e6, 0.5 => 3, 7,),
-//         }
-//     );
+//     build_input!(NUM_U, NODES, ELEM, InputState, (0, ), (3, ));
+//     build_output!(1, NODES, ELEM, CircuitOutput, (4, ));
 
-//     build_triode!();
+//     // build_switch!(
+//     //     NUM_SW, NODES, SwitchState {
+//     //         (true => 1, 2),
+//     //     }
+//     // );
 
-//     build_input!(NUM_U, NODES, NODES_VS, InputState, (0, ));
-//     build_output!(1, NODES, NODES_VS, CircuitOutput, (4, ));
-
-//     build_switch!(
-//         NUM_SW, NODES, SwitchState {
-//             (true => 1, 2),
-//         }
-//     );
-
-//     build_constant_state_space!(
-//         StateSpace, NODES, NUM_SW,
-//         NUM_RES, ResistorState,
+//     constant_state_space!(
+//         StateSpace, NODES,
+//         NUM_R, ResistorState,
 //         NUM_X, ReactiveState,
 //         NUM_U, InputState,
+//         NUM_O, CircuitOutput,
+//         NUM_N, V1aState,
 //     );
 
 //     #[test]
 //     fn state_test() {
-//         println!("{:?}", StateSpace::init(48e3));
+//         let s = StateSpace::init(48e3, 1.0);
+//         println!("a0: {:?}", s.a0);
+//         println!("b0: {:?}", s.b0);
+//         println!("c0: {:?}", s.c0);
+//         println!("d0: {:?}", s.d0);
+//         println!("e0: {:?}", s.e0);
+//         println!("f0: {:?}", s.f0);
+//         println!("g0: {:?}", s.g0);
+//         println!("h0: {:?}", s.h0);
+//         println!("k0: {:?}", s.k0);
+//         // println!("{:?}", StateSpace::init(48e3, 1.0));
 //     }
 // }
 

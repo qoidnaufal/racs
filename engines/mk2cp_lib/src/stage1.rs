@@ -1,5 +1,7 @@
 use math::vector::VecF;
+use math::matrix::Matrix;
 use mna::{circuit::*, state::*, tonestack};
+use mna::build_resistor;
 use components::triode::{self, Triode, TriodeModel, SimdState};
 use components::linear::*;
 
@@ -31,21 +33,10 @@ const LEN: usize = ELEM * ELEM;
 tonestack!(Stage1, V1aV1b, NODES, VS);
 
 pub struct V1aV1b {
-    // --- v1a grid supply resistor
-    pub r1: Resistor,
-
-    // --- v1a plate supply resistor
-    pub r4: Resistor,
-
-    // --- v1a cathode bypass
-    pub r2: Resistor,
-    pub r3: Resistor,
     pub c2: Capacitor,
     pub c3: Capacitor, // highpass for low-freq
 
-    // --- eq sections
-    pub r5: Resistor,
-    pub r6: Resistor,
+    // --- eq sections ---
     pub c4: Capacitor,
     pub c5: Capacitor,
     pub c6: Capacitor,
@@ -57,11 +48,6 @@ pub struct V1aV1b {
     pub bass: VariResistor,
     pub mid: VariResistor,
 
-    // --- v1b plate supply resistor
-    pub r8: Resistor,
-
-    // --- v1b cathode bypass
-    pub r9: Resistor,
     pub c9: Capacitor,
 
     pub bass_shift: bool,
@@ -122,42 +108,20 @@ impl V1aV1b {
     }
 }
 
-// use mna::build_resistor;
-// use math::matrix::Matrix;
-// const GR: Matrix<LEN, ELEM> = build_resistor!(ELEM =>
-//     (Resistor::new(1e6), N000,),
-//     (Resistor::new(1.5e3),, N002),
-//     (Resistor::new(15e3), N003,),
-//     (Resistor::new(150e3), N010, N001),
-//     (Resistor::new(100e3), N001, N004),
-//     (Resistor::new(10e6), N005, N006),
-//     (Resistor::new(100e3), N010, N014),
-//     (Resistor::new(1.5e3), N015,),
-// );
-
 impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     const INIT: Self = Self {
-        r1: Resistor::new(1e6),
-        r2: Resistor::new(1.5e3),
-        r3: Resistor::new(15e3),
-        r4: Resistor::new(150e3),
-        r5: Resistor::new(100e3),
-        r6: Resistor::new(10e6),
-        r8: Resistor::new(100e3),
-        r9: Resistor::new(1.5e3),
-
         vol: Potentiometer::new(R_VOL1, 0.75),
         treble: Potentiometer::new(R_TREBBLE, 0.8),
         bass: VariResistor::new(R_BASS, 0.25),
         mid: VariResistor::new(R_MIDDLE, 0.33),
 
         c2: Capacitor::new(0.47e-6),
-        c3: Capacitor::new(15e-6), // -> 22e-6
+        c3: Capacitor::new(22e-6), // bass_shift -> 22e-6 / 15e6
         c4: Capacitor::new(0.047e-6),
         c5: Capacitor::new(0.1e-6),
         c6: Capacitor::new(250e-12),
         c7: Capacitor::new(750e-12),
-        c9: Capacitor::new(15e-6), // 22e-6
+        c9: Capacitor::new(22e-6), // v1b cathode bypass 22e-6 / 15e-6
         c_bright: Capacitor::new(180e-12),
 
         bass_shift: false,
@@ -168,24 +132,27 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         v1b: Triode::new(TriodeModel::Rsd1),
     };
 
+    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+        NODES, ELEM, 8 {
+            r1: 1e6 => (N000,),
+            r2: 1.5e3 => (N002,),
+            r3: 15e3 => (N003,),
+            r4: 150e3 => (N010, N001),
+            r5: 100e3 => (N001, N004),
+            r6: 10e6 => (N005, N006),
+            r8: 100e3 => (N010, N014),
+            r9: 1.5e3 => (N015,),
+        }
+    );
+
     #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        // mna.a_linear.matrix = GR;
         mna.stamp_voltage_source_a_gnd(N000, 0);
         mna.stamp_voltage_source_a_gnd(N010, 1);
 
         mna.stamp_switch_ideal_gnd(N003, SWITCHES, 0, self.bass_shift);
         mna.stamp_switch_ideal(N005, N006, SWITCHES, 1, self.treble_shift);
         mna.stamp_switch_ideal(N007, N011, SWITCHES, 2, self.bright);
-
-        mna.stamp_resistor_gnd(N000, &self.r1);
-        mna.stamp_resistor_gnd(N002, &self.r2);
-        mna.stamp_resistor_gnd(N003, &self.r3);    // bass_shift -> 22e3
-        mna.stamp_resistor(N010, N001, &self.r4);
-        mna.stamp_resistor(N001, N004, &self.r5);
-        mna.stamp_resistor(N005, N006, &self.r6); // treble-shift
-        mna.stamp_resistor(N010, N014, &self.r8);
-        mna.stamp_resistor_gnd(N015, &self.r9);
 
         mna.stamp_potentiometer(N006, N007, N008, &self.treble);
         mna.stamp_vari_resistor(N008, N009, &self.bass);
