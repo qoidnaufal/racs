@@ -247,7 +247,7 @@ mod post_eq2_test {
 
     #[test]
     fn opamp() {
-        let mut c = PostEq::new();
+        let mut c = PostEq::new(48e3, 1.0);
         c.circuit.set_active(false);
 
         let inputs = [-1.0, 0.0, 1.0];

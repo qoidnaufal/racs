@@ -407,7 +407,7 @@ mod stage2 {
 
     #[test]
     fn s2() {
-        let mut c = Stage2::new();
+        let mut c = Stage2::new(48e3, 1.0);
         c.circuit.set_channel(Channel::Lead);
 
         let inputs = [0.0, 50.0, 400.0];

@@ -20,10 +20,10 @@ impl Preamp {
         let factor = mode.factor();
 
         Self {
-            stage1: Stage1::with_sample_rate(sample_rate, factor),
-            stage2: Stage2::with_sample_rate(sample_rate, factor),
-            stage3: Stage3::with_sample_rate(sample_rate, factor),
-            post_eq: PostEq::with_sample_rate(sample_rate, factor),
+            stage1: Stage1::new(sample_rate, factor),
+            stage2: Stage2::new(sample_rate, factor),
+            stage3: Stage3::new(sample_rate, factor),
+            post_eq: PostEq::new(sample_rate, factor),
             oversampler: FixedOversampler::new(mode)
         }
     }

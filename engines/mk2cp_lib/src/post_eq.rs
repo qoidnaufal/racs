@@ -294,7 +294,7 @@ mod post_eq_test {
 
     #[test]
     fn opamp() {
-        let mut c = PostEq::new();
+        let mut c = PostEq::new(48e3, 1.0);
         c.circuit.set_80_hz(DEFAULT_EQ80);
         c.circuit.set_240_hz(DEFAULT_EQ240);
         c.circuit.set_750_hz(DEFAULT_EQ750);

@@ -279,7 +279,7 @@ mod stage3 {
 
     #[test]
     fn s3() {
-        let mut c = Stage3::new();
+        let mut c = Stage3::new(48e3, 1.0);
         c.circuit.set_channel(Channel::Lead);
 
         let inputs = [-30.0, 0.0, 30.0];

@@ -108,6 +108,26 @@ impl V1aV1b {
     }
 }
 
+// mna::build_reactive!(
+//     NODES, Reactive,
+//     c: 14 {
+//         c2: 0.47e-6          => (N002,),
+//         c3: 22e-6            => (N002, N003), // bass_shift -> 22e-6 / 15e6
+//         c4: 0.047e-6         => (N004, N009),
+//         c5: 0.1e-6           => (N004, N008),
+//         c6: 250e-12          => (N001, N006),
+//         c7: 750e-12          => (N001, N005),
+//         c9: 22e-6            => (N015,),      // v1b cathode bypass 22e-6 / 15e-6
+//         c_bright: 180e-12    => (N011, N013),
+//         v1a_cag: triode::CAG => (N001, N000),
+//         v1a_cak: triode::CAK => (N001, N002),
+//         v1a_cgk: triode::CGK => (N000, N002),
+//         v1b_cag: triode::CAG => (N014, N013),
+//         v1b_cak: triode::CAK => (N014, N015),
+//         v1b_cgk: triode::CGK => (N013, N015),
+//     }
+// );
+
 impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     const INIT: Self = Self {
         vol: Potentiometer::new(R_VOL1, 0.75),
@@ -134,12 +154,12 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
 
     const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
         NODES, ELEM, 8 {
-            r1: 1e6 => (N000,),
+            r1: 1e6   => (N000,),
             r2: 1.5e3 => (N002,),
-            r3: 15e3 => (N003,),
+            r3: 15e3  => (N003,),
             r4: 150e3 => (N010, N001),
             r5: 100e3 => (N001, N004),
-            r6: 10e6 => (N005, N006),
+            r6: 10e6  => (N005, N006),
             r8: 100e3 => (N010, N014),
             r9: 1.5e3 => (N015,),
         }
@@ -325,7 +345,7 @@ mod stage1 {
 
     #[test]
     fn linear() {
-        let mut c = Stage1::new();
+        let mut c = Stage1::new(48e3, 1.0);
         c.circuit.stamp_linear(&mut c.mna);
         println!("{:?}", c.mna.a_linear)
     }

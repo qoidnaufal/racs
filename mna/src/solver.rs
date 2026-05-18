@@ -81,8 +81,8 @@ MnaState<NODES, ELEM, LEN> {
         }
 
         let mut next_x = self.x;
-        // self.b = vecf!();
-        // circuit.stamp_dynamic(self, input);
+        self.b_linear = vecf!();
+        circuit.stamp_dynamic(self, input);
 
         #[cfg(feature = "stats")] let mut refactor_count = 0;
 
@@ -94,8 +94,7 @@ MnaState<NODES, ELEM, LEN> {
             // Step 1: Factorize the non-linear nodes
             // ================================================================
         
-            self.b = vecf!();
-            circuit.stamp_dynamic(self, input);
+            self.b = self.b_linear;
             self.a.update_end(&self.a_linear, linear_end);
             circuit.stamp_non_linear(&next_x, self);
 
@@ -190,6 +189,8 @@ MnaState<NODES, ELEM, LEN> {
         }
 
         let mut next_x = self.x;
+        self.b_linear = vecf!();
+        circuit.stamp_dynamic(self, input);
 
         #[cfg(feature = "stats")] let mut refactor_count = 0;
 
@@ -201,8 +202,7 @@ MnaState<NODES, ELEM, LEN> {
             // Step 1: Factorize the non-linear nodes
             // ================================================================
         
-            self.b = vecf!();
-            circuit.stamp_dynamic(self, input);
+            self.b = self.b_linear;
             self.a.update_end(&self.a_linear, linear_end);
             circuit.stamp_non_linear(&next_x, self);
 

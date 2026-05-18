@@ -35,21 +35,12 @@ const LEN: usize = ELEM * ELEM;
 tonestack!(Stage1, V1AV1B, NODES, VS);
 
 pub struct V1AV1B {
-    // pub r1: Resistor,
-    // pub r2: Resistor,
-    // pub r3: Resistor,
-    // pub r4: Resistor,
-    // pub r7: Resistor,
-    // pub r9: Resistor,
-
     pub c2: Capacitor,
     pub c3: Capacitor,
     pub c9: Capacitor,
 
     pub config: Configs,
 
-    // pub r5: Resistor,
-    // pub r6: Resistor,
     pub c4: Capacitor,
     pub c5: Capacitor,
     pub c6: Capacitor,
@@ -193,21 +184,11 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
     );
 
     const INIT: Self = Self {
-        // r1: Resistor::new(1e6),
-        // r2: Resistor::new(1.5e3),
-        // r3: Resistor::new(15e3),
-        // r4: Resistor::new(150e3),
-        // r7: Resistor::new(100e3),
-        // r9: Resistor::new(1.5e3),
-
         c2: Capacitor::new(0.47e-6),
         c3: Capacitor::new(15e-6),
         c9: Capacitor::new(15e-6),
 
         config: DEFAULT_CONFIG,
-
-        // r5: Resistor::new(100e3),
-        // r6: Resistor::new(10e6),
 
         c4: Capacitor::new(0.047e-6),
         c5: Capacitor::new(0.1e-6),
@@ -261,19 +242,9 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
             },
         }
 
-        // mna.stamp_resistor_gnd(N010, &self.r1);
-        // mna.stamp_resistor_gnd(N011, &self.r2);
-        // mna.stamp_resistor_gnd(N007, &self.r3);
-        // mna.stamp_resistor(N008, N009, &self.r4);
-        // mna.stamp_resistor(N008, N012, &self.r7);
-        // mna.stamp_resistor_gnd(N014, &self.r9);
-
         mna.stamp_capacitor_gnd(N011, &self.c2);
         mna.stamp_capacitor(N011, N007, &self.c3);
         mna.stamp_capacitor_gnd(N014, &self.c9);
-
-        // mna.stamp_resistor(N009, N004, &self.r5);
-        // mna.stamp_resistor(N000, N001, &self.r6);
 
         mna.stamp_capacitor(N004, N005, &self.c4);
         mna.stamp_capacitor(N004, N003, &self.c5);
@@ -295,23 +266,23 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE);
 
-        mna.stamp_capacitor_z_state_gnd(N011, &self.c2);    // self.c2;
-        mna.stamp_capacitor_z_state(N011, N007, &self.c3);  // self.c3;
-        mna.stamp_capacitor_z_state_gnd(N014, &self.c9);    // self.c9;
+        mna.stamp_capacitor_z_state_gnd(N011, &self.c2);
+        mna.stamp_capacitor_z_state(N011, N007, &self.c3);
+        mna.stamp_capacitor_z_state_gnd(N014, &self.c9);
 
-        mna.stamp_capacitor_z_state(N004, N005, &self.c4);  // self.c4;
-        mna.stamp_capacitor_z_state(N004, N003, &self.c5);  // self.c5;
-        mna.stamp_capacitor_z_state(N009, N001, &self.c6);  // self.c6;
-        mna.stamp_capacitor_z_state(N009, N000, &self.c7);  // self.c7;
-        mna.stamp_capacitor_z_state(N006, N013, &self.c8);  // self.c8;
+        mna.stamp_capacitor_z_state(N004, N005, &self.c4);
+        mna.stamp_capacitor_z_state(N004, N003, &self.c5);
+        mna.stamp_capacitor_z_state(N009, N001, &self.c6);
+        mna.stamp_capacitor_z_state(N009, N000, &self.c7);
+        mna.stamp_capacitor_z_state(N006, N013, &self.c8);
 
-        mna.stamp_capacitor_z_state(N009, N010, &self.v1a.cag);  // Triode::CAG;
-        mna.stamp_capacitor_z_state(N009, N011, &self.v1a.cak);  // Triode::CAK;
-        mna.stamp_capacitor_z_state(N010, N011, &self.v1a.cgk);  // Triode::CGK;
+        mna.stamp_capacitor_z_state(N009, N010, &self.v1a.cag);
+        mna.stamp_capacitor_z_state(N009, N011, &self.v1a.cak);
+        mna.stamp_capacitor_z_state(N010, N011, &self.v1a.cgk);
 
-        mna.stamp_capacitor_z_state(N012, N013, &self.v1b.cag);  // Triode::CAG;
-        mna.stamp_capacitor_z_state(N012, N014, &self.v1b.cak);  // Triode::CAK;
-        mna.stamp_capacitor_z_state(N013, N014, &self.v1b.cgk);  // Triode::CGK;
+        mna.stamp_capacitor_z_state(N012, N013, &self.v1b.cag);
+        mna.stamp_capacitor_z_state(N012, N014, &self.v1b.cak);
+        mna.stamp_capacitor_z_state(N013, N014, &self.v1b.cgk);
     }
 
     #[inline(always)]
@@ -423,7 +394,7 @@ mod stage1 {
 
     #[test]
     fn s1() {
-        let mut c = Stage1::new();
+        let mut c = Stage1::new(48e3, 1.0);
 
         let inputs = [0.0, 0.5, 1.0];
         let mut outputs = [0.0, 0.0, 0.0];

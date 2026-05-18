@@ -533,6 +533,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 
     #[inline(always)]
+    /// use to solve A·B⁻¹
     pub fn solve_mat_by_column<const LEN2: usize, const ROW2: usize>(
         &self, 
         b: &Matrix<LEN2, ROW2, COL>, 
@@ -542,7 +543,8 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
             let row_offset = row * COL;
 
             for i in 0..COL {
-                x[row_offset + i] = b[row_offset + self.perm[i]];
+                // x[row_offset + i] = b[row_offset + self.perm[i]];
+                x[row_offset + i] = b[row_offset + i];
             }
 
             for j in 0..COL {
@@ -563,10 +565,20 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                     x[row_offset + i] -= self.matrix[m_row_offset + i] * x_j;
                 }
             }
+
+            let mut tmp = [0.0; COL];
+            for i in 0..COL {
+                tmp[self.perm[i]] = x[row_offset + i];
+            }
+
+            for i in 0..COL {
+                x[row_offset + i] = tmp[i]
+            }
         }
     }
 
     #[inline(always)]
+    /// use to solve A·B⁻¹
     pub const fn const_solve_mat_by_column<
         const LEN2: usize, const ROW2: usize
     >(&self, b: &Matrix<LEN2, ROW2, COL>) -> Matrix<LEN2, ROW2, COL> {
@@ -576,6 +588,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 
     #[inline(always)]
+    /// use to solve A·B⁻¹
     pub const fn const_solve_mat_by_column_for<
         const LEN2: usize, const ROW2: usize
     >(
@@ -589,7 +602,8 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 
             let mut i = 0;
             while i < COL {
-                x.data[row_offset + i] = b.data[row_offset + self.perm.data[i]];
+                // x.data[row_offset + i] = b.data[row_offset + self.perm.data[i]];
+                x.data[row_offset + i] = b.data[row_offset + i];
                 i += 1;
             }
 
@@ -619,6 +633,19 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                 }
 
                 j -= 1;
+            }
+
+            let mut tmp = [0.0; COL];
+            let mut i = 0;
+            while i < COL {
+                tmp[self.perm.data[i]] = x.data[row_offset + i];
+                i += 1;
+            }
+
+            let mut i = 0;
+            while i < COL {
+                x.data[row_offset + i] = tmp[i];
+                i += 1;
             }
 
             row += 1;

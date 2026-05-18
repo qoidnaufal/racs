@@ -8,16 +8,38 @@ use crate::stats::*;
 
 pub const GND: usize = usize::MAX;
 
-// │ A B │
-// │ C D │
+// ====================================================
+// schur
+// ====================================================
 // 
-// (A + BCD)⁻¹ = A⁻¹ - A⁻¹B(D⁻¹ + CA⁻¹B)⁻¹CA⁻¹
-// M/A = D - CA⁻¹B
+// S = D - (CA⁻¹B)
+// S⁻¹ = (D - CA⁻¹B)⁻¹
 // 
-// A: Constant linear nodes
-// B: Switches & voltage sources
-// C: Switches & voltage sources
-// D: ?
+// │ A B │.│x│ = │p│ 
+// │ C D │ │y│   │q│
+//
+// Ax + By = p  =>  x = A⁻¹(p - By)
+// Cx + Dy = q
+// 
+// --- step1: solve y ---
+// 
+// C(A⁻¹(p - By)) + Dy = q
+// CA⁻¹p - CA⁻¹By + Dy = q
+// 
+// (D - CA⁻¹B)y = q - CA⁻¹p
+// q' = q - CA⁻¹p
+// 
+// Sy = q'  =>  y = (D - CA⁻¹B)⁻¹(q - CA⁻¹p)
+// 
+// --- step2: solve x ---
+// 
+// x = A⁻¹(p - By)
+// 
+// ====================================================
+// woodbury
+// ====================================================
+// 
+// (A + UCV)⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
 
 /// NODES => Nodes + Switches
 /// ELEM  => NODES + Voltage Sources
@@ -28,10 +50,11 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub b: VecF<ELEM>,
 
     // ==================================
-    // cached linear nodes
+    // cached linear state
     // ==================================
 
     pub a_linear: LUMatrix<LEN, ELEM>,
+    pub b_linear: VecF<ELEM>,
 
     pub base_sample_rate: f64,
     pub sample_rate: f64,
@@ -49,6 +72,7 @@ MnaState<NODES, ELEM, LEN> {
         x: vecf!(),
         b: vecf!(),
         a_linear: LUMatrix::INIT,
+        b_linear: vecf!(),
         base_sample_rate: 48e3,
         sample_rate: 48e3,
         is_dirty: true,
@@ -65,6 +89,7 @@ MnaState<NODES, ELEM, LEN> {
             x: vecf!(),
             b: vecf!(),
             a_linear: LUMatrix::INIT,
+            b_linear: vecf!(),
             base_sample_rate: cached_sample_rate,
             sample_rate,
             is_dirty: true,
@@ -276,7 +301,7 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn stamp_voltage_source_b(&mut self, v_idx: usize, voltage: f64) {
-        self.b[NODES + v_idx] = voltage;
+        self.b_linear[NODES + v_idx] = voltage;
     }
 
     // ================================================================
@@ -397,13 +422,13 @@ MnaState<NODES, ELEM, LEN> {
 
     #[inline(always)]
     pub fn stamp_capacitor_z_state(&mut self, n1: usize, n2: usize, c: &Capacitor) {
-        self.b[n1] += c.z_state;
-        self.b[n2] -= c.z_state;
+        self.b_linear[n1] += c.z_state;
+        self.b_linear[n2] -= c.z_state;
     }
 
     #[inline(always)]
     pub fn stamp_capacitor_z_state_gnd(&mut self, node: usize, c: &Capacitor) {
-        self.b[node] += c.z_state
+        self.b_linear[node] += c.z_state
     }
 
     #[inline(always)]
@@ -411,30 +436,30 @@ MnaState<NODES, ELEM, LEN> {
         // let gc = 2.0 * self.sample_rate * c;
         // let z_eff = z_c / (1.0 + r * gc);
         let z_state = rc.get_z_state(self.sample_rate);
-        self.b[n1] += z_state;
-        self.b[n2] -= z_state;
+        self.b_linear[n1] += z_state;
+        self.b_linear[n2] -= z_state;
     }
 
     #[inline(always)]
     pub fn stamp_inductor_z_state(&mut self, n1: usize, n2: usize, l: &Inductor) {
-        self.b[n1] -= l.z_state;
-        self.b[n2] += l.z_state;
+        self.b_linear[n1] -= l.z_state;
+        self.b_linear[n2] += l.z_state;
     }
 
     #[inline(always)]
     pub fn stamp_inductor_z_state_gnd(&mut self, node: usize, l: &Inductor) {
-        self.b[node] -= l.z_state;
+        self.b_linear[node] -= l.z_state;
     }
 
     #[inline(always)]
     pub fn stamp_rl_z_state(&mut self, n1: usize, n2: usize, rl: &RInductor) {
-        self.b[n1] -= rl.z_state;
-        self.b[n2] += rl.z_state;
+        self.b_linear[n1] -= rl.z_state;
+        self.b_linear[n2] += rl.z_state;
     }
 
     #[inline(always)]
     pub fn stamp_rl_z_state_gnd(&mut self, node: usize, rl: &RInductor) {
-        self.b[node] -= rl.z_state;
+        self.b_linear[node] -= rl.z_state;
     }
 
     #[inline(always)]

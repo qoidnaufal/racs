@@ -23,6 +23,8 @@ pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
     const INIT: Self;
     const LINEAR: Matrix<LEN, ELEM>;
 
+    // fn init(sample_rate: f64) -> Self;
+
     /// stamp the circuit topology
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>);
 
@@ -52,14 +54,7 @@ ToneStack<T, NODES, ELEM, LEN>
 where
     T: Circuit<NODES, ELEM, LEN>
 {
-    pub const fn new() -> Self {
-        Self {
-            circuit: T::INIT,
-            mna: MnaState::DEFAULT,
-        }
-    }
-
-    pub const fn with_sample_rate(sample_rate: f64, oversampling: f64) -> Self {
+    pub fn new(sample_rate: f64, oversampling: f64) -> Self {
         Self {
             circuit: T::INIT,
             mna: MnaState::new(sample_rate, oversampling),
