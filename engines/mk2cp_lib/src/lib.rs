@@ -1,9 +1,11 @@
 pub mod stage1;
 pub mod stage2;
 pub mod stage3;
-pub mod post_eq;
+// pub mod post_eq;
 pub mod post_eq_2;
-pub mod power_amp;
+// pub mod power_amp;
+
+pub mod nodal_dk;
 
 pub const VA: f64 = 448.0;
 pub const VB: f64 = 445.0;

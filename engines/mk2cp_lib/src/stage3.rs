@@ -4,7 +4,6 @@ use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
-use mna::build_resistor;
 
 use crate::VC3;
 
@@ -35,6 +34,8 @@ mna::tonestack!(Stage3, V2aV2b, NODES, VS);
 pub struct V2aV2b {
     pub lead_master: VariResistor,
     pub master: VariResistor,
+
+    // pub reactive: ReactiveState,
 
     pub c26: Capacitor,
     pub c31: Capacitor,
@@ -70,8 +71,47 @@ impl V2aV2b {
     }
 }
 
+// mna::build_input!(NODES, VS, InputState {
+//     (N030,), (N043,)
+// });
+
+// mna::build_resistor!(
+//     NODES, ResistorState, 11 {
+//         r24: 1.5e3 => (N032,),
+//         r25: 100e3 => (N043, N031),
+//         r26: 47e3  => (N033, N034),
+//         r27: 150e3 => (N034, N036),
+//         r28: 2.2e3 => (N036, N037),
+//         r29: 4.7e3 => (N036,),
+//         r30: 47e3  => (N037,),
+//         // r31: 15e3  => (N040,),
+//         r31: 68e3  => (N040,),
+//         r32: 1e3   => (N039,),
+//         r33: 120e3 => (N043, N038),
+//         r34: 15e3  => (N041, N042),
+//     }
+// );
+
+// mna::build_reactive!(
+//     NODES, ReactiveState,
+//     c: 13 {
+//         c26: 0.047e-6 => (N031, N033),
+//         // c31: 15e-6 => (N039, N040),
+//         c31: 22e-6 => (N039, N040),
+//         c32: 0.47e-6 => (N039,),
+//         c33: 500e-12 => (N043, N038),
+//         c34: 0.047e-6 => (N038, N041),
+//         v2a_cag: triode::CAG => (N031, N030),
+//         v2a_cak: triode::CAK => (N031, N032),
+//         v2a_cgk: triode::CGK => (N030, N032),
+//         v2b_cag: triode::CAG => (N038, N037),
+//         v2b_cak: triode::CAK => (N038, N039),
+//         v2b_cgk: triode::CGK => (N037, N039),
+//     }
+// );
+
 impl Circuit<NODES, ELEM, LEN> for V2aV2b {
-    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 11 {
             r24: 1.5e3 => (N032,),
             r25: 100e3 => (N043, N031),
@@ -91,6 +131,8 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
     const INIT: Self = Self {
         lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
         master: VariResistor::new(R_MASTER, 0.5),
+
+        // reactive: ReactiveState::INIT,
 
         c26: Capacitor::new(0.047e-6),
         // c31: Capacitor::new(15e-6),
@@ -136,6 +178,8 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC3);
+
+        // self.reactive.stamp_z_state(&mut mna.b_linear);
 
         mna.stamp_capacitor_z_state(N031, N033, &self.c26);
         mna.stamp_capacitor_z_state(N039, N040, &self.c31);
@@ -230,6 +274,8 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
     #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N030);
+
+        // self.reactive.update_z_state(&mna.x, mna.sample_rate);
 
         mna.update_capacitor_z_state(N031, N033, &mut self.c26);
         mna.update_capacitor_z_state(N039, N040, &mut self.c31);

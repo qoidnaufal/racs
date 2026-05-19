@@ -85,7 +85,7 @@ pub const DEFAULT_DEEP: bool = true;
 pub const DEFAULT_LEAD: bool = true;
 pub const DEFAULT_POST_EQ: bool = true;
 
-use mk2cp_lib::post_eq::{
+use mk2cp_lib::post_eq_2::{
     DEFAULT_EQ80,
     DEFAULT_EQ240,
     DEFAULT_EQ750,

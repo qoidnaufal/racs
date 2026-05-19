@@ -244,7 +244,7 @@ impl<'a> Preamp<'a> {
     pub fn treble_shift(&mut self, active: bool) {
         if active != self.params.treble_shift {
             self.params.treble_shift = active;
-            self.stage1.circuit.trebble_shift(active);
+            self.stage1.circuit.treble_shift(active);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::TrebleShift);
         }

@@ -5,7 +5,6 @@ use math::vecf;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
-use mna::build_resistor;
 
 use crate::VC;
 use crate::Channel;
@@ -121,7 +120,7 @@ impl V2AV2B {
 const R_LEAD_DRIVE: f64 = 1e6;
 
 impl Circuit<NODES, ELEM, LEN> for V2AV2B {
-    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 14 {
             // --- rhythm path ---
             r10: 100e3 => (N015,),
@@ -259,31 +258,31 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         // Rhythm path
         // ================================================================
 
-        mna.stamp_capacitor_z_state(N012, N015, &self.c10);  // self.c10
-        mna.stamp_capacitor_z_state(N015, N041, &self.c11);  // self.c11
-        mna.stamp_capacitor_z_state_gnd(N041, &self.c12);    // self.c12
+        mna.stamp_capacitor_z_state(N012, N015, &self.c10);
+        mna.stamp_capacitor_z_state(N015, N041, &self.c11);
+        mna.stamp_capacitor_z_state_gnd(N041, &self.c12);
 
         // ================================================================
         // Lead path
         // ================================================================
 
-        mna.stamp_capacitor_z_state(N026, N025, &self.c14);  // self.c14
-        mna.stamp_capacitor_z_state_gnd(N026, &self.c15);    // self.c15
-        mna.stamp_capacitor_z_state(N024, N019, &self.c17);  // self.c17
-        mna.stamp_capacitor_z_state_gnd(N028, &self.c18);    // self.c18
-        mna.stamp_capacitor_z_state(N018, N027, &self.c19);  // self.c19
-        mna.stamp_capacitor_z_state(N029, N023, &self.c20);  // self.c20
-        mna.stamp_capacitor_z_state(N027, N020, &self.c21);  // self.c21
-        mna.stamp_capacitor_z_state(N020, N021, &self.c22); // self.c22
-        mna.stamp_capacitor_z_state_gnd(N021, &self.c23);   // self.c23
+        mna.stamp_capacitor_z_state(N026, N025, &self.c14);
+        mna.stamp_capacitor_z_state_gnd(N026, &self.c15);
+        mna.stamp_capacitor_z_state(N024, N019, &self.c17);
+        mna.stamp_capacitor_z_state_gnd(N028, &self.c18);
+        mna.stamp_capacitor_z_state(N018, N027, &self.c19);
+        mna.stamp_capacitor_z_state(N029, N023, &self.c20);
+        mna.stamp_capacitor_z_state(N027, N020, &self.c21);
+        mna.stamp_capacitor_z_state(N020, N021, &self.c22);
+        mna.stamp_capacitor_z_state_gnd(N021, &self.c23);
 
-        mna.stamp_capacitor_z_state(N024, N025, &self.v2a.cag); // Triode::CAG
-        mna.stamp_capacitor_z_state(N024, N026, &self.v2a.cak); // Triode::CAK
-        mna.stamp_capacitor_z_state(N025, N026, &self.v2a.cgk); // Triode::CGK
+        mna.stamp_capacitor_z_state(N024, N025, &self.v2a.cag);
+        mna.stamp_capacitor_z_state(N024, N026, &self.v2a.cak);
+        mna.stamp_capacitor_z_state(N025, N026, &self.v2a.cgk);
 
-        mna.stamp_capacitor_z_state(N027, N028, &self.v2b.cag); // Triode::CAG
-        mna.stamp_capacitor_z_state(N027, N029, &self.v2b.cak); // Triode::CAK
-        mna.stamp_capacitor_z_state(N028, N029, &self.v2b.cgk); // Triode::CGK
+        mna.stamp_capacitor_z_state(N027, N028, &self.v2b.cag);
+        mna.stamp_capacitor_z_state(N027, N029, &self.v2b.cak);
+        mna.stamp_capacitor_z_state(N028, N029, &self.v2b.cgk);
     }
 
     #[inline(always)]

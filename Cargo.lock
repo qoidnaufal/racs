@@ -1634,6 +1634,7 @@ dependencies = [
  "components",
  "math",
  "mna",
+ "nodal_dk",
 ]
 
 [[package]]

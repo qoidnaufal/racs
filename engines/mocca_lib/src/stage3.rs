@@ -4,7 +4,6 @@ use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
-use mna::build_resistor;
 
 use crate::VC;
 use crate::Channel;
@@ -92,7 +91,7 @@ impl V3AV3B {
 }
 
 impl Circuit<NODES, ELEM, LEN> for V3AV3B {
-    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 11 {
             r24: 100e3 => (N030, N040),
             r25: 1.5e3 => (N042,),

@@ -83,7 +83,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline]
-    pub const fn const_sub_by_mat(&self, rhs: &Self) -> Self {
+    pub const fn const_sub(&self, rhs: &Self) -> Self {
         let mut result = Self::ZERO;
         let mut row = 0;
         while row < ROW {
@@ -428,6 +428,48 @@ impl<'a, const LEN: usize, const ROW: usize, const COL: usize> IntoIterator
     type IntoIter = core::slice::ChunksExactMut<'a, f64>;
     fn into_iter(self) -> Self::IntoIter {
         self.rows_mut()
+    }
+}
+
+// =============================================================================
+// Addition
+// =============================================================================
+
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Add<Self>
+    for Matrix<LEN, ROW, COL>
+{
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        let mut result = Self::ZERO;
+        for row in 0..ROW {
+            let offset = row * COL;
+            for col in 0..COL {
+                result[offset + col] = self[offset + col] + rhs[offset + col]
+            }
+        }
+        result
+    }
+}
+
+// =============================================================================
+// Substraction
+// =============================================================================
+
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Sub<Self>
+    for Matrix<LEN, ROW, COL>
+{
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        let mut result = Self::ZERO;
+        for row in 0..ROW {
+            let offset = row * COL;
+            for col in 0..COL {
+                result[offset + col] = self[offset + col] - rhs[offset + col]
+            }
+        }
+        result
     }
 }
 

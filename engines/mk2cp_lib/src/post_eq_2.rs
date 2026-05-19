@@ -2,7 +2,6 @@ use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
-use mna::build_resistor;
 use components::opamp::*;
 use components::linear::*;
 
@@ -35,6 +34,7 @@ const LEN: usize = ELEM * ELEM;
 mna::tonestack!(PostEq, GraphEq, NODES, VS);
 
 pub struct GraphEq {
+    // pub reactive: ReactiveState,
     pub c41: Capacitor,
     pub c46: Capacitor,
 
@@ -111,8 +111,52 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
+// mna::build_input!(
+//     NODES, VS, InputState {
+//         (N042, )
+//     }
+// );
+
+// mna::build_opamp!(
+//     NODES, OpAmpState, 2 {
+//         op1: 1e6, 0.01 => (N046, N044, N046),
+//         op2: 1e6, 0.01 => (N049, N047, N048),
+//     }
+// );
+
+// mna::build_resistor!(
+//     NODES, ResistorState, 5 {
+//         r41: 1e6 => (N044,),
+//         r42: 3.32e3 => (N046, N047),
+//         r43: 47e3 => (N066,),
+//         r45: 3.32e3 => (N049, N048),
+//         r46: 100e3 => (N050,),
+//     }
+// );
+
+// mna::build_reactive!(
+//     NODES, ReactiveState,
+//     c: 7 {
+//         c41: 0.1e-6   => (N042, N044),
+//         c46: 10e-6    => (N049, N050),
+
+//         c60: 3.3e-6   => (N053, N066),
+//         c61: 0.47e-6  => (N056, N066),
+//         c62: 0.22e-6  => (N059, N066),
+//         c63: 0.15e-6  => (N062, N066),
+//         c64: 0.033e-6 => (N065, N066),
+//     }
+//     rl: 5 {
+//         rl60: 470.0, 1.0  => (N051, N053),
+//         rl61: 470.0, 0.39 => (N054, N056),
+//         rl62: 470.0, 0.22 => (N057, N059),
+//         rl63: 1e3, 0.068  => (N060, N062),
+//         rl64: 1e3, 0.033  => (N063, N065),
+//     }
+// );
+
 impl Circuit<NODES, ELEM, LEN> for GraphEq {
-    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 5 {
             r41: 1e6 => (N044,),
             r42: 3.32e3 => (N046, N047),
@@ -123,6 +167,7 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     );
 
     const INIT: Self = Self {
+        // reactive: ReactiveState::INIT,
         c41: Capacitor::new(0.1e-6),
         c46: Capacitor::new(10e-6),
 
@@ -188,6 +233,8 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
 
+        // self.reactive.stamp_z_state(&mut mna.b_linear);
+
         mna.stamp_capacitor_z_state(N042, N044, &self.c41); // C41
         mna.stamp_capacitor_z_state(N049, N050, &self.c46); // C46
 
@@ -222,6 +269,8 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N044);
 
+        // self.reactive.update_z_state(&mna.x, mna.sample_rate);
+
         mna.update_capacitor_z_state(N042, N044, &mut self.c41);
         mna.update_capacitor_z_state(N049, N050, &mut self.c46);
 
@@ -241,26 +290,26 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     }
 }
 
-#[cfg(test)]
-mod post_eq2_test {
-    use super::*;
+// #[cfg(test)]
+// mod post_eq2_test {
+//     use super::*;
 
-    #[test]
-    fn opamp() {
-        let mut c = PostEq::new(48e3, 1.0);
-        c.circuit.set_active(false);
+//     #[test]
+//     fn opamp() {
+//         let mut c = PostEq::new(48e3, 1.0);
+//         c.circuit.set_active(false);
 
-        let inputs = [-1.0, 0.0, 1.0];
-        let mut outputs = [0.0, 0.0, 0.0];
-        for i in 0..3 {
-            outputs[i] = c.process(inputs[i]);
-        }
-        #[cfg(feature = "stats")] c.mna.print_stats("post-eq", 3.0);
-        println!("{inputs:?} => {outputs:?}");
-        println!("N046: {:.2}", c.mna.x[N046]);
-        println!("N066: {:.2}", c.mna.x[N066]);
-        println!("N047: {:.2}", c.mna.x[N047]);
-        println!("N048: {:.2}", c.mna.x[N048]);
-        println!("{:?}", c.mna.a.matrix);
-    }
-}
+//         let inputs = [-1.0, 0.0, 1.0];
+//         let mut outputs = [0.0, 0.0, 0.0];
+//         for i in 0..3 {
+//             outputs[i] = c.process(inputs[i]);
+//         }
+//         #[cfg(feature = "stats")] c.mna.print_stats("post-eq", 3.0);
+//         println!("{inputs:?} => {outputs:?}");
+//         println!("N046: {:.2}", c.mna.x[N046]);
+//         println!("N066: {:.2}", c.mna.x[N066]);
+//         println!("N047: {:.2}", c.mna.x[N047]);
+//         println!("N048: {:.2}", c.mna.x[N048]);
+//         println!("{:?}", c.mna.a.matrix);
+//     }
+// }

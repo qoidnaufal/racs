@@ -2,7 +2,6 @@ use math::vecf;
 use math::vector::*;
 use math::matrix::Matrix;
 use mna::{circuit::*, state::*, tonestack};
-use mna::build_resistor;
 use components::triode::{self, TriodeModel, Triode, SimdState};
 use components::linear::*;
 
@@ -170,7 +169,7 @@ impl V1AV1B {
 }
 
 impl Circuit<NODES, ELEM, LEN> for V1AV1B {
-    const LINEAR: math::matrix::Matrix<LEN, ELEM> = build_resistor!(
+    const LINEAR: math::matrix::Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 8 {
             r1: 1e6   => (N010,),
             r2: 1.5e3 => (N011,),

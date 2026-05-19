@@ -2,7 +2,6 @@ use components::triode::{self, Triode, TriodeModel, SimdState};
 use math::vector::VecF;
 use math::vecf;
 use math::matrix::Matrix;
-use mna::build_resistor;
 use mna::circuit::*;
 use mna::state::*;
 use components::linear::*;
@@ -36,6 +35,7 @@ const LEN: usize = ELEM * ELEM;
 mna::tonestack!(Stage2, V3bV4a, NODES, VS);
 
 pub struct V3bV4a {
+    // pub reactive: ReactiveState,
     // ============================
     // Rhythm path
     // ============================
@@ -101,8 +101,58 @@ impl V3bV4a {
 
 const R_GAIN: f64 = 1e6;
 
+// mna::build_input!(NODES, VS, InputState {
+//     (N014,), (N027,)
+// });
+
+// mna::build_resistor!(
+//     NODES, ResistorState, 14 {
+//         // --- rhythm path ---
+//         r10: 100e3 => (N016,),
+//         r11: 3.3e6 => (N016, N030),
+//         r12: 680e3 => (N030,),
+//         // --- lead path ---
+//         r13: 680e3 => (N017, N018),
+//         r14: 470e3 => (N019,),
+//         r15: 1.5e3 => (N021,),
+//         r16: 82e3  => (N027, N020),
+//         r17: 270e3 => (N022, N023),
+//         r18: 68e3  => (N023,),
+//         r19: 270e3 => (N027, N024),
+//         r20: 22e3  => (N026,), // 15e3 / 6.8e3 / (22e3) mark iv
+//         r21: 3.3e3 => (N025,),
+//         r22: 220e3 => (N028, N029),
+//         r23: 100e3 => (N029,),
+//     }
+// );
+
+// mna::build_reactive!(
+//     NODES, ReactiveState,
+//     c: 18 {
+//         c10: 0.047e-6 => (N014, N016),
+//         c11: 20e-12 => (N016, N030),
+//         c12: 47e-12 => (N030,),
+
+//         c14: 120e-12 => (N021, N019),
+//         c15: 2.2e-6 => (N021,),
+//         c17: 0.022e-6 => (N020, N022),
+//         c18: 1000e-12 => (N023,),
+//         c19: 500e-12 => (N027, N024), // 1000pF / (500pF) mark iv
+//         c20: 0.22e-6 => (N025, N026), // c_bright
+//         c21: 0.047e-6 => (N024, N028),
+//         c22: 250e-12 => (N028, N029),
+//         c23: 500e-12 => (N029,),
+//         v3b_cag: triode::CAG => (N020, N019),
+//         v3b_cak: triode::CAK => (N020, N021),
+//         v3b_cgk: triode::CGK => (N019, N021),
+//         v4a_cag: triode::CAG => (N024, N023),
+//         v4a_cak: triode::CAK => (N024, N025),
+//         v4a_cgk: triode::CGK => (N023, N025),
+//     }
+// );
+
 impl Circuit<NODES, ELEM, LEN> for V3bV4a {
-    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 14 {
             // --- rhythm path ---
             r10: 100e3 => (N016,),
@@ -124,6 +174,7 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     );
 
     const INIT: Self = Self {
+        // reactive: ReactiveState::INIT,
         // ============================
         // Rhythm path
         // ============================
@@ -204,6 +255,8 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC3);
+
+        // self.reactive.stamp_z_state(&mut mna.b_linear);
 
         // ================================================================
         // Rhythm path
@@ -316,6 +369,8 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
         mna.solve(self, v_in, N019);
+
+        // self.reactive.update_z_state(&mna.x, mna.sample_rate);
 
         // ================================================================
         // Rhythm path

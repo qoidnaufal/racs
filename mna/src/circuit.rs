@@ -23,8 +23,6 @@ pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
     const INIT: Self;
     const LINEAR: Matrix<LEN, ELEM>;
 
-    // fn init(sample_rate: f64) -> Self;
-
     /// stamp the circuit topology
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>);
 

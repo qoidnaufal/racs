@@ -10,7 +10,7 @@ use clack_plugin::prelude::*;
 use clack_plugin::stream::*;
 use clack_plugin::utils::ClapId;
 
-use mk2cp_lib::post_eq::{
+use mk2cp_lib::post_eq_2::{
     DEFAULT_EQ80,
     DEFAULT_EQ240,
     DEFAULT_EQ750,

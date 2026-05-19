@@ -349,8 +349,18 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 
     #[inline(always)]
-    #[cfg(target_feature = "neon")]
     pub fn solve_mat_generic<const LEN2: usize, const COL2: usize>(
+        &self, 
+        b: &Matrix<LEN2, COL, COL2>, 
+    ) -> Matrix<LEN2, COL, COL2> {
+        let mut x = Matrix::ZERO;
+        self.solve_mat_generic_for(&b, &mut x);
+        x
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    pub fn solve_mat_generic_for<const LEN2: usize, const COL2: usize>(
         &self, 
         b: &Matrix<LEN2, COL, COL2>, 
         x: &mut Matrix<LEN2, COL, COL2>
@@ -427,7 +437,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 
     #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
-    pub fn solve_mat_generic<const LEN2: usize, const COL2: usize>(
+    pub fn solve_mat_generic_for<const LEN2: usize, const COL2: usize>(
         &self, 
         b: &Matrix<LEN2, COL, COL2>, 
         x: &mut Matrix<LEN2, COL, COL2>

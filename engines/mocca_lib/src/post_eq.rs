@@ -2,7 +2,6 @@ use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
-use mna::build_resistor;
 use components::opamp::*;
 use components::linear::*;
 
@@ -118,7 +117,7 @@ pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
 impl Circuit<NODES, ELEM, LEN> for GraphEq {
-    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 5 {
             r41: 1e6    => (N044,),
             r42: 3.32e3 => (N046, N047),

@@ -82,7 +82,7 @@ MnaState<NODES, ELEM, LEN> {
     };
 
     pub const fn new(sample_rate: f64, oversampling: f64) -> Self {
-        let cached_sample_rate = sample_rate;
+        let base_sample_rate = sample_rate;
         let sample_rate = sample_rate * oversampling;
         Self {
             a: LUMatrix::INIT,
@@ -90,7 +90,7 @@ MnaState<NODES, ELEM, LEN> {
             b: vecf!(),
             a_linear: LUMatrix::INIT,
             b_linear: vecf!(),
-            base_sample_rate: cached_sample_rate,
+            base_sample_rate,
             sample_rate,
             is_dirty: true,
 

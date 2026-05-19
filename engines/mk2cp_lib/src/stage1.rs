@@ -1,7 +1,6 @@
 use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::{circuit::*, state::*, tonestack};
-use mna::build_resistor;
 use components::triode::{self, Triode, TriodeModel, SimdState};
 use components::linear::*;
 
@@ -33,6 +32,7 @@ const LEN: usize = ELEM * ELEM;
 tonestack!(Stage1, V1aV1b, NODES, VS);
 
 pub struct V1aV1b {
+    // pub reactive: ReactiveState,
     pub c2: Capacitor,
     pub c3: Capacitor, // highpass for low-freq
 
@@ -61,7 +61,7 @@ pub struct V1aV1b {
 const R_VOL1: f64 = 1e6;
 const R_BASS: f64 = 250e3;
 const R_MIDDLE: f64 = 10e3;
-const R_TREBBLE: f64 = 250e3;
+const R_TREBLE: f64 = 250e3;
 
 impl V1aV1b {
     /// val between 0-1
@@ -71,7 +71,7 @@ impl V1aV1b {
 
     /// val between 0-1
     pub fn set_treble(&mut self, scale: f64) {
-        self.treble.update(R_TREBBLE, scale);
+        self.treble.update(R_TREBLE, scale);
     }
 
     /// val between 0-1
@@ -89,7 +89,7 @@ impl V1aV1b {
         self.bass_shift = active
     }
 
-    pub fn trebble_shift(&mut self, active: bool) {
+    pub fn treble_shift(&mut self, active: bool) {
         // active = closed
         self.treble_shift = active
     }
@@ -108,8 +108,32 @@ impl V1aV1b {
     }
 }
 
+// mna::build_input!(NODES, VS, InputState {
+//     (N000,), (N010,)
+// });
+
+// mna::build_resistor!(
+//     NODES, ResistorState, 14 {
+//         r1: 1e6   => (N000,),
+//         r2: 1.5e3 => (N002,),
+//         r3: 15e3  => (N003,),
+//         r4: 150e3 => (N010, N001),
+//         r5: 100e3 => (N001, N004),
+//         r6: 10e6  => (N005, N006),
+//         r8: 100e3 => (N010, N014),
+//         r9: 1.5e3 => (N015,),
+
+//         vol_top: R_VOL1      => (N007, N013),
+//         vol_bot: R_VOL1      => (N013,),
+//         treble_top: R_TREBLE => (N006, N007),
+//         treble_bot: R_TREBLE => (N007, N008),
+//         bass: R_BASS         => (N008, N009),
+//         mid: R_MIDDLE        => (N009,)
+//     }
+// );
+
 // mna::build_reactive!(
-//     NODES, Reactive,
+//     NODES, ReactiveState,
 //     c: 14 {
 //         c2: 0.47e-6          => (N002,),
 //         c3: 22e-6            => (N002, N003), // bass_shift -> 22e-6 / 15e6
@@ -131,9 +155,11 @@ impl V1aV1b {
 impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     const INIT: Self = Self {
         vol: Potentiometer::new(R_VOL1, 0.75),
-        treble: Potentiometer::new(R_TREBBLE, 0.8),
+        treble: Potentiometer::new(R_TREBLE, 0.8),
         bass: VariResistor::new(R_BASS, 0.25),
         mid: VariResistor::new(R_MIDDLE, 0.33),
+
+        // reactive: ReactiveState::INIT,
 
         c2: Capacitor::new(0.47e-6),
         c3: Capacitor::new(22e-6), // bass_shift -> 22e-6 / 15e6
@@ -152,7 +178,7 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         v1b: Triode::new(TriodeModel::Rsd1),
     };
 
-    const LINEAR: Matrix<LEN, ELEM> = build_resistor!(
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 8 {
             r1: 1e6   => (N000,),
             r2: 1.5e3 => (N002,),
@@ -201,6 +227,8 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE3);
+
+        // self.reactive.stamp_z_state(&mut mna.b_linear);
 
         mna.stamp_capacitor_z_state_gnd(N002, &self.c2);
         mna.stamp_capacitor_z_state(N002, N003, &self.c3);
@@ -300,6 +328,8 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N000);
 
+        // self.reactive.update_z_state(&mna.x, mna.sample_rate);
+
         mna.update_capacitor_z_state_gnd(N002, &mut self.c2);
         mna.update_capacitor_z_state(N002, N003, &mut self.c3);
         mna.update_capacitor_z_state(N004, N009, &mut self.c4);
@@ -321,32 +351,3 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     }
 }
 
-#[cfg(test)]
-mod stage1 {
-    use super::*;
-
-    // #[test]
-    // fn s1() {
-    //     let mut c = Stage1::new();
-    //     c.circuit.rhythm_bright(true);
-    //     c.circuit.trebble_shift(false);
-
-    //     let inputs = [0.0, 5.0, 10.0];
-    //     let mut outputs = [0.0, 0.0, 0.0];
-    //     for i in 0..3 {
-    //         outputs[i] = c.process(inputs[i]);
-    //     }
-    //     #[cfg(feature = "stats")] c.mna.print_stats("stage 1", 3.0);
-    //     println!("{inputs:?} => {outputs:?}");
-    //     println!("N011: {:.2}", c.mna.x[N011]);
-    //     println!("N005: {:.2}", c.mna.x[N005]);
-    //     println!("N006: {:.2}", c.mna.x[N006]);
-    // }
-
-    #[test]
-    fn linear() {
-        let mut c = Stage1::new(48e3, 1.0);
-        c.circuit.stamp_linear(&mut c.mna);
-        println!("{:?}", c.mna.a_linear)
-    }
-}
