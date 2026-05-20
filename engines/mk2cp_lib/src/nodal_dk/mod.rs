@@ -71,8 +71,8 @@ build_potentiometer!(
         treble, update_treble: 250e3, 0.8 => (N006, N007, N008),
     }
     p1: 2 {
-        bass, update_bass: 250e3, 0.2      => (N008, N009),
-        mid, update_mid: 10e3, 0.33        => (N009,)
+        bass, update_bass: 250e3, 0.2     => (N008, N009),
+        mid, update_mid: 10e3, 0.33       => (N009,)
     }
 );
 
@@ -91,6 +91,42 @@ build_triode!(
     }
 );
 
+#[inline(always)]
+fn nl(v: &Matrix<4, 4, 1>) -> (Matrix<4, 4, 1>, Matrix<16, 4>) {
+    let vg_1a = v[0];
+    let vp_1a = v[1];
+    let vg_1b = v[2];
+    let vp_1b = v[3];
+    let triode::SimdState {
+        ig,
+        ip,
+        g_grid,
+        g_plate,
+        g_m,
+    } = triode::calc_simd_2(
+        triode::TriodeModel::Rsd1,
+        triode::TriodeModel::Rsd1,
+        [vp_1a, vp_1b],
+        [vg_1a, vg_1b],
+    );
+
+    // let ig_1a = ig[0] - g_grid[0] * vg_1a;
+    // let ip_1a = ip[0] - g_plate[0] * vp_1a - g_m[0] * vg_1a;
+    // let ig_1b = ig[1] - g_grid[1] * vg_1b;
+    // let ip_1b = ip[1] - g_plate[1] * vp_1b - g_m[1] * vg_1b;
+
+    let current = math::mat!((4, 1) => ig[0], ip[0], ig[1], ip[1]);
+    // let current = math::mat!((4, 1) => ig_1a, ip_1a, ig_1b, ip_1b);
+    let jacobian = math::mat!((4, 4) =>
+        g_grid[0],  0.0,        0.0,        0.0,
+        g_m[0],     g_plate[0], 0.0,        0.0,
+        0.0,        0.0,        g_grid[1],  0.0,
+        0.0,        0.0,        g_m[1],     g_plate[1],
+    );
+
+    (current, jacobian)
+}
+
 create_state_space!(
     NODES, StateSpace,
     ResistorState, 8,
@@ -98,6 +134,7 @@ create_state_space!(
     InputState, 2,
     OutputState, 1,
     TriodeState, 2,
+    nl,
     pot: PotentiometerState, 2, 2,
     switches: SwitchState, 3,
 );
@@ -106,11 +143,20 @@ create_state_space!(
 mod ndk {
     use super::*;
 
-    // const ABC: StateSpace = StateSpace::init(48e3, 1.0);
-
     #[test]
     fn abc() {
-        // println!("{ABC:#?}");
-        // let mut s = StateSpace::init(48e3, 1.0);
+        let mut s = StateSpace::init(48e3, 1.0);
+        s.potentiometers.update_vol(0.75);
+        s.potentiometers.update_treble(0.8);
+        s.potentiometers.update_bass(0.25);
+        s.potentiometers.update_mid(0.33);
+        s.dirty = true;
+
+        s.set_input(0, 0.6);
+        s.set_input(1, 405.0);
+        s.process();
+
+        println!("{:?}", s.y[0]);
+        println!("{}", s.iter_count);
     }
 }

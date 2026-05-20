@@ -308,6 +308,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
+    // #[track_caller]
     pub const fn const_add_mut<
         const LEN2: usize,
         const ROW2: usize,
@@ -563,7 +564,7 @@ fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
 
 #[inline(always)]
 #[cfg(not(target_feature = "neon"))]
-fn mat_vec_mul2<const LEN: usize, const ROW: usize, const COL: usize>(
+fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
     mat: &Matrix<LEN, ROW, COL>,
     rhs: &VecF<COL>,
 ) -> VecF<ROW> {

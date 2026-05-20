@@ -24,6 +24,9 @@ macro_rules! mat {
     (($row:literal, $col:literal) => $($val:literal),* $(,)?) => {
         Matrix::<{ $row * $col }, $row, $col> { data: [$($val as f64),*] }
     };
+    (($row:literal, $col:literal) => $($val:expr),* $(,)?) => {
+        Matrix::<{ $row * $col }, $row, $col> { data: [$($val),*] }
+    };
     (($row:ident, $col:ident) => $($val:literal),* $(,)?) => {
         Matrix::<{ $row * $col }, $row, $col> { data: [$($val as f64),*] }
     };
@@ -33,9 +36,9 @@ macro_rules! mat {
     (($row:ident, $col:ident) => $arr:expr) => {
         Matrix::<{ $row * $col }, $row, $col> { data: $arr }
     };
-    (($row:literal, $col:literal) => $arr:expr) => {
-        Matrix::<{ $row * $col }, $row, $col> { data: $arr }
-    };
+    // (($row:literal, $col:literal) => $arr:expr) => {
+    //     Matrix::<{ $row * $col }, $row, $col> { data: $arr }
+    // };
 }
 
 #[macro_export]

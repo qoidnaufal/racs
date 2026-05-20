@@ -351,3 +351,16 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     }
 }
 
+#[cfg(test)]
+mod s1 {
+    use super::*;
+
+    #[test]
+    fn abc() {
+        let mut s = Stage1::new(48e3, 1.0);
+        let out = s.process(0.6);
+        println!("{out:?}");
+        #[cfg(feature = "stats")]
+        s.mna.print_stats("stage 1", 1.0);
+    }
+}
