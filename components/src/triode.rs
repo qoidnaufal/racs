@@ -21,11 +21,7 @@ impl Triode {
 
     #[inline(always)]
     pub fn calc(self, v_p: f64, v_g: f64) -> State {
-        match self.model {
-            TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
-            TriodeModel::Rsd2 => RSD2.calc(v_p, v_g),
-            TriodeModel::Ehx => EHX.calc(v_p, v_g),
-        }
+        self.model.calc(v_p, v_g)
     }
 }
 
@@ -50,6 +46,15 @@ impl TriodeModel {
             TriodeModel::Ehx => &EHX,
         }
     }
+
+    #[inline(always)]
+    pub fn calc(self, v_p: f64, v_g: f64) -> State {
+        match self {
+            TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
+            TriodeModel::Rsd2 => RSD2.calc(v_p, v_g),
+            TriodeModel::Ehx => EHX.calc(v_p, v_g),
+        }
+    }
 }
 
 // ==========================================================================
@@ -72,7 +77,7 @@ pub struct Params {
     mu: f64,
     /// cathode exponent (γ)
     y: f64,
-    /// cathode adaptation factor -> Thermal voltage
+    /// cathode adaptation factor
     c: f64,
     /// grid perveance
     gg: f64,
@@ -166,19 +171,22 @@ pub struct State {
     pub ig: f64,
     /// Plate current
     pub ip: f64,
-    /// Grid conductance (dIg / dVg)
+    /// Grid conductance (dIg / dVgk)
     pub g_grid: f64,
-    /// Plate conductance (dIp / dVp)
+    /// Plate conductance (dIp / dVpk)
     pub g_plate: f64,
-    /// Transconductance (dIp / dVg)
+    /// Transconductance (dIp / dVgk)
     pub g_m: f64,
 }
 
 pub struct SimdState<const N: usize> {
     pub ig: [f64; N],
     pub ip: [f64; N],
+    /// Grid conductance (dIg / dVgk)
     pub g_grid: [f64; N],
+    /// Plate conductance (dIp / dVpk)
     pub g_plate: [f64; N],
+    /// Transconductance (dIp / dVgk)
     pub g_m: [f64; N],
 }
 

@@ -30,10 +30,10 @@
 //! H₀ = Nn_p · Sⁱ · Nu_Iᵀ                => determines the influence of `input` to non-linears voltage
 //! K₀ = Nn_p · Sⁱ · Nn_pᵀ                => interaction between non-lienars
 //! 
-//! Ux = Nx_p · Sⁱ · (Nvar_p, Nswitch_p)ᵀ
-//! Uo = No_p · Sⁱ · (Nvar_p, Nswitch_p)ᵀ
-//! Un = Nn_p · Sⁱ · (Nvar_p, Nswitch_p)ᵀ
-//! Uu = Nu_I · Sⁱ · (Nvar_p, Nswitch_p)ᵀ
+//! Ux = Nx_p · Sⁱ · (Npot_p, Nswitch_p)ᵀ
+//! Uo = No_p · Sⁱ · (Npot_p, Nswitch_p)ᵀ
+//! Un = Nn_p · Sⁱ · (Npot_p, Nswitch_p)ᵀ
+//! Uu = Nu_I · Sⁱ · (Npot_p, Nswitch_p)ᵀ
 //! 
 //! # Update
 //! Variables: `Potentiometer`, `Switch`
@@ -424,12 +424,12 @@ macro_rules! build_potentiometer {
                 let mut m = Matrix::ZERO;
                 let mut i = 0;
                 $($(
-                    m.data[i * offset + i] = 1.0 / (self.$field2.0 - $val2);
-                    m.data[(i + 1) * offset + (i + 1)] = 1.0 / (self.$field2.1 - $val2);
+                    m.data[i * offset + i] = (1.0 / self.$field2.0) - (1.0 / $val2);
+                    m.data[(i + 1) * offset + (i + 1)] = (1.0 / self.$field2.1) - (1.0 / $val2);
                     i += 2;
                 )*)?
                 $($(
-                    m.data[i * offset + i] = 1.0 / (self.$field1 - $val1);
+                    m.data[i * offset + i] = (1.0 / self.$field1) - (1.0 / $val1);
                     i += 1;
                 )*)?
                 m
@@ -489,9 +489,11 @@ macro_rules! build_switch { // Ali Bekir Yildiz's model
                 let mut m = Matrix::ZERO;
                 let mut i = 0;
                 $(
-                    $(m.data[i * ($nodes + $count) + $n1] = self.$field as u8 as f64 - ($closed as u8 as f64);)?
-                    $(m.data[i * ($nodes + $count) + $n2] = -(self.$field as u8 as f64 - ($closed as u8 as f64));)?
-                    m.data[i * ($nodes + $count) + $nodes + i] = 1.0 - (self.$field as u8 as f64) - (1.0 - ($closed as u8 as f64));
+                    let sc = self.$field as u8 as f64;
+                    let ic = $closed as u8 as f64;
+                    $(m.data[i * ($nodes + $count) + $n1] = sc - ic;)?
+                    $(m.data[i * ($nodes + $count) + $n2] = -(sc - ic);)?
+                    m.data[i * ($nodes + $count) + $nodes + i] = (1.0 - sc) - (1.0 - ic);
                     i += 1;
                 )*
                 m
@@ -602,7 +604,7 @@ macro_rules! create_state_space {
             pub h: Matrix<{ $num_n * 2 * $num_u }, { $num_n * 2 }, $num_u>,
             pub k: Matrix<{ $num_n * 4 * $num_n }, { $num_n * 2 }>,
 
-            pub gx2: Matrix<{ $num_x * $num_x }, $num_x>,
+            pub z2gx: Matrix<{ $num_x * $num_x }, $num_x>,
 
             pub x: Matrix<$num_x, $num_x, 1>,
             pub u: Matrix<$num_u, $num_u, 1>,
@@ -668,7 +670,9 @@ macro_rules! create_state_space {
             $(pub switches: $s,)?
 
             pub dirty: bool,
-            pub iter_count: usize,
+            pub converged: usize,
+            pub diverged: usize,
+            pub failed: usize,
         }
 
         const MAX_ITER: usize = 60;
@@ -676,7 +680,7 @@ macro_rules! create_state_space {
         const ABSOLUTE_TOLERANCE: f64 = 1e-6 * 1e-6;
 
         impl $name {
-            pub const fn init(sample_rate: f64, oversampling: f64) -> Self {
+            pub fn init(sample_rate: f64, oversampling: f64) -> Self {
                 const ELEM: usize = $nodes $(+ $num_s)? + $num_u;
                 const LEN: usize = ELEM * ELEM;
 
@@ -684,45 +688,60 @@ macro_rules! create_state_space {
                 let gx = $x::diagonal(sample_rate * oversampling);
 
                 let z2gx: Matrix<{ $num_x * $num_x }, $num_x> = $x::Z
-                    .const_scalar_mul(2.0)
-                    .const_matmul::<{ $num_x * $num_x }, _, $num_x>(&gx);
+                    .scalar_mul(2.0)
+                    .matmul::<{ $num_x * $num_x }, _, $num_x>(&gx);
 
                 let z2gx_nxp: Matrix<{ $num_x * ELEM }, $num_x, ELEM> =
                     z2gx.const_matmul(&nxp);
 
-                let si0: LUMatrix<LEN, ELEM> = {
-                    let mut m = Matrix::ZERO;
-                    m.const_add_mut(&$r::STATE, 0, 0);
-                    m.const_add_mut(&$x::state(sample_rate * oversampling), 0, 0);
+                let mut m = Matrix::ZERO;
+                m.const_add_mut(&$r::STATE, 0, 0);
+                m.const_add_mut(&$x::state(sample_rate * oversampling), 0, 0);
 
-                    $(m.const_add_mut(&$p::STATE, 0, 0);)?
-                    $(m.const_add_mut(&$s::T_INCIDENT, 0, $nodes);)?
-                    $(m.const_add_mut(&$s::DATA, $nodes, 0);)?
+                $(m.const_add_mut(&$p::STATE, 0, 0);)?
+                $(m.const_add_mut(&$s::T_INCIDENT, 0, $nodes);)?
+                $(m.const_add_mut(&$s::DATA, $nodes, 0);)?
 
-                    m.const_add_mut(&$u::T_INCIDENT, 0, ($nodes $(+ $num_s)?));
-                    m.const_add_mut(&$u::INCIDENT, ($nodes $(+ $num_s)?), 0);
+                m.const_add_mut(&$u::T_INCIDENT, 0, ($nodes $(+ $num_s)?));
+                m.const_add_mut(&$u::INCIDENT, ($nodes $(+ $num_s)?), 0);
 
-                    m.const_factorize().expect("Matrix must not be singular")
-                };
+                let mut si0 = LUMatrix::<LEN, ELEM>::INIT;
+                let not_singular = si0.factorize_from(&m);
+                debug_assert!(not_singular, "Matrix must not be singular");
+
+                // let si0: LUMatrix<LEN, ELEM> = {
+                //     let mut m = Matrix::ZERO;
+                //     m.const_add_mut(&$r::STATE, 0, 0);
+                //     m.const_add_mut(&$x::state(sample_rate * oversampling), 0, 0);
+
+                //     $(m.const_add_mut(&$p::STATE, 0, 0);)?
+                //     $(m.const_add_mut(&$s::T_INCIDENT, 0, $nodes);)?
+                //     $(m.const_add_mut(&$s::DATA, $nodes, 0);)?
+
+                //     m.const_add_mut(&$u::T_INCIDENT, 0, ($nodes $(+ $num_s)?));
+                //     m.const_add_mut(&$u::INCIDENT, ($nodes $(+ $num_s)?), 0);
+
+                //     m.const_factorize().expect("Matrix must not be singular")
+                // };
 
                 let si_nxpt: Matrix<{ $num_x * ELEM }, ELEM, $num_x> = si0
-                    .const_solve_mat_generic(&$x::T_INCIDENT.expand());
+                    .solve_mat_generic(&$x::T_INCIDENT.expand::<{ ELEM * $num_x }, ELEM, $num_x>());
 
                 let si_nupt: Matrix<{ $num_u * ELEM }, ELEM, $num_u> = si0
-                    .const_solve_mat_generic(&$u::T_INCIDENT.expand());
+                    .solve_mat_generic(&$u::T_INCIDENT.expand::<{ ELEM * $num_u }, ELEM, $num_u>());
 
                 let si_nnpt: Matrix<{ $num_n * 2 * ELEM }, ELEM, { $num_n * 2 }> = si0
-                    .const_solve_mat_generic(&$n::T_INCIDENT.expand());
+                    .solve_mat_generic(&$n::T_INCIDENT.expand::<{ $num_n * 2 * ELEM }, ELEM, { $num_n * 2 }>());
 
-                let a0 = z2gx_nxp.const_matmul(&si_nxpt).const_sub(&$x::Z);
-                let b0 = z2gx_nxp.const_matmul(&si_nupt);
-                let c0 = z2gx_nxp.const_matmul(&si_nnpt);
-                let d0 = $o::INCIDENT.expand::<LEN, $num_o, ELEM>().const_matmul(&si_nxpt);
-                let e0 = $o::INCIDENT.expand::<LEN, $num_o, ELEM>().const_matmul(&si_nupt);
-                let f0 = $o::INCIDENT.expand::<LEN, $num_o, ELEM>().const_matmul(&si_nnpt);
-                let g0 = $n::INCIDENT.expand::<LEN, { $num_n * 2 }, ELEM>().const_matmul(&si_nxpt);
-                let h0 = $n::INCIDENT.expand::<LEN, { $num_n * 2 }, ELEM>().const_matmul(&si_nupt);
-                let k0 = $n::INCIDENT.expand::<LEN, { $num_n * 2 }, ELEM>().const_matmul(&si_nnpt);
+                let a0 = z2gx_nxp.matmul(&si_nxpt) - $x::Z;
+                let b0 = z2gx_nxp.matmul(&si_nupt);
+                let c0 = z2gx_nxp.matmul(&si_nnpt);
+                let d0 = $o::INCIDENT.expand::<{ $num_o * ELEM }, $num_o, ELEM>().matmul(&si_nxpt);
+                let e0 = $o::INCIDENT.expand::<{ $num_o * ELEM }, $num_o, ELEM>().matmul(&si_nupt);
+                let f0 = $o::INCIDENT.expand::<{ $num_o * ELEM }, $num_o, ELEM>().matmul(&si_nnpt);
+                let g0 = $n::INCIDENT.expand::<{ $num_n * 2 * ELEM }, { $num_n * 2 }, ELEM>().matmul(&si_nxpt);
+                let h0 = $n::INCIDENT.expand::<{ $num_n * 2 * ELEM }, { $num_n * 2 }, ELEM>().matmul(&si_nupt);
+                let k0 = $n::INCIDENT.expand::<{ $num_n * 2 * ELEM }, { $num_n * 2 }, ELEM>().matmul(&si_nnpt);
 
                 const NUM_POT: usize = 0 $(+ $num_p2 * 2 + $num_p1)?;
                 const NUM_SWITCHES: usize = 0 $(+ $num_s)?;
@@ -730,13 +749,18 @@ macro_rules! create_state_space {
                 let mut nvar_t = Matrix::<{ ELEM * (NUM_POT + NUM_SWITCHES) }, ELEM, { NUM_POT + NUM_SWITCHES }>::ZERO;
                 $(nvar_t.const_add_mut(&$p::T_INCIDENT, 0, 0);)?
                 $(nvar_t.const_add_mut(&$s::T_INCIDENT, NUM_POT, NUM_POT);)?
+                let si_nvar_t = si0.solve_mat_generic(&nvar_t);
 
-                let si_nvar_t = si0.const_solve_mat_generic(&nvar_t);
+                // let mut nvar = Matrix::<{ ELEM * (NUM_POT + NUM_SWITCHES) }, { NUM_POT + NUM_SWITCHES }, ELEM>::ZERO;
+                // $(nvar.const_add_mut(&$p::INCIDENT, 0, 0);)?
+                // $(nvar.const_add_mut(&$s::INCIDENT, NUM_POT, NUM_POT);)?
 
-                let ux = $x::INCIDENT.expand::<LEN, $num_x, ELEM>().const_matmul(&si_nvar_t);
-                let uo = $o::INCIDENT.expand::<LEN, $num_o, ELEM>().const_matmul(&si_nvar_t);
-                let un = $n::INCIDENT.expand::<LEN, { $num_n * 2 }, ELEM>().const_matmul(&si_nvar_t);
-                let uu = $u::INCIDENT.expand::<LEN, $num_u, ELEM>().const_matmul(&si_nvar_t);
+                // let si_nvar_t = si0.solve_mat_by_column(&nvar).transpose();
+
+                let ux = $x::INCIDENT.expand::<{ $num_x * ELEM }, $num_x, ELEM>().matmul(&si_nvar_t);
+                let uo = $o::INCIDENT.expand::<{ $num_o * ELEM }, $num_o, ELEM>().matmul(&si_nvar_t);
+                let un = $n::INCIDENT.expand::<{ $num_n * 2 * ELEM }, { $num_n * 2 }, ELEM>().matmul(&si_nvar_t);
+                let uu = $u::INCIDENT.expand::<{ $num_u * ELEM }, $num_u, ELEM>().matmul(&si_nvar_t);
 
                 Self {
                     a0, b0, c0, d0, e0, f0, g0, h0, k0,
@@ -744,7 +768,7 @@ macro_rules! create_state_space {
                     d: d0, e: e0, f: f0,
                     g: g0, h: h0, k: k0,
 
-                    gx2: gx.const_scalar_mul(2.0),
+                    z2gx,
 
                     x: Matrix::ZERO,
                     u: Matrix::ZERO,
@@ -755,16 +779,26 @@ macro_rules! create_state_space {
                     si_nvar_t,
                     q_var: LUMatrix::INIT,
                     ux, uo, un, uu,
-                    ux_t: ux.const_transpose(),
-                    uo_t: uo.const_transpose(),
-                    un_t: un.const_transpose(),
-                    uu_t: uu.const_transpose(),
+                    ux_t: ux.transpose(),
+                    uo_t: uo.transpose(),
+                    un_t: un.transpose(),
+                    uu_t: uu.transpose(),
                     $(potentiometers: $p::INIT,)?
                     $(switches: $s::INIT,)?
 
                     dirty: false,
-                    iter_count: 0,
+                    converged: 0,
+                    diverged: 0,
+                    failed: 0,
                 }
+            }
+
+            #[inline(always)]
+            pub fn reset(&mut self) {
+                self.x = Matrix::ZERO;
+                self.v = Matrix::ZERO;
+                self.i = Matrix::ZERO;
+                self.y = Matrix::ZERO;
             }
 
             #[inline(always)]
@@ -777,7 +811,7 @@ macro_rules! create_state_space {
                 { (0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)?) * (0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)?) },
                 { 0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)? }
             > {
-                let mut m = Matrix::IDENTITY;
+                let mut m = Matrix::ZERO;
                 let d = self.potentiometers.diagonal_update();
                 let offset = 0 $(+ $num_p2 * 2 + $num_p1)?;
                 let stride = 0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)?;
@@ -817,9 +851,7 @@ macro_rules! create_state_space {
                 let q = self.update_v().matmul(&self.si_nvar_t);
                 self.q_var.matrix = self.update_c() + q;
                 if !self.q_var.factorize() {
-                    self.x = Matrix::ZERO;
-                    self.v = Matrix::ZERO;
-                    self.i = Matrix::ZERO;
+                    self.reset();
                     return;
                 }
 
@@ -827,9 +859,9 @@ macro_rules! create_state_space {
                 let q_uut = self.q_var.solve_mat_generic(&self.uu_t);
                 let q_unt = self.q_var.solve_mat_generic(&self.un_t);
 
-                self.a = self.a0 - (self.gx2.matmul(&self.ux.matmul::<{ $num_x * $num_x }, _, $num_x>(&q_uxt)));
-                self.b = self.b0 - (self.gx2.matmul(&self.ux.matmul::<{ $num_x * $num_u }, _, $num_u>(&q_uut)));
-                self.c = self.c0 - (self.gx2.matmul(&self.ux.matmul::<{ $num_x * $num_n * 2 }, _, { $num_n * 2 }>(&q_unt)));
+                self.a = self.a0 - (self.z2gx.matmul(&self.ux.matmul::<{ $num_x * $num_x }, _, $num_x>(&q_uxt)));
+                self.b = self.b0 - (self.z2gx.matmul(&self.ux.matmul::<{ $num_x * $num_u }, _, $num_u>(&q_uut)));
+                self.c = self.c0 - (self.z2gx.matmul(&self.ux.matmul::<{ $num_x * $num_n * 2 }, _, { $num_n * 2 }>(&q_unt)));
 
                 self.d = self.d0 - self.uo.matmul(&q_uxt);
                 self.e = self.e0 - self.uo.matmul(&q_uut);
@@ -851,59 +883,90 @@ macro_rules! create_state_space {
                 self.x = self.a.matmul(&self.x) + self.b.matmul(&self.u) + self.c.matmul(&self.i);
             }
 
+            #[inline(always)]
+            pub fn solve2(&mut self) {
+                let p = self.g.matmul(&self.x) + self.h.matmul(&self.u);
+                let mut v0 = self.v;
+                let mut v1 = v0.scalar_add(2.0 * 0.05);
+
+                for iter in 0..MAX_ITER {
+                    v0 = v1;
+                    let (i_nl, j_nl) = $f(&v1);
+                    let residual = p + self.k.matmul(&i_nl) - v1;
+
+                    let jk = self.k.matmul(&j_nl) - Matrix::IDENTITY;
+                    let mut lu = LUMatrix::<{ $num_n * 4 * $num_n }, { $num_n * 2 }>::INIT;
+                    if !lu.factorize_from(&jk) {
+                        self.reset();
+                        self.failed += 1;
+                        return;
+                    }
+
+                    let delta = lu.solve_mat_generic(&residual);
+                    v1 = v0 - delta;
+
+                    let converge = delta.data.iter().any(|d| d.abs() < 0.05);
+
+                    if converge {
+                        self.v = v1;
+                        self.i = $f(&self.v).0;
+
+                        println!("--- converged: {}x iter ---", iter + 1);
+                        println!("delta: {delta:?}");
+                        self.converged += 1;
+                        return;
+                    } else if iter + 1 == MAX_ITER {
+                        println!("--- diverged ---");
+                        println!("delta: {delta:?}");
+                    }
+                }
+                self.i = $f(&self.v).0;
+                self.diverged +=1;
+            }
+
+            #[inline(always)]
             pub fn solve(&mut self) {
-                let v0 = self.g.matmul(&self.x) + self.h.matmul(&self.u);
-                self.v = v0 + self.k.matmul(&self.i);
+                let p = self.g.matmul(&self.x) + self.h.matmul(&self.u);
+                // self.v = self.v.scalar_add(0.05);
 
-                let mut max_iter = 0;
-
-                for _ in 0..MAX_ITER {
-                    max_iter += 1;
+                for iter in 0..1 {
                     let (i_nl, j_nl) = $f(&self.v);
-                    // let residual = self.i - i_nl;
-
-                    let jk = Matrix::IDENTITY - j_nl.matmul(&self.k);
+                    let residual = p + self.k.matmul(&i_nl) - self.v;
+                    let jk = self.k.matmul(&j_nl) - Matrix::IDENTITY;
 
                     let mut lu = LUMatrix::<{ $num_n * 4 * $num_n }, { $num_n * 2 }>::INIT;
                     if !lu.factorize_from(&jk) {
-                        self.x = Matrix::ZERO;
-                        self.v = Matrix::ZERO;
-                        self.i = Matrix::ZERO;
-                        self.iter_count = self.iter_count.max(max_iter);
+                        self.reset();
+                        self.failed += 1;
                         return;
                     }
 
-                    let next_i = lu.solve_mat_generic(&i_nl);
-                    let mut delta_norm_sq = 0.0;
-                    let mut i_norm_sq = 0.0;
-                    next_i.data.iter().zip(&self.i.data).for_each(|(n_i, s_i)| {
-                        let d = n_i - s_i;
-                        delta_norm_sq += d * d;
-                        i_norm_sq += n_i * n_i;
-                    });
+                    let delta = lu.solve_mat_generic(&residual);
+                    self.v = self.v - delta;
 
-                    // let delta = lu.solve_mat_generic(&residual);
-                    // let next_i = self.i - delta;
-                    // let mut delta_norm_sq = 0.0;
-                    // let mut i_norm_sq = 0.0;
-                    // next_i.data.iter().zip(&self.i.data).for_each(|(n_i, s_i)| {
-                    //     let d = n_i - s_i;
-                    //     delta_norm_sq += d * d;
-                    //     i_norm_sq += n_i * n_i;
-                    // });
+                    // let delta_norm = delta.data.iter().all(|d| d.abs() < 1e-3);
+                    // let residual_norm = residual.data.iter().all(|r| r.abs() < 1e-2);
+                    let delta_norm = delta.data.iter().fold(1.0, |a, d| a * d * d);
+                    let residual_norm = residual.data.iter().map(|r| r * r).sum::<f64>();
+                    let converged = delta_norm < 1e-4 || residual_norm < 1e-3;
 
-                    // let delta_norm_sq = delta.data.iter().map(|d| d * d).sum::<f64>();
-                    // let i_norm_sq = next_i.data.iter().map(|n_i| n_i * n_i).sum::<f64>();
+                    if converged {
+                        self.converged += 1;
+                        println!("--- converged: {}x iter ---", iter + 1);
+                        println!("residual: {:?}", residual);
+                        println!("delta: {:?}", delta);
+                        self.i = $f(&self.v).0;
 
-                    self.i = next_i;
-                    self.v = v0 + self.k.matmul(&self.i);
-
-                    if delta_norm_sq < i_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE {
-                        self.iter_count = self.iter_count.max(max_iter);
                         return;
+                    } else if iter + 1 == 1 {
+                        println!("--- diverged ---");
+                        println!("residual: {:?}", residual);
+                        println!("delta: {:?}", delta);
+                        println!("delta_norm: {delta_norm}");
                     }
                 }
-                self.iter_count = self.iter_count.max(max_iter);
+                self.i = $f(&self.v).0;
+                self.diverged +=1;
             }
         }
     };

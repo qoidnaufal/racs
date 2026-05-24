@@ -21,21 +21,21 @@ macro_rules! mat {
     ($n:ident => $($val:literal),* $(,)?) => {
         Matrix::<{ $n * $n }, $n, $n> { data: [$($val as f64),*] }
     };
-    (($row:literal, $col:literal) => $($val:literal),* $(,)?) => {
-        Matrix::<{ $row * $col }, $row, $col> { data: [$($val as f64),*] }
-    };
-    (($row:literal, $col:literal) => $($val:expr),* $(,)?) => {
+    // (($row:literal, $col:literal) => $($val:literal),* $(,)?) => {
+    //     Matrix::<{ $row * $col }, $row, $col> { data: [$($val as f64),*] }
+    // };
+    (($row:expr, $col:expr) => $($val:expr),* $(,)?) => {
         Matrix::<{ $row * $col }, $row, $col> { data: [$($val),*] }
     };
-    (($row:ident, $col:ident) => $($val:literal),* $(,)?) => {
-        Matrix::<{ $row * $col }, $row, $col> { data: [$($val as f64),*] }
-    };
+    // (($row:ident, $col:ident) => $($val:literal),* $(,)?) => {
+    //     Matrix::<{ $row * $col }, $row, $col> { data: [$($val as f64),*] }
+    // };
     ($n:literal => $arr:expr) => {
         Matrix::<{ $n * $n }, $n, $n> { data: $arr }
     };
-    (($row:ident, $col:ident) => $arr:expr) => {
-        Matrix::<{ $row * $col }, $row, $col> { data: $arr }
-    };
+    // (($row:ident, $col:ident) => $arr:expr) => {
+    //     Matrix::<{ $row * $col }, $row, $col> { data: $arr }
+    // };
     // (($row:literal, $col:literal) => $arr:expr) => {
     //     Matrix::<{ $row * $col }, $row, $col> { data: $arr }
     // };
@@ -43,42 +43,33 @@ macro_rules! mat {
 
 #[macro_export]
 macro_rules! incidence {
-    (($rows:literal, $cols:literal) => $(($($c1:literal)? $(,$c2:literal)?)),* $(,)?) => {{
+    (($rows:expr, $cols:expr) => $(($($c1:expr)?, $($c2:expr)?)),* $(,)?) => {{
         $($(const _: () = debug_assert!($c1 < $cols);)?)*
         $($(const _: () = debug_assert!($c2 < $cols);)?)*
 
         let mut m: Matrix<{ $rows * $cols }, $rows, $cols> = Matrix::ZERO;
-        let mut _i = 0usize;
+        let mut i = 0;
         $(
-            $(m.data[_i * $cols + $c1] = 1.0;)?
-            $(m.data[_i * $cols + $c2] = -1.0;)?
-            _i += 1;
+            $(m.data[i * $cols + $c1] = 1.0;)?
+            $(m.data[i * $cols + $c2] = -1.0;)?
+            i += 1;
         )*
         m
     }};
-    (($rows:ident, $cols:ident) => $(($($c1:literal)? $(,$c2:literal)?)),* $(,)?) => {{
-        $($(const _: () = debug_assert!($c1 < $cols);)?)*
-        $($(const _: () = debug_assert!($c2 < $cols);)?)*
+}
+
+#[macro_export]
+macro_rules! t_incidence {
+    (($rows:expr, $cols:expr) => $(($($c1:expr)?, $($c2:expr)?)),* $(,)?) => {{
+        $($(const _: () = debug_assert!($c1 < $rows);)?)*
+        $($(const _: () = debug_assert!($c2 < $rows);)?)*
 
         let mut m: Matrix<{ $rows * $cols }, $rows, $cols> = Matrix::ZERO;
-        let mut _i = 0usize;
+        let mut i = 0;
         $(
-            $(m.data[_i * $cols + $c1] = 1.0;)?
-            $(m.data[_i * $cols + $c2] = -1.0;)?
-            _i += 1;
-        )*
-        m
-    }};
-    (($rows:ident, $cols:ident) => $(($($c1:ident)? $(,$c2:ident)?)),* $(,)?) => {{
-        $($(const _: () = debug_assert!($c1 < $cols);)?)*
-        $($(const _: () = debug_assert!($c2 < $cols);)?)*
-
-        let mut m: Matrix<{ $rows * $cols }, $rows, $cols> = Matrix::ZERO;
-        let mut _i = 0usize;
-        $(
-            $(m.data[_i * $cols + $c1] = 1.0;)?
-            $(m.data[_i * $cols + $c2] = -1.0;)?
-            _i += 1;
+            $(m.data[$c1 * $cols + i] = 1.0;)?
+            $(m.data[$c2 * $cols + i] = -1.0;)?
+            i += 1;
         )*
         m
     }};
@@ -86,12 +77,12 @@ macro_rules! incidence {
 
 #[macro_export]
 macro_rules! diagonal {
-    (($rows:ident, $cols:ident) => $($val:expr),* $(,)?) => {{
+    (($rows:expr, $cols:expr) => $($val:expr),* $(,)?) => {{
         let mut m: Matrix<{ $rows * $cols }, $rows, $cols> = Matrix::ZERO;
-        let mut _i = 0usize;
+        let mut i = 0usize;
         $(
-            m.data[_i * $cols + _i] = $val;
-            _i += 1;
+            m.data[i * $cols + i] = $val;
+            i += 1;
         )*
         m
     }};

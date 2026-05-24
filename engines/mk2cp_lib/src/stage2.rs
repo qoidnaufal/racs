@@ -1,4 +1,4 @@
-use components::triode::{self, Triode, TriodeModel, SimdState};
+use components::triode::*;
 use math::vector::VecF;
 use math::vecf;
 use math::matrix::Matrix;
@@ -60,6 +60,13 @@ pub struct V3bV4a {
     pub c21: Capacitor,
     pub c23: Capacitor,
 
+    pub v3b_cag: Capacitor,
+    pub v3b_cak: Capacitor,
+    pub v3b_cgk: Capacitor,
+    pub v4a_cag: Capacitor,
+    pub v4a_cak: Capacitor,
+    pub v4a_cgk: Capacitor,
+
     pub lead: bool,
     pub bright_lead: bool,
 
@@ -67,8 +74,8 @@ pub struct V3bV4a {
     cached_x: [VecF<ELEM>; 2],
     cache_index: Option<usize>,
 
-    pub v3b: Triode,
-    pub v4a: Triode,
+    pub v3b: TriodeModel,
+    pub v4a: TriodeModel,
 }
 
 impl V3bV4a {
@@ -155,18 +162,21 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
         NODES, ELEM, 14 {
             // --- rhythm path ---
+
             r10: 100e3 => (N016,),
             r11: 3.3e6 => (N016, N030),
             r12: 680e3 => (N030,),
+
             // --- lead path ---
+
             r13: 680e3 => (N017, N018),
             r14: 470e3 => (N019,),
             r15: 1.5e3 => (N021,),
             r16: 82e3  => (N027, N020),
             r17: 270e3 => (N022, N023),
             r18: 68e3  => (N023,),
-            r19: 270e3 => (N027, N024),
-            r20: 22e3  => (N026,), // 15e3 / 6.8e3 / (22e3) mark iv
+            r19: 274e3 => (N027, N024),
+            r20: 15e3  => (N026,),       // 15e3 / 6.8e3 / (22e3) mark iv
             r21: 3.3e3 => (N025,),
             r22: 220e3 => (N028, N029),
             r23: 100e3 => (N029,),
@@ -193,11 +203,18 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         c15: Capacitor::new(2.2e-6),
         c17: Capacitor::new(0.022e-6),
         c18: Capacitor::new(1000e-12),
-        c19: Capacitor::new(500e-12), // 1000pF / (500pF) mark iv
-        c20: Capacitor::new(0.22e-6), // c_bright
+        c19: Capacitor::new(1000e-12), // 1000pF / (500pF) mark iv
+        c20: Capacitor::new(0.22e-6),  // c_bright
         c21: Capacitor::new(0.047e-6),
         c22: Capacitor::new(250e-12),
         c23: Capacitor::new(500e-12),
+
+        v3b_cag: Capacitor::new(CAG),
+        v3b_cak: Capacitor::new(CAK),
+        v3b_cgk: Capacitor::new(CGK),
+        v4a_cag: Capacitor::new(CAG),
+        v4a_cak: Capacitor::new(CAK),
+        v4a_cgk: Capacitor::new(CGK),
 
         lead: true,
         bright_lead: true,
@@ -205,8 +222,8 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         cached_x: [vecf!(); 2],
         cache_index: None,
 
-        v3b: Triode::new(TriodeModel::Rsd1),
-        v4a: Triode::new(TriodeModel::Rsd1),
+        v3b: TriodeModel::Rsd1,
+        v4a: TriodeModel::Rsd1,
     };
 
     #[inline(always)]
@@ -242,13 +259,13 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_capacitor(N028, N029, &self.c22);
         mna.stamp_capacitor_gnd(N029, &self.c23);
 
-        mna.stamp_capacitor(N019, N021, &self.v3b.cgk);
-        mna.stamp_capacitor(N020, N019, &self.v3b.cag);
-        mna.stamp_capacitor(N020, N021, &self.v3b.cak);
+        mna.stamp_capacitor(N020, N019, &self.v3b_cag);
+        mna.stamp_capacitor(N020, N021, &self.v3b_cak);
+        mna.stamp_capacitor(N019, N021, &self.v3b_cgk);
 
-        mna.stamp_capacitor(N023, N025, &self.v4a.cgk);
-        mna.stamp_capacitor(N024, N023, &self.v4a.cag);
-        mna.stamp_capacitor(N024, N025, &self.v4a.cak);
+        mna.stamp_capacitor(N024, N023, &self.v4a_cag);
+        mna.stamp_capacitor(N024, N025, &self.v4a_cak);
+        mna.stamp_capacitor(N023, N025, &self.v4a_cgk);
     }
 
     #[inline(always)]
@@ -280,13 +297,13 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_capacitor_z_state(N028, N029, &self.c22);
         mna.stamp_capacitor_z_state_gnd(N029, &self.c23);
 
-        mna.stamp_capacitor_z_state(N019, N021, &self.v3b.cgk);
-        mna.stamp_capacitor_z_state(N020, N019, &self.v3b.cag);
-        mna.stamp_capacitor_z_state(N020, N021, &self.v3b.cak);
+        mna.stamp_capacitor_z_state(N019, N021, &self.v3b_cgk);
+        mna.stamp_capacitor_z_state(N020, N019, &self.v3b_cag);
+        mna.stamp_capacitor_z_state(N020, N021, &self.v3b_cak);
 
-        mna.stamp_capacitor_z_state(N023, N025, &self.v4a.cgk);
-        mna.stamp_capacitor_z_state(N024, N023, &self.v4a.cag);
-        mna.stamp_capacitor_z_state(N024, N025, &self.v4a.cak);
+        mna.stamp_capacitor_z_state(N023, N025, &self.v4a_cgk);
+        mna.stamp_capacitor_z_state(N024, N023, &self.v4a_cag);
+        mna.stamp_capacitor_z_state(N024, N025, &self.v4a_cak);
     }
 
     #[inline(always)]
@@ -306,9 +323,9 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
             g_grid,
             g_plate,
             g_m,
-        } = triode::calc_simd_2(
-            self.v3b.model,
-            self.v4a.model,
+        } = calc_simd_2(
+            self.v3b,
+            self.v4a,
             [v_p - v_k, v_p_4a - v_k_4a],
             [v_g - v_k, v_g_4a - v_k_4a],
         );
@@ -394,13 +411,13 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.update_capacitor_z_state(N028, N029, &mut self.c22);
         mna.update_capacitor_z_state_gnd(N029, &mut self.c23);
 
-        mna.update_capacitor_z_state(N019, N021, &mut self.v3b.cgk);
-        mna.update_capacitor_z_state(N020, N019, &mut self.v3b.cag);
-        mna.update_capacitor_z_state(N020, N021, &mut self.v3b.cak);
+        mna.update_capacitor_z_state(N019, N021, &mut self.v3b_cgk);
+        mna.update_capacitor_z_state(N020, N019, &mut self.v3b_cag);
+        mna.update_capacitor_z_state(N020, N021, &mut self.v3b_cak);
 
-        mna.update_capacitor_z_state(N023, N025, &mut self.v4a.cgk);
-        mna.update_capacitor_z_state(N024, N023, &mut self.v4a.cag);
-        mna.update_capacitor_z_state(N024, N025, &mut self.v4a.cak);
+        mna.update_capacitor_z_state(N023, N025, &mut self.v4a_cgk);
+        mna.update_capacitor_z_state(N024, N023, &mut self.v4a_cag);
+        mna.update_capacitor_z_state(N024, N025, &mut self.v4a_cak);
 
         mna.x[N030]
     }

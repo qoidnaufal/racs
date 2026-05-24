@@ -83,6 +83,18 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline]
+    pub fn scalar_add(&self, scalar: f64) -> Self {
+        let mut result = Self::ZERO;
+        for row in 0..ROW {
+            let offset = row * COL;
+            for col in 0..COL {
+                result[offset + col] = self[offset + col] + scalar
+            }
+        }
+        result
+    }
+
+    #[inline]
     pub const fn const_sub(&self, rhs: &Self) -> Self {
         let mut result = Self::ZERO;
         let mut row = 0;
@@ -308,7 +320,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    // #[track_caller]
     pub const fn const_add_mut<
         const LEN2: usize,
         const ROW2: usize,
@@ -464,6 +475,23 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Sub<Self>
 
     fn sub(self, rhs: Self) -> Self::Output {
         let mut result = Self::ZERO;
+        for row in 0..ROW {
+            let offset = row * COL;
+            for col in 0..COL {
+                result[offset + col] = self[offset + col] - rhs[offset + col]
+            }
+        }
+        result
+    }
+}
+
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Sub<Matrix<LEN, ROW, COL>>
+    for &Matrix<LEN, ROW, COL>
+{
+    type Output = Matrix<LEN, ROW, COL>;
+
+    fn sub(self, rhs: Matrix<LEN, ROW, COL>) -> Self::Output {
+        let mut result = Matrix::ZERO;
         for row in 0..ROW {
             let offset = row * COL;
             for col in 0..COL {

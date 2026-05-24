@@ -1,4 +1,4 @@
-use core::f32::consts::{PI, FRAC_PI_2, TAU};
+use core::f32::consts::{PI, FRAC_PI_2};
 
 use egui_baseview::egui::*;
 use egui_baseview::egui::epaint::TextShape;
@@ -8,7 +8,8 @@ use crate::editor::*;
 pub fn knob<'a>(value: &'a mut f32, label: &'a str, color: Color32) -> Knob<'a> {
     Knob::new(value, 0.0, 1.0, color)
         .with_label(label)
-        .with_sweep_range(0.125, 0.75)
+        .with_angle(120.0, 420.0)
+        // .with_sweep_range(0.125, 0.75)
 }
 
 pub struct KnobConfig<'a> {
@@ -102,7 +103,7 @@ impl<'a> KnobRenderer<'a> {
     #[inline]
     fn render_background_arc(&self, painter: &Painter, center: Pos2, radius: f32) {
         let arc_start = self.config.min_angle;
-        let arc_end = self.config.max_angle;
+        let arc_end = self.config.max_angle - arc_start;
         let segments = 128;
         let arc_color = GRAY.gamma_multiply(0.45);
         let arc_radius = radius * 0.85;
@@ -110,7 +111,7 @@ impl<'a> KnobRenderer<'a> {
         let mut points = Vec::with_capacity(segments + 1);
         for i in 0..=segments {
             let t = i as f32 / segments as f32;
-            let angle = arc_start + (arc_end - arc_start) * t;
+            let angle = arc_start + arc_end * t;
             let pos = center + Vec2::angled(angle) * arc_radius;
             points.push(pos);
         }
@@ -128,7 +129,7 @@ impl<'a> KnobRenderer<'a> {
             let mut fill_points = Vec::with_capacity(filled_segments + 1);
             for i in 0..=filled_segments {
                 let t = i as f32 / segments as f32;
-                let angle = arc_start + (arc_end - arc_start) * t;
+                let angle = arc_start + arc_end * t;
                 let pos = center + Vec2::angled(angle) * arc_radius;
                 fill_points.push(pos);
             }
@@ -146,15 +147,15 @@ impl<'a> KnobRenderer<'a> {
     #[inline]
     pub fn render_value_range(&self, painter: &Painter, center: Pos2, radius: f32) {
         let arc_start = self.config.min_angle;
-        let arc_end = self.config.max_angle;
+        let arc_end = self.config.max_angle - arc_start;
 
         let font_id = FontId::proportional(self.config.font_size * 0.7);
         let arc_radius = radius * 1.6;
 
         for i in 0..=10 {
             let val = i.to_string();
-            let t = i as f32 / if i != 10 { 10.0 } else { 10.5 };
-            let angle = arc_start + (arc_end - arc_start) * t;
+            let t = (i as f32 + (i as f32 / 11.0)) / 11.0;
+            let angle = arc_start + arc_end * t;
             let pos = center + Vec2::angled(angle) * arc_radius;
     
             let galley = painter.fonts_mut(|f| f.layout_no_wrap(
@@ -227,14 +228,22 @@ impl<'a> Knob<'a> {
         }
     }
 
-    pub fn with_sweep_range(mut self, start_angle_normalized: f32, range: f32) -> Self {
-        if start_angle_normalized.is_nan() || range.is_nan() {
-            return self;
-        }
+    // pub fn with_sweep_range(mut self, start_angle_normalized: f32, range: f32) -> Self {
+    //     use core::f32::consts::TAU;
 
-        self.config.min_angle = 
-            start_angle_normalized.rem_euclid(1.0) * TAU + PI / 2.0;
-        self.config.max_angle = self.config.min_angle + range.max(0.0) * TAU;
+    //     if start_angle_normalized.is_nan() || range.is_nan() {
+    //         return self;
+    //     }
+
+    //     self.config.min_angle = 
+    //         start_angle_normalized.rem_euclid(1.0) * TAU + PI / 2.0;
+    //     self.config.max_angle = self.config.min_angle + range.max(0.0) * TAU;
+    //     self
+    // }
+
+    pub fn with_angle(mut self, start: f32, end: f32) -> Self {
+        self.config.min_angle = start.to_radians();
+        self.config.max_angle = end.to_radians();
         self
     }
 

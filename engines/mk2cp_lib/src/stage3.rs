@@ -1,4 +1,4 @@
-use components::triode::{self, Triode, TriodeModel, SimdState};
+use components::triode::*;
 use components::linear::*;
 use math::vector::VecF;
 use math::matrix::Matrix;
@@ -43,11 +43,18 @@ pub struct V2aV2b {
     pub c33: Capacitor,
     pub c34: Capacitor,
 
+    pub v2a_cag: Capacitor,
+    pub v2a_cak: Capacitor,
+    pub v2a_cgk: Capacitor,
+    pub v2b_cag: Capacitor,
+    pub v2b_cak: Capacitor,
+    pub v2b_cgk: Capacitor,
+
     pub lead: bool,
     pub deep: bool,
 
-    pub v2a: Triode,
-    pub v2b: Triode,
+    pub v2a: TriodeModel,
+    pub v2b: TriodeModel,
 }
 
 const R_MASTER: f64 = 1e6;
@@ -96,8 +103,7 @@ impl V2aV2b {
 //     NODES, ReactiveState,
 //     c: 13 {
 //         c26: 0.047e-6 => (N031, N033),
-//         // c31: 15e-6 => (N039, N040),
-//         c31: 22e-6 => (N039, N040),
+//         c31: 22e-6 => (N039, N040),    // 22e-6 / 15e-6
 //         c32: 0.47e-6 => (N039,),
 //         c33: 500e-12 => (N043, N038),
 //         c34: 0.047e-6 => (N038, N041),
@@ -115,16 +121,15 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         NODES, ELEM, 11 {
             r24: 1.5e3 => (N032,),
             r25: 100e3 => (N043, N031),
-            r26: 47e3 => (N033, N034),
+            r26: 47e3  => (N033, N034),
             r27: 150e3 => (N034, N036),
             r28: 2.2e3 => (N036, N037),
             r29: 4.7e3 => (N036,),
-            r30: 47e3 => (N037,),
-            // r31: 15e3 => (N040,),
-            r31: 68e3 => (N040,),
-            r32: 1e3 => (N039,),
+            r30: 47e3  => (N037,),
+            r31: 68e3  => (N040,),
+            r32: 1e3   => (N039,),
             r33: 120e3 => (N043, N038),
-            r34: 15e3 => (N041, N042),
+            r34: 15e3  => (N041, N042), // 22e3 / 15e3
         }
     );
 
@@ -135,17 +140,23 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         // reactive: ReactiveState::INIT,
 
         c26: Capacitor::new(0.047e-6),
-        // c31: Capacitor::new(15e-6),
-        c31: Capacitor::new(22e-6),
+        c31: Capacitor::new(22e-6),   // 22e-6 / 15e-6
         c32: Capacitor::new(0.47e-6),
         c33: Capacitor::new(500e-12),
         c34: Capacitor::new(0.047e-6),
 
+        v2a_cag: Capacitor::new(CAG),
+        v2a_cak: Capacitor::new(CAK),
+        v2a_cgk: Capacitor::new(CGK),
+        v2b_cag: Capacitor::new(CAG),
+        v2b_cak: Capacitor::new(CAK),
+        v2b_cgk: Capacitor::new(CGK),
+
         lead: true,
         deep: true,
 
-        v2a: Triode::new(TriodeModel::Rsd1),
-        v2b: Triode::new(TriodeModel::Rsd1),
+        v2a: TriodeModel::Rsd1,
+        v2b: TriodeModel::Rsd1,
     };
 
     #[inline(always)]
@@ -165,13 +176,13 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_capacitor(N043, N038, &self.c33);
         mna.stamp_capacitor(N038, N041, &self.c34);
 
-        mna.stamp_capacitor(N030, N032, &self.v2a.cgk);
-        mna.stamp_capacitor(N031, N030, &self.v2a.cag);
-        mna.stamp_capacitor(N031, N032, &self.v2a.cak);
+        mna.stamp_capacitor(N031, N030, &self.v2a_cag);
+        mna.stamp_capacitor(N031, N032, &self.v2a_cak);
+        mna.stamp_capacitor(N030, N032, &self.v2a_cgk);
 
-        mna.stamp_capacitor(N037, N039, &self.v2b.cgk);
-        mna.stamp_capacitor(N038, N037, &self.v2b.cag);
-        mna.stamp_capacitor(N038, N039, &self.v2b.cak);
+        mna.stamp_capacitor(N038, N037, &self.v2b_cag);
+        mna.stamp_capacitor(N038, N039, &self.v2b_cak);
+        mna.stamp_capacitor(N037, N039, &self.v2b_cgk);
     }
 
     #[inline(always)]
@@ -187,13 +198,13 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_capacitor_z_state(N038, N041, &self.c34);
         mna.stamp_capacitor_z_state(N043, N038, &self.c33);
 
-        mna.stamp_capacitor_z_state(N031, N030, &self.v2a.cag);
-        mna.stamp_capacitor_z_state(N031, N032, &self.v2a.cak);
-        mna.stamp_capacitor_z_state(N030, N032, &self.v2a.cgk);
+        mna.stamp_capacitor_z_state(N031, N030, &self.v2a_cag);
+        mna.stamp_capacitor_z_state(N031, N032, &self.v2a_cak);
+        mna.stamp_capacitor_z_state(N030, N032, &self.v2a_cgk);
 
-        mna.stamp_capacitor_z_state(N038, N037, &self.v2b.cag);
-        mna.stamp_capacitor_z_state(N038, N039, &self.v2b.cak);
-        mna.stamp_capacitor_z_state(N037, N039, &self.v2b.cgk);
+        mna.stamp_capacitor_z_state(N038, N037, &self.v2b_cag);
+        mna.stamp_capacitor_z_state(N038, N039, &self.v2b_cak);
+        mna.stamp_capacitor_z_state(N037, N039, &self.v2b_cgk);
     }
 
     #[inline(always)]
@@ -213,8 +224,8 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
             g_grid,
             g_plate,
             g_m,
-        } = triode::calc_simd_2(
-            self.v2a.model, self.v2b.model,
+        } = calc_simd_2(
+            self.v2a, self.v2b,
             [vp_2a - vk_2a, vp_2b - vk_2b],
             [vg_2a - vk_2a, vg_2b - vk_2b],
         );
@@ -283,13 +294,13 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.update_capacitor_z_state(N038, N041, &mut self.c34);
         mna.update_capacitor_z_state(N043, N038, &mut self.c33);
 
-        mna.update_capacitor_z_state(N030, N032, &mut self.v2a.cgk);
-        mna.update_capacitor_z_state(N031, N030, &mut self.v2a.cag);
-        mna.update_capacitor_z_state(N031, N032, &mut self.v2a.cak);
+        mna.update_capacitor_z_state(N030, N032, &mut self.v2a_cgk);
+        mna.update_capacitor_z_state(N031, N030, &mut self.v2a_cag);
+        mna.update_capacitor_z_state(N031, N032, &mut self.v2a_cak);
 
-        mna.update_capacitor_z_state(N037, N039, &mut self.v2b.cgk);
-        mna.update_capacitor_z_state(N038, N037, &mut self.v2b.cag);
-        mna.update_capacitor_z_state(N038, N039, &mut self.v2b.cak);
+        mna.update_capacitor_z_state(N037, N039, &mut self.v2b_cgk);
+        mna.update_capacitor_z_state(N038, N037, &mut self.v2b_cag);
+        mna.update_capacitor_z_state(N038, N039, &mut self.v2b_cak);
 
         mna.x[N042]
     }

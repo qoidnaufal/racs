@@ -81,6 +81,53 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 }
 
 // =============================================================================
+// Woodbury Identity
+//     (A + UCV)⁻¹        = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
+//     (A + UC(V + ΔV))⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + (V + ΔV)A⁻¹U)⁻¹(V + ΔV)A⁻¹
+// =============================================================================
+
+impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
+    #[inline(always)]
+    pub fn update_woodbury<
+        const LEN2: usize, const ROW2: usize,
+        const LEN3: usize,
+    >(
+        &mut self,
+        m0: &Matrix<LEN, N>,
+        v: &Matrix<LEN2, ROW2, N>,
+        c: &Matrix<LEN3, ROW2>,
+    ) {
+        let u = v.transpose();
+        let a_u = self.solve_mat_generic(&u);
+        let a_v = self.solve_mat_by_column(&v);
+        let q = v.matmul(&a_u);
+        let inner = *c + q;
+        let mut lu = LUMatrix::INIT;
+        if !lu.factorize_from(&inner) { return }
+        self.matrix = m0 - lu.solve_mat_by_column(&a_u).matmul(&a_v);
+    }
+
+    #[inline(always)]
+    pub fn update_woodbury_v<
+        const LEN2: usize, const ROW2: usize,
+        const LEN3: usize,
+    >(
+        &mut self,
+        m0: &Matrix<LEN, N>,
+        v: &Matrix<LEN2, ROW2, N>,
+        u: &Matrix<LEN2, N, ROW2>,
+    ) {
+        let a_u = self.solve_mat_generic(&u);
+        let a_v = self.solve_mat_by_column(&v);
+        let q: Matrix<LEN3, ROW2> = v.matmul(&a_u);
+        // let inner = Matrix::IDENTITY + q;
+        let mut lu = LUMatrix::INIT;
+        if !lu.factorize_from(&q) { return }
+        self.matrix = m0 - lu.solve_mat_by_column(&a_u).matmul(&a_v);
+    }
+}
+
+// =============================================================================
 // Generic shapes: factorize + solve
 // =============================================================================
 
@@ -543,10 +590,19 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 
     #[inline(always)]
+    pub fn solve_mat_by_column<
+        const LEN2: usize, const ROW2: usize
+    >(&self, b: &Matrix<LEN2, ROW2, COL>) -> Matrix<LEN2, ROW2, COL> {
+        let mut x = Matrix::ZERO;
+        self.solve_mat_by_column_for(b, &mut x);
+        x
+    }
+
+    #[inline(always)]
     /// use to solve A·B⁻¹
-    pub fn solve_mat_by_column<const LEN2: usize, const ROW2: usize>(
+    pub fn solve_mat_by_column_for<const LEN2: usize, const ROW2: usize>(
         &self, 
-        b: &Matrix<LEN2, ROW2, COL>, 
+        b: &Matrix<LEN2, ROW2, COL>,
         x: &mut Matrix<LEN2, ROW2, COL>
     ) {
         for row in 0..ROW2 {
@@ -1156,6 +1212,78 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 //     }
 
 //     #[inline(always)]
+//     #[cfg(target_feature = "neon")]
+//     pub fn solve_mat_square_for(&self, b: &Matrix<LEN, N>, x: &mut Matrix<LEN, N>) {
+//         for i in 0..N {
+//             let i_offset  = i * N;
+//             let perm_i = self.perm[i] * N;
+//             for c in 0..N {
+//                 x[i_offset + c] = b[perm_i + c];
+//             }
+//             for j in 0..i {
+//                 let l_ij  = self.matrix[i_offset + j];
+//                 let j_offset = j * N;
+
+//                 let mut c = 0;
+//                 let l_v = unsafe { vdupq_n_f64(-l_ij) };
+//                 while c + 2 <= N {
+//                     unsafe {
+//                         let xi_v = vld1q_f64(x.data.as_ptr().add(i_offset + c));
+//                         let xj_v = vld1q_f64(x.data.as_ptr().add(j_offset + c));
+//                         let res = vfmaq_f64(xi_v, l_v, xj_v);
+//                         vst1q_f64(x.data.as_mut_ptr().add(i_offset + c), res);
+//                     }
+//                     c += 2;
+//                 }
+//                 if c < N {
+//                     x[i_offset + c] -= l_ij * x[j_offset + c];
+//                 }
+//             }
+//         }
+
+//         for i in (0..N).rev() {
+//             let i_offset = i * N;
+//             for j in i + 1..N {
+//                 let u_ij  = self.matrix[i_offset + j];
+//                 let j_offset = j * N;
+
+//                 let mut c = 0;
+//                 let u_v = unsafe { vdupq_n_f64(-u_ij) };
+//                 while c + 2 <= N {
+//                     unsafe {
+//                         let xi_v = vld1q_f64(x.data.as_ptr().add(i_offset + c));
+//                         let xj_v = vld1q_f64(x.data.as_ptr().add(j_offset + c));
+//                         let res = vfmaq_f64(xi_v, u_v, xj_v);
+//                         vst1q_f64(x.data.as_mut_ptr().add(i_offset + c), res);
+//                     }
+//                     c += 2;
+//                 }
+//                 if c < N {
+//                     x[i_offset + c] -= u_ij * x[j_offset + c];
+//                 }
+//             }
+
+//             let u_ii_inv = self.matrix[i_offset + i].recip();
+//             let mut c = 0;
+//             let inv_v = unsafe { vdupq_n_f64(u_ii_inv) };
+//             while c + 2 <= N {
+//                 unsafe {
+//                     let xi_v = vld1q_f64(x.data.as_ptr().add(i_offset + c));
+//                     vst1q_f64(
+//                         x.data.as_mut_ptr().add(i_offset + c),
+//                         vmulq_f64(xi_v, inv_v)
+//                     );
+//                 }
+//                 c += 2;
+//             }
+//             if c < N {
+//                 x[i_offset + c] *= u_ii_inv;
+//             }
+//         }
+//     }
+
+//     #[inline(always)]
+//     #[cfg(not(target_feature = "neon"))]
 //     pub fn solve_mat_square_for(&self, b: &Matrix<LEN, N>, x: &mut Matrix<LEN, N>) {
 //         for i in 0..N {
 //             let i_offset  = i * N;

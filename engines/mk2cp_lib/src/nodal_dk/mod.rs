@@ -47,13 +47,13 @@ build_reactive!(
     NODES, ReactiveState,
     c: 14 {
         c2: 0.47e-6          => (N002,),
-        c3: 22e-6            => (N002, N003), // bass_shift -> 22e-6 / 15e6
+        c3: 22e-6            => (N002, N003), // bass_shift: can be 22e-6 or 15e6
         c4: 0.047e-6         => (N004, N009),
         c5: 0.1e-6           => (N004, N008),
         c6: 250e-12          => (N001, N006),
         c7: 750e-12          => (N001, N005),
-        c9: 22e-6            => (N015,),      // v1b cathode bypass 22e-6 / 15e-6
         c_bright: 180e-12    => (N011, N013),
+        c9: 22e-6            => (N015,),      // v1b cathode bypass: can be 22e-6 or 15e-6
 
         v1a_cag: triode::CAG => (N001, N000),
         v1a_cak: triode::CAK => (N001, N002),
@@ -110,13 +110,7 @@ fn nl(v: &Matrix<4, 4, 1>) -> (Matrix<4, 4, 1>, Matrix<16, 4>) {
         [vg_1a, vg_1b],
     );
 
-    // let ig_1a = ig[0] - g_grid[0] * vg_1a;
-    // let ip_1a = ip[0] - g_plate[0] * vp_1a - g_m[0] * vg_1a;
-    // let ig_1b = ig[1] - g_grid[1] * vg_1b;
-    // let ip_1b = ip[1] - g_plate[1] * vp_1b - g_m[1] * vg_1b;
-
     let current = math::mat!((4, 1) => ig[0], ip[0], ig[1], ip[1]);
-    // let current = math::mat!((4, 1) => ig_1a, ip_1a, ig_1b, ip_1b);
     let jacobian = math::mat!((4, 4) =>
         g_grid[0],  0.0,        0.0,        0.0,
         g_m[0],     g_plate[0], 0.0,        0.0,
@@ -143,6 +137,15 @@ create_state_space!(
 mod ndk {
     use super::*;
 
+    fn sine_wave() -> [f64; 10] {
+        let mut b = [0f64; 10];
+        (0..10).for_each(|n| {
+            let t = n as f64 / 48e3;
+            b[n] = (2.0 * core::f64::consts::PI * 440.0 * t).sin();
+        });
+        b
+    }
+
     #[test]
     fn abc() {
         let mut s = StateSpace::init(48e3, 1.0);
@@ -152,11 +155,33 @@ mod ndk {
         s.potentiometers.update_mid(0.33);
         s.dirty = true;
 
-        s.set_input(0, 0.6);
-        s.set_input(1, 405.0);
-        s.process();
+        // s.set_input(0, 0.6);
+        s.set_input(1, crate::VE3);
 
-        println!("{:?}", s.y[0]);
-        println!("{}", s.iter_count);
+        use math::vector::VecF;
+        let mut output: VecF<10> = math::vecf!();
+        let b = sine_wave();
+        for i in 0..10 {
+            s.set_input(i, b[i]);
+            s.process();
+            output[i] = s.y[0];
+        }
+
+        // s.process();
+        // let output = s.y[0];
+        // let expected = [95.98190427728676, 103.78892841703865, 99.98565214737357, 106.91644427643938, 103.29039563509276, 109.61788066980868, 106.18719274238101, 111.9383411690554, 108.72180398829732, 113.90313690131308];
+
+        println!(" sine_wave: {:?}", b);
+        println!("    output: {:?}", output);
+        println!("  expected: [95.98190427728676, 103.78892841703865, 99.98565214737357, 106.91644427643938, 103.29039563509276, 109.61788066980868, 106.18719274238101, 111.9383411690554, 108.72180398829732, 113.90313690131308]");
+        println!(" converged: {}", s.converged);
+        println!("  diverged: {}", s.diverged);
+        println!("    failed: {}", s.failed);
     }
 }
+
+    // let ig_1a = ig[0] - g_grid[0] * vg_1a;
+    // let ip_1a = ip[0] - g_plate[0] * vp_1a - g_m[0] * vg_1a;
+    // let ig_1b = ig[1] - g_grid[1] * vg_1b;
+    // let ip_1b = ip[1] - g_plate[1] * vp_1b - g_m[1] * vg_1b;
+    // let current = math::mat!((4, 1) => ig_1a, ip_1a, ig_1b, ip_1b);

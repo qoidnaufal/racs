@@ -1,5 +1,5 @@
 #[macro_export]
-macro_rules! build_resistor {
+macro_rules! build_linear2 {
     (
         $nodes:ident, $name:ident, $num_r:literal {
             $($field:ident: $val:expr => ($($n1:ident)?, $($n2:ident)?)),* $(,)?
@@ -270,22 +270,11 @@ macro_rules! build_switch {
     };
 }
 
-// #[macro_export]
-// macro_rules! build_linear {
-//     ($nodes:ident, $r:ident, $x:expr $(,)?) => {{
-//         let mut m = Matrix::<{ $nodes * $nodes }, $nodes>::ZERO;
-//         m.const_add_mut(&$r::STATE, 0, 0);
-//         m.const_add_mut(&$x, 0, 0);
-//         m
-//         // m.const_add_mut(&$u::NU_T, 0, $nodes);
-//         // m.const_add_mut(&$u::NU, $nodes, 0);
-//     }};
-// }
-
 #[macro_export]
 macro_rules! build_linear {
     (
-        $nodes:ident, $name:ident, $num_r:literal {
+        $nodes:ident, $name:ident,
+        $num_r:literal {
             $($field:ident: $val:expr => ($($n1:ident)?, $($n2:ident)?)),* $(,)?
         }
     ) => {{
