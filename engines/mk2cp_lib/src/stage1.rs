@@ -120,7 +120,7 @@ impl V1aV1b {
         let bot = self.vol.g_bot - (1.0 / R_VOL1);
         let v = math::incidence!((2, ELEM) => (N007, N013), (N013,));
         let c = math::diagonal!((2, 2) => top, bot);
-        mna.a.update_woodbury(&mna.a_linear.matrix, &v, &c);
+        mna.a.update_woodbury(&mna.a_linear, &v, &c);
     }
 
     pub fn update_treble(&mut self, scale: f64, mna: &mut MnaState<NODES, ELEM, LEN>) {
@@ -129,7 +129,7 @@ impl V1aV1b {
         let bot = self.treble.g_bot - (1.0 / R_VOL1);
         let v = math::incidence!((2, ELEM) => (N006, N007), (N007, N008));
         let c = math::diagonal!((2, 2) => top, bot);
-        mna.a.update_woodbury(&mna.a_linear.matrix, &v, &c);
+        mna.a.update_woodbury(&mna.a_linear, &v, &c);
     }
 
     pub fn update_bass(&mut self, scale: f64, mna: &mut MnaState<NODES, ELEM, LEN>) {
@@ -137,7 +137,7 @@ impl V1aV1b {
         let update = self.bass.g - (1.0 / R_BASS);
         let c = math::mat!((1, 1) => update);
         let v = math::incidence!((1, ELEM) => (N008, N009));
-        mna.a.update_woodbury(&mna.a_linear.matrix, &v, &c);
+        mna.a.update_woodbury(&mna.a_linear, &v, &c);
     }
 
     pub fn update_mid(&mut self, scale: f64, mna: &mut MnaState<NODES, ELEM, LEN>) {
@@ -145,7 +145,7 @@ impl V1aV1b {
         let update = self.mid.g - (1.0 / R_MIDDLE);
         let c = math::mat!((1, 1) => update);
         let v = math::incidence!((1, ELEM) => (N009,));
-        mna.a.update_woodbury(&mna.a_linear.matrix, &v, &c);
+        mna.a.update_woodbury(&mna.a_linear, &v, &c);
     }
 
     pub fn toggle_bass_shift(&mut self, active: bool, mna: &mut MnaState<NODES, ELEM, LEN>) {
@@ -155,7 +155,7 @@ impl V1aV1b {
         let v = math::mat!((1, ELEM) =>
             p, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 - p, 0.0, 0.0, 0.0, 0.0,
         );
-        mna.a.update_woodbury_v::<_, _, 1>(&mna.a_linear.matrix, &v, &u);
+        mna.a.update_woodbury_v::<_, _, 1>(&mna.a_linear, &v, &u);
     }
 
     pub fn toggle_treble_shift(&mut self, active: bool, mna: &mut MnaState<NODES, ELEM, LEN>) {
@@ -165,7 +165,7 @@ impl V1aV1b {
         let v = math::mat!((1, ELEM) =>
             0.0, 0.0, p, -p, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 - p, 0.0, 0.0, 0.0,
         );
-        mna.a.update_woodbury_v::<_, _, 1>(&mna.a_linear.matrix, &v, &u);
+        mna.a.update_woodbury_v::<_, _, 1>(&mna.a_linear, &v, &u);
     }
 
     pub fn toggle_bright(&mut self, active: bool, mna: &mut MnaState<NODES, ELEM, LEN>) {
@@ -175,7 +175,7 @@ impl V1aV1b {
         let v = math::mat!((1, ELEM) =>
             0.0, 0.0, 0.0, 0.0, p, 0.0, 0.0, 0.0, -p, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 - p, 0.0, 0.0,
         );
-        mna.a.update_woodbury_v::<_, _, 1>(&mna.a_linear.matrix, &v, &u);
+        mna.a.update_woodbury_v::<_, _, 1>(&mna.a_linear, &v, &u);
     }
 }
 

@@ -1,5 +1,5 @@
 #[macro_export]
-macro_rules! build_linear2 {
+macro_rules! build_resistor {
     (
         $nodes:ident, $name:ident, $num_r:literal {
             $($field:ident: $val:expr => ($($n1:ident)?, $($n2:ident)?)),* $(,)?
@@ -37,15 +37,15 @@ macro_rules! build_linear2 {
 #[macro_export]
 macro_rules! build_reactive {
     (
-        $nodes:ident, $name:ident,
+        $nodes:expr, $name:ident,
         c: $num_c:literal {
-            $($field_c:ident: $val_c:expr => ($($nc1:ident)?, $($nc2:ident)?)),* $(,)?
+            $($field_c:ident: $val_c:expr => ($($nc1:expr)?, $($nc2:expr)?)),* $(,)?
         }
         $(l: $num_l:literal {
-            $($field_l:ident: $val_l:expr => ($($nl1:ident)?, $($nl2:ident)?)),* $(,)?
+            $($field_l:ident: $val_l:expr => ($($nl1:expr)?, $($nl2:expr)?)),* $(,)?
         })?
         $(rl: $num_rl:literal {
-            $($field_rl:ident: $val_r:expr, $val_l2:expr => ($($nrl1:ident)?, $($nrl2:ident)?)),* $(,)?
+            $($field_rl:ident: $val_r:expr, $val_l2:expr => ($($nrl1:expr)?, $($nrl2:expr)?)),* $(,)?
         })?
     ) => {
         pub struct $name {
@@ -134,36 +134,51 @@ macro_rules! build_reactive {
                 gx
             }
 
+            pub fn z2gx(sample_rate: f64) -> Matrix<
+                { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
+                { $num_c $(+ $num_l)? $(+ $num_rl)? }
+            > {
+                Self::Z.scalar_mul(2.0)
+                    .matmul::<
+                        { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
+                        _, _
+                    >(&Self::diagonal(sample_rate))
+            }
+
             #[inline(always)]
             pub const fn state(sample_rate: f64) -> Matrix<{ $nodes * $nodes }, $nodes> {
                 Self::NX_T
-                    .const_matmul::<{ ($num_c $(+ $num_l)? $(+ $num_rl)?) * $nodes }, _, { $num_c $(+ $num_l)? $(+ $num_rl)? }>(&Self::diagonal(sample_rate))
+                    .const_matmul::<
+                        { ($num_c $(+ $num_l)? $(+ $num_rl)?) * $nodes }
+                        , _,
+                        { $num_c $(+ $num_l)? $(+ $num_rl)? }
+                    >(&Self::diagonal(sample_rate))
                     .const_matmul::<{ $nodes * $nodes }, _, $nodes>(&Self::NX)
             }
 
             #[inline(always)]
-            pub fn stamp_z_state<const ELEM: usize>(&self, b: &mut VecF<ELEM>) {
+            pub fn stamp_z_state(&self, p: &mut VecF<$nodes>) {
                 $(
-                    $(b[$nc1] += self.$field_c;)?
-                    $(b[$nc2] -= self.$field_c;)?
+                    $(p[$nc1] += self.$field_c;)?
+                    $(p[$nc2] -= self.$field_c;)?
                 )*
                 $($(
-                    $(b[$nl1] -= self.$field_l;)?
-                    $(b[$nl2] += self.$field_l;)?
+                    $(p[$nl1] -= self.$field_l;)?
+                    $(p[$nl2] += self.$field_l;)?
                 )*)?
                 $($(
-                    $(b[$nrl1] -= self.$field_rl;)?
-                    $(b[$nrl2] += self.$field_rl;)?
+                    $(p[$nrl1] -= self.$field_rl;)?
+                    $(p[$nrl2] += self.$field_rl;)?
                 )*)?
             }
 
             #[inline(always)]
-            pub fn update_z_state<const ELEM: usize>(&mut self, x: &VecF<ELEM>, sample_rate: f64) {
+            pub fn update_z_state(&mut self, x: &VecF<$nodes>, sample_rate: f64) {
                 $(
-                    self.$field_c = 4.0 * $val_c * sample_rate * ($(x[$nc1])? $(- x[$nc2])?) - self.$field_c;
+                    self.$field_c = 2.0 * (2.0 * $val_c * sample_rate) * ($(x[$nc1])? $(- x[$nc2])?) - self.$field_c;
                 )*
                 $($(
-                    self.$field_l += (1.0 / ($val_l * sample_rate)) * ($(x[$nl1])? $(- x[$nl2])?);
+                    self.$field_l += (2.0 / (2.0 * $val_l * sample_rate)) * ($(x[$nl1])? $(- x[$nl2])?);
                 )*)?
                 $($(
                     self.$field_rl += (2.0 / (2.0 * $val_l2 * sample_rate + $val_r)) * ($(x[$nrl1])? $(- x[$nrl2])?);
