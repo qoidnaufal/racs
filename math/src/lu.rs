@@ -1154,41 +1154,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 }
 
 // =============================================================================
-// Woodbury Identity
-//     (A + UCV)⁻¹        = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
-//     (A + UC(V + ΔV))⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + (V + ΔV)A⁻¹U)⁻¹(V + ΔV)A⁻¹
-// =============================================================================
-
-impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
-    #[inline(always)]
-    pub fn solve_vec_with_woodbury<
-        const LEN_V: usize,
-        const K: usize,
-        const LEN_C: usize
-    >(
-        &self,
-        p: &VecF<N>,
-        u: &Matrix<LEN_V, N, K>,
-        v: &Matrix<LEN_V, K, N>,
-        c_inv: &Matrix<LEN_C, K>,
-    ) -> VecF<N> {
-        let x0 = self.solve(p);
-        let w = v * x0;
-        let a_u = self.solve_mat_generic(u); 
-        let m = *c_inv + v.matmul(&a_u);
-
-        let mut lu_inner = LUMatrix::INIT;
-        if !lu_inner.factorize_from(&m) { return x0 }
-
-        let y = lu_inner.solve(&w);
-        let z = u * y;
-        let x1 = self.solve(&z);
-
-        x0 - x1
-    }
-}
-
-// =============================================================================
 // fmt
 // =============================================================================
 

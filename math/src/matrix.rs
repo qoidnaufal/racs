@@ -451,15 +451,47 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Add<Self>
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self::Output {
-        let mut result = Self::ZERO;
-        for row in 0..ROW {
-            let offset = row * COL;
-            for col in 0..COL {
-                result[offset + col] = self[offset + col] + rhs[offset + col]
-            }
-        }
-        result
+        mat_add(&self, &rhs)
     }
+}
+
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Add<Matrix<LEN, ROW, COL>>
+    for &Matrix<LEN, ROW, COL>
+{
+    type Output = Matrix<LEN, ROW, COL>;
+
+    fn add(self, rhs: Matrix<LEN, ROW, COL>) -> Self::Output {
+        mat_add(self, &rhs)
+    }
+}
+
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Add<Self>
+    for &Matrix<LEN, ROW, COL>
+{
+    type Output = Matrix<LEN, ROW, COL>;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        mat_add(self, rhs)
+    }
+}
+
+#[inline(always)]
+fn mat_add<
+    const LEN: usize,
+    const ROW: usize,
+    const COL: usize
+>(
+    lhs: &Matrix<LEN, ROW, COL>,
+    rhs: &Matrix<LEN, ROW, COL>
+) -> Matrix<LEN, ROW, COL> {
+    let mut result = Matrix::ZERO;
+    for row in 0..ROW {
+        let offset = row * COL;
+        for col in 0..COL {
+            result[offset + col] = lhs[offset + col] + rhs[offset + col]
+        }
+    }
+    result
 }
 
 // =============================================================================
@@ -603,10 +635,6 @@ fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
         }
         out[row] = acc
     }
-
-    // mat.rows().zip(&mut out).for_each(|(row, dst)| {
-    //     row.iter().zip(rhs).for_each(|(a, b)| *dst += a * b);
-    // });
 
     out
 }

@@ -1,23 +1,39 @@
 use math::matrix::Matrix;
 use math::lu::LUMatrix;
+use math::woodbury::WoodburyCache;
 use math::vector::VecF;
 
+/// # Mna Matrices
+/// 
 /// │ A B │.│x│ = │p│ 
 /// │ C D │ │y│   │q│
 /// 
-/// S⁻¹ = (D - CA⁻¹B)⁻¹
+/// # Partitions
+/// 
+/// A = Conductances (G)
+/// B = Incident
+/// C = Modified Incident: OP Amps (`1`, `-1`, & `1/a_ol`) & Switch states (`p` & `-p`)
+/// D = OP Amp `r_out/a_ol` & Switch state `1-p`
+/// 
+/// # Matrix updates
+/// Switches will be updated via schur
 pub struct MnaState2<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
+    const LEN_N_VAR: usize, const LEN_VAR: usize,
+    const VARS: usize,
 > {
-    pub a: LUMatrix<LEN_A, NODES>,
+    // pub a: LUMatrix<LEN_A, NODES>,
+    pub a: WoodburyCache<LEN_A, NODES, LEN_N_VAR, VARS, LEN_VAR>,
     pub b: Matrix<LEN_BC, NODES, EXTRA>,
     pub c: Matrix<LEN_BC, EXTRA, NODES>,
     pub d: Matrix<LEN_D, EXTRA>,
 
-    pub a0_inv: Matrix<LEN_A, NODES>,
-    pub a_inv: Matrix<LEN_A, NODES>,
+    // =========================================
+    // cache
+    // =========================================
+
     pub ca_inv: Matrix<LEN_BC, EXTRA, NODES>,
     pub schur: LUMatrix<LEN_D, EXTRA>,
 
@@ -34,10 +50,12 @@ pub trait Circuit2<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
+    const LEN_N_VAR: usize, const LEN_VAR: usize,
+    const VARS: usize,
 > {
-    fn update_linear_state(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES>);
-    fn stamp_dynamic(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES>);
-    fn stamp_non_linear(&self, x: &VecF<NODES>, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES>);
+    fn update_linear_state(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
+    fn stamp_dynamic(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
+    fn stamp_non_linear(&self, x: &VecF<NODES>, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
 }
 
 // ================================================================
@@ -48,7 +66,9 @@ impl<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES> {
+    const LEN_N_VAR: usize, const LEN_VAR: usize,
+    const VARS: usize,
+> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
     #[inline(always)]
     /// make sure:
     /// - a is already factorized,
@@ -56,17 +76,27 @@ impl<
     pub fn initialize_schur(&mut self) -> bool {
         // if !self.a.factorize() { return false }
 
-        self.ca_inv = self.a.solve_mat_by_column(&self.c);
+        self.ca_inv = self.a.a0.solve_mat_by_column(&self.c);
         self.schur.matrix = self.d - self.ca_inv.matmul::<LEN_D, _, _>(&self.b);
         self.schur.factorize()
     }
 
     #[inline(always)]
-    /// make sure:
-    /// - a is already factorized,
-    pub fn initialize_inverse(&mut self) {
-        self.a0_inv = self.a.solve_mat_generic(&Matrix::IDENTITY);
-        self.a_inv = self.a0_inv;
+    /// Update switch state happens on c & d
+    pub fn update_switch_state(&mut self, n_1: usize, n_2: usize, idx: usize, closed: bool) -> bool {
+        let p = closed as u8 as f64;
+        self.c[idx * NODES + n_1] = p;
+        self.c[idx * NODES + n_2] = -p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
+
+        self.initialize_schur()
+    }
+
+    pub fn update_switch_state_grounded(&mut self, n_0: usize, idx: usize, closed: bool) -> bool {
+        let p = closed as u8 as f64;
+        self.c[idx * NODES + n_0] = p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
+        self.initialize_schur()
     }
 
     #[inline(always)]
@@ -81,7 +111,6 @@ impl<
         let b_y = self.b * self.y;
         let arg = self.p - b_y;
         self.x = self.a.solve(&arg);
-        // self.x = self.a_inv * arg;
     }
 }
 
@@ -93,29 +122,29 @@ impl<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES> {
+    const LEN_N_VAR: usize, const LEN_VAR: usize,
+    const VARS: usize,
+> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
     #[inline(always)]
     pub fn stamp_switch_ideal(&mut self, n_1: usize, n_2: usize, idx: usize, closed: bool) {
         let p = closed as u8 as f64;
-        let idx = NODES - SWITCHES + idx;
 
-        self.a[idx * NODES + n_1] = p;
-        self.a[idx * NODES + n_2] = -p;
-        self.a[idx * NODES + idx] = 1.0 - p;
+        self.c[idx * NODES + n_1] = p;
+        self.c[idx * NODES + n_2] = -p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
 
-        self.a[n_1 * NODES + idx] = 1.0;
-        self.a[n_2 * NODES + idx] = -1.0;
+        self.b[n_1 * EXTRA + idx] = 1.0;
+        self.b[n_2 * EXTRA + idx] = -1.0;
     }
 
     #[inline(always)]
     pub fn stamp_switch_ideal_grounded(&mut self, n_0: usize, idx: usize, closed: bool) {
         let p = closed as u8 as f64;
-        let idx = NODES - SWITCHES + idx;
 
-        self.a[idx * NODES + n_0] = p;
-        self.a[idx * NODES + idx] = 1.0 - p;
+        self.c[idx * NODES + n_0] = p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
 
-        self.a[n_0 * NODES + idx] = 1.0;
+        self.b[n_0 * EXTRA + idx] = 1.0;
     }
 
     #[inline(always)]
@@ -128,6 +157,8 @@ impl<
         a_ol: f64,
         r_out: f64
     ) {
+        let idx = SWITCHES + idx;
+
         self.c[idx * NODES + n_p] += 1.0;
         self.c[idx * NODES + n_n] -= 1.0;
         self.c[idx * NODES + n_o] -= a_ol.recip();
@@ -145,7 +176,9 @@ impl<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES> {
+    const LEN_N_VAR: usize, const LEN_VAR: usize,
+    const VARS: usize,
+> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
     #[inline(always)]
     pub fn stamp_voltage_source(&mut self, idx: usize, v: f64) {
         self.q[idx] = v;
@@ -216,10 +249,12 @@ impl<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES> {
+    const LEN_N_VAR: usize, const LEN_VAR: usize,
+    const VARS: usize,
+> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
     pub fn solve<T>(&mut self, circuit: &T, _input: f64)
     where
-        T: Circuit2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES>
+        T: Circuit2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>
     {
         if self.is_dirty {
             circuit.update_linear_state(self);
@@ -257,7 +292,6 @@ mod state2_test {
         let mut z = math::vecf!();
         let x = math::vecf!(8 => 0.0, 1.0, 2.0, 0.5, 3.0, 1.0, 0.0, 4.0);
         let v = ReactiveState::NX * x;
-        // let z2gx = ReactiveState::Z.scalar_mul(2.0).matmul::<36, _, _>(&ReactiveState::diagonal(48e3));
         let gx2 = &ReactiveState::diagonal(48e3).scalar_mul(2.0);
         z = ReactiveState::Z * (gx2 * v - z);
         let stamp_z = ReactiveState::NX_T * z;

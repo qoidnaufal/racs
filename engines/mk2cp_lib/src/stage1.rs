@@ -9,10 +9,10 @@ use crate::VE3;
 const N003: usize = 0;
 const N004: usize = 1;
 const N005: usize = 2;
-const N006: usize = 3;
-const N007: usize = 4;
-const N008: usize = 5;
-const N009: usize = 6;
+const N006: usize = 3; // pot
+const N007: usize = 4; // pot
+const N008: usize = 5; // pot
+const N009: usize = 6; // pot
 const N010: usize = 7;
 const N011: usize = 8;
 
@@ -113,70 +113,6 @@ impl V1aV1b {
     pub fn set_v1b(&mut self, model: TriodeModel) {
         self.v1b = model
     }
-
-    // pub fn update_volume1(&mut self, scale: f64, mna: &mut MnaState<NODES, ELEM, LEN>) {
-    //     self.vol.update(R_VOL1, scale);
-    //     let top = self.vol.g_top - (1.0 / R_VOL1);
-    //     let bot = self.vol.g_bot - (1.0 / R_VOL1);
-    //     let v = math::incidence!((2, ELEM) => (N007, N013), (N013,));
-    //     let c = math::diagonal!((2, 2) => top, bot);
-    //     // TODO: woodbury
-    // }
-
-    // pub fn update_treble(&mut self, scale: f64, mna: &mut MnaState<NODES, ELEM, LEN>) {
-    //     self.treble.update(R_TREBLE, scale);
-    //     let top = self.treble.g_top - (1.0 / R_VOL1);
-    //     let bot = self.treble.g_bot - (1.0 / R_VOL1);
-    //     let v = math::incidence!((2, ELEM) => (N006, N007), (N007, N008));
-    //     let c = math::diagonal!((2, 2) => top, bot);
-    //     // TODO: woodbury
-    // }
-
-    // pub fn update_bass(&mut self, scale: f64, mna: &mut MnaState<NODES, ELEM, LEN>) {
-    //     self.bass.update(R_BASS, scale);
-    //     let update = self.bass.g - (1.0 / R_BASS);
-    //     let c = math::mat!((1, 1) => update);
-    //     let v = math::incidence!((1, ELEM) => (N008, N009));
-    //     // TODO: woodbury
-    // }
-
-    // pub fn update_mid(&mut self, scale: f64, mna: &mut MnaState<NODES, ELEM, LEN>) {
-    //     self.mid.update(R_MIDDLE, scale);
-    //     let update = self.mid.g - (1.0 / R_MIDDLE);
-    //     let c = math::mat!((1, 1) => update);
-    //     let v = math::incidence!((1, ELEM) => (N009,));
-    //     // TODO: woodbury
-    // }
-
-    // pub fn toggle_bass_shift(&mut self, active: bool, mna: &mut MnaState<NODES, ELEM, LEN>) {
-    //     self.bass_shift = active;
-    //     let p = (active as u8 as f64) - 1.0;
-    //     let u = math::t_incidence!((ELEM, 1) => (N003,));
-    //     let v = math::mat!((1, ELEM) =>
-    //         p, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 - p, 0.0, 0.0, 0.0, 0.0,
-    //     );
-    //     // TODO: woodbury
-    // }
-
-    // pub fn toggle_treble_shift(&mut self, active: bool, mna: &mut MnaState<NODES, ELEM, LEN>) {
-    //     self.treble_shift = active;
-    //     let p = (active as u8 as f64) - 1.0;
-    //     let u = math::t_incidence!((ELEM, 1) => (N005, N006));
-    //     let v = math::mat!((1, ELEM) =>
-    //         0.0, 0.0, p, -p, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 - p, 0.0, 0.0, 0.0,
-    //     );
-    //     // TODO: woodbury
-    // }
-
-    // pub fn toggle_bright(&mut self, active: bool, mna: &mut MnaState<NODES, ELEM, LEN>) {
-    //     self.bright = active;
-    //     let p = (active as u8 as f64) - 1.0;
-    //     let u = math::t_incidence!((ELEM, 1) => (N007, N011));
-    //     let v = math::mat!((1, ELEM) =>
-    //         0.0, 0.0, 0.0, 0.0, p, 0.0, 0.0, 0.0, -p, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0 - p, 0.0, 0.0,
-    //     );
-    //     // TODO: woodbury
-    // }
 }
 
 // mna::build_input!(NODES, VS, InputState {
