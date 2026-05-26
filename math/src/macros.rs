@@ -3,42 +3,21 @@ macro_rules! mat {
     () => {
         Matrix::ZERO
     };
-    ($n:literal) => {
+    ($n:expr) => {
         Matrix::<{ $n * $n }, $n, $n>::ZERO
     };
-    ($n:ident) => {
-        Matrix::<{ $n * $n }, $n, $n>::ZERO
-    };
-    ($row:literal, $col:literal) => {
+    ($row:expr, $col:expr) => {
         Matrix::<{ $row * $col }, $row, $col>::ZERO
     };
-    ($row:ident, $col:ident) => {
-        Matrix::<{ $row * $col }, $row, $col>::ZERO
-    };
-    ($n:literal => $($val:literal),* $(,)?) => {
+    ($n:expr => $($val:literal),* $(,)?) => {
         Matrix::<{ $n * $n }, $n, $n> { data: [$($val as f64),*] }
     };
-    ($n:ident => $($val:literal),* $(,)?) => {
-        Matrix::<{ $n * $n }, $n, $n> { data: [$($val as f64),*] }
-    };
-    // (($row:literal, $col:literal) => $($val:literal),* $(,)?) => {
-    //     Matrix::<{ $row * $col }, $row, $col> { data: [$($val as f64),*] }
-    // };
     (($row:expr, $col:expr) => $($val:expr),* $(,)?) => {
         Matrix::<{ $row * $col }, $row, $col> { data: [$($val),*] }
     };
-    // (($row:ident, $col:ident) => $($val:literal),* $(,)?) => {
-    //     Matrix::<{ $row * $col }, $row, $col> { data: [$($val as f64),*] }
-    // };
-    ($n:literal => $arr:expr) => {
+    ($n:expr => $arr:expr) => {
         Matrix::<{ $n * $n }, $n, $n> { data: $arr }
     };
-    // (($row:ident, $col:ident) => $arr:expr) => {
-    //     Matrix::<{ $row * $col }, $row, $col> { data: $arr }
-    // };
-    // (($row:literal, $col:literal) => $arr:expr) => {
-    //     Matrix::<{ $row * $col }, $row, $col> { data: $arr }
-    // };
 }
 
 #[macro_export]
@@ -95,16 +74,6 @@ macro_rules! create_mat {
     };
     ($name:ident => $row:expr, $col:expr) => {
         type $name = Matrix<{ $row * $col }, $row, $col>;
-    };
-}
-
-#[macro_export]
-macro_rules! create_lu {
-    ($name:ident => $row:ident, $col:ident) => {
-        type $name = LUMatrix<{ $row * $col }, $row, $col>;
-    };
-    ($name:ident => $row:expr, $col:expr) => {
-        type $name = LUMatrix<{ $row * $col }, $row, $col>;
     };
 }
 

@@ -1154,63 +1154,12 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 }
 
 // =============================================================================
-// fmt
-// =============================================================================
-
-impl<const LEN: usize, const ROW: usize, const COL: usize>
-    core::fmt::Debug for LUMatrix<LEN, ROW, COL> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.matrix.fmt(f)
-    }
-}
-
-// =============================================================================
 // Woodbury Identity
 //     (A + UCV)⁻¹        = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
 //     (A + UC(V + ΔV))⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + (V + ΔV)A⁻¹U)⁻¹(V + ΔV)A⁻¹
 // =============================================================================
 
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
-    #[inline(always)]
-    /// update happens on c
-    pub fn update_woodbury<
-        const LEN2: usize, const ROW2: usize,
-        const LEN3: usize,
-    >(
-        &mut self,
-        a0_inv: &LUMatrix<LEN, N>,
-        v: &Matrix<LEN2, ROW2, N>,
-        c_inv: &Matrix<LEN3, ROW2>,
-    ) {
-        let u = v.transpose();
-        let a_u = a0_inv.solve_mat_generic(&u);
-        let a_v = a0_inv.solve_mat_by_column(&v);
-        let inner = *c_inv + v.matmul(&a_u);
-        let mut lu = LUMatrix::INIT;
-        if !lu.factorize_from(&inner) { return }
-        self.matrix = a0_inv.matrix - lu.solve_mat_by_column(&a_u).matmul(&a_v);
-    }
-
-    #[inline(always)]
-    /// the update only happens on v
-    pub fn update_woodbury_v<
-        const LEN2: usize, const ROW2: usize,
-        const LEN3: usize,
-    >(
-        &mut self,
-        a0_inv: &LUMatrix<LEN, N>,
-        v: &Matrix<LEN2, ROW2, N>,
-        u: &Matrix<LEN2, N, ROW2>,
-    ) {
-        let a_u = a0_inv.solve_mat_generic(&u);
-        let a_v = a0_inv.solve_mat_by_column(&v);
-        let q: Matrix<LEN3, ROW2> = v.matmul(&a_u);
-        let inner = Matrix::IDENTITY + q;
-        let mut lu = LUMatrix::INIT;
-        if !lu.factorize_from(&inner) { return }
-        self.matrix = a0_inv.matrix - lu.solve_mat_by_column(&a_u).matmul(&a_v);
-    }
-
     #[inline(always)]
     pub fn solve_vec_with_woodbury<
         const LEN_V: usize,
@@ -1229,9 +1178,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         let m = *c_inv + v.matmul(&a_u);
 
         let mut lu_inner = LUMatrix::INIT;
-        if !lu_inner.factorize_from(&m) {
-            return x0;
-        }
+        if !lu_inner.factorize_from(&m) { return x0 }
 
         let y = lu_inner.solve(&w);
         let z = u * y;
@@ -1242,71 +1189,12 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 }
 
 // =============================================================================
-// Inverse Matrix
+// fmt
 // =============================================================================
 
-pub struct InverseMatrix<const LEN: usize, const N: usize> {
-    pub matrix: Matrix<LEN, N>,
-}
-
-impl<const LEN: usize, const N: usize> InverseMatrix<LEN, N> {
-    pub const INIT: Self = Self { matrix: Matrix::ZERO };
-
-    pub fn invert_from(&mut self, src: &Matrix<LEN, N>) -> bool {
-        let mut lu = LUMatrix::INIT;
-        if !lu.factorize_from(src) {
-            return false
-        }
-
-        let inv = lu.solve_mat_generic(&Matrix::IDENTITY);
-        self.matrix = inv;
-
-        true
-    }
-
-    #[inline(always)]
-    pub fn solve(&self, p: &VecF<N>) -> VecF<N> {
-        self.matrix * p
-    }
-
-    #[inline(always)]
-    pub fn update_woodbury<
-        const LEN2: usize, const ROW2: usize, const LEN3: usize
-    >(
-        &mut self,
-        base_inverse: &Self,
-        lu_base: &LUMatrix<LEN, N>, 
-        v: &Matrix<LEN2, ROW2, N>,
-        c_inv: &Matrix<LEN3, ROW2>,
-    ) {
-        let u = v.transpose();
-        
-        let a_u = lu_base.solve_mat_generic(&u);
-        let a_v = lu_base.solve_mat_by_column(&v);
-        
-        let inner = *c_inv + v.matmul(&a_u);
-        let mut lu_inner = LUMatrix::INIT;
-        if !lu_inner.factorize_from(&inner) { return }
-        
-        self.matrix = base_inverse.matrix - lu_inner.solve_mat_by_column(&a_u).matmul(&a_v);
-    }
-
-    #[inline(always)]
-    pub fn update_woodbury_v<
-        const LEN2: usize, const ROW2: usize, const LEN3: usize
-    >(
-        &mut self,
-        base_inverse: &Self,
-        lu_base: &LUMatrix<LEN, N>,
-        v: &Matrix<LEN2, ROW2, N>,
-        u: &Matrix<LEN2, N, ROW2>,
-    ) {
-        let a_u = lu_base.solve_mat_generic(&u);
-        let a_v = lu_base.solve_mat_by_column(&v);
-
-        let inner = Matrix::IDENTITY + v.matmul::<LEN3, _, _>(&a_u);
-        let mut lu = LUMatrix::INIT;
-        if !lu.factorize_from(&inner) { return }
-        self.matrix = base_inverse.matrix - lu.solve_mat_by_column(&a_u).matmul(&a_v);
+impl<const LEN: usize, const ROW: usize, const COL: usize>
+    core::fmt::Debug for LUMatrix<LEN, ROW, COL> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.matrix.fmt(f)
     }
 }

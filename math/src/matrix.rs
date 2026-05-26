@@ -212,11 +212,11 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 
     #[inline(always)]
     pub const fn const_matmul<
-        const LEN3: usize,
+        const ROW_X_COL2: usize,
         const LEN2: usize,
         const COL2: usize,
-    >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<LEN3, ROW, COL2> {
-        let mut result: Matrix<LEN3, ROW, COL2> = Matrix::ZERO;
+    >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<ROW_X_COL2, ROW, COL2> {
+        let mut result = Matrix::ZERO;
         let mut i = 0;
         while i < ROW {
             let mut k = 0;
@@ -224,8 +224,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
                 let a_val = self.data[i * COL + k];
                 let mut j = 0;
                 while j < COL2 {
-                    let b_val = rhs.data[k * COL2 + j];
-                    result.data[i * COL2 + j] += a_val * b_val;
+                    result.data[i * COL2 + j] += a_val * rhs.data[k * COL2 + j];
                     j += 1;
                 }
                 k += 1;
@@ -237,17 +236,16 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 
     #[inline(always)]
     pub fn matmul<
-        const LEN3: usize,
+        const ROW_X_COL2: usize,
         const LEN2: usize,
         const COL2: usize,
-    >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<LEN3, ROW, COL2> {
-        let mut result: Matrix<LEN3, ROW, COL2> = Matrix::ZERO;
+    >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<ROW_X_COL2, ROW, COL2> {
+        let mut result = Matrix::ZERO;
         for i in 0..ROW {
             for k in 0..COL {
                 let a_val = self[i * COL + k];
                 for j in 0..COL2 {
-                    let b_val = rhs[k * COL2 + j];
-                    result[i * COL2 + j] += a_val * b_val;
+                    result[i * COL2 + j] += a_val * rhs[k * COL2 + j];
                 }
             }
         }

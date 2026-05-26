@@ -2,6 +2,7 @@ pub mod matrix;
 pub mod vector;
 pub mod macros;
 pub mod lu;
+pub mod inverse;
 
 #[inline(always)]
 pub fn fast_exp_f32(x: f32) -> f32 {

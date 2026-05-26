@@ -1,5 +1,5 @@
 #[macro_export]
-macro_rules! build_resistor {
+macro_rules! build_linear {
     (
         $nodes:ident, $name:ident, $num_r:literal {
             $($field:ident: $val:expr => ($($n1:ident)?, $($n2:ident)?)),* $(,)?
@@ -48,18 +48,22 @@ macro_rules! build_reactive {
             $($field_rl:ident: $val_r:expr, $val_l2:expr => ($($nrl1:expr)?, $($nrl2:expr)?)),* $(,)?
         })?
     ) => {
-        pub struct $name {
-            $(pub $field_c: f64,)*
-            $($(pub $field_l: f64,)*)?
-            $($(pub $field_rl: f64,)*)?
-        }
+        // pub struct $name {
+        //     z_state: VecF<{ $num_c $(+ $num_l)? $(+ $num_rl)? }>,
+        //     $(pub $field_c: f64,)*
+        //     $($(pub $field_l: f64,)*)?
+        //     $($(pub $field_rl: f64,)*)?
+        // }
+
+        pub struct $name;
 
         impl $name {
-            pub const INIT: Self = Self {
-                $($field_c: 0.0,)*
-                $($($field_l: 0.0,)*)?
-                $($($field_rl: 0.0,)*)?
-            };
+            // pub const INIT: Self = Self {
+            //     z_state: VecF::ZERO,
+            //     $($field_c: 0.0,)*
+            //     $($($field_l: 0.0,)*)?
+            //     $($($field_rl: 0.0,)*)?
+            // };
 
             pub const Z: Matrix<
                 { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
@@ -134,7 +138,12 @@ macro_rules! build_reactive {
                 gx
             }
 
-            pub fn z2gx(sample_rate: f64) -> Matrix<
+            pub fn z2gx(
+                diagonal: &Matrix<
+                    { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
+                    { $num_c $(+ $num_l)? $(+ $num_rl)? }
+                >
+            ) -> Matrix<
                 { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
                 { $num_c $(+ $num_l)? $(+ $num_rl)? }
             > {
@@ -142,48 +151,53 @@ macro_rules! build_reactive {
                     .matmul::<
                         { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
                         _, _
-                    >(&Self::diagonal(sample_rate))
+                    >(diagonal)
             }
 
             #[inline(always)]
-            pub const fn state(sample_rate: f64) -> Matrix<{ $nodes * $nodes }, $nodes> {
+            pub const fn state(
+                diagonal: &Matrix<
+                    { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
+                    { $num_c $(+ $num_l)? $(+ $num_rl)? }
+                >
+            ) -> Matrix<{ $nodes * $nodes }, $nodes> {
                 Self::NX_T
                     .const_matmul::<
                         { ($num_c $(+ $num_l)? $(+ $num_rl)?) * $nodes }
                         , _,
                         { $num_c $(+ $num_l)? $(+ $num_rl)? }
-                    >(&Self::diagonal(sample_rate))
+                    >(diagonal)
                     .const_matmul::<{ $nodes * $nodes }, _, $nodes>(&Self::NX)
             }
 
-            #[inline(always)]
-            pub fn stamp_z_state(&self, p: &mut VecF<$nodes>) {
-                $(
-                    $(p[$nc1] += self.$field_c;)?
-                    $(p[$nc2] -= self.$field_c;)?
-                )*
-                $($(
-                    $(p[$nl1] -= self.$field_l;)?
-                    $(p[$nl2] += self.$field_l;)?
-                )*)?
-                $($(
-                    $(p[$nrl1] -= self.$field_rl;)?
-                    $(p[$nrl2] += self.$field_rl;)?
-                )*)?
-            }
+            // #[inline(always)]
+            // pub fn stamp_z_state(&self, p: &mut VecF<$nodes>) {
+            //     $(
+            //         $(p[$nc1] += self.$field_c;)?
+            //         $(p[$nc2] -= self.$field_c;)?
+            //     )*
+            //     $($(
+            //         $(p[$nl1] -= self.$field_l;)?
+            //         $(p[$nl2] += self.$field_l;)?
+            //     )*)?
+            //     $($(
+            //         $(p[$nrl1] -= self.$field_rl;)?
+            //         $(p[$nrl2] += self.$field_rl;)?
+            //     )*)?
+            // }
 
-            #[inline(always)]
-            pub fn update_z_state(&mut self, x: &VecF<$nodes>, sample_rate: f64) {
-                $(
-                    self.$field_c = 2.0 * (2.0 * $val_c * sample_rate) * ($(x[$nc1])? $(- x[$nc2])?) - self.$field_c;
-                )*
-                $($(
-                    self.$field_l += (2.0 / (2.0 * $val_l * sample_rate)) * ($(x[$nl1])? $(- x[$nl2])?);
-                )*)?
-                $($(
-                    self.$field_rl += (2.0 / (2.0 * $val_l2 * sample_rate + $val_r)) * ($(x[$nrl1])? $(- x[$nrl2])?);
-                )*)?
-            }
+            // #[inline(always)]
+            // pub fn update_z_state(&mut self, x: &VecF<$nodes>, sample_rate: f64) {
+            //     $(
+            //         self.$field_c = 2.0 * (2.0 * $val_c * sample_rate) * ($(x[$nc1])? $(- x[$nc2])?) - self.$field_c;
+            //     )*
+            //     $($(
+            //         self.$field_l += (2.0 / (2.0 * $val_l * sample_rate)) * ($(x[$nl1])? $(- x[$nl2])?);
+            //     )*)?
+            //     $($(
+            //         self.$field_rl += (2.0 / (2.0 * $val_l2 * sample_rate + $val_r)) * ($(x[$nrl1])? $(- x[$nrl2])?);
+            //     )*)?
+            // }
         }
     };
 }
@@ -286,7 +300,7 @@ macro_rules! build_switch {
 }
 
 #[macro_export]
-macro_rules! build_linear {
+macro_rules! build_resistor {
     (
         $nodes:ident, $name:ident,
         $num_r:literal {

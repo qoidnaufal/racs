@@ -169,7 +169,7 @@ impl V1AV1B {
 }
 
 impl Circuit<NODES, ELEM, LEN> for V1AV1B {
-    const LINEAR: math::matrix::Matrix<LEN, ELEM> = mna::build_linear!(
+    const LINEAR: math::matrix::Matrix<LEN, ELEM> = mna::build_resistor!(
         NODES, ELEM, 8 {
             r1: 1e6   => (N010,),
             r2: 1.5e3 => (N011,),

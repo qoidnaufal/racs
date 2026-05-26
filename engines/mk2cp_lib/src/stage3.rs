@@ -117,7 +117,7 @@ impl V2aV2b {
 // );
 
 impl Circuit<NODES, ELEM, LEN> for V2aV2b {
-    const LINEAR: Matrix<LEN, ELEM> = mna::build_linear!(
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
         NODES, ELEM, 11 {
             r24: 1.5e3 => (N032,),
             r25: 100e3 => (N043, N031),
