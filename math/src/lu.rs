@@ -545,7 +545,8 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     #[inline(always)]
     /// use to solve A·B⁻¹
     pub fn solve_mat_by_column<
-        const LEN2: usize, const ROW2: usize
+        const LEN2: usize,
+        const ROW2: usize
     >(&self, b: &Matrix<LEN2, ROW2, COL>) -> Matrix<LEN2, ROW2, COL> {
         let mut x = Matrix::ZERO;
         self.solve_mat_by_column_for(b, &mut x);

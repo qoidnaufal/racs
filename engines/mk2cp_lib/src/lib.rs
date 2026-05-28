@@ -5,7 +5,7 @@ pub mod stage3;
 pub mod post_eq_2;
 // pub mod power_amp;
 
-pub mod nodal_dk;
+pub mod version2;
 
 pub const VA: f64 = 448.0;
 pub const VB: f64 = 445.0;

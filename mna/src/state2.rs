@@ -2,6 +2,7 @@ use math::matrix::Matrix;
 use math::lu::LUMatrix;
 use math::woodbury::WoodburyCache;
 use math::vector::VecF;
+use math::vecf;
 
 /// # Mna Matrices
 /// 
@@ -11,12 +12,15 @@ use math::vector::VecF;
 /// # Partitions
 /// 
 /// A = Conductances (G)
-/// B = Incident
+/// B = Incidents
 /// C = Modified Incident: OP Amps (`1`, `-1`, & `1/a_ol`) & Switch states (`p` & `-p`)
 /// D = OP Amp `r_out/a_ol` & Switch state `1-p`
 /// 
 /// # Matrix updates
-/// Switches will be updated via schur
+/// Switches will be updated via schur, not Woodbury (a)
+/// Potentiometers & non-linears will be updated via Woodbury
+/// 
+#[derive(Debug)]
 pub struct MnaState2<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
@@ -24,7 +28,6 @@ pub struct MnaState2<
     const LEN_N_VAR: usize, const LEN_VAR: usize,
     const VARS: usize,
 > {
-    // pub a: LUMatrix<LEN_A, NODES>,
     pub a: WoodburyCache<LEN_A, NODES, LEN_N_VAR, VARS, LEN_VAR>,
     pub b: Matrix<LEN_BC, NODES, EXTRA>,
     pub c: Matrix<LEN_BC, EXTRA, NODES>,
@@ -44,18 +47,25 @@ pub struct MnaState2<
     pub q: VecF<EXTRA>,
 
     pub is_dirty: bool,
+
+    pub total_iter: usize,
+    pub converged: usize,
+    pub diverged: usize,
+    pub failed: usize,
 }
 
-pub trait Circuit2<
+pub trait Model<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
     const LEN_N_VAR: usize, const LEN_VAR: usize,
     const VARS: usize,
 > {
-    fn update_linear_state(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
+    fn new(sample_rate: f64, oversampling: f64) -> Self;
+    fn build_linear_state(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
     fn stamp_dynamic(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
     fn stamp_non_linear(&self, x: &VecF<NODES>, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
+    fn process(&mut self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>, v_in: f64);
 }
 
 // ================================================================
@@ -69,48 +79,106 @@ impl<
     const LEN_N_VAR: usize, const LEN_VAR: usize,
     const VARS: usize,
 > MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
+    pub const INIT: Self = Self {
+        a: WoodburyCache::INIT,
+        b: Matrix::ZERO,
+        c: Matrix::ZERO,
+        d: Matrix::ZERO,
+        ca_inv: Matrix::ZERO,
+        schur: LUMatrix::INIT,
+        x: vecf!(),
+        y: vecf!(),
+        p_linear: vecf!(),
+        p: vecf!(),
+        q: vecf!(),
+        is_dirty: true,
+        total_iter: 0,
+        converged: 0,
+        diverged: 0,
+        failed: 0,
+    };
+
     #[inline(always)]
+    /// # Schur
+    /// S⁻¹ = (D - CA⁻¹B)⁻¹
     /// make sure:
     /// - a is already factorized,
     /// - b, c, d are already initialized
-    pub fn initialize_schur(&mut self) -> bool {
-        // if !self.a.factorize() { return false }
-
-        self.ca_inv = self.a.a0.solve_mat_by_column(&self.c);
+    pub fn initialize_schur<const LEN_EXTRA_VARS: usize>(&mut self) -> bool {
+        // self.ca_inv = self.a.a0.solve_mat_by_column(&self.c);
+        let Some(ca_inv) = self.a.solve_mat_by_column::<LEN_EXTRA_VARS, _, _>(&self.c) else { return false };
+        self.ca_inv = ca_inv;
         self.schur.matrix = self.d - self.ca_inv.matmul::<LEN_D, _, _>(&self.b);
         self.schur.factorize()
     }
 
     #[inline(always)]
     /// Update switch state happens on c & d
-    pub fn update_switch_state(&mut self, n_1: usize, n_2: usize, idx: usize, closed: bool) -> bool {
+    pub fn update_switch_state(
+        &mut self,
+        n_1: usize,
+        n_2: usize,
+        idx: usize,
+        closed: bool
+    ) {
         let p = closed as u8 as f64;
         self.c[idx * NODES + n_1] = p;
         self.c[idx * NODES + n_2] = -p;
         self.d[idx * EXTRA + idx] = 1.0 - p;
-
-        self.initialize_schur()
-    }
-
-    pub fn update_switch_state_grounded(&mut self, n_0: usize, idx: usize, closed: bool) -> bool {
-        let p = closed as u8 as f64;
-        self.c[idx * NODES + n_0] = p;
-        self.d[idx * EXTRA + idx] = 1.0 - p;
-        self.initialize_schur()
+        self.is_dirty = true;
     }
 
     #[inline(always)]
-    pub fn solve_y(&mut self) {
+    pub fn update_switch_state_grounded(
+        &mut self,
+        n_0: usize,
+        idx: usize,
+        closed: bool
+    ) {
+        let p = closed as u8 as f64;
+        self.c[idx * NODES + n_0] = p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
+        self.is_dirty = true;
+    }
+
+    #[inline(always)]
+    fn reset(&mut self) {
+        self.x = vecf!();
+        self.y = vecf!();
+    }
+
+    #[inline(always)]
+    /// Cx + Dy = q
+    /// -> C(A⁻¹(p - By)) + Dy = q
+    /// -> y = (D - CA⁻¹B)⁻¹(q - CA⁻¹p)
+    /// -> y = S⁻¹(q - CA⁻¹p)
+    pub fn solve_y_linear(&mut self) {
         let c_ai_p = self.ca_inv * self.p_linear;
         let arg = self.q - c_ai_p;
         self.y = self.schur.solve(&arg);
     }
 
     #[inline(always)]
-    pub fn solve_x(&mut self) {
+    pub fn solve_y_nl(&mut self) {
+        let c_ai_p = self.ca_inv * self.p;
+        let arg = self.q - c_ai_p;
+        self.y = self.schur.solve(&arg);
+    }
+
+    #[inline(always)]
+    pub fn solve_residual(&mut self, residual: &VecF<NODES>) -> VecF<EXTRA> {
+        let c_ai_res = self.ca_inv * residual;
+        self.schur.solve(&c_ai_res)
+    }
+
+    #[inline(always)]
+    /// Ax + By = p -> x = A⁻¹(p - By)
+    pub fn solve_x(&mut self) -> bool {
         let b_y = self.b * self.y;
         let arg = self.p - b_y;
-        self.x = self.a.solve(&arg);
+        let Some(x) = self.a.solve_vec(&arg) else { return false };
+        self.x = x;
+        true
     }
 }
 
@@ -180,7 +248,8 @@ impl<
     const VARS: usize,
 > MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
     #[inline(always)]
-    pub fn stamp_voltage_source(&mut self, idx: usize, v: f64) {
+    pub fn set_input(&mut self, idx: usize, v: f64) {
+        let idx = idx + SWITCHES;
         self.q[idx] = v;
     }
 
@@ -228,8 +297,8 @@ impl<
     >(
         &self,
         z: &Matrix<LEN_X, NUM_X>,
-        gx: &Matrix<LEN_X, NUM_X>,
         nx: &Matrix<LEN_XN, NUM_X, NODES>,
+        gx: &Matrix<LEN_X, NUM_X>,
         z_state: &mut VecF<NUM_X>,
     ) {
         // z_state =  2.0 * (2.0 * c * sample_rate) * v - z_state;
@@ -242,8 +311,12 @@ impl<
 }
 
 // ================================================================
-// Solver
+// Newton-raphson solver
 // ================================================================
+
+const MAX_ITER: usize = 30;
+const RELATIVE_TOLERANCE: f64 = 1e-4 * 1e-4;
+const ABSOLUTE_TOLERANCE: f64 = 1e-6 * 1e-6;
 
 impl<
     const LEN_A: usize, const NODES: usize,
@@ -252,52 +325,53 @@ impl<
     const LEN_N_VAR: usize, const LEN_VAR: usize,
     const VARS: usize,
 > MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
-    pub fn solve<T>(&mut self, circuit: &T, _input: f64)
+    /// Newton-raphson solver
+    pub fn solve<T, const LEN_EXTRA_VARS: usize>(&mut self, model: &T)
     where
-        T: Circuit2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>
+        T: Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>
     {
         if self.is_dirty {
-            circuit.update_linear_state(self);
-            self.is_dirty = false;
+            if !self.initialize_schur::<LEN_EXTRA_VARS>() {
+                self.reset();
+                self.failed += 1;
+                return;
+            }
+            self.is_dirty = false
         }
 
-        circuit.stamp_dynamic(self);
-        self.solve_y();
+        model.stamp_dynamic(self);
+        self.solve_y_linear();
 
-        todo!()
-    }
-}
+        for _iter in 0..MAX_ITER {
+            self.total_iter += 1;
+            let current_x = self.x;
+            self.p = self.p_linear;
+            model.stamp_non_linear(&current_x, self);
+            self.solve_y_nl();
 
-#[cfg(test)]
-mod state2_test {
-    #![allow(unused)]
-    use super::*;
+            if !self.solve_x() {
+                self.reset();
+                self.failed += 1;
+                return;
+            }
 
-    crate::build_reactive!(
-        8, ReactiveState,
-        c: 4 {
-            c1: 1.0 => (0, 1),
-            c2: 1.0 => (3, 5),
-            c3: 1.0 => (1, 2),
-            c4: 1.0 => (4, ),
+            let delta = self.x - current_x;
+            let delta_norm = delta.iter().map(|d| d.abs()).sum::<f64>();
+            let x_norm = self.x.iter().map(|x| x.abs()).sum::<f64>();
+
+            if delta_norm < x_norm * RELATIVE_TOLERANCE
+                || delta_norm < ABSOLUTE_TOLERANCE {
+                // let residual = self.p - self.p_linear;
+                // let residual_norm = residual.iter().map(|r| r.abs()).sum::<f64>();
+                // println!("--- converged: {_iter}x ---");
+                // println!("residual_norm: {residual_norm}");
+                // println!("   delta_norm: {delta_norm}");
+                // println!("       x_norm: {x_norm}");
+                self.converged += 1;
+                return;
+            }
         }
-        l: 2 {
-            l1: 1e-3 => (6, 7),
-            l2: 1e-3 => (7, )
-        }
-    );
 
-    #[test]
-    fn reactive() {
-        let mut z = math::vecf!();
-        let x = math::vecf!(8 => 0.0, 1.0, 2.0, 0.5, 3.0, 1.0, 0.0, 4.0);
-        let v = ReactiveState::NX * x;
-        let gx2 = &ReactiveState::diagonal(48e3).scalar_mul(2.0);
-        z = ReactiveState::Z * (gx2 * v - z);
-        let stamp_z = ReactiveState::NX_T * z;
-        println!("{v:?}");
-        println!("{z:?}");
-        println!("nx_t: {:?}", ReactiveState::NX_T);
-        println!("{stamp_z:?}");
+        self.diverged += 1;
     }
 }

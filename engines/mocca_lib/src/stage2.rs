@@ -121,7 +121,7 @@ const R_LEAD_DRIVE: f64 = 1e6;
 
 impl Circuit<NODES, ELEM, LEN> for V2AV2B {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, ELEM, 14 {
+        NODES, 14 {
             // --- rhythm path ---
             r10: 100e3 => (N015,),
             r11: 3.3e6 => (N015, N041),

@@ -118,7 +118,7 @@ pub const DEFAULT_EQ6600: f64 = 0.666;
 
 impl Circuit<NODES, ELEM, LEN> for GraphEq {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, ELEM, 5 {
+        NODES, 5 {
             r41: 1e6    => (N044,),
             r42: 3.32e3 => (N046, N047),
             r43: 47e3   => (N066,),

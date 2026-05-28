@@ -160,7 +160,7 @@ const R_GAIN: f64 = 1e6;
 
 impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, ELEM, 14 {
+        NODES, 14 {
             // --- rhythm path ---
 
             r10: 100e3 => (N016,),

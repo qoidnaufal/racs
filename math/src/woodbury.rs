@@ -8,6 +8,7 @@ use crate::vector::VecF;
 //     (A + UC(V + ΔV))⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + (V + ΔV)A⁻¹U)⁻¹(V + ΔV)A⁻¹
 // =============================================================================
 
+#[derive(Debug)]
 pub struct WoodburyCache<
     const LEN_A: usize, const N: usize,
     const LEN_UV: usize, const K: usize,
@@ -38,27 +39,22 @@ impl<
     };
 
     #[inline(always)]
-    /// In most cases, this will be called once at the initialization
-    pub fn prepare_src(&mut self, src: &LUMatrix<LEN_A, N>) {
-        self.a0.matrix = src.matrix;
-        self.a0.perm = src.perm;
-    }
-
-    #[inline(always)]
     /// In most cases, this will be called once at the initialization.
-    /// Make sure src is already set, otherwise this won't work.
+    /// Make sure a0 is already set, otherwise this won't work.
     /// # Usage
     /// Use this if you plan to update through c & v, otherwise use [`prepare_uv`](Self::prepare_uv)
     pub fn prepare_u(&mut self, u: &Matrix<LEN_UV, N, K>) {
+        self.a0.factorize();
         self.a_u = self.a0.solve_mat_generic(u);
     }
 
     #[inline(always)]
     /// In most cases, this will be called once at the initialization.
-    /// Make sure src is already set, otherwise this won't work.
+    /// Make sure a0 is already set, otherwise this won't work.
     /// # Usage
     /// Use this if you plan to update only through c, otherwise use [`prepare_u`](Self::prepare_u)
     pub fn prepare_uv(&mut self, u: &Matrix<LEN_UV, N, K>, v: &Matrix<LEN_UV, K, N>) {
+        self.a0.factorize();
         self.a_u = self.a0.solve_mat_generic(u);
         self.v = *v;
     }
@@ -114,17 +110,39 @@ impl<
     }
 
     #[inline(always)]
-    pub fn solve(&mut self, rhs: &VecF<N>) -> VecF<N> {
+    pub fn solve_vec(&mut self, rhs: &VecF<N>) -> Option<VecF<N>> {
         if self.is_dirty {
             self.m_lu.matrix = self.c_inv + self.v.matmul(&self.a_u);
-            if !self.m_lu.factorize() { return self.a0.solve(rhs) }
+            if !self.m_lu.factorize() { return None }
             self.is_dirty = false;
         }
 
         let x0 = self.a0.solve(rhs);
-        let w = self.v * x0;
-        let x1 = self.a_u * self.m_lu.solve(&w);
-        x0 - x1
+        let va_rhs = self.v * x0;
+        let x1 = self.a_u * self.m_lu.solve(&va_rhs);
+        Some(x0 - x1)
+    }
+
+    #[inline(always)]
+    /// to solve J*K⁻¹
+    pub fn solve_mat_by_column<
+        const LEN_K_ROW2: usize,
+        const LEN_2: usize,
+        const ROW_2: usize
+    >(
+        &mut self,
+        rhs: &Matrix<LEN_2, ROW_2, N>
+    ) -> Option<Matrix<LEN_2, ROW_2, N>> {
+        if self.is_dirty {
+            self.m_lu.matrix = self.c_inv + self.v.matmul(&self.a_u);
+            if !self.m_lu.factorize() { return None }
+            self.is_dirty = false;
+        }
+        let x0 = self.a0.solve_mat_by_column(rhs);
+        let va_rhs = self.v.matmul::<LEN_K_ROW2, _, _>(&x0.transpose());
+        let arg = self.m_lu.solve_mat_generic(&va_rhs);
+        let x1 = self.a_u.matmul(&arg);
+        Some(x0 - x1.transpose())
     }
 }
 
@@ -226,7 +244,9 @@ impl<const LEN: usize, const N: usize> Matrix<LEN, N> {
 
     #[inline(always)]
     pub fn update_woodbury<
-        const LEN2: usize, const ROW2: usize, const LEN3: usize
+        const LEN3: usize,
+        const LEN2: usize,
+        const ROW2: usize,
     >(
         &mut self,
         a0_inv: &Self,
@@ -248,7 +268,9 @@ impl<const LEN: usize, const N: usize> Matrix<LEN, N> {
 
     #[inline(always)]
     pub fn update_woodbury_v<
-        const LEN2: usize, const ROW2: usize, const LEN3: usize
+        const LEN3: usize,
+        const LEN2: usize,
+        const ROW2: usize,
     >(
         &mut self,
         a0_inv: &Self,

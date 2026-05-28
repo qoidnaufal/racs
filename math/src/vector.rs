@@ -177,6 +177,19 @@ macro_rules! impl_vec {
             }
         }
 
+        impl<const N: usize> core::ops::Sub<$name<N>> for &$name<N> {
+            type Output = $name<N>;
+
+            #[inline(always)]
+            fn sub(self, rhs: $name<N>) -> Self::Output {
+                let mut result = $name::ZERO;
+                for i in 0..N {
+                    result[i] = self[i] - rhs[i]
+                }
+                result
+            }
+        }
+
         // =============================================================================
         // IntoIterator
         // =============================================================================
@@ -260,7 +273,10 @@ macro_rules! impl_vec {
 
         impl<const N: usize> core::fmt::Debug for $name<N> {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.debug_list().entries(self).finish()
+                write!(f, "[")?;
+                self.data.iter().try_for_each(|v| write!(f, " {:.2e} ", v))?;
+                write!(f, "]")
+                // f.debug_list().entries(self).finish()
             }
         }
     };

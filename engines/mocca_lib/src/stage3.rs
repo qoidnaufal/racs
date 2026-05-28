@@ -92,7 +92,7 @@ impl V3AV3B {
 
 impl Circuit<NODES, ELEM, LEN> for V3AV3B {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, ELEM, 11 {
+        NODES, 11 {
             r24: 100e3 => (N030, N040),
             r25: 1.5e3 => (N042,),
             r26: 47e3  => (N031, N032),

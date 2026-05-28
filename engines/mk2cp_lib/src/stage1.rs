@@ -115,50 +115,6 @@ impl V1aV1b {
     }
 }
 
-// mna::build_input!(NODES, VS, InputState {
-//     (N000,), (N010,)
-// });
-
-// mna::build_resistor!(
-//     NODES, ResistorState, 14 {
-//         r1: 1e6   => (N000,),
-//         r2: 1.5e3 => (N002,),
-//         r3: 15e3  => (N003,),
-//         r4: 150e3 => (N010, N001),
-//         r5: 100e3 => (N001, N004),
-//         r6: 10e6  => (N005, N006),
-//         r8: 100e3 => (N010, N014),
-//         r9: 1.5e3 => (N015,),
-
-//         vol_top: R_VOL1      => (N007, N013),
-//         vol_bot: R_VOL1      => (N013,),
-//         treble_top: R_TREBLE => (N006, N007),
-//         treble_bot: R_TREBLE => (N007, N008),
-//         bass: R_BASS         => (N008, N009),
-//         mid: R_MIDDLE        => (N009,)
-//     }
-// );
-
-// mna::build_reactive!(
-//     NODES, ReactiveState,
-//     c: 14 {
-//         c2: 0.47e-6          => (N002,),
-//         c3: 22e-6            => (N002, N003), // bass_shift -> 22e-6 / 15e6
-//         c4: 0.047e-6         => (N004, N009),
-//         c5: 0.1e-6           => (N004, N008),
-//         c6: 250e-12          => (N001, N006),
-//         c7: 750e-12          => (N001, N005),
-//         c9: 22e-6            => (N015,),      // v1b cathode bypass 22e-6 / 15e-6
-//         c_bright: 180e-12    => (N011, N013),
-//         v1a_cag: triode::CAG => (N001, N000),
-//         v1a_cak: triode::CAK => (N001, N002),
-//         v1a_cgk: triode::CGK => (N000, N002),
-//         v1b_cag: triode::CAG => (N014, N013),
-//         v1b_cak: triode::CAK => (N014, N015),
-//         v1b_cgk: triode::CGK => (N013, N015),
-//     }
-// );
-
 impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     const INIT: Self = Self {
         vol: Potentiometer::new(R_VOL1, 0.75),
@@ -193,7 +149,7 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     };
 
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, ELEM, 8 {
+        NODES, 8 {
             r1: 1e6   => (N000,),
             r2: 1.5e3 => (N002,),
             r3: 15e3  => (N003,),
@@ -366,12 +322,14 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
 }
 
 #[cfg(test)]
-mod s1 {
+mod s1_standard_mna {
     use super::*;
 
-    fn sine_wave() -> [f64; 10] {
-        let mut b = [0f64; 10];
-        (0..10).for_each(|n| {
+    const NUM_SAMPLE: usize = 10;
+
+    fn sine_wave() -> [f64; NUM_SAMPLE] {
+        let mut b = [0f64; NUM_SAMPLE];
+        (0..NUM_SAMPLE).for_each(|n| {
             let t = n as f64 / 48e3;
             b[n] = (2.0 * core::f64::consts::PI * 440.0 * t).sin();
         });
@@ -381,9 +339,9 @@ mod s1 {
     #[test]
     fn abc() {
         let mut s = Stage1::new(48e3, 1.0);
-        let mut out: VecF<10> = math::vecf!();
+        let mut out: VecF<NUM_SAMPLE> = math::vecf!();
         let sine = sine_wave();
-        for i in 0..10 {
+        for i in 0..NUM_SAMPLE {
             out[i] = s.process(sine[i]);
         }
         // let out = s.process(0.6);
