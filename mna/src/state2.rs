@@ -33,7 +33,7 @@ pub struct MnaState2<
     pub c: Matrix<LEN_BC, EXTRA, NODES>,
     pub d: Matrix<LEN_D, EXTRA>,
 
-    pub a_b: Matrix<LEN_BC, NODES, EXTRA>,
+    pub a_inv_b: Matrix<LEN_BC, NODES, EXTRA>,
     pub schur: LUMatrix<LEN_D, EXTRA>,
 
     pub x: VecF<NODES>,
@@ -78,7 +78,7 @@ impl<
         b: Matrix::ZERO,
         c: Matrix::ZERO,
         d: Matrix::ZERO,
-        a_b: Matrix::ZERO,
+        a_inv_b: Matrix::ZERO,
         schur: LUMatrix::INIT,
         x: vecf!(),
         y: vecf!(),
@@ -98,8 +98,8 @@ impl<
     /// - a is already factorized,
     /// - b, c, d are already initialized
     pub fn initialize_schur<const LEN_EXTRA_VARS: usize>(&mut self) -> bool {
-        self.a_b = self.a.solve_mat::<LEN_EXTRA_VARS, _, _>(&self.b);
-        self.schur.matrix = self.d - self.c.matmul(&self.a_b);
+        self.a_inv_b = self.a.solve_mat::<LEN_EXTRA_VARS, _, _>(&self.b);
+        self.schur.matrix = self.d - self.c.matmul(&self.a_inv_b);
         self.schur.factorize()
     }
 
@@ -123,7 +123,7 @@ impl<
     /// Ax + By = p -> x = A⁻¹(p - By)
     pub fn solve_x(&mut self) {
         let ap = self.a.solve_vec(&self.p_nl);
-        let a_by = self.a_b * self.y;
+        let a_by = self.a_inv_b * self.y;
         self.x = ap - a_by
     }
 }
@@ -275,9 +275,7 @@ impl<
 // Newton-raphson solver
 // ================================================================
 
-const MAX_ITER: usize = 30;
-const RELATIVE_TOLERANCE: f64 = 1e-3;
-const ABSOLUTE_TOLERANCE: f64 = 1e-6;
+const MAX_ITER: usize = 10;
 
 impl<
     const LEN_A: usize, const NODES: usize,
@@ -293,7 +291,7 @@ impl<
     {
         model.stamp_dynamic(self);
 
-        for _iter in 0..MAX_ITER {
+        for _ in 0..MAX_ITER {
             self.total_iter += 1;
             let current_x = self.x;
             self.p_nl = self.p;
@@ -329,6 +327,9 @@ impl<
 
 #[inline(always)]
 fn convergence_check<const EXTRA: usize>(new: &VecF<EXTRA>, prev: &VecF<EXTRA>) -> bool {
+    const RELATIVE_TOLERANCE: f64 = 1e-4;
+    const ABSOLUTE_TOLERANCE: f64 = 1e-6;
+
     let delta_max = new.iter().zip(prev)
         .map(|(n, p)| (n - p).abs())
         .fold(0f64, |max, val| max.max(val));
@@ -337,3 +338,16 @@ fn convergence_check<const EXTRA: usize>(new: &VecF<EXTRA>, prev: &VecF<EXTRA>) 
 
     delta_max < val_max * RELATIVE_TOLERANCE || delta_max < ABSOLUTE_TOLERANCE
 }
+
+// #[macro_export]
+// macro_rules! define_state {
+//     ($name:ident, $nodes:expr, $vs:expr, $switches:expr, $num_nl:expr, $num_pot:expr, $num_rv:expr) => {
+//         type $name = MnaState2<
+//             { $nodes * $nodes }, $nodes,
+//             { $nodes * ($vs + $switches) }, { $vs + $switches },
+//             { ($vs + $switches) * ($vs + $switches) }, $switches,
+//             { $nodes * ($num_nl * 2 + $num_pot * 2 + $num_rv) }, { ($num_nl * 2 + $num_pot * 2 + $num_rv) * ($num_nl * 2 + $num_pot * 2 + $num_rv) },
+//             { ($num_nl * 2 + $num_pot * 2 + $num_rv) }
+//         >;
+//     };
+// }

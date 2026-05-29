@@ -4,8 +4,7 @@ use crate::vector::VecF;
 
 // =============================================================================
 // Woodbury:
-//     (A + UCV)⁻¹        = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
-//     (A + UC(V + ΔV))⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + (V + ΔV)A⁻¹U)⁻¹(V + ΔV)A⁻¹
+//     (A + UCV)⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
 // =============================================================================
 
 #[derive(Debug)]
@@ -14,12 +13,15 @@ pub struct WoodburyCache<
     const LEN_UV: usize, const K: usize,
     const LEN_C: usize,
 > {
+    /// base A⁻¹
     pub a0: LUMatrix<LEN_A, N>,
     /// (C⁻¹ + VA⁻¹U)⁻¹
     pub m_lu: LUMatrix<LEN_C, K>,
-    /// A⁻¹U
+    /// A⁻¹U where U = Vᵀ
     pub a_u: Matrix<LEN_UV, N, K>,
+    /// update matrix
     pub c_inv: Matrix<LEN_C, K>,
+    /// incident matrix
     pub v: Matrix<LEN_UV, K, N>,
     pub is_dirty: bool,
 }
@@ -37,16 +39,6 @@ impl<
         v: Matrix::ZERO,
         is_dirty: true,
     };
-
-    #[inline(always)]
-    /// In most cases, this will be called once at the initialization.
-    /// Make sure a0 is already set, otherwise this won't work.
-    /// # Usage
-    /// Use this if you plan to update through c & v, otherwise use [`prepare_uv`](Self::prepare_uv)
-    pub fn prepare_u(&mut self, u: &Matrix<LEN_UV, N, K>) {
-        self.a0.factorize();
-        self.a_u = self.a0.solve_mat_generic(u);
-    }
 
     #[inline(always)]
     /// In most cases, this will be called once at the initialization.
@@ -78,31 +70,6 @@ impl<
                     c_inv.data.as_ptr().add(rhs_row),
                     self.c_inv.data.as_mut_ptr().add(lhs_row + offset),
                     VAR
-                );
-            }
-        }
-        self.is_dirty = true;
-    }
-
-    #[inline(always)]
-    /// v is a rectangular matrix where `VAR <= K` and `offset + VAR <= K`
-    pub fn update_v<
-        const LEN_VAR: usize,
-        const VAR: usize
-    >(
-        &mut self,
-        v: &Matrix<LEN_VAR, VAR, N>,
-        offset: usize
-    ) {
-        debug_assert!(offset + VAR <= K);
-        for i in 0..VAR {
-            let lhs_row = (i + offset) * N;
-            let rhs_row = i * N;
-            unsafe {
-                core::ptr::copy_nonoverlapping(
-                    v.data.as_ptr().add(rhs_row),
-                    self.v.data.as_mut_ptr().add(lhs_row),
-                    N
                 );
             }
         }
@@ -162,6 +129,201 @@ impl<
     const LEN_UV: usize, const K: usize,
     const LEN_C: usize,
 > core::ops::IndexMut<usize> for WoodburyCache<LEN_A, N, LEN_UV, K, LEN_C> {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        unsafe {
+            self.a0.matrix.data.get_unchecked_mut(index)
+        }
+    }
+}
+
+// =============================================================================
+// Partitioned WoodburyCache
+// =============================================================================
+
+#[derive(Debug)]
+pub struct WoodburyCache2<
+    const LEN_A: usize, const N: usize,
+    const LEN_UV1: usize, const LEN_C1: usize, const K1: usize,
+    const LEN_UV2: usize, const LEN_C2: usize, const K2: usize,
+    const LEN_C1_C2: usize,
+> {
+    pub a0: LUMatrix<LEN_A, N>,
+    
+    pub a_u1: Matrix<LEN_UV1, N, K1>,
+    pub a_u2: Matrix<LEN_UV2, N, K2>,
+    pub v1: Matrix<LEN_UV1, K1, N>,
+    pub v2: Matrix<LEN_UV2, K2, N>,
+
+    pub c1_inv: Matrix<LEN_C1, K1>,
+    pub c2_inv: Matrix<LEN_C2, K2>,
+
+    pub m1_lu: LUMatrix<LEN_C1, K1>,
+    pub v2_a_u1: Matrix<LEN_C1_C2, K2, K1>,
+    pub u_right: Matrix<LEN_C1_C2, K1, K2>,
+
+    pub s_base: Matrix<LEN_C2, K2>,
+    pub schur: LUMatrix<LEN_C2, K2>,
+
+    pub is_dirty: bool,
+}
+
+impl<
+    const LEN_A: usize, const N: usize,
+    const LEN_UV1: usize, const LEN_C1: usize, const K1: usize,
+    const LEN_UV2: usize, const LEN_C2: usize, const K2: usize,
+    const LEN_C1_C2: usize,
+> WoodburyCache2<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
+    pub const INIT: Self = Self {
+        a0: LUMatrix::INIT,
+        a_u1: Matrix::ZERO,
+        a_u2: Matrix::ZERO,
+        v1: Matrix::ZERO,
+        v2: Matrix::ZERO,
+        c1_inv: Matrix::ZERO,
+        c2_inv: Matrix::ZERO,
+        m1_lu: LUMatrix::INIT,
+        v2_a_u1: Matrix::ZERO,
+        u_right: Matrix::ZERO,
+        s_base: Matrix::ZERO,
+        schur: LUMatrix::INIT,
+        is_dirty: true,
+    };
+
+    #[inline(always)]
+    pub fn prepare_uv(
+        &mut self,
+        u1: &Matrix<LEN_UV1, N, K1>, v1: &Matrix<LEN_UV1, K1, N>,
+        u2: &Matrix<LEN_UV2, N, K2>, v2: &Matrix<LEN_UV2, K2, N>,
+    ) {
+        self.a0.factorize();
+        self.a_u1 = self.a0.solve_mat_generic(u1);
+        self.a_u2 = self.a0.solve_mat_generic(u2);
+        self.v1 = *v1;
+        self.v2 = *v2;
+    }
+
+    #[inline(always)]
+    pub fn update_c1_inv<
+        const LEN_VAR1: usize,
+        const VAR1: usize,
+    >(
+        &mut self,
+        c1_inv: &Matrix<LEN_VAR1, VAR1>,
+        offset: usize,
+    ) {
+        for i in 0..VAR1 {
+            let lhs_row = (i + offset) * K1;
+            let rhs_row = i * VAR1;
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    c1_inv.data.as_ptr().add(rhs_row),
+                    self.c1_inv.data.as_mut_ptr().add(lhs_row + offset),
+                    VAR1
+                );
+            }
+        }
+        self.is_dirty = true;
+    }
+
+    #[inline(always)]
+    pub fn update_c2_inv<
+        const LEN_VAR2: usize,
+        const VAR2: usize,
+    >(
+        &mut self,
+        c2_inv: &Matrix<LEN_VAR2, VAR2>,
+        offset: usize,
+    ) {
+        for i in 0..VAR2 {
+            let lhs_row = (i + offset) * K2;
+            let rhs_row = i * VAR2;
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    c2_inv.data.as_ptr().add(rhs_row),
+                    self.c2_inv.data.as_mut_ptr().add(lhs_row + offset),
+                    VAR2
+                );
+            }
+        }
+    }
+
+    #[inline(always)]
+    pub fn factorize1(&mut self) -> bool {
+        self.m1_lu.matrix = self.c1_inv + self.v1.matmul::<LEN_C1, _, _>(&self.a_u1);
+        if !self.m1_lu.factorize() { return false; }
+
+        let v1_au2 = self.v1.matmul::<LEN_C1_C2, _, _>(&self.a_u2);
+        let v2_au2 = self.v2.matmul::<LEN_C2, _, _>(&self.a_u2);
+        self.u_right = self.m1_lu.solve_mat_generic(&v1_au2);
+        self.v2_a_u1 = self.v2.matmul::<LEN_C1_C2, _, _>(&self.a_u1);
+        self.s_base = v2_au2 - self.v2_a_u1.matmul::<LEN_C2, _, _>(&self.u_right);
+        true
+    }
+
+    #[inline(always)]
+    pub fn factorize2(&mut self) -> bool {
+        self.schur.matrix = self.c2_inv + self.s_base;
+        self.schur.factorize()
+    }
+
+    #[inline(always)]
+    pub fn solve_vec(&self, rhs: &VecF<N>) -> VecF<N> {
+        let x0 = self.a0.solve(rhs);
+
+        let b1 = self.v1 * x0;
+        let b2 = self.v2 * x0;
+
+        let w = self.m1_lu.solve(&b1);
+        let y2 = b2 - self.v2_a_u1 * w;
+        let x2 = self.schur.solve(&y2);
+        let x1 = w - self.u_right * x2;
+
+        x0 - self.a_u1 * x1 - self.a_u2 * x2
+    }
+
+    #[inline(always)]
+    pub fn solve_mat<
+        const LEN_K1_COL2: usize,
+        const LEN_K2_COL2: usize,
+        const LEN_2: usize,
+        const COL_2: usize,
+    >(
+        &self,
+        rhs: &Matrix<LEN_2, N, COL_2>,
+    ) -> Matrix<LEN_2, N, COL_2> {
+        let x0 = self.a0.solve_mat_generic(rhs);
+        let b1 = self.v1.matmul::<LEN_K1_COL2, _, _>(&x0);
+        let b2 = self.v2.matmul::<LEN_K2_COL2, _, _>(&x0);
+
+        let w = self.m1_lu.solve_mat_generic(&b1);
+        let y2 = b2 - self.v2_a_u1.matmul(&w);
+        let x2 = self.schur.solve_mat_generic(&y2);
+        let x1 = w - self.u_right.matmul(&x2);
+
+        x0 - self.a_u1.matmul(&x1) - self.a_u2.matmul(&x2)
+    }
+}
+
+impl<
+    const LEN_A: usize, const N: usize,
+    const LEN_UV1: usize, const LEN_C1: usize, const K1: usize,
+    const LEN_UV2: usize, const LEN_C2: usize, const K2: usize,
+    const LEN_C1_C2: usize,
+> core::ops::Index<usize> for WoodburyCache2<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
+    type Output = f64;
+    fn index(&self, index: usize) -> &Self::Output {
+        unsafe {
+            self.a0.matrix.data.get_unchecked(index)
+        }
+    }
+}
+
+impl<
+    const LEN_A: usize, const N: usize,
+    const LEN_UV1: usize, const LEN_C1: usize, const K1: usize,
+    const LEN_UV2: usize, const LEN_C2: usize, const K2: usize,
+    const LEN_C1_C2: usize,
+> core::ops::IndexMut<usize> for WoodburyCache2<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         unsafe {
             self.a0.matrix.data.get_unchecked_mut(index)

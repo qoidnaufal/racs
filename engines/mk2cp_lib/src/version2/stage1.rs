@@ -49,6 +49,10 @@ const R_BASS: f64 = 250e3;
 const R_MIDDLE: f64 = 10e3;
 const R_TREBLE: f64 = 250e3;
 
+// mna::define_state!(Mna, NODES, VS, SWITCHES, NUM_NL, NUM_POT, NUM_RVAR);
+
+type Mna = MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>;
+
 mna::build_resistor!(
     NODES, ResistorState, 8 {
         r1: 1e6   => (N000,),
@@ -101,8 +105,6 @@ mna::build_switch!(
         bright, toggle_bright: false            => (N007, N011)
     }
 );
-
-type Mna = MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>;
 
 pub struct Stage1 {
     pub pots: PotentiometerState,
