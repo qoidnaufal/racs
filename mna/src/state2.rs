@@ -1,6 +1,6 @@
 use math::matrix::Matrix;
 use math::lu::LUMatrix;
-use math::woodbury::WoodburyCache;
+use math::woodbury::PartitionedWoodbury;
 use math::vector::VecF;
 use math::vecf;
 
@@ -25,10 +25,11 @@ pub struct MnaState2<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-    const LEN_N_VAR: usize, const LEN_VAR: usize,
-    const VARS: usize,
+    const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
+    const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
+    const LEN_VAR_NL: usize,
 > {
-    pub a: WoodburyCache<LEN_A, NODES, LEN_N_VAR, VARS, LEN_VAR>,
+    pub a: PartitionedWoodbury<LEN_A, NODES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>,
     pub b: Matrix<LEN_BC, NODES, EXTRA>,
     pub c: Matrix<LEN_BC, EXTRA, NODES>,
     pub d: Matrix<LEN_D, EXTRA>,
@@ -52,14 +53,15 @@ pub trait Model<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-    const LEN_N_VAR: usize, const LEN_VAR: usize,
-    const VARS: usize,
+    const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
+    const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
+    const LEN_VAR_NL: usize,
 > {
     fn new(sample_rate: f64, oversampling: f64) -> Self;
-    fn build_linear_state(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
-    fn stamp_dynamic(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
-    fn stamp_non_linear(&self, x: &VecF<NODES>, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>);
-    fn process(&mut self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>, v_in: f64);
+    fn build_linear_state(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>);
+    fn stamp_dynamic(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>);
+    fn stamp_non_linear(&self, x: &VecF<NODES>, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>);
+    fn process(&mut self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>, v_in: f64);
 }
 
 // ================================================================
@@ -70,11 +72,12 @@ impl<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-    const LEN_N_VAR: usize, const LEN_VAR: usize,
-    const VARS: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
+    const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
+    const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
+    const LEN_VAR_NL: usize,
+> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL> {
     pub const INIT: Self = Self {
-        a: WoodburyCache::INIT,
+        a: PartitionedWoodbury::INIT,
         b: Matrix::ZERO,
         c: Matrix::ZERO,
         d: Matrix::ZERO,
@@ -97,8 +100,8 @@ impl<
     /// make sure:
     /// - a is already factorized,
     /// - b, c, d are already initialized
-    pub fn initialize_schur<const LEN_EXTRA_VARS: usize>(&mut self) -> bool {
-        self.a_inv_b = self.a.solve_mat::<LEN_EXTRA_VARS, _, _>(&self.b);
+    pub fn initialize_schur<const LEN_EXTRA_VAR: usize, const LEN_EXTRA_NL: usize>(&mut self) -> bool {
+        self.a_inv_b = self.a.solve_mat::<LEN_EXTRA_VAR, LEN_EXTRA_NL, _, _>(&self.b);
         self.schur.matrix = self.d - self.c.matmul(&self.a_inv_b);
         self.schur.factorize()
     }
@@ -126,6 +129,15 @@ impl<
         let a_by = self.a_inv_b * self.y;
         self.x = ap - a_by
     }
+
+    #[inline(always)]
+    /// better, can reuse A⁻¹p
+    pub fn solve_yx(&mut self) {
+        let a_inv_p = self.a.solve_vec(&self.p_nl);
+        let arg = self.q - self.c * a_inv_p;
+        self.y = self.schur.solve(&arg);
+        self.x = a_inv_p - self.a_inv_b * self.y;
+    }
 }
 
 // ================================================================
@@ -136,9 +148,10 @@ impl<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-    const LEN_N_VAR: usize, const LEN_VAR: usize,
-    const VARS: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
+    const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
+    const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
+    const LEN_VAR_NL: usize,
+> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL> {
     #[inline(always)]
     pub fn stamp_switch_ideal(&mut self, n_1: usize, n_2: usize, idx: usize, closed: bool) {
         let p = closed as u8 as f64;
@@ -217,9 +230,10 @@ impl<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-    const LEN_N_VAR: usize, const LEN_VAR: usize,
-    const VARS: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
+    const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
+    const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
+    const LEN_VAR_NL: usize,
+> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL> {
     #[inline(always)]
     pub fn set_input(&mut self, idx: usize, v: f64) {
         let idx = idx + SWITCHES;
@@ -281,14 +295,24 @@ impl<
     const LEN_A: usize, const NODES: usize,
     const LEN_BC: usize, const EXTRA: usize,
     const LEN_D: usize, const SWITCHES: usize,
-    const LEN_N_VAR: usize, const LEN_VAR: usize,
-    const VARS: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> {
+    const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
+    const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
+    const LEN_VAR_NL: usize,
+> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL> {
     /// Newton-raphson solver
-    pub fn solve<T, const LEN_EXTRA_VARS: usize>(&mut self, model: &T)
+    pub fn solve<T, const LEN_EXTRA_VAR: usize, const LEN_EXTRA_NL: usize>(&mut self, model: &T)
     where
-        T: Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>
+        T: Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>
     {
+        if self.a.is_dirty {
+            if !self.a.factorize1() {
+                self.reset();
+                self.failed += 1;
+                return;
+            }
+            self.a.is_dirty = false;
+        }
+
         model.stamp_dynamic(self);
 
         for _ in 0..MAX_ITER {
@@ -297,12 +321,12 @@ impl<
             self.p_nl = self.p;
             model.stamp_non_linear(&current_x, self);
 
-            if !self.a.refactor_if_necessary() {
+            if !self.a.factorize2() {
                 self.reset();
                 self.failed += 1;
                 return;
             }
-            if !self.initialize_schur::<LEN_EXTRA_VARS>() {
+            if !self.initialize_schur::<LEN_EXTRA_VAR, LEN_EXTRA_NL>() {
                 self.reset();
                 self.failed += 1;
                 return;
@@ -310,8 +334,7 @@ impl<
 
             let prev_y = self.y;
 
-            self.solve_y();
-            self.solve_x();
+            self.solve_yx();
 
             let y_converged = convergence_check(&self.y, &prev_y);
             let x_converged = convergence_check(&self.x, &current_x);
@@ -339,15 +362,29 @@ fn convergence_check<const EXTRA: usize>(new: &VecF<EXTRA>, prev: &VecF<EXTRA>) 
     delta_max < val_max * RELATIVE_TOLERANCE || delta_max < ABSOLUTE_TOLERANCE
 }
 
-// #[macro_export]
-// macro_rules! define_state {
-//     ($name:ident, $nodes:expr, $vs:expr, $switches:expr, $num_nl:expr, $num_pot:expr, $num_rv:expr) => {
-//         type $name = MnaState2<
-//             { $nodes * $nodes }, $nodes,
-//             { $nodes * ($vs + $switches) }, { $vs + $switches },
-//             { ($vs + $switches) * ($vs + $switches) }, $switches,
-//             { $nodes * ($num_nl * 2 + $num_pot * 2 + $num_rv) }, { ($num_nl * 2 + $num_pot * 2 + $num_rv) * ($num_nl * 2 + $num_pot * 2 + $num_rv) },
-//             { ($num_nl * 2 + $num_pot * 2 + $num_rv) }
-//         >;
-//     };
-// }
+#[macro_export]
+macro_rules! define_state {
+    ($name:ident, $nodes:expr, $vs:expr, $switches:expr, $num_nl:expr, $num_pot:expr, $num_vari_resistor:expr) => {
+        const EXTRA: usize = $vs + $switches;
+        const NUM_NL_2: usize = $num_nl * 2;
+        const NUM_VAR: usize = $num_pot * 2 + $num_vari_resistor;
+
+        const LEN_A: usize = $nodes * $nodes;
+        const LEN_BC: usize = $nodes * EXTRA;
+        const LEN_D: usize = EXTRA * EXTRA;
+        const LEN_VAR: usize = NUM_VAR * NUM_VAR;
+        const LEN_N_VAR: usize = $nodes * NUM_VAR;
+        const LEN_NL: usize = NUM_NL_2 * NUM_NL_2;
+        const LEN_N_NL: usize = $nodes * NUM_NL_2;
+        const LEN_VAR_NL: usize = NUM_VAR * NUM_NL_2;
+
+        type $name = MnaState2<
+            LEN_A, $nodes,
+            LEN_BC, EXTRA,
+            LEN_D, $switches,
+            LEN_N_VAR, LEN_VAR, NUM_VAR,
+            LEN_N_NL, LEN_NL, NUM_NL_2,
+            LEN_VAR_NL,
+        >;
+    };
+}

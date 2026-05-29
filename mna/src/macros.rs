@@ -315,7 +315,7 @@ macro_rules! build_potentiometer {
             };
 
             pub const INCIDENT: Matrix<
-                { $nodes $(* $count2 * 2)? $(* $count1)? },
+                { $nodes * (0 $(+ $count2 * 2)? $(+ $count1)?) },
                 { 0 $(+ $count2 * 2)? $(+ $count1)? },
                 $nodes
             > = {{
@@ -347,7 +347,7 @@ macro_rules! build_potentiometer {
             }};
 
             pub const T_INCIDENT: Matrix<
-                { $nodes $(* $count2 * 2)? $(* $count1)? },
+                { $nodes * (0 $(+ $count2 * 2)? $(+ $count1)?) },
                 $nodes,
                 { 0 $(+ $count2 * 2)? $(+ $count1)? },
             > = Self::INCIDENT.const_transpose();

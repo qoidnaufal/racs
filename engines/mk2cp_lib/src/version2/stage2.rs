@@ -1,3 +1,5 @@
+#![allow(unused)]
+
 use math::matrix::Matrix;
 use math::vector::VecF;
 use mna::state2::MnaState2;
@@ -25,4 +27,5 @@ const N025: usize = 15;
 const NODES: usize = 16;
 const VS: usize = 2;
 const SWITCHES: usize = 3;
-const EXTRA: usize = VS + SWITCHES;
+
+mna::define_state!(Mna, NODES, VS, SWITCHES, 2, 1, 0);

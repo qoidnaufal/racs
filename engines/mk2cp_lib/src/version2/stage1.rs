@@ -25,22 +25,6 @@ const N015: usize = 14; // nl
 const NODES: usize = 15;
 const VS: usize = 2;
 const SWITCHES: usize = 3;
-const EXTRA: usize = VS + SWITCHES;
-
-const NUM_NL: usize = 2;
-const NUM_POT: usize = 2;
-const NUM_RVAR: usize = 2;
-const VARS: usize = NUM_NL * 2 + NUM_POT * 2 + NUM_RVAR;
-
-const LEN_A: usize = NODES * NODES;
-const LEN_BC: usize = NODES * EXTRA;
-const LEN_D: usize = EXTRA * EXTRA;
-const LEN_N_VAR: usize = NODES * VARS;
-const LEN_VAR: usize = VARS * VARS;
-
-const NUM_NL_2: usize = NUM_NL * 2;
-const NL_OFFSET: usize = NUM_POT * 2 + NUM_RVAR;
-
 const NUM_X: usize = 14;
 const LEN_X: usize = NUM_X * NUM_X;
 
@@ -49,9 +33,7 @@ const R_BASS: f64 = 250e3;
 const R_MIDDLE: f64 = 10e3;
 const R_TREBLE: f64 = 250e3;
 
-// mna::define_state!(Mna, NODES, VS, SWITCHES, NUM_NL, NUM_POT, NUM_RVAR);
-
-type Mna = MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>;
+mna::define_state!(Mna, NODES, VS, SWITCHES, 2, 2, 2);
 
 mna::build_resistor!(
     NODES, ResistorState, 8 {
@@ -125,7 +107,7 @@ impl Stage1 {
             1.0 / delta_g_top, 0.0,
             0.0, 1.0 / delta_g_bot,
         ]);
-        mna.a.update_c_inv(&update, 0);
+        mna.a.update_c1_inv(&update, 0);
     }
 
     pub fn set_treble(&mut self, mna: &mut Mna, scale: f64) {
@@ -137,7 +119,7 @@ impl Stage1 {
             1.0 / delta_g_top, 0.0,
             0.0, 1.0 / delta_g_bot,
         ]);
-        mna.a.update_c_inv(&update, 2);
+        mna.a.update_c1_inv(&update, 2);
     }
 
     pub fn set_bass(&mut self, mna: &mut Mna, scale: f64) {
@@ -145,7 +127,7 @@ impl Stage1 {
         const G_BASS: f64 = 1.0 / R_BASS;
         let delta = (1.0 / self.pots.bass) - G_BASS;
         let update = math::mat!(1 => [1.0 / delta]);
-        mna.a.update_c_inv(&update, 4);
+        mna.a.update_c1_inv(&update, 4);
     }
 
     pub fn set_mid(&mut self, mna: &mut Mna, scale: f64) {
@@ -153,11 +135,11 @@ impl Stage1 {
         const G_MID: f64 = 1.0 / R_MIDDLE;
         let delta = (1.0 / self.pots.mid) - G_MID;
         let update = math::mat!(1 => [1.0 / delta]);
-        mna.a.update_c_inv(&update, 5);
+        mna.a.update_c1_inv(&update, 5);
     }
 }
 
-impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS> for Stage1 {
+impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, NUM_VAR, LEN_N_NL, LEN_NL, NUM_NL_2, LEN_VAR_NL> for Stage1 {
     fn new(sample_rate: f64, oversampling: f64) -> Self {
         Self {
             pots: PotentiometerState::INIT,
@@ -171,18 +153,11 @@ impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR
 
     fn build_linear_state(&self, mna: &mut Mna) {
         const LEN_VS: usize = NODES * VS;
-        const LEN_N_NL: usize = NUM_NL_2 * NODES;
         const NL_INCIDENT: Matrix<LEN_N_NL, NUM_NL_2, NODES> = math::incidence!((NUM_NL_2, NODES) =>
             (N000, N002), (N001, N002),
             (N013, N015), (N014, N015),
         );
-        const V: Matrix<LEN_N_VAR, VARS, NODES> = {
-            let mut v = Matrix::ZERO;
-            v.const_add_mut(&PotentiometerState::INCIDENT, 0, 0);
-            v.const_add_mut(&NL_INCIDENT, NL_OFFSET, 0);
-            v
-        };
-        const U: Matrix<LEN_N_VAR, NODES, VARS> = V.const_transpose();
+        const NL_T_INCIDENT: Matrix<LEN_N_NL, NODES, NUM_NL_2> = NL_INCIDENT.const_transpose();
         const INPUT_INCIDENT: Matrix<LEN_VS, VS, NODES> = math::incidence!((2, NODES) => (N000,), (N010,));
         const INPUT_T_INCIDENT: Matrix<LEN_VS, NODES, VS> = INPUT_INCIDENT.const_transpose();
 
@@ -198,7 +173,12 @@ impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR
         mna.stamp_switch_ideal(N005, N006, 1, self.switches.treble_shift);
         mna.stamp_switch_ideal(N007, N011, 2, self.switches.bright);
 
-        mna.a.prepare_uv(&U, &V);
+        mna.a.prepare_uv(
+            &PotentiometerState::T_INCIDENT,
+            &PotentiometerState::INCIDENT,
+            &NL_T_INCIDENT,
+            &NL_INCIDENT,
+        );
     }
 
     fn stamp_dynamic(&self, mna: &mut Mna) {
@@ -240,13 +220,14 @@ impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR
             0.0,                            0.0,             1.0/g_grid[1],                  0.0,
             0.0,                            0.0,             -g_m[1]/(g_grid[1]*g_plate[1]), 1.0/g_plate[1],
         ]);
-        mna.a.update_c_inv(&j_nl_inv, NL_OFFSET);
+        mna.a.update_c2_inv(&j_nl_inv, 0);
     }
 
     fn process(&mut self, mna: &mut Mna, v_in: f64) {
-        const LEN_EXTRA_VARS: usize = EXTRA * VARS;
+        const LEN_EXTRA_VAR: usize = EXTRA * NUM_VAR;
+        const LEN_EXTRA_NL: usize = EXTRA * NUM_NL_2;
         mna.set_input(0, v_in);
-        mna.solve::<_, LEN_EXTRA_VARS>(self);
+        mna.solve::<_, LEN_EXTRA_VAR, LEN_EXTRA_NL>(self);
         mna.update_z_state(
             &ReactiveState::Z,
             &ReactiveState::NX,

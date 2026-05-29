@@ -137,11 +137,11 @@ impl<
 }
 
 // =============================================================================
-// Partitioned WoodburyCache
+// Partitioned Woodbury
 // =============================================================================
 
 #[derive(Debug)]
-pub struct WoodburyCache2<
+pub struct PartitionedWoodbury<
     const LEN_A: usize, const N: usize,
     const LEN_UV1: usize, const LEN_C1: usize, const K1: usize,
     const LEN_UV2: usize, const LEN_C2: usize, const K2: usize,
@@ -172,7 +172,7 @@ impl<
     const LEN_UV1: usize, const LEN_C1: usize, const K1: usize,
     const LEN_UV2: usize, const LEN_C2: usize, const K2: usize,
     const LEN_C1_C2: usize,
-> WoodburyCache2<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
+> PartitionedWoodbury<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
     pub const INIT: Self = Self {
         a0: LUMatrix::INIT,
         a_u1: Matrix::ZERO,
@@ -309,7 +309,7 @@ impl<
     const LEN_UV1: usize, const LEN_C1: usize, const K1: usize,
     const LEN_UV2: usize, const LEN_C2: usize, const K2: usize,
     const LEN_C1_C2: usize,
-> core::ops::Index<usize> for WoodburyCache2<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
+> core::ops::Index<usize> for PartitionedWoodbury<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
     type Output = f64;
     fn index(&self, index: usize) -> &Self::Output {
         unsafe {
@@ -323,7 +323,7 @@ impl<
     const LEN_UV1: usize, const LEN_C1: usize, const K1: usize,
     const LEN_UV2: usize, const LEN_C2: usize, const K2: usize,
     const LEN_C1_C2: usize,
-> core::ops::IndexMut<usize> for WoodburyCache2<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
+> core::ops::IndexMut<usize> for PartitionedWoodbury<LEN_A, N, LEN_UV1, LEN_C1, K1, LEN_UV2, LEN_C2, K2, LEN_C1_C2> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         unsafe {
             self.a0.matrix.data.get_unchecked_mut(index)
