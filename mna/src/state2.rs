@@ -33,20 +33,14 @@ pub struct MnaState2<
     pub c: Matrix<LEN_BC, EXTRA, NODES>,
     pub d: Matrix<LEN_D, EXTRA>,
 
-    // =========================================
-    // cache
-    // =========================================
-
-    pub ca_inv: Matrix<LEN_BC, EXTRA, NODES>,
+    pub a_b: Matrix<LEN_BC, NODES, EXTRA>,
     pub schur: LUMatrix<LEN_D, EXTRA>,
 
     pub x: VecF<NODES>,
     pub y: VecF<EXTRA>,
-    pub p_linear: VecF<NODES>,
     pub p: VecF<NODES>,
+    pub p_nl: VecF<NODES>,
     pub q: VecF<EXTRA>,
-
-    pub is_dirty: bool,
 
     pub total_iter: usize,
     pub converged: usize,
@@ -84,14 +78,13 @@ impl<
         b: Matrix::ZERO,
         c: Matrix::ZERO,
         d: Matrix::ZERO,
-        ca_inv: Matrix::ZERO,
+        a_b: Matrix::ZERO,
         schur: LUMatrix::INIT,
         x: vecf!(),
         y: vecf!(),
-        p_linear: vecf!(),
         p: vecf!(),
+        p_nl: vecf!(),
         q: vecf!(),
-        is_dirty: true,
         total_iter: 0,
         converged: 0,
         diverged: 0,
@@ -105,40 +98,9 @@ impl<
     /// - a is already factorized,
     /// - b, c, d are already initialized
     pub fn initialize_schur<const LEN_EXTRA_VARS: usize>(&mut self) -> bool {
-        // self.ca_inv = self.a.a0.solve_mat_by_column(&self.c);
-        let Some(ca_inv) = self.a.solve_mat_by_column::<LEN_EXTRA_VARS, _, _>(&self.c) else { return false };
-        self.ca_inv = ca_inv;
-        self.schur.matrix = self.d - self.ca_inv.matmul::<LEN_D, _, _>(&self.b);
+        self.a_b = self.a.solve_mat::<LEN_EXTRA_VARS, _, _>(&self.b);
+        self.schur.matrix = self.d - self.c.matmul(&self.a_b);
         self.schur.factorize()
-    }
-
-    #[inline(always)]
-    /// Update switch state happens on c & d
-    pub fn update_switch_state(
-        &mut self,
-        n_1: usize,
-        n_2: usize,
-        idx: usize,
-        closed: bool
-    ) {
-        let p = closed as u8 as f64;
-        self.c[idx * NODES + n_1] = p;
-        self.c[idx * NODES + n_2] = -p;
-        self.d[idx * EXTRA + idx] = 1.0 - p;
-        self.is_dirty = true;
-    }
-
-    #[inline(always)]
-    pub fn update_switch_state_grounded(
-        &mut self,
-        n_0: usize,
-        idx: usize,
-        closed: bool
-    ) {
-        let p = closed as u8 as f64;
-        self.c[idx * NODES + n_0] = p;
-        self.d[idx * EXTRA + idx] = 1.0 - p;
-        self.is_dirty = true;
     }
 
     #[inline(always)]
@@ -152,33 +114,17 @@ impl<
     /// -> C(A⁻¹(p - By)) + Dy = q
     /// -> y = (D - CA⁻¹B)⁻¹(q - CA⁻¹p)
     /// -> y = S⁻¹(q - CA⁻¹p)
-    pub fn solve_y_linear(&mut self) {
-        let c_ai_p = self.ca_inv * self.p_linear;
-        let arg = self.q - c_ai_p;
+    pub fn solve_y(&mut self) {
+        let arg = self.q - self.c * self.a.solve_vec(&self.p_nl);
         self.y = self.schur.solve(&arg);
-    }
-
-    #[inline(always)]
-    pub fn solve_y_nl(&mut self) {
-        let c_ai_p = self.ca_inv * self.p;
-        let arg = self.q - c_ai_p;
-        self.y = self.schur.solve(&arg);
-    }
-
-    #[inline(always)]
-    pub fn solve_residual(&mut self, residual: &VecF<NODES>) -> VecF<EXTRA> {
-        let c_ai_res = self.ca_inv * residual;
-        self.schur.solve(&c_ai_res)
     }
 
     #[inline(always)]
     /// Ax + By = p -> x = A⁻¹(p - By)
-    pub fn solve_x(&mut self) -> bool {
-        let b_y = self.b * self.y;
-        let arg = self.p - b_y;
-        let Some(x) = self.a.solve_vec(&arg) else { return false };
-        self.x = x;
-        true
+    pub fn solve_x(&mut self) {
+        let ap = self.a.solve_vec(&self.p_nl);
+        let a_by = self.a_b * self.y;
+        self.x = ap - a_by
     }
 }
 
@@ -213,6 +159,33 @@ impl<
         self.d[idx * EXTRA + idx] = 1.0 - p;
 
         self.b[n_0 * EXTRA + idx] = 1.0;
+    }
+
+    #[inline(always)]
+    /// Update switch state happens on c & d
+    pub fn update_switch_state(
+        &mut self,
+        n_1: usize,
+        n_2: usize,
+        idx: usize,
+        closed: bool
+    ) {
+        let p = closed as u8 as f64;
+        self.c[idx * NODES + n_1] = p;
+        self.c[idx * NODES + n_2] = -p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
+    }
+
+    #[inline(always)]
+    pub fn update_switch_state_grounded(
+        &mut self,
+        n_0: usize,
+        idx: usize,
+        closed: bool
+    ) {
+        let p = closed as u8 as f64;
+        self.c[idx * NODES + n_0] = p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
     }
 
     #[inline(always)]
@@ -255,25 +228,13 @@ impl<
 
     #[inline(always)]
     pub fn stamp_current_source(&mut self, n_1: usize, n_2: usize, i: f64) {
-        self.p[n_1] -= i;
-        self.p[n_2] += i;
+        self.p_nl[n_1] -= i;
+        self.p_nl[n_2] += i;
     }
 
     #[inline(always)]
     pub fn stamp_current_source_grounded(&mut self, n_0: usize, i: f64) {
-        self.p[n_0] -= i;
-    }
-
-    #[inline(always)]
-    pub fn add_current_source<
-        const LEN_NN: usize,
-        const NUM_N: usize,
-    >(
-        &mut self,
-        nn_t: &Matrix<LEN_NN, NODES, NUM_N>,
-        i_n: &VecF<NUM_N>,
-    ) {
-        self.p += nn_t * i_n;
+        self.p_nl[n_0] -= i;
     }
 
     #[inline(always)]
@@ -285,7 +246,7 @@ impl<
         nx_t: &Matrix<LEN_XN, NODES, NUM_X>,
         z_state: &VecF<NUM_X>,
     ) {
-        self.p_linear = nx_t * z_state;
+        self.p = nx_t * z_state;
     }
 
     #[inline(always)]
@@ -315,8 +276,8 @@ impl<
 // ================================================================
 
 const MAX_ITER: usize = 30;
-const RELATIVE_TOLERANCE: f64 = 1e-4 * 1e-4;
-const ABSOLUTE_TOLERANCE: f64 = 1e-6 * 1e-6;
+const RELATIVE_TOLERANCE: f64 = 1e-3;
+const ABSOLUTE_TOLERANCE: f64 = 1e-6;
 
 impl<
     const LEN_A: usize, const NODES: usize,
@@ -330,43 +291,33 @@ impl<
     where
         T: Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VARS>
     {
-        if self.is_dirty {
+        model.stamp_dynamic(self);
+
+        for _iter in 0..MAX_ITER {
+            self.total_iter += 1;
+            let current_x = self.x;
+            self.p_nl = self.p;
+            model.stamp_non_linear(&current_x, self);
+
+            if !self.a.refactor_if_necessary() {
+                self.reset();
+                self.failed += 1;
+                return;
+            }
             if !self.initialize_schur::<LEN_EXTRA_VARS>() {
                 self.reset();
                 self.failed += 1;
                 return;
             }
-            self.is_dirty = false
-        }
 
-        model.stamp_dynamic(self);
-        self.solve_y_linear();
+            let prev_y = self.y;
 
-        for _iter in 0..MAX_ITER {
-            self.total_iter += 1;
-            let current_x = self.x;
-            self.p = self.p_linear;
-            model.stamp_non_linear(&current_x, self);
-            self.solve_y_nl();
+            self.solve_y();
+            self.solve_x();
 
-            if !self.solve_x() {
-                self.reset();
-                self.failed += 1;
-                return;
-            }
-
-            let delta = self.x - current_x;
-            let delta_norm = delta.iter().map(|d| d.abs()).sum::<f64>();
-            let x_norm = self.x.iter().map(|x| x.abs()).sum::<f64>();
-
-            if delta_norm < x_norm * RELATIVE_TOLERANCE
-                || delta_norm < ABSOLUTE_TOLERANCE {
-                // let residual = self.p - self.p_linear;
-                // let residual_norm = residual.iter().map(|r| r.abs()).sum::<f64>();
-                // println!("--- converged: {_iter}x ---");
-                // println!("residual_norm: {residual_norm}");
-                // println!("   delta_norm: {delta_norm}");
-                // println!("       x_norm: {x_norm}");
+            let y_converged = convergence_check(&self.y, &prev_y);
+            let x_converged = convergence_check(&self.x, &current_x);
+            if x_converged & y_converged {
                 self.converged += 1;
                 return;
             }
@@ -374,4 +325,15 @@ impl<
 
         self.diverged += 1;
     }
+}
+
+#[inline(always)]
+fn convergence_check<const EXTRA: usize>(new: &VecF<EXTRA>, prev: &VecF<EXTRA>) -> bool {
+    let delta_max = new.iter().zip(prev)
+        .map(|(n, p)| (n - p).abs())
+        .fold(0f64, |max, val| max.max(val));
+
+    let val_max = new.iter().fold(0f64, |max, val| max.max(val.abs()));
+
+    delta_max < val_max * RELATIVE_TOLERANCE || delta_max < ABSOLUTE_TOLERANCE
 }

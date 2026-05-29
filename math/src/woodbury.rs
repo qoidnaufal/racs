@@ -110,39 +110,37 @@ impl<
     }
 
     #[inline(always)]
-    pub fn solve_vec(&mut self, rhs: &VecF<N>) -> Option<VecF<N>> {
+    pub fn refactor_if_necessary(&mut self) -> bool {
         if self.is_dirty {
             self.m_lu.matrix = self.c_inv + self.v.matmul(&self.a_u);
-            if !self.m_lu.factorize() { return None }
+            if !self.m_lu.factorize() { return false }
             self.is_dirty = false;
         }
-
-        let x0 = self.a0.solve(rhs);
-        let va_rhs = self.v * x0;
-        let x1 = self.a_u * self.m_lu.solve(&va_rhs);
-        Some(x0 - x1)
+        true
     }
 
     #[inline(always)]
-    /// to solve J*K⁻¹
-    pub fn solve_mat_by_column<
-        const LEN_K_ROW2: usize,
+    pub fn solve_vec(&self, rhs: &VecF<N>) -> VecF<N> {
+        let x0 = self.a0.solve(rhs);
+        let va_rhs = self.v * x0;
+        let x1 = self.a_u * self.m_lu.solve(&va_rhs);
+        x0 - x1
+    }
+
+    #[inline(always)]
+    pub fn solve_mat<
+        const LEN_K_COL2: usize,
         const LEN_2: usize,
-        const ROW_2: usize
+        const COL_2: usize,
     >(
-        &mut self,
-        rhs: &Matrix<LEN_2, ROW_2, N>
-    ) -> Option<Matrix<LEN_2, ROW_2, N>> {
-        if self.is_dirty {
-            self.m_lu.matrix = self.c_inv + self.v.matmul(&self.a_u);
-            if !self.m_lu.factorize() { return None }
-            self.is_dirty = false;
-        }
-        let x0 = self.a0.solve_mat_by_column(rhs);
-        let va_rhs = self.v.matmul::<LEN_K_ROW2, _, _>(&x0.transpose());
+        &self,
+        rhs: &Matrix<LEN_2, N, COL_2>,
+    ) -> Matrix<LEN_2, N, COL_2> {
+        let x0 = self.a0.solve_mat_generic(rhs);
+        let va_rhs = self.v.matmul::<LEN_K_COL2, _, _>(&x0);
         let arg = self.m_lu.solve_mat_generic(&va_rhs);
         let x1 = self.a_u.matmul(&arg);
-        Some(x0 - x1.transpose())
+        x0 - x1
     }
 }
 

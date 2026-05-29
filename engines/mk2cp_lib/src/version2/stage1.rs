@@ -258,7 +258,7 @@ impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR
 mod s1_mna2_test {
     use super::*;
 
-    const NUM_SAMPLE: usize = 10;
+    const NUM_SAMPLE: usize = 200;
 
     #[allow(unused)]
     fn sine_wave() -> [f64; NUM_SAMPLE] {

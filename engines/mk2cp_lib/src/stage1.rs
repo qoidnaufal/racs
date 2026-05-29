@@ -325,7 +325,7 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
 mod s1_standard_mna {
     use super::*;
 
-    const NUM_SAMPLE: usize = 10;
+    const NUM_SAMPLE: usize = 200;
 
     fn sine_wave() -> [f64; NUM_SAMPLE] {
         let mut b = [0f64; NUM_SAMPLE];
