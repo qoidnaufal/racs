@@ -8,39 +8,6 @@ use crate::stats::*;
 
 pub const GND: usize = usize::MAX;
 
-// ====================================================
-// schur
-// ====================================================
-// 
-// S = D - (CA⁻¹B)
-// S⁻¹ = (D - CA⁻¹B)⁻¹
-// 
-// │ A B │.│x│ = │p│ 
-// │ C D │ │y│   │q│
-//
-// Ax + By = p  =>  x = A⁻¹(p - By)
-// Cx + Dy = q
-// 
-// --- step1: solve y ---
-// 
-// C(A⁻¹(p - By)) + Dy = q
-// CA⁻¹p - CA⁻¹By + Dy = q
-// 
-// (D - CA⁻¹B)y = q - CA⁻¹p
-// q' = q - CA⁻¹p
-// 
-// Sy = q'  =>  y = (D - CA⁻¹B)⁻¹(q - CA⁻¹p)
-// 
-// --- step2: solve x ---
-// 
-// x = A⁻¹(p - By)
-// 
-// ====================================================
-// woodbury
-// ====================================================
-// 
-// (A + UCV)⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
-
 /// NODES => Nodes + Switches
 /// ELEM  => NODES + Voltage Sources
 /// LEN   => ELEM * ELEM

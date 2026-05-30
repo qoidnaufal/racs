@@ -4,6 +4,42 @@ use math::woodbury::PartitionedWoodbury;
 use math::vector::VecF;
 use math::vecf;
 
+#[cfg(feature = "stats")]
+use crate::stats::Stats;
+
+// ====================================================
+// schur
+// ====================================================
+// 
+// S = D - (CA⁻¹B)
+// S⁻¹ = (D - CA⁻¹B)⁻¹
+// 
+// │ A B │.│x│ = │p│ 
+// │ C D │ │y│   │q│
+//
+// Ax + By = p  =>  x = A⁻¹(p - By)
+// Cx + Dy = q
+// 
+// --- step1: solve y ---
+// 
+// C(A⁻¹(p - By)) + Dy = q
+// CA⁻¹p - CA⁻¹By + Dy = q
+// 
+// (D - CA⁻¹B)y = q - CA⁻¹p
+// q' = q - CA⁻¹p
+// 
+// Sy = q'  =>  y = (D - CA⁻¹B)⁻¹(q - CA⁻¹p)
+// 
+// --- step2: solve x ---
+// 
+// x = A⁻¹(p - By)
+// 
+// ====================================================
+// woodbury
+// ====================================================
+// 
+// (A + UCV)⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
+
 /// # Mna Matrices
 /// 
 /// │ A B │.│x│ = │p│ 
@@ -43,10 +79,8 @@ pub struct MnaState2<
     pub p_nl: VecF<NODES>,
     pub q: VecF<EXTRA>,
 
-    pub total_iter: usize,
-    pub converged: usize,
-    pub diverged: usize,
-    pub failed: usize,
+    #[cfg(feature = "stats")]
+    pub stats: Stats
 }
 
 pub trait Model<
@@ -58,10 +92,11 @@ pub trait Model<
     const LEN_VAR_NL: usize,
 > {
     fn new(sample_rate: f64, oversampling: f64) -> Self;
+    fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64);
     fn build_linear_state(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>);
     fn stamp_dynamic(&self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>);
     fn stamp_non_linear(&self, x: &VecF<NODES>, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>);
-    fn process(&mut self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>, v_in: f64);
+    fn process(&mut self, mna: &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>, v_in: f64) -> f64;
 }
 
 // ================================================================
@@ -88,10 +123,9 @@ impl<
         p: vecf!(),
         p_nl: vecf!(),
         q: vecf!(),
-        total_iter: 0,
-        converged: 0,
-        diverged: 0,
-        failed: 0,
+
+        #[cfg(feature = "stats")]
+        stats: Stats::DEFAULT,
     };
 
     #[inline(always)]
@@ -132,7 +166,7 @@ impl<
 
     #[inline(always)]
     /// better, can reuse A⁻¹p
-    pub fn solve_yx(&mut self) {
+    pub fn solve_unknown(&mut self) {
         let a_inv_p = self.a.solve_vec(&self.p_nl);
         let arg = self.q - self.c * a_inv_p;
         self.y = self.schur.solve(&arg);
@@ -235,9 +269,9 @@ impl<
     const LEN_VAR_NL: usize,
 > MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL> {
     #[inline(always)]
-    pub fn set_input(&mut self, idx: usize, v: f64) {
+    pub fn set_input(&mut self, idx: usize, v_in: f64) {
         let idx = idx + SWITCHES;
-        self.q[idx] = v;
+        self.q[idx] = v_in;
     }
 
     #[inline(always)]
@@ -298,16 +332,26 @@ impl<
     const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
     const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
     const LEN_VAR_NL: usize,
-> MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL> {
+> MnaState2<
+    LEN_A, NODES, LEN_BC, EXTRA,
+    LEN_D, SWITCHES, LEN_N_VAR,
+    LEN_VAR, VAR, LEN_N_NL,
+    LEN_NL, NL, LEN_VAR_NL
+> {
     /// Newton-raphson solver
     pub fn solve<T, const LEN_EXTRA_VAR: usize, const LEN_EXTRA_NL: usize>(&mut self, model: &T)
     where
-        T: Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>
+        T: Model<
+            LEN_A, NODES, LEN_BC, EXTRA,
+            LEN_D, SWITCHES, LEN_N_VAR,
+            LEN_VAR, VAR, LEN_N_NL,
+            LEN_NL, NL, LEN_VAR_NL
+            >
     {
         if self.a.is_dirty {
             if !self.a.factorize1() {
                 self.reset();
-                self.failed += 1;
+                #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
             self.a.is_dirty = false;
@@ -315,43 +359,45 @@ impl<
 
         model.stamp_dynamic(self);
 
-        for _ in 0..MAX_ITER {
-            self.total_iter += 1;
+        for _i in 0..MAX_ITER {
+            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
+
             let current_x = self.x;
             self.p_nl = self.p;
             model.stamp_non_linear(&current_x, self);
 
             if !self.a.factorize2() {
                 self.reset();
-                self.failed += 1;
+                #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }
             if !self.initialize_schur::<LEN_EXTRA_VAR, LEN_EXTRA_NL>() {
                 self.reset();
-                self.failed += 1;
+                #[cfg(feature = "stats")] self.stats.failed3();
                 return;
             }
 
             let prev_y = self.y;
 
-            self.solve_yx();
+            self.solve_unknown();
 
             let y_converged = convergence_check(&self.y, &prev_y);
             let x_converged = convergence_check(&self.x, &current_x);
+
             if x_converged & y_converged {
-                self.converged += 1;
+                #[cfg(feature = "stats")] self.stats.converged();
                 return;
             }
         }
 
-        self.diverged += 1;
+        #[cfg(feature = "stats")] self.stats.diverged();
     }
 }
 
 #[inline(always)]
 fn convergence_check<const EXTRA: usize>(new: &VecF<EXTRA>, prev: &VecF<EXTRA>) -> bool {
-    const RELATIVE_TOLERANCE: f64 = 1e-4;
-    const ABSOLUTE_TOLERANCE: f64 = 1e-6;
+    const RELATIVE_TOLERANCE: f64 = 1e-2;
+    const ABSOLUTE_TOLERANCE: f64 = 1e-3;
 
     let delta_max = new.iter().zip(prev)
         .map(|(n, p)| (n - p).abs())
@@ -362,9 +408,63 @@ fn convergence_check<const EXTRA: usize>(new: &VecF<EXTRA>, prev: &VecF<EXTRA>) 
     delta_max < val_max * RELATIVE_TOLERANCE || delta_max < ABSOLUTE_TOLERANCE
 }
 
+pub struct Circuit<
+    T,
+    const LEN_A: usize, const NODES: usize,
+    const LEN_BC: usize, const EXTRA: usize,
+    const LEN_D: usize, const SWITCHES: usize,
+    const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
+    const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
+    const LEN_VAR_NL: usize,
+> {
+    pub model: T,
+    pub mna: MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>
+}
+
+impl<
+    T,
+    const LEN_A: usize, const NODES: usize,
+    const LEN_BC: usize, const EXTRA: usize,
+    const LEN_D: usize, const SWITCHES: usize,
+    const LEN_N_VAR: usize, const LEN_VAR: usize, const VAR: usize,
+    const LEN_N_NL: usize, const LEN_NL: usize, const NL: usize,
+    const LEN_VAR_NL: usize,
+>Circuit<T, LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>
+where
+    T: Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>
+{
+    pub fn new(sample_rate: f64, oversampling: f64) -> Self {
+        let mut mna = MnaState2::INIT;
+        let model = T::new(sample_rate, oversampling);
+        model.build_linear_state(&mut mna);
+
+        Self {
+            model,
+            mna,
+        }
+    }
+
+    pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
+        self.model.set_sample_rate(sample_rate, oversampling);
+        self.model.build_linear_state(&mut self.mna);
+    }
+
+    pub fn update_pot(&mut self, f: impl FnOnce(&mut T, &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>, f64), scale: f64) {
+        f(&mut self.model, &mut self.mna, scale)
+    }
+
+    pub fn process(&mut self, sample: f64) -> f64 {
+        self.model.process(&mut self.mna, sample)
+    }
+}
+
 #[macro_export]
 macro_rules! define_state {
-    ($name:ident, $nodes:expr, $vs:expr, $switches:expr, $num_nl:expr, $num_pot:expr, $num_vari_resistor:expr) => {
+    (
+        $state:ident, $circuit:ident, $inner:ident,
+        $nodes:expr, $vs:expr, $switches:expr,
+        $num_nl:expr, $num_pot:expr, $num_vari_resistor:expr
+    ) => {
         const EXTRA: usize = $vs + $switches;
         const NUM_NL_2: usize = $num_nl * 2;
         const NUM_VAR: usize = $num_pot * 2 + $num_vari_resistor;
@@ -378,7 +478,17 @@ macro_rules! define_state {
         const LEN_N_NL: usize = $nodes * NUM_NL_2;
         const LEN_VAR_NL: usize = NUM_VAR * NUM_NL_2;
 
-        type $name = MnaState2<
+        type $state = MnaState2<
+            LEN_A, $nodes,
+            LEN_BC, EXTRA,
+            LEN_D, $switches,
+            LEN_N_VAR, LEN_VAR, NUM_VAR,
+            LEN_N_NL, LEN_NL, NUM_NL_2,
+            LEN_VAR_NL,
+        >;
+
+        pub type $circuit = Circuit<
+            $inner,
             LEN_A, $nodes,
             LEN_BC, EXTRA,
             LEN_D, $switches,

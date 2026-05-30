@@ -245,6 +245,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
             for k in 0..COL {
                 let a_val = self[i * COL + k];
                 for j in 0..COL2 {
+                    // result[i * COL2 + j] = a_val.mul_add(
+                    //     rhs[k * COL2 + j],
+                    //     result[i * COL2 + j]
+                    // );
                     result[i * COL2 + j] += a_val * rhs[k * COL2 + j];
                 }
             }
@@ -631,6 +635,7 @@ fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
     for row in 0..ROW {
         let mut acc = 0.0;
         for col in 0..COL {
+            // acc = mat[row * COL + col].mul_add(rhs[col], acc);
             acc += mat[row * COL + col] * rhs[col]
         }
         out[row] = acc

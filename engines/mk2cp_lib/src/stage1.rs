@@ -344,9 +344,8 @@ mod s1_standard_mna {
         for i in 0..NUM_SAMPLE {
             out[i] = s.process(sine[i]);
         }
-        // let out = s.process(0.6);
-        println!("{out:?}");
+        println!(" >> output: {out:?}");
         #[cfg(feature = "stats")]
-        s.mna.print_stats("stage 1", 10.0);
+        s.mna.stats.print_stats("stage2 - standard", NUM_SAMPLE as f64);
     }
 }

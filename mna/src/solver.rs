@@ -23,7 +23,7 @@ MnaState<NODES, ELEM, LEN> {
 
             if !self.a_linear.factorize_partial(linear_end) {
                 self.x = vecf!();
-                #[cfg(feature = "stats")] self.failed();
+                #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
 
@@ -38,8 +38,7 @@ MnaState<NODES, ELEM, LEN> {
         if !self.a.factorize_remaining(linear_end) {
             self.x = vecf!();
             #[cfg(feature = "stats")] {
-                self.failed();
-                self.max_refactor(1);
+                self.stats.failed2();
             };
             return;
         }
@@ -47,8 +46,7 @@ MnaState<NODES, ELEM, LEN> {
         self.a.solve_for(&self.b, &mut self.x);
 
         #[cfg(feature = "stats")] {
-            self.converged();
-            self.max_refactor(1);
+            self.stats.converged();
         }
     }
 }
@@ -60,6 +58,8 @@ MnaState<NODES, ELEM, LEN> {
 const MAX_ITER: usize = 10;
 const RELATIVE_TOLERANCE: f64 = 1e-4;
 const ABSOLUTE_TOLERANCE: f64 = 1e-6;
+// const RELATIVE_TOLERANCE: f64 = 1e-4 * 1e-4;
+// const ABSOLUTE_TOLERANCE: f64 = 1e-6 * 1e-6;
 
 #[cfg(target_feature = "neon")]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
@@ -72,7 +72,7 @@ MnaState<NODES, ELEM, LEN> {
 
             if !self.a_linear.factorize_partial(linear_end) {
                 self.x = vecf!();
-                #[cfg(feature = "stats")] self.failed();
+                #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
 
@@ -84,11 +84,8 @@ MnaState<NODES, ELEM, LEN> {
         self.b_linear = vecf!();
         circuit.stamp_dynamic(self, input);
 
-        #[cfg(feature = "stats")] let mut refactor_count = 0;
-
         for _i in 0..MAX_ITER {
-            #[cfg(feature = "stats")] self.max_iter(_i + 1);
-            #[cfg(feature = "stats")] { refactor_count += 1 };
+            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
 
             // ================================================================
             // Step 1: Factorize the non-linear nodes
@@ -100,10 +97,7 @@ MnaState<NODES, ELEM, LEN> {
 
             if !self.a.factorize_remaining(linear_end) {
                 self.x = vecf!();
-                #[cfg(feature = "stats")] {
-                    self.failed();
-                    self.max_refactor(refactor_count);
-                };
+                #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }
 
@@ -150,18 +144,12 @@ MnaState<NODES, ELEM, LEN> {
             self.x = next_x;
 
             if delta_norm_sq < x_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE {
-                #[cfg(feature = "stats")] {
-                    self.converged();
-                    self.max_refactor(refactor_count);
-                }
+                #[cfg(feature = "stats")] self.stats.converged();
                 return;
             }
         }
 
-        #[cfg(feature = "stats")] {
-            self.diverged();
-            self.max_refactor(refactor_count);
-        }
+        #[cfg(feature = "stats")] self.stats.diverged();
     }
 }
 
@@ -180,7 +168,7 @@ MnaState<NODES, ELEM, LEN> {
 
             if !self.a_linear.factorize_partial(linear_end) {
                 self.x = vecf!();
-                #[cfg(feature = "stats")] self.failed();
+                #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
 
@@ -192,11 +180,8 @@ MnaState<NODES, ELEM, LEN> {
         self.b_linear = vecf!();
         circuit.stamp_dynamic(self, input);
 
-        #[cfg(feature = "stats")] let mut refactor_count = 0;
-
         for _i in 0..MAX_ITER {
-            #[cfg(feature = "stats")] self.max_iter(_i + 1);
-            #[cfg(feature = "stats")] { refactor_count += 1 };
+            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
 
             // ================================================================
             // Step 1: Factorize the non-linear nodes
@@ -208,10 +193,7 @@ MnaState<NODES, ELEM, LEN> {
 
             if !self.a.factorize_remaining(linear_end) {
                 self.x = vecf!();
-                #[cfg(feature = "stats")] {
-                    self.failed();
-                    self.max_refactor(refactor_count);
-                };
+                #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }
 
@@ -237,17 +219,11 @@ MnaState<NODES, ELEM, LEN> {
             self.x = next_x;
 
             if delta_norm_sq < x_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE {
-                #[cfg(feature = "stats")] {
-                    self.converged();
-                    self.max_refactor(refactor_count);
-                }
+                #[cfg(feature = "stats")] self.stats.converged();
                 return;
             }
         }
 
-        #[cfg(feature = "stats")] {
-            self.diverged();
-            self.max_refactor(refactor_count);
-        }
+        #[cfg(feature = "stats")] self.stats.diverged();
     }
 }

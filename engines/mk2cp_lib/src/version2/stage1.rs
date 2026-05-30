@@ -2,6 +2,7 @@ use math::matrix::Matrix;
 use math::vector::VecF;
 use mna::state2::MnaState2;
 use mna::state2::Model;
+use mna::state2::Circuit;
 use components::triode::{self, TriodeModel, SimdState};
 
 const N003: usize = 0;
@@ -33,8 +34,6 @@ const R_BASS: f64 = 250e3;
 const R_MIDDLE: f64 = 10e3;
 const R_TREBLE: f64 = 250e3;
 
-mna::define_state!(Mna, NODES, VS, SWITCHES, 2, 2, 2);
-
 mna::build_resistor!(
     NODES, ResistorState, 8 {
         r1: 1e6   => (N000,),
@@ -57,8 +56,9 @@ mna::build_reactive!(
         c5: 0.1e-6           => (N004, N008),
         c6: 250e-12          => (N001, N006),
         c7: 750e-12          => (N001, N005),
-        c9: 22e-6            => (N015,),      // v1b cathode bypass 22e-6 / 15e-6
         c_bright: 180e-12    => (N011, N013),
+        c9: 22e-6            => (N015,),      // v1b cathode bypass 22e-6 / 15e-6
+
         v1a_cag: triode::CAG => (N001, N000),
         v1a_cak: triode::CAK => (N001, N002),
         v1a_cgk: triode::CGK => (N000, N002),
@@ -82,13 +82,15 @@ mna::build_potentiometer!(
 
 mna::build_switch!(
     NODES, SwitchState, 3 {
-        treble_shift, toggle_treble_shift: true => (N005, N006),
         bass_shift, toggle_bass_shift: false    => (N003,),
+        treble_shift, toggle_treble_shift: true => (N005, N006),
         bright, toggle_bright: false            => (N007, N011)
     }
 );
 
-pub struct Stage1 {
+mna::define_state!(Mna, Stage1, Stage1Inner, NODES, VS, SWITCHES, 2, 2, 2);
+
+pub struct Stage1Inner {
     pub pots: PotentiometerState,
     pub switches: SwitchState,
     pub v1a: TriodeModel,
@@ -97,15 +99,15 @@ pub struct Stage1 {
     pub z_state: VecF<NUM_X>,
 }
 
-impl Stage1 {
+impl Stage1Inner {
     pub fn set_vol(&mut self, mna: &mut Mna, scale: f64) {
         self.pots.update_vol(scale);
         const G_VOL: f64 = 1.0 / R_VOL1;
         let delta_g_top = (1.0 / self.pots.vol.0) - G_VOL;
         let delta_g_bot = (1.0 / self.pots.vol.1) - G_VOL;
         let update = math::mat!(2 => [
-            1.0 / delta_g_top, 0.0,
-            0.0, 1.0 / delta_g_bot,
+            1.0/delta_g_top, 0.0,
+            0.0, 1.0/delta_g_bot,
         ]);
         mna.a.update_c1_inv(&update, 0);
     }
@@ -137,9 +139,24 @@ impl Stage1 {
         let update = math::mat!(1 => [1.0 / delta]);
         mna.a.update_c1_inv(&update, 5);
     }
+
+    pub fn toggle_bass_shift(&mut self, mna: &mut Mna, active: bool) {
+        self.switches.toggle_bass_shift(active);
+        mna.update_switch_state_grounded(N003, 0, active);
+    }
+
+    pub fn toggle_treble_shift(&mut self, mna: &mut Mna, active: bool) {
+        self.switches.toggle_treble_shift(active);
+        mna.update_switch_state(N005, N006, 1, active);
+    }
+
+    pub fn toggle_bright(&mut self, mna: &mut Mna, active: bool) {
+        self.switches.toggle_bright(active);
+        mna.update_switch_state(N007, N011, 2, active);
+    }
 }
 
-impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, NUM_VAR, LEN_N_NL, LEN_NL, NUM_NL_2, LEN_VAR_NL> for Stage1 {
+impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, NUM_VAR, LEN_N_NL, LEN_NL, NUM_NL_2, LEN_VAR_NL> for Stage1Inner {
     fn new(sample_rate: f64, oversampling: f64) -> Self {
         Self {
             pots: PotentiometerState::INIT,
@@ -149,6 +166,10 @@ impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, NUM
             gx: ReactiveState::diagonal(sample_rate * oversampling),
             z_state: math::vecf!(),
         }
+    }
+
+    fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
+        self.gx = ReactiveState::diagonal(sample_rate * oversampling);
     }
 
     fn build_linear_state(&self, mna: &mut Mna) {
@@ -181,10 +202,12 @@ impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, NUM
         );
     }
 
+    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut Mna) {
         mna.stamp_z_state(&ReactiveState::NX_T, &self.z_state);
     }
 
+    #[inline(always)]
     fn stamp_non_linear(&self, x: &VecF<NODES>, mna: &mut Mna) {
         let v_g_1a = x[N000];
         let v_p_1a = x[N001];
@@ -223,7 +246,8 @@ impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, NUM
         mna.a.update_c2_inv(&j_nl_inv, 0);
     }
 
-    fn process(&mut self, mna: &mut Mna, v_in: f64) {
+    #[inline(always)]
+    fn process(&mut self, mna: &mut Mna, v_in: f64) -> f64 {
         const LEN_EXTRA_VAR: usize = EXTRA * NUM_VAR;
         const LEN_EXTRA_NL: usize = EXTRA * NUM_NL_2;
         mna.set_input(0, v_in);
@@ -234,11 +258,12 @@ impl Model<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, NUM
             &self.gx,
             &mut self.z_state
         );
+        mna.x[N014]
     }
 }
 
 #[cfg(test)]
-mod s1_mna2_test {
+mod s1_mna2 {
     use super::*;
 
     const NUM_SAMPLE: usize = 200;
@@ -256,34 +281,19 @@ mod s1_mna2_test {
     #[test]
     fn circuit_test() {
         let mut stage1 = Stage1::new(48e3, 1.0);
-        let mut mna = Mna::INIT;
 
-        stage1.build_linear_state(&mut mna);
+        stage1.update_pot(Stage1Inner::set_vol, 0.75);
+        stage1.update_pot(Stage1Inner::set_treble, 0.8);
+        stage1.update_pot(Stage1Inner::set_bass, 0.25);
+        stage1.update_pot(Stage1Inner::set_mid, 0.33);
 
-        stage1.set_vol(&mut mna, 0.7);
-        stage1.set_treble(&mut mna, 0.8);
-        stage1.set_bass(&mut mna, 0.25);
-        stage1.set_mid(&mut mna, 0.33);
-
-        // for _ in 0..100 {
-        //     stage1.process(&mut mna, 0.0);
-        // }
-        // mna.total_iter = 0;
-        // mna.converged = 0;
-        // mna.diverged = 0;
-        // mna.failed = 0;
         let samples = sine_wave();
         let mut out: VecF<NUM_SAMPLE> = math::vecf!();
         for i in 0..NUM_SAMPLE {
-            stage1.process(&mut mna, samples[i]);
-            out[i] = mna.x[N014];
+            out[i] = stage1.process(samples[i]);
         }
         println!(" >> output: {out:?}");
-        println!("total_iter: {}", mna.total_iter);
-        println!(" converged: {}", mna.converged);
-        println!("  diverged: {}", mna.diverged);
-        println!("    failed: {}", mna.failed);
-
-        // assert!(mna.converged > 0);
+        #[cfg(feature = "stats")]
+        stage1.mna.stats.print_stats("stage1 - state2", NUM_SAMPLE as f64);
     }
 }

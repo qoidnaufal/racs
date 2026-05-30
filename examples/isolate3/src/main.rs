@@ -57,19 +57,19 @@ impl Preamp {
 
     #[cfg(feature = "stats")]
     pub fn reset_stats(&mut self) {
-        self.stage1.mna.reset_stats();
-        self.stage2.mna.reset_stats();
-        self.stage3.mna.reset_stats();
-        self.post_eq.mna.reset_stats();
+        self.stage1.mna.stats.reset_stats();
+        self.stage2.mna.stats.reset_stats();
+        self.stage3.mna.stats.reset_stats();
+        self.post_eq.mna.stats.reset_stats();
     }
 
     #[cfg(feature = "stats")]
     pub fn print_stats(&self, num_samples: usize) {
         let factor = self.oversampler.mode.factor();
-        self.stage1.mna.print_stats("stage1", num_samples as f64 * factor);
-        self.stage2.mna.print_stats("stage2", num_samples as f64 * factor);
-        self.stage3.mna.print_stats("stage3", num_samples as f64 * factor);
-        self.post_eq.mna.print_stats("post-eq", num_samples as f64 * factor);
+        self.stage1.mna.stats.print_stats("stage1", num_samples as f64 * factor);
+        self.stage2.mna.stats.print_stats("stage2", num_samples as f64 * factor);
+        self.stage3.mna.stats.print_stats("stage3", num_samples as f64 * factor);
+        self.post_eq.mna.stats.print_stats("post-eq", num_samples as f64 * factor);
     }
 }
 

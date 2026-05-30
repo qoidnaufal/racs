@@ -1325,7 +1325,7 @@ dependencies = [
 name = "isolate"
 version = "0.1.0"
 dependencies = [
- "mocca_lib",
+ "mk2cp_lib",
  "oversampling",
  "wav",
 ]

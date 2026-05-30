@@ -78,44 +78,6 @@ impl V2aV2b {
     }
 }
 
-// mna::build_input!(NODES, VS, InputState {
-//     (N030,), (N043,)
-// });
-
-// mna::build_resistor!(
-//     NODES, ResistorState, 11 {
-//         r24: 1.5e3 => (N032,),
-//         r25: 100e3 => (N043, N031),
-//         r26: 47e3  => (N033, N034),
-//         r27: 150e3 => (N034, N036),
-//         r28: 2.2e3 => (N036, N037),
-//         r29: 4.7e3 => (N036,),
-//         r30: 47e3  => (N037,),
-//         // r31: 15e3  => (N040,),
-//         r31: 68e3  => (N040,),
-//         r32: 1e3   => (N039,),
-//         r33: 120e3 => (N043, N038),
-//         r34: 15e3  => (N041, N042),
-//     }
-// );
-
-// mna::build_reactive!(
-//     NODES, ReactiveState,
-//     c: 13 {
-//         c26: 0.047e-6 => (N031, N033),
-//         c31: 22e-6 => (N039, N040),    // 22e-6 / 15e-6
-//         c32: 0.47e-6 => (N039,),
-//         c33: 500e-12 => (N043, N038),
-//         c34: 0.047e-6 => (N038, N041),
-//         v2a_cag: triode::CAG => (N031, N030),
-//         v2a_cak: triode::CAK => (N031, N032),
-//         v2a_cgk: triode::CGK => (N030, N032),
-//         v2b_cag: triode::CAG => (N038, N037),
-//         v2b_cak: triode::CAK => (N038, N039),
-//         v2b_cgk: triode::CGK => (N037, N039),
-//     }
-// );
-
 impl Circuit<NODES, ELEM, LEN> for V2aV2b {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
         NODES, 11 {

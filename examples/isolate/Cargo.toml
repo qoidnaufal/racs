@@ -6,8 +6,8 @@ description.workspace = true
 
 [dependencies]
 wav = { path = "../../wav" }
-mocca_lib = { path = "../../engines/mocca_lib" }
+mk2cp_lib = { path = "../../engines/mk2cp_lib" }
 oversampling = { path = "../../oversampling" }
 
 [features]
-stats = ["mocca_lib/stats"]
+stats = ["mk2cp_lib/stats"]

@@ -108,56 +108,6 @@ impl V3bV4a {
 
 const R_GAIN: f64 = 1e6;
 
-// mna::build_input!(NODES, VS, InputState {
-//     (N014,), (N027,)
-// });
-
-// mna::build_resistor!(
-//     NODES, ResistorState, 14 {
-//         // --- rhythm path ---
-//         r10: 100e3 => (N016,),
-//         r11: 3.3e6 => (N016, N030),
-//         r12: 680e3 => (N030,),
-//         // --- lead path ---
-//         r13: 680e3 => (N017, N018),
-//         r14: 470e3 => (N019,),
-//         r15: 1.5e3 => (N021,),
-//         r16: 82e3  => (N027, N020),
-//         r17: 270e3 => (N022, N023),
-//         r18: 68e3  => (N023,),
-//         r19: 270e3 => (N027, N024),
-//         r20: 22e3  => (N026,), // 15e3 / 6.8e3 / (22e3) mark iv
-//         r21: 3.3e3 => (N025,),
-//         r22: 220e3 => (N028, N029),
-//         r23: 100e3 => (N029,),
-//     }
-// );
-
-// mna::build_reactive!(
-//     NODES, ReactiveState,
-//     c: 18 {
-//         c10: 0.047e-6 => (N014, N016),
-//         c11: 20e-12 => (N016, N030),
-//         c12: 47e-12 => (N030,),
-
-//         c14: 120e-12 => (N021, N019),
-//         c15: 2.2e-6 => (N021,),
-//         c17: 0.022e-6 => (N020, N022),
-//         c18: 1000e-12 => (N023,),
-//         c19: 500e-12 => (N027, N024), // 1000pF / (500pF) mark iv
-//         c20: 0.22e-6 => (N025, N026), // c_bright
-//         c21: 0.047e-6 => (N024, N028),
-//         c22: 250e-12 => (N028, N029),
-//         c23: 500e-12 => (N029,),
-//         v3b_cag: triode::CAG => (N020, N019),
-//         v3b_cak: triode::CAK => (N020, N021),
-//         v3b_cgk: triode::CGK => (N019, N021),
-//         v4a_cag: triode::CAG => (N024, N023),
-//         v4a_cak: triode::CAK => (N024, N025),
-//         v4a_cgk: triode::CGK => (N023, N025),
-//     }
-// );
-
 impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
         NODES, 14 {
@@ -297,21 +247,21 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_capacitor_z_state(N028, N029, &self.c22);
         mna.stamp_capacitor_z_state_gnd(N029, &self.c23);
 
-        mna.stamp_capacitor_z_state(N019, N021, &self.v3b_cgk);
         mna.stamp_capacitor_z_state(N020, N019, &self.v3b_cag);
         mna.stamp_capacitor_z_state(N020, N021, &self.v3b_cak);
+        mna.stamp_capacitor_z_state(N019, N021, &self.v3b_cgk);
 
-        mna.stamp_capacitor_z_state(N023, N025, &self.v4a_cgk);
         mna.stamp_capacitor_z_state(N024, N023, &self.v4a_cag);
         mna.stamp_capacitor_z_state(N024, N025, &self.v4a_cak);
+        mna.stamp_capacitor_z_state(N023, N025, &self.v4a_cgk);
     }
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let v_p = x[N020];
-        let v_g = x[N019];
-        let v_k = x[N021];
+        let v_p_3b = x[N020];
+        let v_g_3b = x[N019];
+        let v_k_3b = x[N021];
 
         let v_p_4a = x[N024];
         let v_g_4a = x[N023];
@@ -326,12 +276,12 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         } = calc_simd_2(
             self.v3b,
             self.v4a,
-            [v_p - v_k, v_p_4a - v_k_4a],
-            [v_g - v_k, v_g_4a - v_k_4a],
+            [v_p_3b - v_k_3b, v_p_4a - v_k_4a],
+            [v_g_3b - v_k_3b, v_g_4a - v_k_4a],
         );
 
-        let i_p3b_lin = ip[0] - g_plate[0] * (v_p - v_k) - g_m[0] * (v_g - v_k);
-        let i_g3b_lin = ig[0] - g_grid[0] * (v_g - v_k);
+        let i_p3b_lin = ip[0] - g_plate[0] * (v_p_3b - v_k_3b) - g_m[0] * (v_g_3b - v_k_3b);
+        let i_g3b_lin = ig[0] - g_grid[0] * (v_g_3b - v_k_3b);
         let i_p4a_lin = ip[1] - g_plate[1] * (v_p_4a - v_k_4a) - g_m[1] * (v_g_4a - v_k_4a);
         let i_g4a_lin = ig[1] - g_grid[1] * (v_g_4a - v_k_4a);
 
@@ -420,5 +370,37 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.update_capacitor_z_state(N024, N025, &mut self.v4a_cak);
 
         mna.x[N030]
+    }
+}
+
+#[cfg(test)]
+mod s2_standard {
+    use super::*;
+    use crate::stage1::Stage1;
+
+    const NUM_SAMPLE: usize = 200;
+
+    fn sine_wave() -> [f64; NUM_SAMPLE] {
+        let mut b = [0f64; NUM_SAMPLE];
+        (0..NUM_SAMPLE).for_each(|n| {
+            let t = n as f64 / 48e3;
+            b[n] = (2.0 * core::f64::consts::PI * 440.0 * t).sin();
+        });
+        b
+    }
+
+    #[test]
+    fn abc() {
+        let mut s1 = Stage1::new(48e3, 1.0);
+        let mut s2 = Stage2::new(48e3, 1.0);
+        let mut out: VecF<NUM_SAMPLE> = math::vecf!();
+        let sine = sine_wave();
+        for i in 0..NUM_SAMPLE {
+            let out1 = s1.process(sine[i]);
+            out[i] = s2.process(out1);
+        }
+        println!(" >> output: {out:?}");
+        #[cfg(feature = "stats")]
+        s2.mna.stats.print_stats("stage2 - standard", NUM_SAMPLE as f64);
     }
 }

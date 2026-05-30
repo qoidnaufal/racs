@@ -8,6 +8,16 @@ use crate::vector::VecF;
 // =============================================================================
 
 #[derive(Debug)]
+/// # Woodbury Identity
+/// (A + UCV)⁻¹p = (A⁻¹)p - (A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹)p
+/// 
+/// # Breakdown
+/// x0   = `A⁻¹ * p`
+/// Au   = `A⁻¹ * U`
+/// M_lu = (C⁻¹ + VA⁻¹U)⁻¹   = `(C⁻¹ + VAu)⁻¹`
+/// w    = VA⁻¹p             = V * A⁻¹ * p     = `Vx0`
+/// x1   = Au * M_lu * VA⁻¹p = Au * M_lu * Vx0 = `Au * M_lu * w`
+/// res  = `x0 - x1`
 pub struct WoodburyCache<
     const LEN_A: usize, const N: usize,
     const LEN_UV: usize, const K: usize,
@@ -153,15 +163,24 @@ pub struct PartitionedWoodbury<
     pub a_u2: Matrix<LEN_UV2, N, K2>,
     pub v1: Matrix<LEN_UV1, K1, N>,
     pub v2: Matrix<LEN_UV2, K2, N>,
-
     pub c1_inv: Matrix<LEN_C1, K1>,
     pub c2_inv: Matrix<LEN_C2, K2>,
 
-    pub m1_lu: LUMatrix<LEN_C1, K1>,
+    /// V₁A⁻¹U₂
+    pub v1_a_u2: Matrix<LEN_C1_C2, K1, K2>,
+    /// V₂A⁻¹U₁
     pub v2_a_u1: Matrix<LEN_C1_C2, K2, K1>,
-    pub u_right: Matrix<LEN_C1_C2, K1, K2>,
+    /// V₂A⁻¹U₂
+    pub v2_a_u2: Matrix<LEN_C2, K2>,
 
+    /// (C₁⁻¹ + V₁A⁻¹U₁)⁻¹
+    pub m1_lu: LUMatrix<LEN_C1, K1>,
+    /// (C₁⁻¹ + V₁A⁻¹U₁)⁻¹V₁A⁻¹U₂
+    pub m1_v1_a_u2: Matrix<LEN_C1_C2, K1, K2>,
+
+    /// V₂A⁻¹U₂ - V₂A⁻¹U₁(C₁⁻¹ + V₁A⁻¹U₁)⁻¹V₁A⁻¹U₂
     pub s_base: Matrix<LEN_C2, K2>,
+    /// (C₂⁻¹ + (V₂A⁻¹U₂ - V₂A⁻¹U₁(C₁⁻¹ + V₁A⁻¹U₁)⁻¹V₁A⁻¹U₂))⁻¹
     pub schur: LUMatrix<LEN_C2, K2>,
 
     pub is_dirty: bool,
@@ -179,11 +198,13 @@ impl<
         a_u2: Matrix::ZERO,
         v1: Matrix::ZERO,
         v2: Matrix::ZERO,
+        v1_a_u2: Matrix::ZERO,
+        v2_a_u1: Matrix::ZERO,
+        v2_a_u2: Matrix::ZERO,
         c1_inv: Matrix::ZERO,
         c2_inv: Matrix::ZERO,
         m1_lu: LUMatrix::INIT,
-        v2_a_u1: Matrix::ZERO,
-        u_right: Matrix::ZERO,
+        m1_v1_a_u2: Matrix::ZERO,
         s_base: Matrix::ZERO,
         schur: LUMatrix::INIT,
         is_dirty: true,
@@ -198,6 +219,9 @@ impl<
         self.a0.factorize();
         self.a_u1 = self.a0.solve_mat_generic(u1);
         self.a_u2 = self.a0.solve_mat_generic(u2);
+        self.v1_a_u2 = v1.matmul::<LEN_C1_C2, _, _>(&self.a_u2);
+        self.v2_a_u1 = v2.matmul::<LEN_C1_C2, _, _>(&self.a_u1);
+        self.v2_a_u2 = v2.matmul::<LEN_C2, _, _>(&self.a_u2);
         self.v1 = *v1;
         self.v2 = *v2;
     }
@@ -252,11 +276,8 @@ impl<
         self.m1_lu.matrix = self.c1_inv + self.v1.matmul::<LEN_C1, _, _>(&self.a_u1);
         if !self.m1_lu.factorize() { return false; }
 
-        let v1_au2 = self.v1.matmul::<LEN_C1_C2, _, _>(&self.a_u2);
-        let v2_au2 = self.v2.matmul::<LEN_C2, _, _>(&self.a_u2);
-        self.u_right = self.m1_lu.solve_mat_generic(&v1_au2);
-        self.v2_a_u1 = self.v2.matmul::<LEN_C1_C2, _, _>(&self.a_u1);
-        self.s_base = v2_au2 - self.v2_a_u1.matmul::<LEN_C2, _, _>(&self.u_right);
+        self.m1_v1_a_u2 = self.m1_lu.solve_mat_generic(&self.v1_a_u2);
+        self.s_base = self.v2_a_u2 - self.v2_a_u1.matmul::<LEN_C2, _, _>(&self.m1_v1_a_u2);
         true
     }
 
@@ -276,7 +297,7 @@ impl<
         let w = self.m1_lu.solve(&b1);
         let y2 = b2 - self.v2_a_u1 * w;
         let x2 = self.schur.solve(&y2);
-        let x1 = w - self.u_right * x2;
+        let x1 = w - self.m1_v1_a_u2 * x2;
 
         x0 - self.a_u1 * x1 - self.a_u2 * x2
     }
@@ -298,7 +319,7 @@ impl<
         let w = self.m1_lu.solve_mat_generic(&b1);
         let y2 = b2 - self.v2_a_u1.matmul(&w);
         let x2 = self.schur.solve_mat_generic(&y2);
-        let x1 = w - self.u_right.matmul(&x2);
+        let x1 = w - self.m1_v1_a_u2.matmul(&x2);
 
         x0 - self.a_u1.matmul(&x1) - self.a_u2.matmul(&x2)
     }
@@ -341,13 +362,12 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     /// (A + UCV)⁻¹p = (A⁻¹)p - (A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹)p
     /// 
     /// # Breakdown
-    /// x0   = `A_lu * p`
-    /// Au   = `A_lu * U`
-    /// M_lu = (C⁻¹ + VA⁻¹U)⁻¹      = `(C⁻¹ + VAu)⁻¹`
-    /// w    = VA⁻¹p = V * A_lu * p = `Vx0`
-    /// x1   = Au * M_lu * VA⁻¹p    = Au * M_lu * Vx0 = `Au * M_lu * w`
+    /// x0   = `A⁻¹ * p`
+    /// Au   = `A⁻¹ * U`
+    /// M_lu = (C⁻¹ + VA⁻¹U)⁻¹   = `(C⁻¹ + VAu)⁻¹`
+    /// w    = VA⁻¹p             = V * A⁻¹ * p     = `Vx0`
+    /// x1   = Au * M_lu * VA⁻¹p = Au * M_lu * Vx0 = `Au * M_lu * w`
     /// res  = `x0 - x1`
-    /// 
     pub fn solve_vec_with_woodbury<
         const LEN_U: usize,
         const K: usize,

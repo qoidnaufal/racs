@@ -96,7 +96,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
         for i in 0..n {
             let i_offset = i * COL;
 
-            // --- Find pivot in column i, rows i..ROW ---
             let mut max_val = self.matrix[i_offset + i].abs();
             let mut max_row = i;
             for j in i + 1..ROW {
@@ -109,7 +108,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 
             if max_val < 1e-12 { return false }
 
-            // --- Swap rows ---
             if max_row != i {
                 let row_i_start = i_offset;
                 let row_m_start = max_row * COL;
@@ -119,7 +117,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                 self.perm.swap(max_row, i);
             }
 
-            // --- Compute multipliers and eliminate ---
             let pivot = self.matrix[i_offset + i].recip();
 
             for j in i + 1..ROW {

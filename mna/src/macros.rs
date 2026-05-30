@@ -151,22 +151,6 @@ macro_rules! build_reactive {
                 gx
             }
 
-            pub fn z2gx(
-                diagonal: &Matrix<
-                    { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
-                    { $num_c $(+ $num_l)? $(+ $num_rl)? }
-                >
-            ) -> Matrix<
-                { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
-                { $num_c $(+ $num_l)? $(+ $num_rl)? }
-            > {
-                Self::Z.scalar_mul(2.0)
-                    .matmul::<
-                        { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
-                        _, _
-                    >(diagonal)
-            }
-
             #[inline(always)]
             pub const fn state(
                 diagonal: &Matrix<
