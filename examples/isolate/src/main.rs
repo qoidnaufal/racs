@@ -152,7 +152,7 @@ fn main() {
                 println!(" > s{i}_min: {:.2}, s{i}_max: {:.2}", val[0], val[1]);
             });
             println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
-            println!("\n--- \x1B[1;32mEXPECTED RESULTS\x1B[0m ---");
+            println!("\n--- \x1B[1;32mEXPECTED PERFORMANCE\x1B[0m ---");
             println!("{EXPECTED}");
         },
         Err(err) => {
@@ -162,8 +162,6 @@ fn main() {
     }
 }
 
-const EXPECTED: &'static str = " > s1_min: 1.00, s1_max: 405.02
- > s2_min: -61.78, s2_max: 42.29
- > s3_min: -181.48, s3_max: 170.65
- > output_min: -176.74 output_max: 166.86
-";
+const EXPECTED: &'static str = " > time taken: 7.584728667s
+ > time per sample: 3.923µs
+ > time per cycle: 188.30ms";

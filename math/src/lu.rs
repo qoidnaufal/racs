@@ -727,10 +727,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         for i in 0..N {
             let i_offset = i * N;
 
-            // =================================================================
-            // Find pivot
-            // =================================================================
-
             let mut max_val = self.matrix[i_offset + i].abs();
             let mut max_row = i;
 
@@ -744,10 +740,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             if max_val < 1e-12 { return false; }
 
-            // =================================================================
-            // Swap rows
-            // =================================================================
-
             if max_row != i {
                 let row_max_start = max_row * N;
                 let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
@@ -755,10 +747,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
-
-            // =================================================================
-            // get multipliers & eliminate
-            // =================================================================
 
             let pivot = self.matrix[i_offset + i].recip();
 
@@ -829,6 +817,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             let pivot = self.matrix[i_offset + i].recip();
 
+            let i1 = i + 1;
+            let i1_offset = i_offset + i1;
+
             for j in i + 1..N {
                 let (upper, lower) = self.matrix.split_at_mut(j * N);
         
@@ -840,13 +831,15 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 let len = N - (i + 1);
                 let mut k = 0;
 
-                let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
-                let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
+                // let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
+                // let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
                 while k + 4 <= len {
                     unsafe {
-                        let l_v = vld1q_f64_x2(l_ptr.add(k));
-                        let u_v = vld1q_f64_x2(u_ptr.add(k));
-                        vst1q_f64_x2(l_ptr.add(k), float64x2x2_t(
+                        let l_v = vld1q_f64_x2(lower.as_ptr().add(i1 + k));
+                        let u_v = vld1q_f64_x2(upper.as_ptr().add(i1_offset + k));
+                        // let l_v = vld1q_f64_x2(l_ptr.add(k));
+                        // let u_v = vld1q_f64_x2(u_ptr.add(k));
+                        vst1q_f64_x2(lower.as_mut_ptr().add(i1 + k), float64x2x2_t(
                             vfmaq_f64(l_v.0, factor_v, u_v.0),
                             vfmaq_f64(l_v.1, factor_v, u_v.1)
                         ));
@@ -857,7 +850,8 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
                 while k < len {
                     unsafe {
-                        *l_ptr.add(k) -= factor * *u_ptr.add(k);
+                        *lower.get_unchecked_mut(i1 + k) -= factor * upper.get_unchecked(i1_offset + k);
+                        // *l_ptr.add(k) -= factor * *u_ptr.add(k);
                     }
                     k += 1;
                 }
@@ -895,6 +889,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             let pivot = self.matrix[i_offset + i].recip();
 
+            let i1 = i + 1;
+            let i1_offset = i_offset + i1;
+
             for j in i + 1..N {
                 let (upper, lower) = self.matrix.split_at_mut(j * N);
         
@@ -906,13 +903,15 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 let len = N - (i + 1);
                 let mut k = 0;
 
-                let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
-                let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
+                // let l_ptr = unsafe { lower.get_unchecked_mut(i + 1..N).as_mut_ptr() };
+                // let u_ptr = unsafe { upper.get_unchecked(i_offset + i + 1..i_offset + N).as_ptr() };
                 while k + 4 <= len {
                     unsafe {
-                        let l_v = vld1q_f64_x2(l_ptr.add(k));
-                        let u_v = vld1q_f64_x2(u_ptr.add(k));
-                        vst1q_f64_x2(l_ptr.add(k), float64x2x2_t(
+                        let l_v = vld1q_f64_x2(lower.as_ptr().add(i1 + k));
+                        let u_v = vld1q_f64_x2(upper.as_ptr().add(i1_offset + k));
+                        // let l_v = vld1q_f64_x2(l_ptr.add(k));
+                        // let u_v = vld1q_f64_x2(u_ptr.add(k));
+                        vst1q_f64_x2(lower.as_mut_ptr().add(i1 + k), float64x2x2_t(
                             vfmaq_f64(l_v.0, factor_v, u_v.0),
                             vfmaq_f64(l_v.1, factor_v, u_v.1)
                         ));
@@ -923,7 +922,8 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
                 while k < len {
                     unsafe {
-                        *l_ptr.add(k) -= factor * *u_ptr.add(k);
+                        *lower.get_unchecked_mut(i1 + k) -= factor * upper.get_unchecked(i1_offset + k)
+                        // *l_ptr.add(k) -= factor * *u_ptr.add(k);
                     }
                     k += 1;
                 }

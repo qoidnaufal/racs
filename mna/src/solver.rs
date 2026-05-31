@@ -113,14 +113,12 @@ MnaState<NODES, ELEM, LEN> {
 
             let mut dv = unsafe { vdupq_n_f64(0.0) };
             let mut nv = unsafe { vdupq_n_f64(0.0) };
-            let sx_ptr = self.x.data.as_ptr();
-            let nx_ptr = next_x.data.as_ptr();
 
             let mut j = 0;
             while j + 2 <= ELEM {
                 unsafe {
-                    let sx_v = vld1q_f64(sx_ptr.add(j));
-                    let nx_v = vld1q_f64(nx_ptr.add(j));
+                    let sx_v = vld1q_f64(self.x.data.as_ptr().add(j));
+                    let nx_v = vld1q_f64(next_x.data.as_ptr().add(j));
                     let dx_v = vsubq_f64(nx_v, sx_v);
 
                     dv = vfmaq_f64(dv, dx_v, dx_v);
@@ -133,12 +131,10 @@ MnaState<NODES, ELEM, LEN> {
             let mut x_norm_sq = unsafe { vaddvq_f64(nv) };
 
             if j < ELEM {
-                unsafe {
-                    let nx = *nx_ptr.add(j);
-                    let d = nx - *sx_ptr.add(j);
-                    delta_norm_sq = d.mul_add(d, delta_norm_sq);
-                    x_norm_sq = nx.mul_add(nx, x_norm_sq);
-                }
+                let nx = next_x[j];
+                let d = nx - self.x[j];
+                delta_norm_sq = d.mul_add(d, delta_norm_sq);
+                x_norm_sq = nx.mul_add(nx, x_norm_sq);
             }
 
             self.x = next_x;

@@ -26,7 +26,7 @@ pub struct WoodburyCache<
     /// base A⁻¹
     pub a0: LUMatrix<LEN_A, N>,
     /// (C⁻¹ + VA⁻¹U)⁻¹
-    pub m_lu: LUMatrix<LEN_C, K>,
+    pub m0_lu: LUMatrix<LEN_C, K>,
     /// A⁻¹U where U = Vᵀ
     pub a_u: Matrix<LEN_UV, N, K>,
     /// update matrix
@@ -43,7 +43,7 @@ impl<
 > WoodburyCache<LEN_A, N, LEN_UV, K, LEN_C> {
     pub const INIT: Self = Self {
         a0: LUMatrix::INIT,
-        m_lu: LUMatrix::INIT,
+        m0_lu: LUMatrix::INIT,
         a_u: Matrix::ZERO,
         c_inv: Matrix::ZERO,
         v: Matrix::ZERO,
@@ -89,8 +89,8 @@ impl<
     #[inline(always)]
     pub fn refactor_if_necessary(&mut self) -> bool {
         if self.is_dirty {
-            self.m_lu.matrix = self.c_inv + self.v.matmul(&self.a_u);
-            if !self.m_lu.factorize() { return false }
+            self.m0_lu.matrix = self.c_inv + self.v.matmul(&self.a_u);
+            if !self.m0_lu.factorize() { return false }
             self.is_dirty = false;
         }
         true
@@ -100,7 +100,7 @@ impl<
     pub fn solve_vec(&self, rhs: &VecF<N>) -> VecF<N> {
         let x0 = self.a0.solve(rhs);
         let va_rhs = self.v * x0;
-        let x1 = self.a_u * self.m_lu.solve(&va_rhs);
+        let x1 = self.a_u * self.m0_lu.solve(&va_rhs);
         x0 - x1
     }
 
@@ -115,7 +115,7 @@ impl<
     ) -> Matrix<LEN_2, N, COL_2> {
         let x0 = self.a0.solve_mat_generic(rhs);
         let va_rhs = self.v.matmul::<LEN_K_COL2, _, _>(&x0);
-        let arg = self.m_lu.solve_mat_generic(&va_rhs);
+        let arg = self.m0_lu.solve_mat_generic(&va_rhs);
         let x1 = self.a_u.matmul(&arg);
         x0 - x1
     }

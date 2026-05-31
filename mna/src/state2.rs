@@ -1,3 +1,4 @@
+use std::arch::aarch64::*;
 use math::matrix::Matrix;
 use math::lu::LUMatrix;
 use math::woodbury::PartitionedWoodbury;
@@ -395,17 +396,56 @@ impl<
 }
 
 #[inline(always)]
+#[cfg(target_feature = "neon")]
 fn convergence_check<const EXTRA: usize>(new: &VecF<EXTRA>, prev: &VecF<EXTRA>) -> bool {
-    const RELATIVE_TOLERANCE: f64 = 1e-2;
-    const ABSOLUTE_TOLERANCE: f64 = 1e-3;
+    const RELATIVE_TOLERANCE: f64 = 1e-4;
+    const ABSOLUTE_TOLERANCE: f64 = 1e-6;
 
-    let delta_max = new.iter().zip(prev)
-        .map(|(n, p)| (n - p).abs())
-        .fold(0f64, |max, val| max.max(val));
+    let mut d_acc = unsafe { vdupq_n_f64(0.0) };
+    let mut n_acc = unsafe { vdupq_n_f64(0.0) };
 
-    let val_max = new.iter().fold(0f64, |max, val| max.max(val.abs()));
+    let mut j = 0;
+    while j + 2 <= EXTRA {
+        unsafe {
+            let sx_v = vld1q_f64(prev.data.as_ptr().add(j));
+            let nx_v = vld1q_f64(new.data.as_ptr().add(j));
+            let dx_v = vsubq_f64(nx_v, sx_v);
 
-    delta_max < val_max * RELATIVE_TOLERANCE || delta_max < ABSOLUTE_TOLERANCE
+            d_acc = vfmaq_f64(d_acc, dx_v, dx_v);
+            n_acc = vfmaq_f64(n_acc, nx_v, nx_v);
+        }
+        j += 2;
+    }
+
+    let mut delta_norm = unsafe { vaddvq_f64(d_acc) };
+    let mut val_norm = unsafe { vaddvq_f64(n_acc) };
+
+    if j < EXTRA {
+        let nx = new[j];
+        let d = nx - prev[j];
+        delta_norm = d.mul_add(d, delta_norm);
+        val_norm = nx.mul_add(nx, val_norm);
+    }
+
+    delta_norm < val_norm * RELATIVE_TOLERANCE || delta_norm < ABSOLUTE_TOLERANCE
+}
+
+#[inline(always)]
+#[cfg(not(target_feature = "neon"))]
+fn convergence_check<const EXTRA: usize>(new: &VecF<EXTRA>, prev: &VecF<EXTRA>) -> bool {
+    const RELATIVE_TOLERANCE: f64 = 1e-4;
+    const ABSOLUTE_TOLERANCE: f64 = 1e-6;
+
+    let mut delta_norm = 0.0;
+    let mut val_norm = 0.0;
+
+    new.iter().zip(prev).for_each(|(n, p)| {
+        let d = n - p;
+        delta_norm += d * d;
+        val_norm += n * n
+    });
+
+    delta_norm < val_norm * RELATIVE_TOLERANCE || delta_norm < ABSOLUTE_TOLERANCE
 }
 
 pub struct Circuit<
@@ -451,6 +491,10 @@ where
 
     pub fn update_pot(&mut self, f: impl FnOnce(&mut T, &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>, f64), scale: f64) {
         f(&mut self.model, &mut self.mna, scale)
+    }
+
+    pub fn toggle_switch(&mut self, f: impl FnOnce(&mut T, &mut MnaState2<LEN_A, NODES, LEN_BC, EXTRA, LEN_D, SWITCHES, LEN_N_VAR, LEN_VAR, VAR, LEN_N_NL, LEN_NL, NL, LEN_VAR_NL>, bool), active: bool) {
+        f(&mut self.model, &mut self.mna, active)
     }
 
     pub fn process(&mut self, sample: f64) -> f64 {
