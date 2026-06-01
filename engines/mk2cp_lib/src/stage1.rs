@@ -32,7 +32,6 @@ const LEN: usize = ELEM * ELEM;
 tonestack!(Stage1, V1aV1b, NODES, VS);
 
 pub struct V1aV1b {
-    // pub reactive: ReactiveState,
     pub c2: Capacitor,
     pub c3: Capacitor, // highpass for low-freq
 
@@ -122,8 +121,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         bass: VariResistor::new(R_BASS, 0.25),
         mid: VariResistor::new(R_MIDDLE, 0.33),
 
-        // reactive: ReactiveState::INIT,
-
         c2: Capacitor::new(0.47e-6),
         c3: Capacitor::new(22e-6), // bass_shift -> 22e-6 / 15e6
         c4: Capacitor::new(0.047e-6),
@@ -195,8 +192,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE3);
-
-        // self.reactive.stamp_z_state(&mut mna.b_linear);
 
         mna.stamp_capacitor_z_state_gnd(N002, &self.c2);
         mna.stamp_capacitor_z_state(N002, N003, &self.c3);
@@ -292,8 +287,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
 
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N000);
-
-        // self.reactive.update_z_state(&mna.x, mna.sample_rate);
 
         mna.update_capacitor_z_state_gnd(N002, &mut self.c2);
         mna.update_capacitor_z_state(N002, N003, &mut self.c3);

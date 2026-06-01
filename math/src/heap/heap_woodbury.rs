@@ -199,7 +199,7 @@ impl<const N: usize, const C1: usize, const C2: usize> HeapWoodburyPartitioned<N
         self.schur.solve_vec(&self.tmp_x2, &mut self.tmp_b2);
         self.m1_v1_a_u2.sub_mat_vec_mul_into(&self.tmp_b2, &self.tmp_w, &mut self.tmp_x1);
         self.a_u1.sub_mat_vec_mul_into(&self.tmp_x1, &self.tmp_x0_1, &mut self.tmp_x0_2);
-        self.a_u2.sub_mat_vec_mul_into(&self.tmp_x2, &self.tmp_x0_2, x);
+        self.a_u2.sub_mat_vec_mul_into(&self.tmp_b2, &self.tmp_x0_2, x);
     }
 
     pub fn solve_mat_into<const COL2: usize>(
@@ -222,7 +222,7 @@ impl<const N: usize, const C1: usize, const C2: usize> HeapWoodburyPartitioned<N
         self.schur.solve_mat(tmp_x2, tmp_b2);
         self.m1_v1_a_u2.sub_mat_mul_into(tmp_b2, tmp_w, tmp_x1);
         self.a_u1.sub_mat_mul_into(tmp_x1, tmp_x0_1, tmp_x0_2);
-        self.a_u2.sub_mat_mul_into(tmp_x2, tmp_x0_2, x);
+        self.a_u2.sub_mat_mul_into(tmp_b2, tmp_x0_2, x);
     }
 }
 

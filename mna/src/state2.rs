@@ -228,18 +228,22 @@ impl<
         self.base_sample_rate = sample_rate;
         self.oversampled_sample_rate = sample_rate * oversampling;
 
-        let c_fs = self.oversampled_sample_rate / old_fs;
+        let c_fs = self.oversampled_sample_rate / old_fs / 2.0;
         for i in 0..self.num_cap {
             self.gx2[i * NUM_X + i] *= c_fs;
         }
 
-        let l_fs = old_fs / self.oversampled_sample_rate;
+        let l_fs = old_fs / self.oversampled_sample_rate / 2.0;
         for i in self.num_cap..NUM_X {
             self.gx2[i * NUM_X + i] *= l_fs;
         }
 
         self.nx_t.mat_mul_into(&self.gx2, &mut self.tmp_nx_t_gx2);
         self.tmp_nx_t_gx2.mat_mul_into(&self.nx, &mut self.a.a0.matrix);
+
+        for i in 0..NUM_X {
+            self.gx2[i * NUM_X + i] *= 2.0
+        }
     }
 }
 
@@ -574,7 +578,7 @@ fn convergence_check<const EXTRA: usize>(new: &HeapVector<EXTRA>, prev: &HeapVec
     let mut delta_norm = 0.0;
     let mut val_norm = 0.0;
 
-    new.iter().zip(prev).for_each(|(n, p)| {
+    new.iter().zip(prev.iter()).for_each(|(n, p)| {
         let d = n - p;
         delta_norm += d * d;
         val_norm += n * n
@@ -747,8 +751,8 @@ impl<
         n_mid: usize,
         n_bot: usize,
     ) -> &mut Self {
-        let offset_0 = self.num_pot * NUM_VAR;
-        let offset_1 = (self.num_pot + 1) * NUM_VAR;
+        let offset_0 = self.num_pot * NODES;
+        let offset_1 = (self.num_pot + 1) * NODES;
 
         self.a.v1[offset_0 + n_top] = 1.0;
         self.a.v1[offset_0 + n_mid] = -1.0;
@@ -760,8 +764,8 @@ impl<
     }
 
     pub fn stamp_pot_incident_grounded(&mut self, n_top: usize, n_mid: usize) -> &mut Self {
-        let offset_0 = self.num_pot * NUM_VAR;
-        let offset_1 = (self.num_pot + 1) * NUM_VAR;
+        let offset_0 = self.num_pot * NODES;
+        let offset_1 = (self.num_pot + 1) * NODES;
 
         self.a.v1[offset_0 + n_top] = 1.0;
         self.a.v1[offset_0 + n_mid] = -1.0;
@@ -772,7 +776,7 @@ impl<
     }
 
     pub fn stamp_var_resistor_incident(&mut self, n1: usize, n2: usize) -> &mut Self {
-        let offset = self.num_pot * NUM_VAR;
+        let offset = self.num_pot * NODES;
 
         self.a.v1[offset + n1] = 1.0;
         self.a.v1[offset + n2] = -1.0;
@@ -782,7 +786,7 @@ impl<
     }
 
     pub fn stamp_var_resistor_incident_grounded(&mut self, node: usize) -> &mut Self {
-        let offset = self.num_pot * NUM_VAR;
+        let offset = self.num_pot * NODES;
 
         self.a.v1[offset + node] = 1.0;
         self.num_pot += 1;
@@ -790,8 +794,8 @@ impl<
     }
 
     pub fn stamp_non_linear_incident(&mut self, n_g: usize, n_p: usize, n_k: usize) -> &mut Self {
-        let offset_0 = self.num_nl * NUM_VAR;
-        let offset_1 = (self.num_nl + 1) * NUM_VAR;
+        let offset_0 = self.num_nl * NODES;
+        let offset_1 = (self.num_nl + 1) * NODES;
 
         self.a.v2[offset_0 + n_g] = 1.0;
         self.a.v2[offset_0 + n_k] = -1.0;
@@ -803,8 +807,8 @@ impl<
     }
 
     pub fn stamp_non_linear_incident_grounded(&mut self, n_g: usize, n_p: usize) -> &mut Self {
-        let offset_0 = self.num_nl * NUM_VAR;
-        let offset_1 = (self.num_nl + 1) * NUM_VAR;
+        let offset_0 = self.num_nl * NODES;
+        let offset_1 = (self.num_nl + 1) * NODES;
 
         self.a.v2[offset_0 + n_g] = 1.0;
         self.a.v2[offset_1 + n_p] = 1.0;

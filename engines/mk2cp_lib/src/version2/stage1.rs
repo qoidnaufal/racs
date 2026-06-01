@@ -169,7 +169,7 @@ impl Model<NODES, EXTRA, SWITCHES, NUM_VAR, NUM_NL, NUM_X> for Stage1Inner {
             .stamp_capacitor(N001, N006, 250e-12)
             .stamp_capacitor(N001, N005, 750e-12)
             .stamp_capacitor(N011, N013, 180e-12)
-            .stamp_capacitor_grounded(N015, 22e-6)   // v1b cathode bypass -> 22e-6 / 15e-6
+            .stamp_capacitor_grounded(N015, 22e-6)    // v1b cathode bypass -> 22e-6 / 15e-6
             .stamp_capacitor(N001, N000, triode::CAG)
             .stamp_capacitor(N001, N002, triode::CAK)
             .stamp_capacitor(N000, N002, triode::CGK)
@@ -212,15 +212,15 @@ impl Model<NODES, EXTRA, SWITCHES, NUM_VAR, NUM_NL, NUM_X> for Stage1Inner {
             [v_g_1a - v_k_1a, v_g_1b - v_k_1b]
         );
 
-        let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
         let i_g_1a = ig[0] - g_grid[0] * (v_g_1a - v_k_1a);
-        let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
+        let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
         let i_g_1b = ig[1] - g_grid[1] * (v_g_1b - v_k_1b);
+        let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
 
-        mna.stamp_current_source(N001, N002, i_p_1a);
         mna.stamp_current_source(N000, N002, i_g_1a);
-        mna.stamp_current_source(N014, N015, i_p_1b);
+        mna.stamp_current_source(N001, N002, i_p_1a);
         mna.stamp_current_source(N013, N015, i_g_1b);
+        mna.stamp_current_source(N014, N015, i_p_1b);
 
         // let j_nl_inv = math::mat!(NUM_NL_2 => [
         //     1.0/g_grid[0],                  0.0,             0.0,                            0.0,
@@ -242,12 +242,12 @@ impl Model<NODES, EXTRA, SWITCHES, NUM_VAR, NUM_NL, NUM_X> for Stage1Inner {
 
 #[cfg(test)]
 mod s1_mna2 {
+    #![allow(unused)]
     use super::*;
     use math::heap::heap_matrix::HeapVector;
 
     const NUM_SAMPLE: usize = 200;
 
-    #[allow(unused)]
     fn sine_wave() -> Box<[f64]> {
         (0..NUM_SAMPLE).map(|n| {
             let t = n as f64 / 48e3;
@@ -264,13 +264,17 @@ mod s1_mna2 {
         stage1.update_pot(Stage1Inner::set_bass, 0.25);
         stage1.update_pot(Stage1Inner::set_mid, 0.33);
 
-        let samples = sine_wave();
-        let mut out: HeapVector<NUM_SAMPLE> = HeapVector::zero();
-        for i in 0..NUM_SAMPLE {
-            out[i] = stage1.process(samples[i]);
-        }
-        println!(" >> output: {:?}", out.data);
-        #[cfg(feature = "stats")]
-        stage1.mna.stats.print_stats("stage1 - state2", NUM_SAMPLE as f64);
+        stage1.process(0.0);
+
+        println!("{:#?}", stage1.mna);
+
+        // let samples = sine_wave();
+        // let mut out: HeapVector<NUM_SAMPLE> = HeapVector::zero();
+        // for i in 0..NUM_SAMPLE {
+        //     out[i] = stage1.process(samples[i]);
+        // }
+        // println!(" >> output: {:?}", out.data);
+        // #[cfg(feature = "stats")]
+        // stage1.mna.stats.print_stats("stage1 - state2", NUM_SAMPLE as f64);
     }
 }
