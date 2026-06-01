@@ -40,24 +40,20 @@ impl From<io::Error> for WavError {
     }
 }
 
-#[inline(always)]
 fn read_bytes<R: Read, const N: usize>(r: &mut R) -> io::Result<[u8; N]> {
     let mut buf = [0u8; N];
     r.read_exact(&mut buf)?;
     Ok(buf)
 }
 
-#[inline(always)]
 fn read_u16_le<R: Read>(r: &mut R) -> io::Result<u16> {
     Ok(u16::from_le_bytes(read_bytes::<_, 2>(r)?))
 }
 
-#[inline(always)]
 fn read_u32_le<R: Read>(r: &mut R) -> io::Result<u32> {
     Ok(u32::from_le_bytes(read_bytes::<_, 4>(r)?))
 }
 
-#[inline(always)]
 fn read_header<R: Read>(r: &mut R) -> Result<WavHeader, WavError> {
     let riff_id = read_bytes::<_, 4>(r)?;
     if &riff_id != b"RIFF" {

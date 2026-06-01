@@ -1,3 +1,4 @@
+#[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 use crate::linear::Capacitor;
 
@@ -9,7 +10,6 @@ pub struct Triode {
 }
 
 impl Triode {
-    #[inline(always)]
     pub const fn new(model: TriodeModel) -> Self {
         Self {
             model,
@@ -19,7 +19,6 @@ impl Triode {
         }
     }
 
-    #[inline(always)]
     pub fn calc(self, v_p: f64, v_g: f64) -> State {
         self.model.calc(v_p, v_g)
     }
@@ -38,7 +37,6 @@ pub enum TriodeModel {
 }
 
 impl TriodeModel {
-    #[inline(always)]
     pub const fn params<'a>(self) -> &'a Params {
         match self {
             TriodeModel::Rsd1 => &RSD1,
@@ -47,7 +45,6 @@ impl TriodeModel {
         }
     }
 
-    #[inline(always)]
     pub fn calc(self, v_p: f64, v_g: f64) -> State {
         match self {
             TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
@@ -128,7 +125,6 @@ pub const EHX: Params = Params {
 // ==========================================================================
 
 impl Params {
-    #[inline(always)]
     fn calc(&self, v_p: f64, v_g: f64) -> State {
         let vk_eff_arg = self.c * (v_p / self.mu + v_g);
         let ln1p_exp_k = softplus(vk_eff_arg);
@@ -194,7 +190,6 @@ impl State {
     };
 }
 
-#[inline(always)]
 #[cfg(target_feature = "neon")]
 pub fn calc_simd_2(
     model1: TriodeModel,
@@ -287,7 +282,6 @@ fn calc_simd_2_inner(param1: &Params, param2: &Params, v_p: [f64; 2], v_g: [f64;
     }
 }
 
-#[inline(always)]
 #[cfg(target_feature = "neon")]
 pub fn calc_simd_4(
     model1: TriodeModel,
@@ -450,7 +444,6 @@ fn calc_simd_4_inner(
 
 const EXP_LIMIT: f64 = 80.0;
 
-#[inline(always)]
 fn softplus(x: f64) -> f64 {
     if x > EXP_LIMIT {
         x
@@ -461,7 +454,6 @@ fn softplus(x: f64) -> f64 {
     }
 }
 
-#[inline(always)]
 fn sigmoid(x: f64) -> f64 {
     if x > EXP_LIMIT {
         1.0
@@ -473,7 +465,7 @@ fn sigmoid(x: f64) -> f64 {
     }
 }
 
-#[inline(always)]
+#[inline]
 #[cfg(target_feature = "neon")]
 fn softplus_simd2(x: float64x2_t) -> float64x2_t {
     unsafe {
@@ -492,7 +484,7 @@ fn softplus_simd2(x: float64x2_t) -> float64x2_t {
     }
 }
 
-#[inline(always)]
+#[inline]
 #[cfg(target_feature = "neon")]
 fn sigmoid_simd2(x: float64x2_t) -> float64x2_t {
     unsafe {

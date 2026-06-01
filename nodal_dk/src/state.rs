@@ -286,7 +286,6 @@ macro_rules! build_reactive {
                 { $num_c $(+ $num_l)? $(+ $num_rl)? },
             > = Self::INCIDENT.const_transpose();
 
-            #[inline(always)]
             pub const fn diagonal(sample_rate: f64) -> Matrix<
                 { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
                 { $num_c $(+ $num_l)? $(+ $num_rl)? }
@@ -309,7 +308,6 @@ macro_rules! build_reactive {
                 gx
             }
 
-            #[inline(always)]
             pub const fn state(sample_rate: f64) -> Matrix<{ $nodes * $nodes }, $nodes> {
                 Self::T_INCIDENT
                     .const_matmul::<
@@ -793,7 +791,6 @@ macro_rules! create_state_space {
                 }
             }
 
-            #[inline(always)]
             pub fn reset(&mut self) {
                 self.x = Matrix::ZERO;
                 self.v = Matrix::ZERO;
@@ -801,12 +798,10 @@ macro_rules! create_state_space {
                 self.y = Matrix::ZERO;
             }
 
-            #[inline(always)]
             pub fn set_input(&mut self, idx: usize, v: f64) {
                 self.u[idx] = v;
             }
 
-            #[inline(always)]
             pub fn update_c(&self) -> Matrix<
                 { (0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)?) * (0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)?) },
                 { 0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)? }
@@ -827,7 +822,6 @@ macro_rules! create_state_space {
                 m
             }
 
-            #[inline(always)]
             pub fn update_v(&self) -> Matrix<
                 { (0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)?) * ($nodes + $num_u $(+ $num_s)?) },
                 { 0 $(+ $num_p2 * 2 + $num_p1)? $(+ $num_s)? },
@@ -872,7 +866,6 @@ macro_rules! create_state_space {
                 self.k = self.k0 - self.un.matmul(&q_unt);
             }
 
-            #[inline(always)]
             pub fn process(&mut self) {
                 if self.dirty {
                     self.refresh();
@@ -883,7 +876,6 @@ macro_rules! create_state_space {
                 self.x = self.a.matmul(&self.x) + self.b.matmul(&self.u) + self.c.matmul(&self.i);
             }
 
-            #[inline(always)]
             pub fn solve2(&mut self) {
                 let p = self.g.matmul(&self.x) + self.h.matmul(&self.u);
                 let mut v0 = self.v;
@@ -924,7 +916,6 @@ macro_rules! create_state_space {
                 self.diverged +=1;
             }
 
-            #[inline(always)]
             pub fn solve(&mut self) {
                 let p = self.g.matmul(&self.x) + self.h.matmul(&self.u);
                 // self.v = self.v.scalar_add(0.05);

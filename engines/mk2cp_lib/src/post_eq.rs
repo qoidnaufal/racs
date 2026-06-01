@@ -88,36 +88,30 @@ impl GraphEq {
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_80_hz(&mut self, val: f64) {
         self.pot80.update(R_POT, val);
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_240_hz(&mut self, val: f64) {
         self.pot240.update(R_POT, val);
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_750_hz(&mut self, val: f64) {
         self.pot750.update(R_POT, val);
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_2200_hz(&mut self, val: f64) {
         self.pot2200.update(R_POT, val);
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_6600_hz(&mut self, val: f64) {
         self.pot6600.update(R_POT, val);
     }
 
-    #[inline(always)]
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
             self.cached_x[idx] = mna.x;
@@ -142,7 +136,7 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
             r46: 3.3e3 => (N047, N049),
             r47: 3.3e3 => (N068, N066),
         }
-    );
+    ).expand();
 
     const INIT: Self = Self {
         // r41: Resistor::new(1e6),
@@ -183,7 +177,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         cache_index: None,
     };
 
-    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N042, 0);
 
@@ -224,7 +217,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_capacitor(N065, N047, &self.c54);
     }
 
-    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
 
@@ -244,7 +236,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_rl_z_state(N063, N065, &self.rl54); // RL54
     }
 
-    #[inline(always)]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let out_nodes = [N046, N049];
 
@@ -263,7 +254,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         }
     }
 
-    #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
 

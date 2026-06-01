@@ -70,7 +70,6 @@ impl<'a> PreAmp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         self.stage1.set_sample_rate(sample_rate, 1.0);
         self.stage2.set_sample_rate(sample_rate, 1.0);
@@ -79,7 +78,6 @@ impl<'a> PreAmp<'a> {
         self.post_eq2.set_sample_rate(sample_rate, 1.0);
     }
 
-    #[inline]
     pub fn reset_dirty_params(&mut self) {
         self.channel1_dirty = ChannelDirtyParams::None;
         self.channel2_dirty = ChannelDirtyParams::None;
@@ -89,7 +87,6 @@ impl<'a> PreAmp<'a> {
         self.other_dirty = OtherDirtyParams::None;
     }
 
-    #[inline]
     pub fn send_param_events(&mut self, output: &mut OutputEvents) {
         match self.other_dirty {
             OtherDirtyParams::None => {},
@@ -159,7 +156,6 @@ impl<'a> PreAmp<'a> {
         self.reset_dirty_params();
     }
 
-    #[inline]
     pub fn handle_events(&mut self, event: &UnknownEvent) {
         if let Some(CoreEventSpace::ParamValue(e)) = event.as_core_event() {
             let val = e.value() as f32;
@@ -231,7 +227,6 @@ impl<'a> PreAmp<'a> {
         }
     }
 
-    #[inline]
     pub fn process(&mut self, v_in: f64) -> f64 {
         let s1_out = self.stage1.process(v_in);
         let s2_out = self.stage2.process(s1_out);
@@ -242,7 +237,6 @@ impl<'a> PreAmp<'a> {
         }
     }
 
-    #[inline]
     pub fn process_buffered(&mut self, buffer: &mut [f32], scale: f32, num_samples: usize) {
         let buffer = unsafe { buffer.get_unchecked_mut(..num_samples) };
         buffer.iter_mut().for_each(|sample| {
@@ -254,7 +248,6 @@ impl<'a> PreAmp<'a> {
     // Channel1
     // ================================================================
 
-    #[inline]
     pub fn try_update_state1(&mut self) {
         self.set_gain1(self.shared_params.inner.channel1.gain.load());
         self.set_master1(self.shared_params.inner.channel1.master.load());
@@ -348,7 +341,6 @@ impl<'a> PreAmp<'a> {
     // Channel2
     // ================================================================
 
-    #[inline]
     pub fn try_update_state2(&mut self) {
         self.set_gain2(self.shared_params.inner.channel2.gain.load());
         self.set_master2(self.shared_params.inner.channel2.master.load());
@@ -442,7 +434,6 @@ impl<'a> PreAmp<'a> {
     // Channel3
     // ================================================================
 
-    #[inline]
     pub fn try_update_state3(&mut self) {
         self.set_gain3(self.shared_params.inner.channel3.gain.load());
         self.set_master3(self.shared_params.inner.channel3.master.load());
@@ -653,7 +644,6 @@ pub struct PluginAudioProcessor<'a> {
 }
 
 impl PluginAudioProcessor<'_> {
-    #[inline(always)]
     fn set_buffer(&mut self, channels: &mut [Option<&mut [f32]>], num_samples: usize) {
         let buffer = unsafe { self.buffer.get_unchecked_mut(..num_samples) };
         buffer.fill(0.0);

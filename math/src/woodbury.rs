@@ -50,18 +50,16 @@ impl<
         is_dirty: true,
     };
 
-    #[inline(always)]
     /// In most cases, this will be called once at the initialization.
     /// Make sure a0 is already set, otherwise this won't work.
     /// # Usage
     /// Use this if you plan to update only through c, otherwise use [`prepare_u`](Self::prepare_u)
     pub fn prepare_uv(&mut self, u: &Matrix<LEN_UV, N, K>, v: &Matrix<LEN_UV, K, N>) {
         self.a0.factorize();
-        self.a_u = self.a0.solve_mat_generic(u);
+        self.a0.solve_mat_into(u, &mut self.a_u);
         self.v = *v;
     }
 
-    #[inline(always)]
     /// c_inv is diagonal matrix where `VAR <= K` and `offset + VAR <= K`
     pub fn update_c_inv<
         const LEN_VAR: usize,
@@ -86,7 +84,6 @@ impl<
         self.is_dirty = true;
     }
 
-    #[inline(always)]
     pub fn refactor_if_necessary(&mut self) -> bool {
         if self.is_dirty {
             self.m0_lu.matrix = self.c_inv + self.v.matmul(&self.a_u);
@@ -96,15 +93,13 @@ impl<
         true
     }
 
-    #[inline(always)]
     pub fn solve_vec(&self, rhs: &VecF<N>) -> VecF<N> {
-        let x0 = self.a0.solve(rhs);
+        let x0 = self.a0.solve_vec(rhs);
         let va_rhs = self.v * x0;
-        let x1 = self.a_u * self.m0_lu.solve(&va_rhs);
+        let x1 = self.a_u * self.m0_lu.solve_vec(&va_rhs);
         x0 - x1
     }
 
-    #[inline(always)]
     pub fn solve_mat<
         const LEN_K_COL2: usize,
         const LEN_2: usize,
@@ -113,9 +108,11 @@ impl<
         &self,
         rhs: &Matrix<LEN_2, N, COL_2>,
     ) -> Matrix<LEN_2, N, COL_2> {
-        let x0 = self.a0.solve_mat_generic(rhs);
+        let mut x0 = Matrix::ZERO;
+        self.a0.solve_mat_into(rhs, &mut x0);
         let va_rhs = self.v.matmul::<LEN_K_COL2, _, _>(&x0);
-        let arg = self.m0_lu.solve_mat_generic(&va_rhs);
+        let mut arg = Matrix::ZERO;
+        self.m0_lu.solve_mat_into(&va_rhs, &mut arg);
         let x1 = self.a_u.matmul(&arg);
         x0 - x1
     }
@@ -210,15 +207,14 @@ impl<
         is_dirty: true,
     };
 
-    #[inline(always)]
     pub fn prepare_uv(
         &mut self,
         u1: &Matrix<LEN_UV1, N, K1>, v1: &Matrix<LEN_UV1, K1, N>,
         u2: &Matrix<LEN_UV2, N, K2>, v2: &Matrix<LEN_UV2, K2, N>,
     ) {
         self.a0.factorize();
-        self.a_u1 = self.a0.solve_mat_generic(u1);
-        self.a_u2 = self.a0.solve_mat_generic(u2);
+        self.a0.solve_mat_into(u1, &mut self.a_u1);
+        self.a0.solve_mat_into(u2, &mut self.a_u2);
         self.v1_a_u2 = v1.matmul::<LEN_C1_C2, _, _>(&self.a_u2);
         self.v2_a_u1 = v2.matmul::<LEN_C1_C2, _, _>(&self.a_u1);
         self.v2_a_u2 = v2.matmul::<LEN_C2, _, _>(&self.a_u2);
@@ -226,7 +222,6 @@ impl<
         self.v2 = *v2;
     }
 
-    #[inline(always)]
     pub fn update_c1_inv<
         const LEN_VAR1: usize,
         const VAR1: usize,
@@ -249,7 +244,6 @@ impl<
         self.is_dirty = true;
     }
 
-    #[inline(always)]
     pub fn update_c2_inv<
         const LEN_VAR2: usize,
         const VAR2: usize,
@@ -271,38 +265,34 @@ impl<
         }
     }
 
-    #[inline(always)]
     pub fn factorize1(&mut self) -> bool {
         self.m1_lu.matrix = self.c1_inv + self.v1.matmul::<LEN_C1, _, _>(&self.a_u1);
         if !self.m1_lu.factorize() { return false; }
 
-        self.m1_v1_a_u2 = self.m1_lu.solve_mat_generic(&self.v1_a_u2);
+        self.m1_lu.solve_mat_into(&self.v1_a_u2, &mut self.m1_v1_a_u2);
         self.s_base = self.v2_a_u2 - self.v2_a_u1.matmul::<LEN_C2, _, _>(&self.m1_v1_a_u2);
         true
     }
 
-    #[inline(always)]
     pub fn factorize2(&mut self) -> bool {
         self.schur.matrix = self.c2_inv + self.s_base;
         self.schur.factorize()
     }
 
-    #[inline(always)]
     pub fn solve_vec(&self, rhs: &VecF<N>) -> VecF<N> {
-        let x0 = self.a0.solve(rhs);
+        let x0 = self.a0.solve_vec(rhs);
 
         let b1 = self.v1 * x0;
         let b2 = self.v2 * x0;
 
-        let w = self.m1_lu.solve(&b1);
+        let w = self.m1_lu.solve_vec(&b1);
         let y2 = b2 - self.v2_a_u1 * w;
-        let x2 = self.schur.solve(&y2);
+        let x2 = self.schur.solve_vec(&y2);
         let x1 = w - self.m1_v1_a_u2 * x2;
 
         x0 - self.a_u1 * x1 - self.a_u2 * x2
     }
 
-    #[inline(always)]
     pub fn solve_mat<
         const LEN_K1_COL2: usize,
         const LEN_K2_COL2: usize,
@@ -312,13 +302,16 @@ impl<
         &self,
         rhs: &Matrix<LEN_2, N, COL_2>,
     ) -> Matrix<LEN_2, N, COL_2> {
-        let x0 = self.a0.solve_mat_generic(rhs);
+        let mut x0 = Matrix::ZERO;
+        self.a0.solve_mat_into(rhs, &mut x0);
         let b1 = self.v1.matmul::<LEN_K1_COL2, _, _>(&x0);
         let b2 = self.v2.matmul::<LEN_K2_COL2, _, _>(&x0);
 
-        let w = self.m1_lu.solve_mat_generic(&b1);
+        let mut w = Matrix::ZERO;
+        self.m1_lu.solve_mat_into(&b1, &mut w);
         let y2 = b2 - self.v2_a_u1.matmul(&w);
-        let x2 = self.schur.solve_mat_generic(&y2);
+        let mut x2 = Matrix::ZERO;
+        self.schur.solve_mat_into(&y2, &mut x2);
         let x1 = w - self.m1_v1_a_u2.matmul(&x2);
 
         x0 - self.a_u1.matmul(&x1) - self.a_u2.matmul(&x2)
@@ -357,7 +350,6 @@ impl<
 // =============================================================================
 
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
-    #[inline(always)]
     /// # Woodbury Identity
     /// (A + UCV)⁻¹p = (A⁻¹)p - (A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹)p
     /// 
@@ -379,92 +371,17 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         v: &Matrix<LEN_U, K, N>,
         c_inv: &Matrix<LEN_C, K>,
     ) -> VecF<N> {
-        let x0 = self.solve(rhs);
+        let x0 = self.solve_vec(rhs);
 
-        let a_u = self.solve_mat_generic(u); 
+        let mut a_u = Matrix::ZERO;
+        self.solve_mat_into(u, &mut a_u); 
         let m = c_inv + v.matmul(&a_u);
         let mut m_lu = LUMatrix::INIT;
         if !m_lu.factorize_from(&m) { return x0 }
 
         let w = v * x0;
-        let x1 = a_u * m_lu.solve(&w);
+        let x1 = a_u * m_lu.solve_vec(&w);
 
         x0 - x1
     }
 }
-
-// =============================================================================
-// Matrix Inverse
-// =============================================================================
-
-impl<const LEN: usize, const N: usize> Matrix<LEN, N> {
-    #[inline(always)]
-    pub fn inverse(&self) -> Option<Self> {
-        let mut lu = LUMatrix::INIT;
-        if !lu.factorize_from(self) { return None }
-        let inv = lu.solve_mat_generic(&Matrix::IDENTITY);
-        Some(Self {
-            data: inv.data
-        })
-    }
-
-    #[inline(always)]
-    pub fn invert_from(&mut self, src: &Matrix<LEN, N>) -> bool {
-        let mut lu = LUMatrix::INIT;
-        if !lu.factorize_from(src) { return false }
-        let inv = lu.solve_mat_generic(&Matrix::IDENTITY);
-        self.data = inv.data;
-        true
-    }
-
-    #[inline(always)]
-    pub fn solve(&self, p: &VecF<N>) -> VecF<N> {
-        self * p
-    }
-
-    #[inline(always)]
-    pub fn update_woodbury<
-        const LEN3: usize,
-        const LEN2: usize,
-        const ROW2: usize,
-    >(
-        &mut self,
-        a0_inv: &Self,
-        lu0: &LUMatrix<LEN, N>, 
-        v: &Matrix<LEN2, ROW2, N>,
-        c_inv: &Matrix<LEN3, ROW2>,
-    ) {
-        let u = v.transpose();
-        
-        let a_u = lu0.solve_mat_generic(&u);
-        let a_v = lu0.solve_mat_by_column(&v);
-        
-        let inner = *c_inv + v.matmul(&a_u);
-        let mut lu_inner = LUMatrix::INIT;
-        if !lu_inner.factorize_from(&inner) { return }
-        
-        *self = a0_inv - lu_inner.solve_mat_by_column(&a_u).matmul(&a_v);
-    }
-
-    #[inline(always)]
-    pub fn update_woodbury_v<
-        const LEN3: usize,
-        const LEN2: usize,
-        const ROW2: usize,
-    >(
-        &mut self,
-        a0_inv: &Self,
-        lu0: &LUMatrix<LEN, N>,
-        v: &Matrix<LEN2, ROW2, N>,
-        u: &Matrix<LEN2, N, ROW2>,
-    ) {
-        let a_u = lu0.solve_mat_generic(&u);
-        let a_v = lu0.solve_mat_by_column(&v);
-
-        let inner = Matrix::IDENTITY + v.matmul::<LEN3, _, _>(&a_u);
-        let mut lu_inner = LUMatrix::INIT;
-        if !lu_inner.factorize_from(&inner) { return }
-        *self = a0_inv - lu_inner.solve_mat_by_column(&a_u).matmul(&a_v);
-    }
-}
-

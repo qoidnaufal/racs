@@ -12,7 +12,6 @@ pub enum Transistor {
 }
 
 impl Transistor {
-    #[inline(always)]
     pub fn calc(self, v_b: f64, v_c: f64, v_e: f64) -> State {
         match self {
             Transistor::MPSA63 => MPSA63.calculate(v_b - v_e, v_b - v_c),

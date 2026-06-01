@@ -42,7 +42,6 @@ impl OpAmp {
         // v_out: 0.0,
     };
 
-    // #[inline(always)]
     // pub fn v_out(&mut self, v_p: f64, v_n: f64, sample_rate: f64) -> f64 {
     //     let v_target = (v_p - v_n)
     //         .max(V_MIN + 0.5)
@@ -59,7 +58,6 @@ impl OpAmp {
     //     self.v_out
     // }
 
-    // #[inline(always)]
     // pub fn calc(&self) -> State {
     //     let g_int = 1.0 / self.r_out;
     //     let gm = self.a_ol * g_int;
@@ -81,7 +79,6 @@ const G_CLAMP: f64 = 0.007;
 const K_KNEE: f64 = 0.5;
 const LIMIT: f64 = 20.0;
 
-#[inline(always)]
 pub fn calc_i_g(v: f64) -> (f64, f64) {
     let v1 = (v - V_MAX) / K_KNEE;
     let v2 = (v - V_MIN) / K_KNEE;
@@ -100,7 +97,6 @@ pub fn calc_i_g(v: f64) -> (f64, f64) {
     (i, g)
 }
 
-#[inline(always)]
 pub fn soft_clamp_i(v: f64, v_min: f64, v_max: f64, g_clamp: f64) -> f64 {
     let hi_arg = softplus((v - v_max) / K_KNEE);
     let lo_arg = softplus(-(v - v_min) / K_KNEE);
@@ -109,14 +105,12 @@ pub fn soft_clamp_i(v: f64, v_min: f64, v_max: f64, g_clamp: f64) -> f64 {
     (i_hi - i_lo) * g_clamp
 }
 
-#[inline(always)]
 pub fn soft_clamp_g(v: f64, v_min: f64, v_max: f64, g_clamp: f64) -> f64 {
     let g_hi = 1.0 / (1.0 + (-(v - v_max) / K_KNEE).exp());
     let g_lo = 1.0 / (1.0 + ((v - v_min) / K_KNEE).exp());
     (g_hi + g_lo) * g_clamp
 }
 
-#[inline(always)]
 pub fn softplus(x: f64) -> f64 {
     if x > LIMIT {
         x

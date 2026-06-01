@@ -159,9 +159,8 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
             r8: 100e3 => (N010, N014),
             r9: 1.5e3 => (N015,),
         }
-    );
+    ).expand();
 
-    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N000, 0);
         mna.stamp_voltage_source_a_gnd(N010, 1);
@@ -193,7 +192,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_capacitor(N013, N015, &self.v1b_cgk);
     }
 
-    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE3);
@@ -218,7 +216,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_capacitor_z_state(N013, N015, &self.v1b_cgk);
     }
 
-    #[inline(always)]
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p_1a = x[N001];
@@ -261,7 +258,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_transconductance(N014, N013, N015, g_m[1]);
     }
 
-    #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p_1a = x[N001];
@@ -294,7 +290,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_transconductance(N014, N013, N015, state_1b.g_m);
     }
 
-    #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N000);
 

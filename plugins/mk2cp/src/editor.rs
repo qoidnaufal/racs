@@ -76,7 +76,6 @@ impl PreampGUI {
         }
     }
 
-    #[inline]
     pub fn request_redraw(&self) {
         self.cx.request_repaint();
     }
@@ -119,7 +118,6 @@ fn update(cx: &Context, _queue: &mut Queue, state: &mut AppState) {
     });
 }
 
-#[inline]
 fn knobs_and_switches(ui: &mut Ui, state: &mut AppState) {
     let layout = Layout::top_down(Align::Min);
     let builder = UiBuilder::new().layout(layout);
@@ -129,7 +127,6 @@ fn knobs_and_switches(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
-#[inline]
 fn knob_controls(ui: &mut Ui, state: &mut AppState) {
     Frame::new()
         .corner_radius(8)
@@ -184,7 +181,6 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
         });
 }
 
-#[inline]
 fn switches(ui: &mut Ui, state: &mut AppState) {
     Frame::new()
         .corner_radius(8)
@@ -239,7 +235,6 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
         });
 }
 
-#[inline]
 fn post_eq(ui: &mut Ui, state: &mut AppState) {
     Frame::new()
         .corner_radius(8)
@@ -354,7 +349,6 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
         });
 }
 
-#[inline]
 fn slider<'a>(value: &'a mut f32) -> Slider<'a> {
     Slider::new(value, 0.0..=1.0)
         .vertical()
@@ -362,7 +356,6 @@ fn slider<'a>(value: &'a mut f32) -> Slider<'a> {
         .handle_shape(HandleShape::Rect { aspect_ratio: 1.0 })
 }
 
-#[inline]
 fn toggle_ui(
     ui: &mut Ui,
     on: &mut bool,

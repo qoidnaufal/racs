@@ -13,7 +13,6 @@ impl AllPass {
         Self { state: 0.0, coeff }
     }
 
-    #[inline(always)]
     pub fn process(&mut self, input: f64) -> f64 {
         let out = input * self.coeff + self.state;
         self.state = input - out * self.coeff;
@@ -47,7 +46,6 @@ impl Decimator2x {
         }
     }
 
-    #[inline(always)]
     pub fn process_pair(&mut self, even: f64, odd: f64) -> f64 {
         let mut y0 = self.ap0_0.process(even);
         y0 = self.ap0_1.process(y0);
@@ -74,7 +72,6 @@ pub enum OversamplingMode {
 }
 
 impl OversamplingMode {
-    #[inline(always)]
     pub const fn factor(&self) -> f64 {
         match self {
             OversamplingMode::None => 1.0,

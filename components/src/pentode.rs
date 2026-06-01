@@ -106,7 +106,6 @@ impl Params {
 
 const EXP_LIMIT: f64 = 80.0;
 
-#[inline(always)]
 fn softplus(x: f64) -> f64 {
     if x > EXP_LIMIT {
         x
@@ -117,7 +116,6 @@ fn softplus(x: f64) -> f64 {
     }
 }
 
-#[inline(always)]
 fn sigmoid(x: f64) -> f64 {
     if x > EXP_LIMIT {
         1.0

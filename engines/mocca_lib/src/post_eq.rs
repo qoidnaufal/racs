@@ -72,7 +72,6 @@ pub struct GraphEq {
 const R_POT: f64 = 50e3;
 
 impl GraphEq {
-    #[inline]
     pub fn set_active(&mut self, active: bool) {
         if self.active != active {
             self.active = active
@@ -80,31 +79,26 @@ impl GraphEq {
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_80_hz(&mut self, scale: f64) {
         self.pot80.update(R_POT, scale);
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_240_hz(&mut self, scale: f64) {
         self.pot240.update(R_POT, scale);
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_750_hz(&mut self, scale: f64) {
         self.pot750.update(R_POT, scale);
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_2200_hz(&mut self, scale: f64) {
         self.pot2200.update(R_POT, scale);
     }
 
     /// val between 0-1
-    #[inline]
     pub fn set_6600_hz(&mut self, scale: f64) {
         self.pot6600.update(R_POT, scale);
     }
@@ -125,7 +119,7 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
             r45: 3.32e3 => (N049, N048),
             r46: 100e3  => (N050,),
         }
-    );
+    ).expand();
 
     const INIT: Self = Self {
         // r41: Resistor::new(1e6),
@@ -162,7 +156,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         active: true,
     };
 
-    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N042, 0);
 
@@ -201,7 +194,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_capacitor(N065, N066, &self.c64);
     }
 
-    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
 
@@ -221,7 +213,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_rl_z_state(N063, N065, &self.rl64); // RL64
     }
 
-    #[inline(always)]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let out_nodes = [N046, N049];
 
@@ -235,7 +226,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         }
     }
 
-    #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N044);
 

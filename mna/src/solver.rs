@@ -1,3 +1,4 @@
+#[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 
 use math::vector::VecF;
@@ -12,7 +13,6 @@ use crate::state::MnaState;
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
-    #[inline(always)]
     pub fn solve_linear<T>(&mut self, circuit: &T, input: f64, linear_end: usize)
     where
         T: Circuit<NODES, ELEM, LEN>
@@ -43,7 +43,7 @@ MnaState<NODES, ELEM, LEN> {
             return;
         }
 
-        self.a.solve_for(&self.b, &mut self.x);
+        self.a.solve_vec_into(&self.b, &mut self.x);
 
         #[cfg(feature = "stats")] {
             self.stats.converged();
@@ -64,7 +64,6 @@ const ABSOLUTE_TOLERANCE: f64 = 1e-6;
 #[cfg(target_feature = "neon")]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
-    #[inline(always)]
     pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
         if self.is_dirty {
             self.a_linear.matrix = T::LINEAR;
@@ -105,16 +104,38 @@ MnaState<NODES, ELEM, LEN> {
             // Step 2: Solve x
             // ================================================================
 
-            self.a.solve_for(&self.b, &mut next_x);
+            self.a.solve_vec_into(&self.b, &mut next_x);
 
             // ================================================================
             // Step 3: Check convergence
             // ================================================================
 
-            let mut dv = unsafe { vdupq_n_f64(0.0) };
-            let mut nv = unsafe { vdupq_n_f64(0.0) };
+            let mut dv0 = unsafe { vdupq_n_f64(0.0) };
+            let mut dv1 = unsafe { vdupq_n_f64(0.0) };
+            let mut nv0 = unsafe { vdupq_n_f64(0.0) };
+            let mut nv1 = unsafe { vdupq_n_f64(0.0) };
 
             let mut j = 0;
+            while j + 4 <= ELEM {
+                unsafe {
+                    let sx_v = vld1q_f64_x2(self.x.data.as_ptr().add(j));
+                    let nx_v = vld1q_f64_x2(next_x.data.as_ptr().add(j));
+                    let dx_v = float64x2x2_t(
+                        vsubq_f64(nx_v.0, sx_v.0),
+                        vsubq_f64(nx_v.1, sx_v.1),
+                    );
+
+                    dv0 = vfmaq_f64(dv0, dx_v.0, dx_v.0);
+                    dv1 = vfmaq_f64(dv1, dx_v.1, dx_v.1);
+                    nv0 = vfmaq_f64(nv0, nx_v.0, nx_v.0);
+                    nv1 = vfmaq_f64(nv1, nx_v.1, nx_v.1);
+                }
+                j += 4;
+            }
+
+            let mut dv = unsafe { vaddq_f64(dv0, dv1) };
+            let mut nv = unsafe { vaddq_f64(nv0, nv1) };
+
             while j + 2 <= ELEM {
                 unsafe {
                     let sx_v = vld1q_f64(self.x.data.as_ptr().add(j));
@@ -156,7 +177,6 @@ MnaState<NODES, ELEM, LEN> {
 #[cfg(not(target_feature = "neon"))]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
-    #[inline(always)]
     pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
         if self.is_dirty {
             self.a_linear.matrix = T::LINEAR;
@@ -197,7 +217,7 @@ MnaState<NODES, ELEM, LEN> {
             // Step 2: Solve x
             // ================================================================
 
-            self.a.solve_for(&self.b, &mut next_x);
+            self.a.solve_vec_into(&self.b, &mut next_x);
 
             // ================================================================
             // Step 3: Check convergence

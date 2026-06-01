@@ -63,12 +63,10 @@ where
         self.mna.set_sample_rate(sample_rate, oversampling);
     }
 
-    #[inline(always)]
     pub fn set_dirty(&mut self) {
         self.mna.is_dirty = true;
     }
 
-    #[inline(always)]
     pub fn process(&mut self, input: f64) -> f64 {
         self.circuit.process(&mut self.mna, input)
     }

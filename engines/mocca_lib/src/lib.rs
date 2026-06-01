@@ -14,17 +14,14 @@ pub enum Channel {
 }
 
 impl Channel {
-    #[inline(always)]
     pub fn is_lead_channel(self) -> bool {
         matches!(self, Self::Lead)
     }
 
-    #[inline(always)]
     pub fn is_rhythm1_channel(self) -> bool {
         matches!(self, Self::Rhythm1)
     }
 
-    #[inline(always)]
     pub fn is_rhythm2_channel(self) -> bool {
         matches!(self, Self::Rhythm2)
     }

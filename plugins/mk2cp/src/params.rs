@@ -123,102 +123,82 @@ impl SharedParams {
         dirty: AtomicBool::new(true)
     };
 
-    #[inline]
     pub fn set_oversampling(&self, value: f32) {
         self.oversampling.store(value);
     }
 
-    #[inline]
     pub fn set_volume1(&self, value: f32) {
         self.volume1.store(value);
     }
 
-    #[inline]
     pub fn set_treble(&self, value: f32) {
         self.treble.store(value);
     }
 
-    #[inline]
     pub fn set_bass(&self, value: f32) {
         self.bass.store(value);
     }
 
-    #[inline]
     pub fn set_middle(&self, value: f32) {
         self.middle.store(value);
     }
 
-    #[inline]
     pub fn set_master(&self, value: f32) {
         self.master.store(value);
     }
 
-    #[inline]
     pub fn set_lead_drive(&self, value: f32) {
         self.lead_drive.store(value);
     }
 
-    #[inline]
     pub fn set_lead_master(&self, value: f32) {
         self.lead_master.store(value);
     }
 
-    #[inline]
     pub fn toggle_post_eq(&self, active: bool) {
         self.post_eq.store(active, Relaxed);
     }
 
-    #[inline]
     pub fn toggle_bass_shift(&self, active: bool) {
         self.bass_shift.store(active, Relaxed);
     }
 
-    #[inline]
     pub fn toggle_treble_shift(&self, active: bool) {
         self.treble_shift.store(active, Relaxed);
     }
 
-    #[inline]
     pub fn toggle_rhythm_bright(&self, active: bool) {
         self.rhythm_bright.store(active, Relaxed);
     }
 
-    #[inline]
     pub fn toggle_lead_bright(&self, active: bool) {
         self.lead_bright.store(active, Relaxed);
     }
 
-    #[inline]
     pub fn toggle_lead(&self, active: bool) {
         self.lead.store(active, Relaxed);
     }
 
-    #[inline]
     pub fn toggle_deep(&self, active: bool) {
         self.deep.store(active, Relaxed);
     }
 
-    #[inline]
     pub fn set_80hz(&self, value: f32) {
         self.post_eq_80.store(value);
     }
 
-    #[inline]
     pub fn set_240hz(&self, value: f32) {
         self.post_eq_240.store(value);
     }
 
-    #[inline]
     pub fn set_750hz(&self, value: f32) {
         self.post_eq_750.store(value);
     }
 
-    #[inline]
     pub fn set_2200hz(&self, value: f32) {
         self.post_eq_2200.store(value);
     }
 
-    #[inline]
     pub fn set_6600hz(&self, value: f32) {
         self.post_eq_6600.store(value);
     }
@@ -328,7 +308,6 @@ impl LocalParams {
         self.oversampling = shared.oversampling.load().into();
     }
 
-    #[inline]
     pub fn push_updates(&self, shared: &SharedParams) {
         shared.volume1.store(self.volume1);
         shared.treble.store(self.treble);

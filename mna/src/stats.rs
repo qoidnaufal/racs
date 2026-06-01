@@ -22,12 +22,10 @@ impl Stats {
         failed3: 0,
     };
 
-    #[inline(always)]
     pub fn reset_stats(&mut self) {
         *self = Self::DEFAULT;
     }
 
-    #[inline(always)]
     pub fn max_iter(&mut self, iter: usize) {
         self.total_iter += 1;
         if iter > self.max_iter {
@@ -35,32 +33,26 @@ impl Stats {
         }
     }
 
-    #[inline(always)]
     pub fn converged(&mut self) {
         self.converged += 1;
     }
 
-    #[inline(always)]
     pub fn diverged(&mut self) {
         self.diverged += 1;
     }
 
-    #[inline(always)]
     pub fn failed1(&mut self) {
         self.failed1 += 1;
     }
 
-    #[inline(always)]
     pub fn failed2(&mut self) {
         self.failed2 += 1;
     }
 
-    #[inline(always)]
     pub fn failed3(&mut self) {
         self.failed3 += 1;
     }
 
-    #[inline(always)]
     pub fn print_stats(&self, name: &str, num_samples: f64) {
         let converged_pct = 100.0 * self.converged as f64 / num_samples;
         let diverged_pct = 100.0 * self.diverged as f64 / num_samples;

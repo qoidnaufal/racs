@@ -105,7 +105,7 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
             r33: 22e3  => (N037, N038),
             r34: 22e3  => (N039,),
         }
-    );
+    ).expand();
 
     const INIT: Self = Self {
         rhythm1_master: VariResistor::new(R_RHYTHM1_MASTER, 0.5),
@@ -125,7 +125,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         v3b: Triode::new(TriodeModel::Rsd1),
     };
 
-    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N041, 0);
         mna.stamp_voltage_source_a_gnd(N030, 1);
@@ -155,7 +154,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_capacitor(N044, N045, &self.v3b.cgk);
     }
 
-    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC);
@@ -175,7 +173,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_capacitor_z_state(N044, N045, &self.v3b.cgk); // CGK;
     }
 
-    #[inline(always)]
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let vp_3a = x[N040];
@@ -217,7 +214,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_transconductance(N043, N044, N045, g_m[1]);
     }
 
-    #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let vp_3a = x[N040];
@@ -250,7 +246,6 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
         mna.stamp_transconductance(N043, N044, N045, s3b.g_m);
     }
 
-    #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N040);
 

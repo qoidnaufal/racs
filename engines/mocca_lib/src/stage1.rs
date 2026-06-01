@@ -151,7 +151,6 @@ impl V1AV1B {
         self.channel.is_lead_channel()
     }
 
-    #[inline]
     pub fn set_channel(&mut self, channel: Channel) {
         if channel != self.channel {
             self.cache_index = Some(self.channel as usize);
@@ -159,7 +158,6 @@ impl V1AV1B {
         }
     }
 
-    #[inline(always)]
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
             self.cached_x[idx] = mna.x;
@@ -180,7 +178,7 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
             r7: 100e3 => (N008, N012),
             r9: 1.5e3 => (N014,),
         }
-    );
+    ).expand();
 
     const INIT: Self = Self {
         c2: Capacitor::new(0.47e-6),
@@ -203,7 +201,6 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         v1b: Triode::new(TriodeModel::Rsd1),
     };
 
-    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N010, 0);
         mna.stamp_voltage_source_a_gnd(N008, 1);
@@ -260,7 +257,6 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.stamp_capacitor(N013, N014, &self.v1b.cgk);
     }
 
-    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VE);
@@ -284,7 +280,6 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.stamp_capacitor_z_state(N013, N014, &self.v1b.cgk);
     }
 
-    #[inline(always)]
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p_1a = x[N009];
@@ -327,7 +322,6 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.stamp_transconductance(N012, N013, N014, g_m[1]);
     }
 
-    #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p_1a = x[N009];
@@ -360,7 +354,6 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
         mna.stamp_transconductance(N012, N013, N014, state_1b.g_m);
     }
 
-    #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
         mna.solve(self, v_in, N009);

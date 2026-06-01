@@ -94,7 +94,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_sample_rate(&mut self, sample_rate: f64) {
         if self.stage1.mna.base_sample_rate != sample_rate {
             let factor = self.oversampler.mode.factor();
@@ -110,7 +109,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_oversampling(&mut self, mode: OversamplingMode) {
         if mode != self.oversampler.mode {
             self.oversampler.mode = mode;
@@ -133,12 +131,10 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn push_dirty_params(&mut self, dirty: DirtyParams) {
         self.dirty_param_id |= 1 << (dirty as u32);
     }
 
-    #[inline]
     pub fn lead_channel(&mut self, active: bool) {
         if active != self.stage2.circuit.lead {
             self.params.lead = active;
@@ -150,7 +146,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn post_eq(&mut self, active: bool) {
         if active != self.post_eq.circuit.active {
             self.params.post_eq = active;
@@ -160,7 +155,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_volume1(&mut self, val: f32) {
         if val != self.params.volume1 {
             self.params.volume1 = val;
@@ -170,7 +164,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_treble(&mut self, val: f32) {
         if val != self.params.treble {
             self.params.treble = val;
@@ -180,7 +173,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_bass(&mut self, val: f32) {
         if val != self.params.bass {
             self.params.bass = val;
@@ -190,7 +182,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_middle(&mut self, val: f32) {
         if val != self.params.middle {
             self.params.middle = val;
@@ -200,7 +191,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_master(&mut self, val: f32) {
         if val != self.params.master {
             self.params.master = val;
@@ -210,7 +200,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_lead_drive(&mut self, val: f32) {
         if val != self.params.lead_drive {
             self.params.lead_drive = val;
@@ -220,7 +209,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_lead_master(&mut self, val: f32) {
         if val != self.params.lead_master {
             self.params.lead_master = val;
@@ -230,7 +218,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn bass_shift(&mut self, active: bool) {
         if active != self.params.bass_shift {
             self.params.bass_shift = active;
@@ -240,7 +227,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn treble_shift(&mut self, active: bool) {
         if active != self.params.treble_shift {
             self.params.treble_shift = active;
@@ -250,7 +236,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn rhythm_bright(&mut self, active: bool) {
         if active != self.params.rhythm_bright {
             self.params.rhythm_bright = active;
@@ -260,7 +245,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn lead_bright(&mut self, active: bool) {
         if active != self.params.lead_bright {
             self.params.lead_bright = active;
@@ -270,7 +254,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn deep(&mut self, active: bool) {
         if active != self.params.deep {
             self.params.deep = active;
@@ -280,7 +263,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_80hz(&mut self, val: f32) {
         if val != self.params.post_eq_80 {
             self.params.post_eq_80 = val;
@@ -290,7 +272,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_240hz(&mut self, val: f32) {
         if val != self.params.post_eq_240 {
             self.params.post_eq_240 = val;
@@ -300,7 +281,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_750hz(&mut self, val: f32) {
         if val != self.params.post_eq_750 {
             self.params.post_eq_750 = val;
@@ -310,7 +290,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_2200hz(&mut self, val: f32) {
         if val != self.params.post_eq_2200 {
             self.params.post_eq_2200 = val;
@@ -320,7 +299,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn set_6600hz(&mut self, val: f32) {
         if val != self.params.post_eq_6600 {
             self.params.post_eq_6600 = val;
@@ -330,7 +308,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn try_update_state(&mut self) {
         if !self.shared.params.dirty.swap(false, Relaxed) { return }
 
@@ -360,7 +337,6 @@ impl<'a> Preamp<'a> {
         self.set_oversampling(self.shared.params.oversampling.load().into());
     }
 
-    #[inline]
     pub fn handle_events(&mut self, event: &UnknownEvent) {
         if let Some(CoreEventSpace::ParamValue(e)) = event.as_core_event() {
             let val = e.value() as f32;
@@ -395,7 +371,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn send_param_events(&mut self, output: &mut OutputEvents) {
         while self.dirty_param_id != 0 {
             let idx = self.dirty_param_id.trailing_zeros();
@@ -426,7 +401,6 @@ impl<'a> Preamp<'a> {
         }
     }
 
-    #[inline]
     pub fn process(&mut self, input: f64) -> f64 {
         self.oversampler.process(input, |v_in| {
             let s1_out = self.stage1.process(v_in);

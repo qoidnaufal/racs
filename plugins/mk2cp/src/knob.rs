@@ -57,7 +57,6 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    #[inline]
     pub fn compute_angle(&self) -> f32 {
         if self.min == self.max || self.raw.is_nan() {
             self.config.min_angle
@@ -67,7 +66,6 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    #[inline]
     pub fn render_knob(&self, painter: &Painter, center: Pos2, radius: f32, hovered: bool) {
         let knob_color = if hovered {
             GRAY.linear_multiply(1.15)
@@ -100,7 +98,6 @@ impl<'a> KnobRenderer<'a> {
         );
     }
 
-    #[inline]
     fn render_background_arc(&self, painter: &Painter, center: Pos2, radius: f32) {
         let arc_start = self.config.min_angle;
         let arc_end = self.config.max_angle - arc_start;
@@ -144,7 +141,6 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    #[inline]
     pub fn render_value_range(&self, painter: &Painter, center: Pos2, radius: f32) {
         let arc_start = self.config.min_angle;
         let arc_end = self.config.max_angle - arc_start;
@@ -176,7 +172,6 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    #[inline]
     pub fn render_label(&self, ui: &Ui, center: Pos2, radius: f32) {
         if let Some(label) = &self.config.label {
             let label_text = format!("{}", label);
@@ -195,7 +190,6 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    #[inline]
     pub fn calculate_size(&self) -> Vec2 {
         let s = self.config.size * 2.0;
         let knob_size = Vec2::new(s, s);
@@ -203,7 +197,6 @@ impl<'a> KnobRenderer<'a> {
         knob_size
     }
 
-    #[inline]
     pub fn calculate_knob_rect(&self, rect: Rect) -> Rect {
         let knob_size = Vec2::splat(self.config.size);
 
@@ -247,7 +240,6 @@ impl<'a> Knob<'a> {
         self
     }
 
-    #[inline]
     pub fn with_label(mut self, label: &'a str) -> Self {
         self.config.label = Some(label);
         self

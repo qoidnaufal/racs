@@ -79,17 +79,14 @@ pub struct V3bV4a {
 }
 
 impl V3bV4a {
-    #[inline]
     pub fn set_lead_drive(&mut self, val: f64) {
         self.lead_drive.update(R_GAIN, val);
     }
 
-    #[inline]
     pub fn lead_bright(&mut self, active: bool) {
         self.bright_lead = active;
     }
 
-    #[inline]
     pub fn lead_channel(&mut self, active: bool) {
         if active != self.lead {
             self.cache_index = Some(self.lead as usize);
@@ -97,7 +94,6 @@ impl V3bV4a {
         }
     }
 
-    #[inline(always)]
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
             self.cached_x[idx] = mna.x;
@@ -131,7 +127,7 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
             r22: 220e3 => (N028, N029),
             r23: 100e3 => (N029,),
         }
-    );
+    ).expand();
 
     const INIT: Self = Self {
         // reactive: ReactiveState::INIT,
@@ -176,7 +172,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         v4a: TriodeModel::Rsd1,
     };
 
-    #[inline(always)]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N014, 0);
         mna.stamp_voltage_source_a_gnd(N027, 1);
@@ -218,7 +213,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_capacitor(N023, N025, &self.v4a_cgk);
     }
 
-    #[inline(always)]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC3);
@@ -256,7 +250,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_capacitor_z_state(N023, N025, &self.v4a_cgk);
     }
 
-    #[inline(always)]
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p_3b = x[N020];
@@ -299,7 +292,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_transconductance(N024, N023, N025, g_m[1]);
     }
 
-    #[inline(always)]
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p_3b = x[N020];
@@ -332,7 +324,6 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_transconductance(N024, N023, N025, ts_4a.g_m);
     }
 
-    #[inline(always)]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
         mna.solve(self, v_in, N019);

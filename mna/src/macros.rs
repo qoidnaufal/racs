@@ -57,7 +57,6 @@ macro_rules! build_resistor {
         nr.const_transpose()
             .const_matmul::<{ $num_r * $nodes }, _, $num_r>(&gr)
             .const_matmul::<{ $nodes * $nodes }, _, $nodes>(&nr)
-            .expand()
     }};
 }
 
@@ -128,7 +127,6 @@ macro_rules! build_reactive {
                 { $num_c $(+ $num_l)? $(+ $num_rl)? },
             > = Self::NX.const_transpose();
 
-            #[inline(always)]
             pub const fn diagonal(sample_rate: f64) -> Matrix<
                 { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
                 { $num_c $(+ $num_l)? $(+ $num_rl)? }
@@ -151,7 +149,6 @@ macro_rules! build_reactive {
                 gx
             }
 
-            #[inline(always)]
             pub const fn state(
                 diagonal: &Matrix<
                     { ($num_c $(+ $num_l)? $(+ $num_rl)?) * ($num_c $(+ $num_l)? $(+ $num_rl)?) },
@@ -260,7 +257,6 @@ macro_rules! build_switch { // Ali Bekir Yildiz's model
             }};
 
             $(
-                #[inline(always)]
                 pub fn $update_field(&mut self, active: bool) {
                     self.$field = active
                 }
@@ -366,7 +362,6 @@ macro_rules! build_potentiometer {
             }};
 
             $($(
-                #[inline(always)]
                 pub fn $update2(&mut self, scale: f64) {
                     self.$field2.0 = ($val2 * (1.0 - scale)).max(1e-3);
                     self.$field2.1 = ($val2 * scale).max(1e-3);
@@ -374,7 +369,6 @@ macro_rules! build_potentiometer {
             )*)?
 
             $($(
-                #[inline(always)]
                 pub fn $update1(&mut self, scale: f64) {
                     self.$field1 = ($val1 * scale).max(1e-3);
                 }
