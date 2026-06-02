@@ -9,16 +9,19 @@ use super::heap_lu::HeapLU;
 
 #[derive(Debug)]
 pub struct HeapWoodbury<const N: usize, const C: usize> {
-    pub a0: HeapLU<N>,
-    pub m0_lu: HeapLU<C>,
+    pub a_inv: HeapLU<N>,
+    pub c_vau: HeapLU<C>,
     pub a_u: HeapMatrix<N, C>,
+
     pub c_inv: HeapMatrix<C>,
+    pub v_au: HeapMatrix<C>,
+
     pub u: HeapMatrix<N, C>,
     pub v: HeapMatrix<C, N>,
 
-    tmp_x: HeapVector<N>,
-    tmp_va_rhs: HeapVector<C>,
-    tmp_m_va_rhs: HeapVector<C>,
+    tmp_x1: HeapVector<N>,
+    tmp_v_ab: HeapVector<C>,
+    tmp_m_v_ab: HeapVector<C>,
 
     pub is_dirty: bool,
 }
@@ -26,24 +29,32 @@ pub struct HeapWoodbury<const N: usize, const C: usize> {
 impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
     pub fn new() -> Self {
         Self {
-            a0: HeapLU::new(),
-            m0_lu: HeapLU::new(),
+            a_inv: HeapLU::new(),
+            c_vau: HeapLU::new(),
             a_u: HeapMatrix::zero(),
+
             c_inv: HeapMatrix::zero(),
+            v_au: HeapMatrix::zero(),
+
             u: HeapMatrix::zero(),
             v: HeapMatrix::zero(),
 
-            tmp_x: HeapVector::zero(),
-            tmp_va_rhs: HeapVector::zero(),
-            tmp_m_va_rhs: HeapVector::zero(),
+            tmp_x1: HeapVector::zero(),
+            tmp_v_ab: HeapVector::zero(),
+            tmp_m_v_ab: HeapVector::zero(),
 
             is_dirty: true,
         }
     }
 
+    pub fn reset(&mut self) {
+        self.a_inv.reset();
+    }
+
     pub fn finish_preparation(&mut self) -> bool {
-        if !self.a0.factorize() { return false }
-        self.a0.solve_mat(&self.u, &mut self.a_u);
+        if !self.a_inv.factorize() { return false }
+        self.a_inv.solve_mat(&self.u, &mut self.a_u);
+        self.v.mat_mul_into(&self.a_u, &mut self.v_au);
         true
     }
 
@@ -52,36 +63,41 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
         self.is_dirty = true;
     }
 
-    pub fn refactor(&mut self) -> bool {
-        if self.is_dirty {
-            self.v.mat_mul_add_into(&self.a_u, &self.c_inv, &mut self.m0_lu.matrix);
-            if !self.m0_lu.factorize() { return false }
-            self.is_dirty = false;
-        }
+    pub fn factorize(&mut self) -> bool {
+        self.c_inv.mat_add_into(&self.v_au, &mut self.c_vau.matrix);
+        if !self.c_vau.factorize() { return false }
+        self.is_dirty = false;
         true
     }
 
-    pub fn solve_vec(&mut self, b: &HeapVector<N>, x: &mut HeapVector<N>) {
-        self.a0.solve_vec(b, x);
-        self.v.mat_vec_mul_into(x, &mut self.tmp_va_rhs);
-        self.m0_lu.solve_vec(&self.tmp_va_rhs, &mut self.tmp_m_va_rhs);
-        self.a_u.mat_vec_mul_into(&self.tmp_m_va_rhs, &mut self.tmp_x);
-        x.vec_sub_assign(&self.tmp_x);
+    pub fn solve_vec_into(&mut self, b: &HeapVector<N>, x: &mut HeapVector<N>) {
+        self.a_inv.solve_vec(b, x);
+        self.v.mat_vec_mul_into(x, &mut self.tmp_v_ab);
+        self.c_vau.solve_vec(&self.tmp_v_ab, &mut self.tmp_m_v_ab);
+        self.a_u.mat_vec_mul_into(&self.tmp_m_v_ab, &mut self.tmp_x1);
+        x.vec_sub_assign(&self.tmp_x1);
     }
 
-    pub fn solve_mat<const COL2: usize>(
-        &mut self,
+    pub fn solve_mat_into<const COL2: usize>(
+        &self,
         b: &HeapMatrix<N, COL2>,
-        tmp_x: &mut HeapMatrix<N, COL2>,
-        tmp_va_rhs: &mut HeapMatrix<C, COL2>,
-        tmp_m_va_rhs: &mut HeapMatrix<C, COL2>,
         x: &mut HeapMatrix<N, COL2>,
+        tmp_x1: &mut HeapMatrix<N, COL2>,
+        tmp_v_ab: &mut HeapMatrix<C, COL2>,
+        tmp_m_v_ab: &mut HeapMatrix<C, COL2>,
     ) {
-        self.a0.solve_mat(b, x);
-        self.v.mat_mul_into(x, tmp_va_rhs);
-        self.m0_lu.solve_mat(tmp_va_rhs, tmp_m_va_rhs);
-        self.a_u.mat_mul_into(tmp_m_va_rhs, tmp_x);
-        x.mat_sub_assign(tmp_x);
+        // (A + UCV)⁻¹b = A⁻¹b - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹b
+        // 
+        // x0 = a * b
+        // x1 = au * cvau * v * ab
+        // x1 = au * cvau * v * x0
+        // x0 - x1
+
+        self.a_inv.solve_mat(b, x);
+        self.v.mat_mul_into(x, tmp_v_ab);
+        self.c_vau.solve_mat(tmp_v_ab, tmp_m_v_ab);
+        self.a_u.mat_mul_into(tmp_m_v_ab, tmp_x1);
+        x.mat_sub_assign(tmp_x1);
     }
 }
 
@@ -235,7 +251,7 @@ impl<const N: usize, const C: usize> core::ops::Index<usize> for HeapWoodbury<N,
 
     fn index(&self, index: usize) -> &Self::Output {
         unsafe {
-            self.a0.matrix.data.get_unchecked(index)
+            self.a_inv.matrix.data.get_unchecked(index)
         }
     }
 }
@@ -243,7 +259,7 @@ impl<const N: usize, const C: usize> core::ops::Index<usize> for HeapWoodbury<N,
 impl<const N: usize, const C: usize> core::ops::IndexMut<usize> for HeapWoodbury<N, C> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         unsafe {
-            self.a0.matrix.data.get_unchecked_mut(index)
+            self.a_inv.matrix.data.get_unchecked_mut(index)
         }
     }
 }

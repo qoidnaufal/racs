@@ -2,7 +2,6 @@ use core::ops::Range;
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 
-#[repr(align(32))]
 pub struct HeapMatrix<const ROW: usize, const COL: usize = ROW> {
     pub data: Box<[f64]>
 }
@@ -99,46 +98,6 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                 );
             }
         }
-    }
-
-    // ========================================================================
-    // Arithmetic
-    // ========================================================================
-
-    fn mat_mul<const COL2: usize>(&self, rhs: &HeapMatrix<COL, COL2>) -> HeapMatrix<ROW, COL2> {
-        let mut res = HeapMatrix::zero();
-        self.mat_mul_into(rhs, &mut res);
-        res
-    }
-
-    fn mat_add(&self, rhs: &Self) -> Self {
-        let mut res = Self::zero();
-        self.mat_add_into(rhs, &mut res);
-        res
-    }
-
-    fn mat_sub(&self, rhs: &Self) -> Self {
-        let mut res = Self::zero();
-        self.mat_sub_into(rhs, &mut res);
-        res
-    }
-
-    fn scalar_mul(&self, scalar: f64) -> Self {
-        let mut res = Self::zero();
-        self.scalar_mul_into(scalar, &mut res);
-        res
-    }
-
-    fn scalar_add(&self, scalar: f64) -> Self {
-        let mut res = Self::zero();
-        self.scalar_add_into(scalar, &mut res);
-        res
-    }
-
-    fn scalar_sub(&self, scalar: f64) -> Self {
-        let mut res = Self::zero();
-        self.scalar_sub_into(scalar, &mut res);
-        res
     }
 }
 
@@ -950,6 +909,45 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
+    pub fn mat_vec_mul_scalar_into(&self, rhs: &HeapVector<COL>, scalar: f64, res: &mut HeapVector<ROW>) {
+        for i in 0..ROW {
+            let offset = i * COL;
+            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
+            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+
+            let mut j = 0;
+
+            while j + 4 <= COL {
+                unsafe {
+                    let m_vec = vld1q_f64_x2(self.data.as_ptr().add(offset + j));
+                    let r_vec = vld1q_f64_x2(rhs.data.as_ptr().add(j));
+                    acc0 = vfmaq_f64(acc0, m_vec.0, r_vec.0);
+                    acc1 = vfmaq_f64(acc1, m_vec.1, r_vec.1);
+                }
+                j += 4;
+            }
+
+            let mut acc = unsafe { vaddq_f64(acc0, acc1) };
+
+            while j + 2 <= COL {
+                unsafe {
+                    let m_vec = vld1q_f64(self.data.as_ptr().add(offset + j));
+                    let r_vec = vld1q_f64(rhs.data.as_ptr().add(j));
+                    acc = vfmaq_f64(acc, m_vec, r_vec);
+                }
+                j += 2;
+            }
+
+            let mut dot = unsafe { vaddvq_f64(acc) };
+
+            if j < COL {
+                dot += self[offset + j] * rhs[j];
+            }
+
+            res[i] = dot * scalar;
+        }
+    }
+
     /// res = c + self * rhs
     pub fn mat_vec_mul_add_into(
         &self,
@@ -1092,6 +1090,17 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
+    pub fn mat_vec_mul_scalar_into(&self, rhs: &HeapVector<COL>, scalar: f64, res: &mut HeapVector<ROW>) {
+        for i in 0..ROW {
+            let offset = i * COL;
+            let mut acc = 0.0;
+            for j in 0..COL {
+                acc += self[offset + j] * rhs[j];
+            }
+            res[i] = acc * scalar;
+        }
+    }
+
     /// res = c + self * rhs
     pub fn mat_vec_mul_add_into(
         &self,
@@ -1200,6 +1209,38 @@ impl<const N: usize> HeapVector<N> {
         res
     }
 
+    pub fn vec_s_mul(&self, rhs: &Self, res: &mut Self) {
+        let mut i = 0;
+        while i + 4 <= N {
+            unsafe {
+                let l_vec = vld1q_f64_x2(self.data.as_ptr().add(i));
+                let r_vec = vld1q_f64_x2(rhs.data.as_ptr().add(i));
+                vst1q_f64_x2(
+                    res.data.as_mut_ptr().add(i),
+                    float64x2x2_t(
+                        vmulq_f64(l_vec.0, r_vec.0),
+                        vmulq_f64(l_vec.1, r_vec.1),
+                    )
+                );
+            }
+            i += 4;
+        }
+        while i + 2 <= N {
+            unsafe {
+                let l_vec = vld1q_f64(self.data.as_ptr().add(i));
+                let r_vec = vld1q_f64(rhs.data.as_ptr().add(i));
+                vst1q_f64(
+                    res.data.as_mut_ptr().add(i),
+                    vmulq_f64(l_vec, r_vec)
+                );
+            }
+            i += 2;
+        }
+        if i < N {
+            res[i] = self[i] * rhs[i];
+        }
+    }
+
     pub fn vec_sub_assign(&mut self, rhs: &Self) {
         let mut i = 0;
         while i + 4 <= N {
@@ -1241,6 +1282,12 @@ impl<const N: usize> HeapVector<N> {
             .zip(&rhs.data)
             .map(|(l, r)| l * r)
             .sum()
+    }
+
+    pub fn vec_s_mul(&self, rhs: &Self, res: &mut Self) {
+        for i in 0..N {
+            res[i] = self[i] * rhs[i];
+        }
     }
 
     pub fn vec_sub_assign(&mut self, rhs: &Self) {
@@ -1291,63 +1338,8 @@ impl<const ROW: usize, const COL: usize> core::ops::IndexMut<Range<usize>> for H
 }
 
 // =============================================================================
-// M * M
+// M += M
 // =============================================================================
-
-impl<const ROW: usize, const COL: usize, const COL2: usize>
-    core::ops::Mul<HeapMatrix<COL, COL2>> for HeapMatrix<ROW, COL> {
-    type Output = HeapMatrix<ROW, COL2>;
-
-    fn mul(self, rhs: HeapMatrix<COL, COL2>) -> Self::Output {
-        self.mat_mul(&rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize, const COL2: usize>
-    core::ops::Mul<&HeapMatrix<COL, COL2>> for HeapMatrix<ROW, COL> {
-    type Output = HeapMatrix<ROW, COL2>;
-
-    fn mul(self, rhs: &HeapMatrix<COL, COL2>) -> Self::Output {
-        self.mat_mul(rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize, const COL2: usize>
-    core::ops::Mul<&HeapMatrix<COL, COL2>> for &HeapMatrix<ROW, COL> {
-    type Output = HeapMatrix<ROW, COL2>;
-
-    fn mul(self, rhs: &HeapMatrix<COL, COL2>) -> Self::Output {
-        self.mat_mul(rhs)
-    }
-}
-
-// =============================================================================
-// M + M
-// =============================================================================
-
-impl<const ROW: usize, const COL: usize> core::ops::Add<Self> for HeapMatrix<ROW, COL> {
-    type Output = Self;
-
-    fn add(self, rhs: Self) -> Self::Output {
-        self.mat_add(&rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize> core::ops::Add<&Self> for HeapMatrix<ROW, COL> {
-    type Output = Self;
-
-    fn add(self, rhs: &Self) -> Self::Output {
-        self.mat_add(&rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize> core::ops::Add<Self> for &HeapMatrix<ROW, COL> {
-    type Output = HeapMatrix<ROW, COL>;
-
-    fn add(self, rhs: Self) -> Self::Output {
-        self.mat_add(rhs)
-    }
-}
 
 impl<const ROW: usize, const COL: usize> core::ops::AddAssign<&Self> for HeapMatrix<ROW, COL> {
     fn add_assign(&mut self, rhs: &Self) {
@@ -1356,102 +1348,12 @@ impl<const ROW: usize, const COL: usize> core::ops::AddAssign<&Self> for HeapMat
 }
 
 // =============================================================================
-// M - M
+// M -= M
 // =============================================================================
-
-impl<const ROW: usize, const COL: usize> core::ops::Sub<Self> for HeapMatrix<ROW, COL> {
-    type Output = Self;
-
-    fn sub(self, rhs: Self) -> Self::Output {
-        self.mat_sub(&rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize> core::ops::Sub<&Self> for HeapMatrix<ROW, COL> {
-    type Output = Self;
-
-    fn sub(self, rhs: &Self) -> Self::Output {
-        self.mat_sub(&rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize> core::ops::Sub<Self> for &HeapMatrix<ROW, COL> {
-    type Output = HeapMatrix<ROW, COL>;
-
-    fn sub(self, rhs: Self) -> Self::Output {
-        self.mat_sub(rhs)
-    }
-}
 
 impl<const ROW: usize, const COL: usize> core::ops::SubAssign<&Self> for HeapMatrix<ROW, COL> {
     fn sub_assign(&mut self, rhs: &Self) {
         self.mat_sub_assign(rhs);
-    }
-}
-
-// =============================================================================
-// M * scalar
-// =============================================================================
-
-impl<const ROW: usize, const COL: usize>
-    core::ops::Mul<f64> for HeapMatrix<ROW, COL> {
-    type Output = Self;
-
-    fn mul(self, rhs: f64) -> Self::Output {
-        self.scalar_mul(rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize>
-    core::ops::Mul<f64> for &HeapMatrix<ROW, COL> {
-    type Output = HeapMatrix<ROW, COL>;
-
-    fn mul(self, rhs: f64) -> Self::Output {
-        self.scalar_mul(rhs)
-    }
-}
-
-// =============================================================================
-// M + scalar
-// =============================================================================
-
-impl<const ROW: usize, const COL: usize>
-    core::ops::Add<f64> for HeapMatrix<ROW, COL> {
-    type Output = Self;
-
-    fn add(self, rhs: f64) -> Self::Output {
-        self.scalar_add(rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize>
-    core::ops::Add<f64> for &HeapMatrix<ROW, COL> {
-    type Output = HeapMatrix<ROW, COL>;
-
-    fn add(self, rhs: f64) -> Self::Output {
-        self.scalar_add(rhs)
-    }
-}
-
-// =============================================================================
-// M - scalar
-// =============================================================================
-
-impl<const ROW: usize, const COL: usize>
-    core::ops::Sub<f64> for HeapMatrix<ROW, COL> {
-    type Output = Self;
-
-    fn sub(self, rhs: f64) -> Self::Output {
-        self.scalar_sub(rhs)
-    }
-}
-
-impl<const ROW: usize, const COL: usize>
-    core::ops::Sub<f64> for &HeapMatrix<ROW, COL> {
-    type Output = HeapMatrix<ROW, COL>;
-
-    fn sub(self, rhs: f64) -> Self::Output {
-        self.scalar_sub(rhs)
     }
 }
 
