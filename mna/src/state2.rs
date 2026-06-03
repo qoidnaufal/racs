@@ -195,6 +195,26 @@ impl<
     }
 
     pub fn solve_unknown(&mut self) {
+        // │ A B │.│x│ = │p│ 
+        // │ C D │ │y│   │q│
+        //
+        // Ax + By = p  =>  x = A⁻¹(p - By)
+        // Cx + Dy = q
+        // 
+        // --- step1: solve y ---
+        // 
+        // C(A⁻¹(p - By)) + Dy = q
+        // CA⁻¹p - CA⁻¹By + Dy = q
+        // 
+        // (D - CA⁻¹B)y = q - CA⁻¹p
+        // q' = q - CA⁻¹p
+        // 
+        // Sy = q'  =>  y = (D - CA⁻¹B)⁻¹(q - CA⁻¹p)
+        // 
+        // --- step2: solve x ---
+        // 
+        // x = A⁻¹(p - By)
+
         self.a.solve_vec_into(&self.p_nl, &mut self.a_inv_p);
         self.c.sub_mat_vec_mul_into(&self.a_inv_p, &self.q, &mut self.tmp_q_ca_inv_p);
         self.schur.solve_vec(&self.tmp_q_ca_inv_p, &mut self.y);
@@ -226,42 +246,6 @@ impl<
         self.nx_t.mat_mul_into(&self.gx, &mut self.tmp_nx_t_gx);
         self.tmp_nx_t_gx.mat_mul_into(&self.nx, &mut self.a.a_inv.matrix);
         self.a.a_inv.matrix.add_from_slice(self.a0.as_slice());
-    }
-}
-
-// ================================================================
-// Stamp_linear_state
-// ================================================================
-
-impl<
-    const NODES: usize,
-    const EXTRA: usize,
-    const SWITCHES: usize,
-    const NUM_NL: usize,
-    const NUM_X: usize,
-> MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
-    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: f64) {
-        let g = r.recip();
-        self.a[n1 * NODES + n1] += g;
-        self.a[n1 * NODES + n2] -= g;
-        self.a[n2 * NODES + n1] -= g;
-        self.a[n2 * NODES + n2] += g;
-    }
-
-    pub fn stamp_resistor_grounded(&mut self, node: usize, r: f64) {
-        let g = r.recip();
-        self.a[node * NODES + node] += g;
-    }
-
-    pub fn set_resistor_state(&mut self, src: &[f64]) {
-        self.a0.data.copy_from_slice(src);
-        self.a.a_inv.matrix.add_from_slice(src);
-    }
-
-    pub fn stamp_voltage_source_incident(&mut self, node: usize, idx: usize) {
-        let idx = idx + SWITCHES;
-        self.b[node * EXTRA + idx] = 1.0;
-        self.c[idx * NODES + node] = 1.0;
     }
 }
 
@@ -458,11 +442,6 @@ impl<
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
-            if !self.compute_schur() {
-                self.reset();
-                #[cfg(feature = "stats")] self.stats.failed3();
-                return;
-            }
             self.a.is_dirty = false;
         }
 
@@ -480,11 +459,11 @@ impl<
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }
-            // if !self.compute_schur() {
-            //     self.reset();
-            //     #[cfg(feature = "stats")] self.stats.failed3();
-            //     return;
-            // }
+            if !self.compute_schur() {
+                self.reset();
+                #[cfg(feature = "stats")] self.stats.failed3();
+                return;
+            }
 
             self.prev_y.copy_all(&self.y);
             self.solve_unknown();
@@ -523,16 +502,16 @@ fn convergence_check<const EXTRA: usize>(new: &HeapVector<EXTRA>, prev: &HeapVec
                 vabsq_f64(vsubq_f64(nx_v.1, sx_v.1)),
             );
 
-            d_acc0 = vmaxnmq_f64(dx_v.0, dx_v.0);
-            d_acc1 = vmaxnmq_f64(dx_v.1, dx_v.1);
-            n_acc0 = vmaxnmq_f64(nx_v.0, nx_v.0);
-            n_acc1 = vmaxnmq_f64(nx_v.1, nx_v.1);
+            d_acc0 = vmaxq_f64(dx_v.0, dx_v.0);
+            d_acc1 = vmaxq_f64(dx_v.1, dx_v.1);
+            n_acc0 = vmaxq_f64(nx_v.0, nx_v.0);
+            n_acc1 = vmaxq_f64(nx_v.1, nx_v.1);
         }
         j += 4;
     }
 
-    let mut d_acc = unsafe { vmaxnmq_f64(d_acc0, d_acc1) };
-    let mut n_acc = unsafe { vmaxnmq_f64(n_acc0, n_acc1) };
+    let mut d_acc = unsafe { vmaxq_f64(d_acc0, d_acc1) };
+    let mut n_acc = unsafe { vmaxq_f64(n_acc0, n_acc1) };
 
     while j + 2 <= EXTRA {
         unsafe {
@@ -540,8 +519,8 @@ fn convergence_check<const EXTRA: usize>(new: &HeapVector<EXTRA>, prev: &HeapVec
             let nx_v = vld1q_f64(new.data.as_ptr().add(j));
             let dx_v = vabsq_f64(vsubq_f64(nx_v, sx_v));
 
-            d_acc = vmaxnmq_f64(dx_v, dx_v);
-            n_acc = vmaxnmq_f64(nx_v, nx_v);
+            d_acc = vmaxq_f64(dx_v, dx_v);
+            n_acc = vmaxq_f64(nx_v, nx_v);
         }
         j += 2;
     }

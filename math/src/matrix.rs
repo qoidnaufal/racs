@@ -66,21 +66,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
         result
     }
 
-    pub const fn const_scalar_mul(&self, scalar: f64) -> Self {
-        let mut result = Self::ZERO;
-        let mut row = 0;
-        while row < ROW {
-            let offset = row * COL;
-            let mut col = 0;
-            while col < COL {
-                result.data[offset + col] = self.data[offset + col] * scalar;
-                col += 1;
-            }
-            row += 1;
-        }
-        result
-    }
-
     pub fn scalar_add(&self, scalar: f64) -> Self {
         let mut result = Self::ZERO;
         for row in 0..ROW {
@@ -92,17 +77,13 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
         result
     }
 
-    pub const fn const_sub(&self, rhs: &Self) -> Self {
+    pub fn mat_sub(&self, rhs: &Self) -> Self {
         let mut result = Self::ZERO;
-        let mut row = 0;
-        while row < ROW {
+        for row in 0..ROW {
             let offset = row * COL;
-            let mut col = 0;
-            while col < COL {
+            for col in 0..COL {
                 result.data[offset + col] = self.data[offset + col] - rhs.data[offset + col];
-                col += 1;
             }
-            row += 1;
         }
         result
     }
@@ -127,27 +108,52 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
         new
     }
 
-    pub fn partition_from<
-        const LEN2: usize,
-        const ROW2: usize,
-        const COL2: usize
-    >(
-        &mut self,
-        src: &Matrix<LEN2, ROW2, COL2>,
-        row_start: usize,
-        column_start: usize,
-    ) {
-        for i in 0..ROW {
-            let src_offset = (row_start + i) * COL2 + column_start;
-            let src_row = &src[src_offset..src_offset + COL];
+    pub fn transpose(&self) -> Matrix<LEN, COL, ROW> {
+        let mut out = Matrix::<LEN, COL, ROW>::ZERO;
 
-            let dst_offset = i * COL;
-            let dst_row = &mut self[dst_offset..dst_offset + COL];
+        for r_tile in (0..ROW).step_by(8) {
+            for c_tile in (0..COL).step_by(8) {
+                let r_end = (r_tile + 8).min(ROW);
+                let c_end = (c_tile + 8).min(COL);
 
-            unsafe {
-                core::ptr::copy_nonoverlapping(src_row.as_ptr(), dst_row.as_mut_ptr(), COL);
+                for r in r_tile..r_end {
+                    let r_offset = r * COL;
+                    for c in c_tile..c_end {
+                        out[c * ROW + r] = self[r_offset + c];
+                    }
+                }
             }
         }
+        out
+    }
+}
+
+// =============================================================================
+// Const operations
+// =============================================================================
+
+impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL> {
+    pub const fn const_matmul<
+        const ROW_X_COL2: usize,
+        const LEN2: usize,
+        const COL2: usize,
+    >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<ROW_X_COL2, ROW, COL2> {
+        let mut result = Matrix::ZERO;
+        let mut i = 0;
+        while i < ROW {
+            let mut k = 0;
+            while k < COL {
+                let a_val = self.data[i * COL + k];
+                let mut j = 0;
+                while j < COL2 {
+                    result.data[i * COL2 + j] += a_val * rhs.data[k * COL2 + j];
+                    j += 1;
+                }
+                k += 1;
+            }
+            i += 1;
+        }
+        result
     }
 
     pub const fn const_transpose(&self) -> Matrix<LEN, COL, ROW> {
@@ -177,121 +183,6 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
             r_tile += 8;
         }
         out
-    }
-
-    pub fn transpose(&self) -> Matrix<LEN, COL, ROW> {
-        let mut out = Matrix::<LEN, COL, ROW>::ZERO;
-
-        for r_tile in (0..ROW).step_by(8) {
-            for c_tile in (0..COL).step_by(8) {
-                let r_end = (r_tile + 8).min(ROW);
-                let c_end = (c_tile + 8).min(COL);
-
-                for r in r_tile..r_end {
-                    let r_offset = r * COL;
-                    for c in c_tile..c_end {
-                        out[c * ROW + r] = self[r_offset + c];
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    pub const fn const_add(&self, rhs: &Self) -> Self {
-        let mut result = *self;
-        let mut i = 0;
-        while i < ROW {
-            let mut j = 0;
-            while j < COL {
-                result.data[i * COL + j] += rhs.data[i * COL + j];
-                j += 1;
-            }
-            i += 1;
-        }
-        result
-    }
-
-    pub const fn const_add_mut<
-        const LEN2: usize,
-        const ROW2: usize,
-        const COL2: usize,
-    >(
-        &mut self,
-        rhs: &Matrix<LEN2, ROW2, COL2>,
-        row_start: usize, col_start: usize,
-    ) {
-        let mut i = 0;
-        while i < ROW2 && (i + row_start) < ROW {
-            let lhs_offset = (i + row_start) * COL;
-            let rhs_offset = i * COL2;
-
-            let mut j = 0;
-            while j < COL2 && (j + col_start) < COL {
-                let lhs_idx = lhs_offset + (j + col_start);
-                let rhs_idx = rhs_offset + j;
-        
-                self.data[lhs_idx] += rhs.data[rhs_idx];
-                j += 1;
-            }
-            i += 1;
-        }
-    }
-}
-
-// =============================================================================
-// Arithmetic const
-// =============================================================================
-
-impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL> {
-    pub const fn const_matmul<
-        const ROW_X_COL2: usize,
-        const LEN2: usize,
-        const COL2: usize,
-    >(&self, rhs: &Matrix<LEN2, COL, COL2>) -> Matrix<ROW_X_COL2, ROW, COL2> {
-        let mut result = Matrix::ZERO;
-        let mut i = 0;
-        while i < ROW {
-            let mut k = 0;
-            while k < COL {
-                let a_val = self.data[i * COL + k];
-                let mut j = 0;
-                while j < COL2 {
-                    result.data[i * COL2 + j] += a_val * rhs.data[k * COL2 + j];
-                    j += 1;
-                }
-                k += 1;
-            }
-            i += 1;
-        }
-        result
-    }
-
-    pub const fn const_matmul_into<
-        const LEN3: usize,
-        const LEN2: usize,
-        const COL2: usize,
-    >(
-        &self,
-        rhs: &Matrix<LEN2, COL, COL2>,
-        result: &mut Matrix<LEN3, ROW, COL2>,
-    ) {
-        *result = Matrix::ZERO;
-        let mut i = 0;
-        while i < ROW {
-            let mut k = 0;
-            while k < COL {
-                let a_val = self.data[i * COL + k];
-                let mut j = 0;
-                while j < COL2 {
-                    let b_val = rhs.data[k * COL2 + j];
-                    result.data[i * COL2 + j] += a_val * b_val;
-                    j += 1;
-                }
-                k += 1;
-            }
-            i += 1;
-        }
     }
 }
 
@@ -479,14 +370,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Sub<Self>
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self::Output {
-        let mut result = Self::ZERO;
-        for row in 0..ROW {
-            let offset = row * COL;
-            for col in 0..COL {
-                result[offset + col] = self[offset + col] - rhs[offset + col]
-            }
-        }
-        result
+        self.mat_sub(&rhs)
     }
 }
 
@@ -496,14 +380,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Sub<Matrix
     type Output = Matrix<LEN, ROW, COL>;
 
     fn sub(self, rhs: Matrix<LEN, ROW, COL>) -> Self::Output {
-        let mut result = Matrix::ZERO;
-        for row in 0..ROW {
-            let offset = row * COL;
-            for col in 0..COL {
-                result[offset + col] = self[offset + col] - rhs[offset + col]
-            }
-        }
-        result
+        self.mat_sub(&rhs)
     }
 }
 
@@ -556,38 +433,46 @@ fn mat_vec_mul<const LEN: usize, const ROW: usize, const COL: usize>(
     mat: &Matrix<LEN, ROW, COL>,
     rhs: &VecF<COL>,
 ) -> VecF<ROW> {
-    let mut out = VecF::<ROW>::ZERO;
+    let mut res = VecF::<ROW>::ZERO;
 
-    mat.rows().zip(&mut out).for_each(|(row, dst)| unsafe {
-        let mut r_chunk = row.chunks_exact(4);
-        let mut v_chunk = rhs.chunks_exact(4);
+    for i in 0..ROW {
+        let offset = i * COL;
+        let mut acc0 = unsafe { vdupq_n_f64(0.0) };
+        let mut acc1 = unsafe { vdupq_n_f64(0.0) };
 
-        let mut acc0 = vdupq_n_f64(0.0);
-        let mut acc1 = vdupq_n_f64(0.0);
+        let mut j = 0;
 
-        r_chunk.by_ref().zip(v_chunk.by_ref()).for_each(|(r, v)| {
-            let rva = vld1q_f64(r.as_ptr());
-            let rvb = vld1q_f64(r.as_ptr().add(2));
-            let vva = vld1q_f64(v.as_ptr());
-            let vvb = vld1q_f64(v.as_ptr().add(2));
+        while j + 4 <= COL {
+            unsafe {
+                let m_vec = vld1q_f64_x2(mat.data.as_ptr().add(offset + j));
+                let r_vec = vld1q_f64_x2(rhs.data.as_ptr().add(j));
+                acc0 = vfmaq_f64(acc0, m_vec.0, r_vec.0);
+                acc1 = vfmaq_f64(acc1, m_vec.1, r_vec.1);
+            }
+            j += 4;
+        }
 
-            acc0 = vfmaq_f64(acc0, rva, vva);
-            acc1 = vfmaq_f64(acc1, rvb, vvb);
-        });
+        let mut acc = unsafe { vaddq_f64(acc0, acc1) };
 
-        let dot = vaddvq_f64(vaddq_f64(acc0, acc1));
+        while j + 2 <= COL {
+            unsafe {
+                let m_vec = vld1q_f64(mat.data.as_ptr().add(offset + j));
+                let r_vec = vld1q_f64(rhs.data.as_ptr().add(j));
+                acc = vfmaq_f64(acc, m_vec, r_vec);
+            }
+            j += 2;
+        }
 
-        let rem = r_chunk
-            .remainder()
-            .iter()
-            .zip(v_chunk.remainder())
-            .map(|(r, v)| r * v)
-            .sum::<f64>();
+        let mut dot = unsafe { vaddvq_f64(acc) };
 
-        *dst = dot + rem;
-    });
+        if j < COL {
+            dot += mat[offset + j] * rhs[j];
+        }
 
-    out
+        res[i] = dot;
+    }
+
+    res
 }
 
 #[cfg(not(target_feature = "neon"))]
@@ -709,19 +594,6 @@ mod matrix_test {
         assert_eq!(mul, exp);
         println!("{m:?}");
         println!("{mul:?}");
-    }
-
-    #[test]
-    fn partition() {
-        let src = mat!(4 =>
-            1, 1, 1, 1,
-            2, 2, 2, 2,
-            3, 3, 3, 3,
-            4, 4, 4, 4,
-        );
-        let mut dst: Matrix<9, 3> = mat!();
-        dst.partition_from(&src, 1, 1);
-        println!("{dst:?}");
     }
 
     #[test]

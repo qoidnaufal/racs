@@ -1733,14 +1733,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nodal_dk"
-version = "0.1.0"
-dependencies = [
- "components",
- "math",
-]
-
-[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

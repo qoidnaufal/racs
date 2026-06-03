@@ -9,7 +9,6 @@ members = [
   "math",
   "components",
   "mna",
-  "nodal_dk",
   "oversampling",
   "wav",
   "xtask",
