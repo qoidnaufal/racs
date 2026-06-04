@@ -10,18 +10,17 @@ use super::heap_lu::HeapLU;
 #[derive(Debug)]
 pub struct HeapWoodbury<const N: usize, const C: usize> {
     pub a_inv: HeapLU<N>,
-    pub c_vau: HeapLU<C>,
-    pub a_u: HeapMatrix<N, C>,
-
-    pub c_inv: HeapMatrix<C>,
-    pub v_au: HeapMatrix<C>,
-
     pub u: HeapMatrix<N, C>,
     pub v: HeapMatrix<C, N>,
+    pub c_inv: HeapMatrix<C>,
+
+    a_u: HeapMatrix<N, C>,
+    c_vau: HeapLU<C>,
+    v_au: HeapMatrix<C>,
+    c_vau_v: HeapMatrix<C, N>,
+    au_c_vau_v: HeapMatrix<N>,
 
     tmp_x1: HeapVector<N>,
-    tmp_v_ab: HeapVector<C>,
-    tmp_m_v_ab: HeapVector<C>,
 
     pub is_dirty: bool,
 }
@@ -30,28 +29,23 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
     pub fn new() -> Self {
         Self {
             a_inv: HeapLU::new(),
-            c_vau: HeapLU::new(),
-            a_u: HeapMatrix::zero(),
-
-            c_inv: HeapMatrix::zero(),
-            v_au: HeapMatrix::zero(),
-
             u: HeapMatrix::zero(),
             v: HeapMatrix::zero(),
+            c_inv: HeapMatrix::zero(),
+
+            a_u: HeapMatrix::zero(),
+            c_vau: HeapLU::new(),
+            v_au: HeapMatrix::zero(),
+            c_vau_v: HeapMatrix::zero(),
+            au_c_vau_v: HeapMatrix::zero(),
 
             tmp_x1: HeapVector::zero(),
-            tmp_v_ab: HeapVector::zero(),
-            tmp_m_v_ab: HeapVector::zero(),
 
             is_dirty: true,
         }
     }
 
-    pub fn reset(&mut self) {
-        self.a_inv.reset();
-    }
-
-    pub fn finish_preparation(&mut self) -> bool {
+    pub fn initialize(&mut self) -> bool {
         if !self.a_inv.factorize() { return false }
         self.a_inv.solve_mat(&self.u, &mut self.a_u);
         self.v.mat_mul_into(&self.a_u, &mut self.v_au);
@@ -63,18 +57,26 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
         self.is_dirty = true;
     }
 
-    pub fn factorize(&mut self) -> bool {
+    pub fn factorize_update(&mut self) -> bool {
         self.c_inv.mat_add_into(&self.v_au, &mut self.c_vau.matrix);
         if !self.c_vau.factorize() { return false }
+
+        self.c_vau.solve_mat(&self.v, &mut self.c_vau_v);
+        self.a_u.mat_mul_into(&self.c_vau_v, &mut self.au_c_vau_v);
+
         self.is_dirty = false;
         true
     }
 
     pub fn solve_vec_into(&mut self, b: &HeapVector<N>, x: &mut HeapVector<N>) {
+        // (A + UCV)⁻¹b = A⁻¹b - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹b
+        // 
+        // x0 = a * b
+        // x1 = au * c_vau * v * x0
+        // x0 - x1
+
         self.a_inv.solve_vec(b, x);
-        self.v.mat_vec_mul_into(x, &mut self.tmp_v_ab);
-        self.c_vau.solve_vec(&self.tmp_v_ab, &mut self.tmp_m_v_ab);
-        self.a_u.mat_vec_mul_into(&self.tmp_m_v_ab, &mut self.tmp_x1);
+        self.au_c_vau_v.mat_vec_mul_into(x, &mut self.tmp_x1);
         x.vec_sub_assign(&self.tmp_x1);
     }
 
@@ -83,20 +85,15 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
         b: &HeapMatrix<N, COL2>,
         x: &mut HeapMatrix<N, COL2>,
         tmp_x1: &mut HeapMatrix<N, COL2>,
-        tmp_v_ab: &mut HeapMatrix<C, COL2>,
-        tmp_m_v_ab: &mut HeapMatrix<C, COL2>,
     ) {
         // (A + UCV)⁻¹b = A⁻¹b - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹b
         // 
         // x0 = a * b
-        // x1 = au * cvau * v * ab
-        // x1 = au * cvau * v * x0
+        // x1 = au * c_vau * v * x0
         // x0 - x1
 
         self.a_inv.solve_mat(b, x);
-        self.v.mat_mul_into(x, tmp_v_ab);
-        self.c_vau.solve_mat(tmp_v_ab, tmp_m_v_ab);
-        self.a_u.mat_mul_into(tmp_m_v_ab, tmp_x1);
+        self.au_c_vau_v.mat_mul_into(x, tmp_x1);
         x.mat_sub_assign(tmp_x1);
     }
 }
@@ -112,15 +109,15 @@ pub struct HeapWoodburyPartitioned<
     const C2: usize,
 > {
     pub a0: HeapLU<N>,
-    pub v1: HeapMatrix<C1, N>,
-    pub v2: HeapMatrix<C2, N>,
     pub u1: HeapMatrix<N, C1>,
     pub u2: HeapMatrix<N, C2>,
-
-    pub a_u1: HeapMatrix<N, C1>,
-    pub a_u2: HeapMatrix<N, C2>,
+    pub v1: HeapMatrix<C1, N>,
+    pub v2: HeapMatrix<C2, N>,
     pub c1_inv: HeapMatrix<C1>,
     pub c2_inv: HeapMatrix<C2>,
+
+    a_u1: HeapMatrix<N, C1>,
+    a_u2: HeapMatrix<N, C2>,
 
     pub v1_a_u2: HeapMatrix<C1, C2>,
     pub v2_a_u1: HeapMatrix<C2, C1>,
@@ -147,14 +144,15 @@ impl<const N: usize, const C1: usize, const C2: usize> HeapWoodburyPartitioned<N
     pub fn new() -> Self {
         Self {
             a0: HeapLU::new(),
-            v1: HeapMatrix::zero(),
-            v2: HeapMatrix::zero(),
             u1: HeapMatrix::zero(),
             u2: HeapMatrix::zero(),
-            a_u1: HeapMatrix::zero(),
-            a_u2: HeapMatrix::zero(),
+            v1: HeapMatrix::zero(),
+            v2: HeapMatrix::zero(),
             c1_inv: HeapMatrix::zero(),
             c2_inv: HeapMatrix::zero(),
+
+            a_u1: HeapMatrix::zero(),
+            a_u2: HeapMatrix::zero(),
             v1_a_u2: HeapMatrix::zero(),
             v2_a_u1: HeapMatrix::zero(),
             v2_a_u2: HeapMatrix::zero(),

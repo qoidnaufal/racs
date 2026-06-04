@@ -58,8 +58,6 @@ MnaState<NODES, ELEM, LEN> {
 const MAX_ITER: usize = 10;
 const RELATIVE_TOLERANCE: f64 = 1e-4;
 const ABSOLUTE_TOLERANCE: f64 = 1e-6;
-// const RELATIVE_TOLERANCE: f64 = 1e-4 * 1e-4;
-// const ABSOLUTE_TOLERANCE: f64 = 1e-6 * 1e-6;
 
 #[cfg(target_feature = "neon")]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>

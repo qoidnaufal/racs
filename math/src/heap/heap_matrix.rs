@@ -56,7 +56,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         self.data.fill(0.0);
     }
 
-    pub fn copy_all(&mut self, src: &Self) {
+    pub fn copy_data(&mut self, src: &Self) {
         self.data.copy_from_slice(&src.data);
     }
 
@@ -181,10 +181,13 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                 unsafe {
                     let dst_vec = vld1q_f64_x2(self.data.as_ptr().add(offset + j));
                     let src_vec = vld1q_f64_x2(src.as_ptr().add(offset + j));
-                    vst1q_f64_x2(self.data.as_mut_ptr().add(offset + j), float64x2x2_t(
-                        vaddq_f64(dst_vec.0, src_vec.0),
-                        vaddq_f64(dst_vec.1, src_vec.1),
-                    ));
+                    vst1q_f64_x2(
+                        self.data.as_mut_ptr().add(offset + j),
+                        float64x2x2_t(
+                            vaddq_f64(dst_vec.0, src_vec.0),
+                            vaddq_f64(dst_vec.1, src_vec.1),
+                        )
+                    );
                 }
                 j += 4;
             }

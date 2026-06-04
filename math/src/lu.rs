@@ -192,6 +192,92 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    pub fn factorize2(&mut self) -> bool {
+        self.perm = VecU::SEQUENTIAL;
+
+        for i in 0..N {
+            let i_offset = i * N;
+
+            let mut max_val = self.matrix[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..N {
+                let v = self.matrix[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false; }
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            let pivot = self[i_offset + i].recip();
+
+            let i1 = i + 1;
+            let i1_offset = i_offset + i1;
+            let len = N - i1;
+
+            for j in i1..N {
+                self[j * N + i] = self[j * N + i] * pivot;
+            }
+
+            let mat_ptr = self.matrix.data.as_mut_ptr();
+            let mut k = 0;
+
+            while k + 4 <= len {
+                let u_v = unsafe { vld1q_f64_x2(mat_ptr.add(i1_offset + k)) };
+                for j in i1..N {
+                    let j_offset = j * N;
+                    unsafe {
+                        let factor_v = vdupq_n_f64(-*mat_ptr.add(j_offset + i));
+                        let l_v = vld1q_f64_x2(mat_ptr.add(j_offset + i1 + k));
+                        vst1q_f64_x2(
+                            mat_ptr.add(j_offset + i1 + k),
+                            float64x2x2_t(
+                                vfmaq_f64(l_v.0, factor_v, u_v.0),
+                                vfmaq_f64(l_v.1, factor_v, u_v.1)
+                            )
+                        );
+                    }
+                }
+                k += 4;
+            }
+
+            while k + 2 <= len {
+                let u_v = unsafe { vld1q_f64(mat_ptr.add(i1_offset + k)) };
+                for j in i1..N {
+                    let j_offset = j * N;
+                    unsafe {
+                        let factor_v = vdupq_n_f64(-*mat_ptr.add(j_offset + i));
+                        let l_v = vld1q_f64(mat_ptr.add(j_offset + i1 + k));
+                        vst1q_f64(
+                            mat_ptr.add(j_offset + i1 + k),
+                            vfmaq_f64(l_v, factor_v, u_v)
+                        )
+                    }
+                }
+                k += 2;
+            }
+
+            if k < len {
+                let u = self.matrix[i1_offset + k];
+                for j in i1..N {
+                    let j_offset = j * N;
+                    self[j_offset + i1 + k] -= self[j_offset + i] * u;
+                }
+            }
+        }
+        true
+    }
+
     pub fn factorize_partial(&mut self, stop: usize) -> bool {
         self.perm = VecU::SEQUENTIAL;
 
@@ -223,8 +309,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             let i1 = i + 1;
             let i1_offset = i_offset + i1;
+            let len = N - i1;
 
-            for j in i + 1..N {
+            for j in i1..N {
                 let (upper, lower) = self.matrix.split_at_mut(j * N);
         
                 let factor = lower[i] * pivot;
@@ -232,7 +319,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
 
-                let len = N - (i + 1);
                 let mut k = 0;
 
                 while k + 4 <= len {
@@ -271,6 +357,94 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    pub fn factorize_partial2(&mut self, stop: usize) -> bool {
+        self.perm = VecU::SEQUENTIAL;
+
+        for i in 0..stop {
+            let i_offset = i * N;
+
+            let mut max_val = self.matrix[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..stop {
+                let v = self.matrix[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false }
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            let pivot = self.matrix[i_offset + i].recip();
+
+            let i1 = i + 1;
+            let i1_offset = i_offset + i1;
+            let len = N - i1;
+
+
+            for j in i1..N {
+                self[j * N + i] = self[j * N + i] * pivot;
+            }
+
+            let mat_ptr = self.matrix.data.as_mut_ptr();
+            let mut k = 0;
+
+            while k + 4 <= len {
+                let u_v = unsafe { vld1q_f64_x2(mat_ptr.add(i1_offset + k)) };
+                for j in i1..N {
+                    let j_offset = j * N;
+                    unsafe {
+                        let factor_v = vdupq_n_f64(-*mat_ptr.add(j_offset + i));
+                        let l_v = vld1q_f64_x2(mat_ptr.add(j_offset + i1 + k));
+                        vst1q_f64_x2(
+                            mat_ptr.add(j_offset + i1 + k),
+                            float64x2x2_t(
+                                vfmaq_f64(l_v.0, factor_v, u_v.0),
+                                vfmaq_f64(l_v.1, factor_v, u_v.1)
+                            )
+                        );
+                    }
+                }
+                k += 4;
+            }
+
+            while k + 2 <= len {
+                let u_v = unsafe { vld1q_f64(mat_ptr.add(i1_offset + k)) };
+                for j in i1..N {
+                    let j_offset = j * N;
+                    unsafe {
+                        let factor_v = vdupq_n_f64(-*mat_ptr.add(j_offset + i));
+                        let l_v = vld1q_f64(mat_ptr.add(j_offset + i1 + k));
+                        vst1q_f64(
+                            mat_ptr.add(j_offset + i1 + k),
+                            vfmaq_f64(l_v, factor_v, u_v)
+                        )
+                    }
+                }
+                k += 2;
+            }
+
+            if k < len {
+                let u = self.matrix[i1_offset + k];
+                for j in i1..N {
+                    let j_offset = j * N;
+                    self[j_offset + i1 + k] -= self[j_offset + i] * u;
+                }
+            }
+        }
+
+        true
+    }
+
     pub fn factorize_remaining(&mut self, start: usize) -> bool {
         for i in start..N {
             let i_offset = i * N;
@@ -300,8 +474,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             let i1 = i + 1;
             let i1_offset = i_offset + i1;
+            let len = N - i1;
 
-            for j in i + 1..N {
+            for j in i1..N {
                 let (upper, lower) = self.matrix.split_at_mut(j * N);
         
                 let factor = lower[i] * pivot;
@@ -309,7 +484,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
 
-                let len = N - (i + 1);
                 let mut k = 0;
 
                 while k + 4 <= len {
@@ -341,6 +515,91 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                     unsafe {
                         *lower.get_unchecked_mut(i1 + k) -= factor * upper.get_unchecked(i1_offset + k)
                     }
+                }
+            }
+        }
+
+        true
+    }
+
+    pub fn factorize_remaining2(&mut self, start: usize) -> bool {
+        for i in start..N {
+            let i_offset = i * N;
+
+            let mut max_val = self.matrix[i_offset + i].abs();
+            let mut max_row = i;
+
+            for j in i + 1..N {
+                let v = self.matrix[j * N + i].abs();
+                if v > max_val {
+                    max_val = v;
+                    max_row = j;
+                }
+            }
+
+            if max_val < 1e-12 { return false; }
+
+            if max_row != i {
+                let row_max_start = max_row * N;
+                let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
+                let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
+                unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
+                self.perm.swap(max_row, i);
+            }
+
+            let pivot = self.matrix[i_offset + i].recip();
+
+            let i1 = i + 1;
+            let i1_offset = i_offset + i1;
+            let len = N - i1;
+
+            for j in i1..N {
+                self[j * N + i] = self[j * N + i] * pivot;
+            }
+
+            let mat_ptr = self.matrix.data.as_mut_ptr();
+            let mut k = 0;
+
+            while k + 4 <= len {
+                let u_v = unsafe { vld1q_f64_x2(mat_ptr.add(i1_offset + k)) };
+                for j in i1..N {
+                    let j_offset = j * N;
+                    unsafe {
+                        let factor_v = vdupq_n_f64(-*mat_ptr.add(j_offset + i));
+                        let l_v = vld1q_f64_x2(mat_ptr.add(j_offset + i1 + k));
+                        vst1q_f64_x2(
+                            mat_ptr.add(j_offset + i1 + k),
+                            float64x2x2_t(
+                                vfmaq_f64(l_v.0, factor_v, u_v.0),
+                                vfmaq_f64(l_v.1, factor_v, u_v.1)
+                            )
+                        );
+                    }
+                }
+                k += 4;
+            }
+
+            while k + 2 <= len {
+                let u_v = unsafe { vld1q_f64(mat_ptr.add(i1_offset + k)) };
+                for j in i1..N {
+                    let j_offset = j * N;
+                    unsafe {
+                        let factor_v = vdupq_n_f64(-*mat_ptr.add(j_offset + i));
+                        let l_v = vld1q_f64(mat_ptr.add(j_offset + i1 + k));
+                        vst1q_f64(
+                            mat_ptr.add(j_offset + i1 + k),
+                            vfmaq_f64(l_v, factor_v, u_v)
+                        )
+                    }
+                }
+                k += 2;
+            }
+
+            if k < len {
+                let u = self.matrix[i1_offset + k];
+                for j in i1..N {
+                    let j_offset = j * N;
+                    self[j_offset + i1 + k] -= self[j_offset + i] * u;
                 }
             }
         }

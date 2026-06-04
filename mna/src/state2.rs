@@ -59,7 +59,8 @@ pub struct MnaState2<
     const NUM_NL: usize,
     const NUM_X: usize,
 > {
-    a0: HeapMatrix<NODES>,
+    // ga, gb
+    // gc, gd
     a: HeapWoodbury<NODES, NUM_NL>,
     b: HeapMatrix<NODES, EXTRA>,
     c: HeapMatrix<EXTRA, NODES>,
@@ -67,6 +68,7 @@ pub struct MnaState2<
 
     a_inv_b: HeapMatrix<NODES, EXTRA>,
     schur: HeapLU<EXTRA>,
+    a0: HeapMatrix<NODES>,
 
     x: HeapVector<NODES>,
     y: HeapVector<EXTRA>,
@@ -87,8 +89,6 @@ pub struct MnaState2<
     tmp_nx_t_gx: HeapMatrix<NODES, NUM_X>,
 
     tmp_x1: HeapMatrix<NODES, EXTRA>,
-    tmp_v_ab: HeapMatrix<NUM_NL, EXTRA>,
-    tmp_m_v_ab: HeapMatrix<NUM_NL, EXTRA>,
 
     a_inv_p: HeapVector<NODES>,
     tmp_q_ca_inv_p: HeapVector<EXTRA>,
@@ -96,6 +96,8 @@ pub struct MnaState2<
     base_sample_rate: f64,
     oversampled_sample_rate: f64,
     num_cap: usize,
+
+    is_dirty: bool,
 
     #[cfg(feature = "stats")]
     pub stats: Stats
@@ -129,7 +131,6 @@ impl<
 > MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
     pub fn init(sample_rate: f64, oversampling: f64) -> Self {
         Self {
-            a0: HeapMatrix::zero(),
             a: HeapWoodbury::new(),
             b: HeapMatrix::zero(),
             c: HeapMatrix::zero(),
@@ -137,6 +138,7 @@ impl<
 
             a_inv_b: HeapMatrix::zero(),
             schur: HeapLU::new(),
+            a0: HeapMatrix::zero(),
 
             x: HeapVector::zero(),
             y: HeapVector::zero(),
@@ -157,8 +159,6 @@ impl<
             tmp_nx_t_gx: HeapMatrix::zero(),
 
             tmp_x1: HeapMatrix::zero(),
-            tmp_v_ab: HeapMatrix::zero(),
-            tmp_m_v_ab: HeapMatrix::zero(),
 
             a_inv_p: HeapVector::zero(),
             tmp_q_ca_inv_p: HeapVector::zero(),
@@ -167,9 +167,16 @@ impl<
             oversampled_sample_rate: sample_rate * oversampling,
             num_cap: 0,
 
+            is_dirty: false,
+
             #[cfg(feature = "stats")]
             stats: Stats::DEFAULT,
         }
+    }
+
+    fn reset(&mut self) {
+        self.x.reset();
+        self.y.reset();
     }
 
     /// # Schur
@@ -177,21 +184,14 @@ impl<
     /// make sure:
     /// - a is already factorized,
     /// - b, c, d are already initialized
+    /// 
+    /// # Synchronization with A⁻¹
+    /// If A⁻¹ is a [`HeapWoodbury`], you have to recompute schur everytime
+    /// there's an update to the woodbury matrix.
     fn compute_schur(&mut self) -> bool {
-        self.a.solve_mat_into(
-            &self.b,
-            &mut self.a_inv_b,
-            &mut self.tmp_x1,
-            &mut self.tmp_v_ab,
-            &mut self.tmp_m_v_ab,
-        );
+        self.a.solve_mat_into(&self.b, &mut self.a_inv_b, &mut self.tmp_x1);
         self.c.sub_mat_mul_into(&self.a_inv_b, &self.d, &mut self.schur.matrix);
         self.schur.factorize()
-    }
-
-    fn reset(&mut self) {
-        self.x.reset();
-        self.y.reset();
     }
 
     pub fn solve_unknown(&mut self) {
@@ -276,7 +276,7 @@ impl<
     fn reactive_builder(&mut self)
     -> ReactiveBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
         ReactiveBuilder {
-            a: &mut self.a,
+            a0: &mut self.a0,
             z_identity: &mut self.z_identity,
             nx: &mut self.nx,
             nx_t: &mut self.nx_t,
@@ -436,13 +436,17 @@ impl<
     where
         T: Model<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>
     {
-        if self.a.is_dirty {
-            if !self.a.factorize() {
+        if self.is_dirty {
+            self.a.a_inv.matrix.copy_data(&self.a0);
+            let mut variable_builder = self.variables_builder();
+            model.build_variables(&mut variable_builder);
+
+            if !self.a.initialize() {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
-            self.a.is_dirty = false;
+            self.is_dirty = false;
         }
 
         self.stamp_z_state();
@@ -450,11 +454,11 @@ impl<
         for _i in 0..MAX_ITER {
             #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
 
-            self.prev_x.copy_all(&self.x);
-            self.p_nl.copy_all(&self.p);
+            self.prev_x.copy_data(&self.x);
+            self.p_nl.copy_data(&self.p);
             model.stamp_non_linear(self);
 
-            if !self.a.factorize() {
+            if !self.a.factorize_update() {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return;
@@ -465,7 +469,7 @@ impl<
                 return;
             }
 
-            self.prev_y.copy_all(&self.y);
+            self.prev_y.copy_data(&self.y);
             self.solve_unknown();
 
             let y_converged = convergence_check(&self.y, &self.prev_y);
@@ -483,77 +487,77 @@ impl<
 
 #[inline]
 #[cfg(target_feature = "neon")]
-fn convergence_check<const EXTRA: usize>(new: &HeapVector<EXTRA>, prev: &HeapVector<EXTRA>) -> bool {
-    const RELATIVE_TOLERANCE: f64 = 1e-2;
-    const ABSOLUTE_TOLERANCE: f64 = 1e-4;
+fn convergence_check<const EXTRA: usize>(new: &HeapVector<EXTRA>, old: &HeapVector<EXTRA>) -> bool {
+    const RELATIVE_TOLERANCE: f64 = 1e-4;
+    const ABSOLUTE_TOLERANCE: f64 = 1e-6;
 
-    let mut d_acc0 = unsafe { vdupq_n_f64(-1.0) };
-    let mut d_acc1 = unsafe { vdupq_n_f64(-1.0) };
-    let mut n_acc0 = unsafe { vdupq_n_f64(-1.0) };
-    let mut n_acc1 = unsafe { vdupq_n_f64(-1.0) };
+    let mut d_acc0 = unsafe { vdupq_n_f64(0.0) };
+    let mut d_acc1 = unsafe { vdupq_n_f64(0.0) };
+    let mut n_acc0 = unsafe { vdupq_n_f64(0.0) };
+    let mut n_acc1 = unsafe { vdupq_n_f64(0.0) };
 
     let mut j = 0;
     while j + 4 <= EXTRA {
         unsafe {
-            let sx_v = vld1q_f64_x2(prev.data.as_ptr().add(j));
+            let ox_v = vld1q_f64_x2(old.data.as_ptr().add(j));
             let nx_v = vld1q_f64_x2(new.data.as_ptr().add(j));
             let dx_v = float64x2x2_t(
-                vabsq_f64(vsubq_f64(nx_v.0, sx_v.0)),
-                vabsq_f64(vsubq_f64(nx_v.1, sx_v.1)),
+                vsubq_f64(nx_v.0, ox_v.0),
+                vsubq_f64(nx_v.1, ox_v.1),
             );
 
-            d_acc0 = vmaxq_f64(dx_v.0, dx_v.0);
-            d_acc1 = vmaxq_f64(dx_v.1, dx_v.1);
-            n_acc0 = vmaxq_f64(nx_v.0, nx_v.0);
-            n_acc1 = vmaxq_f64(nx_v.1, nx_v.1);
+            d_acc0 = vfmaq_f64(d_acc0, dx_v.0, dx_v.0);
+            d_acc1 = vfmaq_f64(d_acc1, dx_v.1, dx_v.1);
+            n_acc0 = vfmaq_f64(n_acc0, nx_v.0, nx_v.0);
+            n_acc1 = vfmaq_f64(n_acc1, nx_v.1, nx_v.1);
         }
         j += 4;
     }
 
-    let mut d_acc = unsafe { vmaxq_f64(d_acc0, d_acc1) };
-    let mut n_acc = unsafe { vmaxq_f64(n_acc0, n_acc1) };
+    let mut d_acc = unsafe { vaddq_f64(d_acc0, d_acc1) };
+    let mut n_acc = unsafe { vaddq_f64(n_acc0, n_acc1) };
 
     while j + 2 <= EXTRA {
         unsafe {
-            let sx_v = vld1q_f64(prev.data.as_ptr().add(j));
+            let ox_v = vld1q_f64(old.data.as_ptr().add(j));
             let nx_v = vld1q_f64(new.data.as_ptr().add(j));
-            let dx_v = vabsq_f64(vsubq_f64(nx_v, sx_v));
+            let dx_v = vsubq_f64(nx_v, ox_v);
 
-            d_acc = vmaxq_f64(dx_v, dx_v);
-            n_acc = vmaxq_f64(nx_v, nx_v);
+            d_acc = vfmaq_f64(d_acc, dx_v, dx_v);
+            n_acc = vfmaq_f64(n_acc, nx_v, nx_v);
         }
         j += 2;
     }
 
-    let mut delta_max = unsafe { vmaxvq_f64(d_acc) };
-    let mut val_max = unsafe { vmaxvq_f64(n_acc) };
+    let mut delta_norm_sq = unsafe { vaddvq_f64(d_acc) };
+    let mut val_norm_sq = unsafe { vaddvq_f64(n_acc) };
 
     if j < EXTRA {
         let nx = new[j];
-        let d = nx - prev[j];
-        delta_max = delta_max.max(d);
-        val_max = val_max.max(nx);
+        let d = nx - old[j];
+        delta_norm_sq = d.mul_add(d, delta_norm_sq);
+        val_norm_sq = nx.mul_add(nx, val_norm_sq);
     }
 
-    delta_max < val_max * RELATIVE_TOLERANCE || delta_max < ABSOLUTE_TOLERANCE
+    delta_norm_sq < val_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE
 }
 
 #[inline]
 #[cfg(not(target_feature = "neon"))]
-fn convergence_check<const EXTRA: usize>(new: &HeapVector<EXTRA>, prev: &HeapVector<EXTRA>) -> bool {
+fn convergence_check<const EXTRA: usize>(new: &HeapVector<EXTRA>, old: &HeapVector<EXTRA>) -> bool {
     const RELATIVE_TOLERANCE: f64 = 1e-4;
     const ABSOLUTE_TOLERANCE: f64 = 1e-6;
 
-    let mut delta_max = -1.0;
-    let mut val_max = -1.0;
+    let mut delta_norm_sq = 0.0;
+    let mut val_norm_sq = 0.0;
 
-    new.iter().zip(prev.iter()).for_each(|(n, p)| {
-        let d = n - p;
-        delta_max = d.max(delta_max);
-        val_max = n.max(val_max)
+    new.iter().zip(old.iter()).for_each(|(n, o)| {
+        let d = n - o;
+        delta_norm_sq = d.mul_add(d, delta_norm_sq);
+        val_norm_sq = n.mul_add(n, val_norm_sq);
     });
 
-    delta_max < val_max * RELATIVE_TOLERANCE || delta_max < ABSOLUTE_TOLERANCE
+    delta_norm_sq < val_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE
 }
 
 // ================================================================
@@ -677,7 +681,7 @@ pub struct ReactiveBuilder<
     const NUM_NL: usize,
     const NUM_X: usize,
 > {
-    a: &'a mut HeapWoodbury<NODES, NUM_NL>,
+    a0: &'a mut HeapMatrix<NODES>,
     z_identity: &'a mut HeapVector<NUM_X>,
     nx: &'a mut HeapMatrix<NUM_X, NODES>,
     nx_t: &'a mut HeapMatrix<NODES, NUM_X>,
@@ -697,10 +701,10 @@ impl<
 > ReactiveBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
     pub fn stamp_capacitor(&mut self, n1: usize, n2: usize, c: f64) -> &mut Self {
         let g = 2.0 * self.oversampled_sample_rate * c;
-        self.a[n1 * NODES + n1] += g;
-        self.a[n1 * NODES + n2] -= g;
-        self.a[n2 * NODES + n1] -= g;
-        self.a[n2 * NODES + n2] += g;
+        self.a0[n1 * NODES + n1] += g;
+        self.a0[n1 * NODES + n2] -= g;
+        self.a0[n2 * NODES + n1] -= g;
+        self.a0[n2 * NODES + n2] += g;
 
         self.z_identity[self.num_c] = 1.0;
         self.gx[self.num_c * NUM_X + self.num_c] = g;
@@ -719,7 +723,7 @@ impl<
 
     pub fn stamp_capacitor_grounded(&mut self, node: usize, c: f64) -> &mut Self {
         let g = 2.0 * self.oversampled_sample_rate * c;
-        self.a[node * NODES + node] += g;
+        self.a0[node * NODES + node] += g;
 
         self.z_identity[self.num_c] = 1.0;
         self.gx[self.num_c * NUM_X + self.num_c] = g;
@@ -733,10 +737,10 @@ impl<
 
     pub fn stamp_inductor(&mut self, n1: usize, n2: usize, l: f64) -> &mut Self {
         let g = 1.0 / (2.0 * self.oversampled_sample_rate * l);
-        self.a[n1 * NODES + n1] += g;
-        self.a[n1 * NODES + n2] -= g;
-        self.a[n2 * NODES + n1] -= g;
-        self.a[n2 * NODES + n2] += g;
+        self.a0[n1 * NODES + n1] += g;
+        self.a0[n1 * NODES + n2] -= g;
+        self.a0[n2 * NODES + n1] -= g;
+        self.a0[n2 * NODES + n2] += g;
 
         self.num_l -= 1;
         self.z_identity[self.num_l] = -1.0;
@@ -755,7 +759,7 @@ impl<
 
     pub fn stamp_inductor_grounded(&mut self, node: usize, l: f64) -> &mut Self {
         let g = 1.0 / (2.0 * self.oversampled_sample_rate * l);
-        self.a[node * NODES + node] += g;
+        self.a0[node * NODES + node] += g;
 
         self.num_l -= 1;
         self.z_identity[self.num_l] = -1.0;
@@ -910,16 +914,16 @@ where
 
         let mut constant_state_builder = mna.constant_state_builder();
         model.build_constant_state(&mut constant_state_builder);
-        mna.a.a_inv.matrix.copy_all(&mna.a0);
 
         let mut reactive_builder = mna.reactive_builder();
         model.build_reactive_state(&mut reactive_builder);
         mna.num_cap = reactive_builder.num_c;
+        mna.a.a_inv.matrix.copy_data(&mna.a0);
 
         let mut variables_builder = mna.variables_builder();
         model.build_variables(&mut variables_builder);
 
-        if !mna.a.finish_preparation() {
+        if !mna.a.initialize() {
             panic!("Linear State is singular")
         }
 
@@ -932,17 +936,18 @@ where
     pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
         self.mna.set_sample_rate(sample_rate, oversampling);
 
-        if !self.mna.a.finish_preparation() {
+        if !self.mna.a.initialize() {
             panic!("Linear State is singular")
         }
     }
 
     pub fn update_pot(&mut self, f: impl FnOnce(&mut T, f64), scale: f64) {
         f(&mut self.model, scale);
+        self.mna.is_dirty = true;
     }
 
     pub fn toggle_switch(&mut self, f: impl FnOnce(&mut T, &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>, bool), active: bool) {
-        f(&mut self.model, &mut self.mna, active)
+        f(&mut self.model, &mut self.mna, active);
     }
 
     pub fn process(&mut self, sample: f64) -> f64 {
