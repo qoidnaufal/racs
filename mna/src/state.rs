@@ -356,6 +356,31 @@ MnaState<NODES, ELEM, LEN> {
         self.a[nk * ELEM + nk] += g_m;
     }
 
+    pub fn stamp_nl_conductance(
+        &mut self,
+        ng: usize,
+        np: usize,
+        nk: usize,
+        g_grid: f64,
+        g_plate: f64,
+        g_m: f64,
+    ) {
+        self.a[ng * ELEM + ng] += g_grid;
+        self.a[ng * ELEM + nk] -= g_grid;
+        self.a[nk * ELEM + ng] -= g_grid;
+        self.a[nk * ELEM + nk] += g_grid;
+
+        self.a[np * ELEM + np] += g_plate;
+        self.a[np * ELEM + nk] -= g_plate;
+        self.a[nk * ELEM + np] -= g_plate;
+        self.a[nk * ELEM + nk] += g_plate;
+
+        self.a[np * ELEM + ng] += g_m;
+        self.a[np * ELEM + nk] -= g_m;
+        self.a[nk * ELEM + ng] -= g_m;
+        self.a[nk * ELEM + nk] += g_m;
+    }
+
     // ================================================================
     // Z-state
     // ================================================================

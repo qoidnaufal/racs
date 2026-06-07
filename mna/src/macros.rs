@@ -1,62 +1,58 @@
 #[macro_export]
 macro_rules! build_resistor {
     (
-        $nodes:ident, $name:ident, $num_r:literal {
-            $($field:ident: $val:expr => ($($n1:ident)?, $($n2:ident)?)),* $(,)?
+        $nodes:ident, $name:ident {
+            $($field:ident: $val:expr => ($n1:ident, $($n2:ident)?)),* $(,)?
         }
     ) => {
         pub struct $name;
 
         impl $name {
             pub const STATE: Matrix<{ $nodes * $nodes }, $nodes, $nodes> = {{
-                $($(const _: () = debug_assert!($n1 < $nodes);)?)*
+                $(const _: () = debug_assert!($n1 < $nodes);)*
                 $($(const _: () = debug_assert!($n2 < $nodes);)?)*
-                let mut nr: Matrix<{ $num_r * $nodes }, $num_r, $nodes> = Matrix::ZERO;
-                let mut i = 0;
+                let mut m = Matrix::ZERO;
                 $(
-                    $(nr.data[i * $nodes + $n1] = 1.0;)?
-                    $(nr.data[i * $nodes + $n2] = -1.0;)?
-                    i += 1;
+                    m.data[$n1 * $nodes + $n1] += ($val as f64).recip();
+                    $(m.data[$n1 * $nodes + $n2] -= ($val as f64).recip();)?
+                    $(m.data[$n2 * $nodes + $n1] -= ($val as f64).recip();)?
+                    $(m.data[$n2 * $nodes + $n2] += ($val as f64).recip();)?
                 )*
-
-                let mut gr: Matrix<{ $num_r * $num_r }, $num_r> = Matrix::ZERO;
-                let mut j = 0;
-                $(
-                    gr.data[j * $num_r + j] = 1.0 / $val;
-                    j += 1;
-                )*
-
-                nr.const_transpose()
-                    .const_matmul::<{ $num_r * $nodes }, _, $num_r>(&gr)
-                    .const_matmul::<{ $nodes * $nodes }, _, $nodes>(&nr)
+                m
             }};
         }
     };
     (
-        $nodes:ident, $num_r:literal {
-            $($field:ident: $val:expr => ($($n1:ident)?, $($n2:ident)?)),* $(,)?
+        $nodes:expr, {
+            $($field:ident: $val:literal => ($n1:ident, $($n2:ident)?)),* $(,)?
         }
     ) => {{
-        $($(const _: () = debug_assert!($n1 < $nodes);)?)*
+        $(const _: () = debug_assert!($n1 < $nodes);)*
         $($(const _: () = debug_assert!($n2 < $nodes);)?)*
-        let mut nr: Matrix<{ $num_r * $nodes }, $num_r, $nodes> = Matrix::ZERO;
-        let mut i = 0;
+        let mut m = Matrix::ZERO;
         $(
-            $(nr.data[i * $nodes + $n1] = 1.0;)?
-            $(nr.data[i * $nodes + $n2] = -1.0;)?
-            i += 1;
+            m.data[$n1 * $nodes + $n1] += ($val as f64).recip();
+            $(m.data[$n1 * $nodes + $n2] -= ($val as f64).recip();)?
+            $(m.data[$n2 * $nodes + $n1] -= ($val as f64).recip();)?
+            $(m.data[$n2 * $nodes + $n2] += ($val as f64).recip();)?
         )*
-
-        let mut gr: Matrix<{ $num_r * $num_r }, $num_r> = Matrix::ZERO;
-        let mut j = 0;
+        m
+    }};
+    (
+        $elem:expr, $nodes:expr, {
+            $($field:ident: $val:literal => ($n1:ident, $($n2:ident)?)),* $(,)?
+        }
+    ) => {{
+        $(const _: () = debug_assert!($n1 < $nodes);)*
+        $($(const _: () = debug_assert!($n2 < $nodes);)?)*
+        let mut m = Matrix::ZERO;
         $(
-            gr.data[j * $num_r + j] = 1.0 / $val;
-            j += 1;
+            m.data[$n1 * $elem + $n1] += ($val as f64).recip();
+            $(m.data[$n1 * $elem + $n2] -= ($val as f64).recip();)?
+            $(m.data[$n2 * $elem + $n1] -= ($val as f64).recip();)?
+            $(m.data[$n2 * $elem + $n2] += ($val as f64).recip();)?
         )*
-
-        nr.const_transpose()
-            .const_matmul::<{ $num_r * $nodes }, _, $num_r>(&gr)
-            .const_matmul::<{ $nodes * $nodes }, _, $nodes>(&nr)
+        m
     }};
 }
 

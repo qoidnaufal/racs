@@ -92,7 +92,7 @@ impl V3AV3B {
 
 impl Circuit<NODES, ELEM, LEN> for V3AV3B {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, 11 {
+        ELEM, NODES, {
             r24: 100e3 => (N030, N040),
             r25: 1.5e3 => (N042,),
             r26: 47e3  => (N031, N032),
@@ -105,7 +105,7 @@ impl Circuit<NODES, ELEM, LEN> for V3AV3B {
             r33: 22e3  => (N037, N038),
             r34: 22e3  => (N039,),
         }
-    ).expand();
+    );
 
     const INIT: Self = Self {
         rhythm1_master: VariResistor::new(R_RHYTHM1_MASTER, 0.5),

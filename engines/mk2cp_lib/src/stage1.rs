@@ -115,6 +115,19 @@ impl V1aV1b {
 }
 
 impl Circuit<NODES, ELEM, LEN> for V1aV1b {
+    const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
+        ELEM, NODES, {
+            r1: 1e6   => (N000,),
+            r2: 1.5e3 => (N002,),
+            r3: 15e3  => (N003,),
+            r4: 150e3 => (N010, N001),
+            r5: 100e3 => (N001, N004),
+            r6: 10e6  => (N005, N006),
+            r8: 100e3 => (N010, N014),
+            r9: 1.5e3 => (N015,),
+        }
+    );
+
     const INIT: Self = Self {
         vol: Potentiometer::new(R_VOL1, 0.75),
         treble: Potentiometer::new(R_TREBLE, 0.8),
@@ -122,12 +135,12 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mid: VariResistor::new(R_MIDDLE, 0.33),
 
         c2: Capacitor::new(0.47e-6),
-        c3: Capacitor::new(22e-6), // bass_shift -> 22e-6 / 15e6
+        c3: Capacitor::new(22e-6),    // bass_shift -> 22e-6 / 15e6
         c4: Capacitor::new(0.047e-6),
         c5: Capacitor::new(0.1e-6),
         c6: Capacitor::new(250e-12),
         c7: Capacitor::new(750e-12),
-        c9: Capacitor::new(22e-6), // v1b cathode bypass 22e-6 / 15e-6
+        c9: Capacitor::new(22e-6),    // v1b cathode bypass 22e-6 / 15e-6
         c_bright: Capacitor::new(180e-12),
 
         v1a_cag: Capacitor::new(CAG),
@@ -144,19 +157,6 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         v1a: TriodeModel::Rsd1,
         v1b: TriodeModel::Rsd1,
     };
-
-    const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, 8 {
-            r1: 1e6   => (N000,),
-            r2: 1.5e3 => (N002,),
-            r3: 15e3  => (N003,),
-            r4: 150e3 => (N010, N001),
-            r5: 100e3 => (N001, N004),
-            r6: 10e6  => (N005, N006),
-            r8: 100e3 => (N010, N014),
-            r9: 1.5e3 => (N015,),
-        }
-    ).expand();
 
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N000, 0);
@@ -213,12 +213,12 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
 
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let v_p_1a = x[N001];
         let v_g_1a = x[N000];
+        let v_p_1a = x[N001];
         let v_k_1a = x[N002];
 
-        let v_p_1b = x[N014];
         let v_g_1b = x[N013];
+        let v_p_1b = x[N014];
         let v_k_1b = x[N015];
 
         let SimdState {
@@ -234,33 +234,36 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
             [v_g_1a - v_k_1a, v_g_1b - v_k_1b]
         );
 
-        let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
         let i_g_1a = ig[0] - g_grid[0] * (v_g_1a - v_k_1a);
-        let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
+        let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
         let i_g_1b = ig[1] - g_grid[1] * (v_g_1b - v_k_1b);
+        let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
 
-        mna.stamp_current_source(N001, N002, i_p_1a);
         mna.stamp_current_source(N000, N002, i_g_1a);
-        mna.stamp_current_source(N014, N015, i_p_1b);
+        mna.stamp_current_source(N001, N002, i_p_1a);
         mna.stamp_current_source(N013, N015, i_g_1b);
+        mna.stamp_current_source(N014, N015, i_p_1b);
 
-        mna.stamp_conductance(N001, N002, g_plate[0]);
-        mna.stamp_conductance(N000, N002, g_grid[0]);
-        mna.stamp_transconductance(N001, N000, N002, g_m[0]);
+        mna.stamp_nl_conductance(N000, N001, N002, g_grid[0], g_plate[0], g_m[0]);
+        mna.stamp_nl_conductance(N013, N014, N015, g_grid[1], g_plate[1], g_m[1]);
 
-        mna.stamp_conductance(N014, N015, g_plate[1]);
-        mna.stamp_conductance(N013, N015, g_grid[1]);
-        mna.stamp_transconductance(N014, N013, N015, g_m[1]);
+        // mna.stamp_conductance(N001, N002, g_plate[0]);
+        // mna.stamp_conductance(N000, N002, g_grid[0]);
+        // mna.stamp_transconductance(N001, N000, N002, g_m[0]);
+
+        // mna.stamp_conductance(N014, N015, g_plate[1]);
+        // mna.stamp_conductance(N013, N015, g_grid[1]);
+        // mna.stamp_transconductance(N014, N013, N015, g_m[1]);
     }
 
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let v_p_1a = x[N001];
         let v_g_1a = x[N000];
+        let v_p_1a = x[N001];
         let v_k_1a = x[N002];
 
-        let v_p_1b = x[N014];
         let v_g_1b = x[N013];
+        let v_p_1b = x[N014];
         let v_k_1b = x[N015];
 
         let state_1a = self.v1a.calc(v_p_1a - v_k_1a, v_g_1a - v_k_1a);

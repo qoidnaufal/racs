@@ -3,37 +3,9 @@ use std::arch::aarch64::*;
 use math::heap::heap_matrix::HeapMatrix;
 use math::heap::heap_matrix::HeapVector;
 use math::heap::heap_lu::HeapLU;
-use math::heap::heap_woodbury::HeapWoodbury;
 
 #[cfg(feature = "stats")]
 use crate::stats::Stats;
-
-// ====================================================
-// schur
-// ====================================================
-// 
-// S = D - (CA⁻¹B)
-// S⁻¹ = (D - CA⁻¹B)⁻¹
-// 
-// │ A B │.│x│ = │p│ 
-// │ C D │ │y│   │q│
-//
-// Ax + By = p  =>  x = A⁻¹(p - By)
-// Cx + Dy = q
-// 
-// --- step1: solve y ---
-// 
-// C(A⁻¹(p - By)) + Dy = q
-// CA⁻¹p - CA⁻¹By + Dy = q
-// 
-// (D - CA⁻¹B)y = q - CA⁻¹p
-// q' = q - CA⁻¹p
-// 
-// Sy = q'  =>  y = (D - CA⁻¹B)⁻¹(q - CA⁻¹p)
-// 
-// --- step2: solve x ---
-// 
-// x = A⁻¹(p - By)
 
 /// # Mna Matrices
 /// 
@@ -56,66 +28,42 @@ pub struct MnaState2<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
     const NUM_X: usize,
 > {
-    // ga, gb
-    // gc, gd
-    a: HeapWoodbury<NODES, NUM_NL>,
+    // a: HeapWoodbury<NODES, NUM_NL>,
+    a: HeapLU<NODES>,
+    a_linear: HeapLU<NODES>,
     b: HeapMatrix<NODES, EXTRA>,
     c: HeapMatrix<EXTRA, NODES>,
     d: HeapMatrix<EXTRA>,
 
     a_inv_b: HeapMatrix<NODES, EXTRA>,
     schur: HeapLU<EXTRA>,
-    a0: HeapMatrix<NODES>,
 
     x: HeapVector<NODES>,
     y: HeapVector<EXTRA>,
+    p_linear: HeapVector<NODES>,
     p: HeapVector<NODES>,
-    p_nl: HeapVector<NODES>,
     q: HeapVector<EXTRA>,
+
+    a_inv_p: HeapVector<NODES>,
+    q_ca_inv_p: HeapVector<EXTRA>,
 
     prev_x: HeapVector<NODES>,
     prev_y: HeapVector<EXTRA>,
 
-    z_identity: HeapVector<NUM_X>,
-    nx: HeapMatrix<NUM_X, NODES>,
-    nx_t: HeapMatrix<NODES, NUM_X>,
-    gx: HeapMatrix<NUM_X>,
+    resistors: HeapMatrix<NODES>, // resistors
+    reactives: HeapVector<NUM_X>, // 2x * oversampled_fs
     z_state: HeapVector<NUM_X>,
-    vx: HeapVector<NUM_X>,
-    tmp_z_state: HeapVector<NUM_X>,
-    tmp_nx_t_gx: HeapMatrix<NODES, NUM_X>,
-
-    tmp_x1: HeapMatrix<NODES, EXTRA>,
-
-    a_inv_p: HeapVector<NODES>,
-    tmp_q_ca_inv_p: HeapVector<EXTRA>,
+    reactive_nodes: ReactiveNodes<NUM_X>,
 
     base_sample_rate: f64,
     oversampled_sample_rate: f64,
-    num_cap: usize,
 
     is_dirty: bool,
 
     #[cfg(feature = "stats")]
     pub stats: Stats
-}
-
-pub trait Model<
-    const NODES: usize,
-    const EXTRA: usize,
-    const SWITCHES: usize,
-    const NUM_NL: usize,
-    const NUM_X: usize,
-> {
-    fn new() -> Self;
-    fn build_constant_state(&self, builder: &mut ConstantStateBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL>);
-    fn build_reactive_state(&self, builder: &mut ReactiveBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>);
-    fn build_variables(&self, builder: &mut VariablesBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL>);
-    fn stamp_non_linear(&self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>);
-    fn process(&mut self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>, v_in: f64) -> f64;
 }
 
 // ================================================================
@@ -126,59 +74,53 @@ impl<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
     const NUM_X: usize,
-> MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
+> MnaState2<NODES, EXTRA, SWITCHES, NUM_X> {
     pub fn init(sample_rate: f64, oversampling: f64) -> Self {
         Self {
-            a: HeapWoodbury::new(),
+            a: HeapLU::new(),
+            a_linear: HeapLU::new(),
             b: HeapMatrix::zero(),
             c: HeapMatrix::zero(),
             d: HeapMatrix::zero(),
 
             a_inv_b: HeapMatrix::zero(),
             schur: HeapLU::new(),
-            a0: HeapMatrix::zero(),
 
             x: HeapVector::zero(),
             y: HeapVector::zero(),
+            p_linear: HeapVector::zero(),
             p: HeapVector::zero(),
-            p_nl: HeapVector::zero(),
             q: HeapVector::zero(),
+
+            a_inv_p: HeapVector::zero(),
+            q_ca_inv_p: HeapVector::zero(),
 
             prev_x: HeapVector::zero(),
             prev_y: HeapVector::zero(),
 
-            z_identity: HeapVector::zero(),
-            nx: HeapMatrix::zero(),
-            nx_t: HeapMatrix::zero(),
-            gx: HeapMatrix::zero(),
+            resistors: HeapMatrix::zero(),
+            reactives: HeapVector::zero(),
             z_state: HeapVector::zero(),
-            vx: HeapVector::zero(),
-            tmp_z_state: HeapVector::zero(),
-            tmp_nx_t_gx: HeapMatrix::zero(),
-
-            tmp_x1: HeapMatrix::zero(),
-
-            a_inv_p: HeapVector::zero(),
-            tmp_q_ca_inv_p: HeapVector::zero(),
+            reactive_nodes: ReactiveNodes::init(),
 
             base_sample_rate: sample_rate,
             oversampled_sample_rate: sample_rate * oversampling,
-            num_cap: 0,
 
-            is_dirty: false,
+            is_dirty: true,
 
             #[cfg(feature = "stats")]
             stats: Stats::DEFAULT,
         }
     }
 
+    #[inline]
     fn reset(&mut self) {
         self.x.reset();
         self.y.reset();
     }
 
+    #[inline]
     /// # Schur
     /// S⁻¹ = (D - CA⁻¹B)⁻¹
     /// make sure:
@@ -189,11 +131,12 @@ impl<
     /// If A⁻¹ is a [`HeapWoodbury`], you have to recompute schur everytime
     /// there's an update to the woodbury matrix.
     fn compute_schur(&mut self) -> bool {
-        self.a.solve_mat_into(&self.b, &mut self.a_inv_b, &mut self.tmp_x1);
+        self.a.solve_mat(&self.b, &mut self.a_inv_b);
         self.c.sub_mat_mul_into(&self.a_inv_b, &self.d, &mut self.schur.matrix);
         self.schur.factorize()
     }
 
+    #[inline]
     pub fn solve_unknown(&mut self) {
         // │ A B │.│x│ = │p│ 
         // │ C D │ │y│   │q│
@@ -215,9 +158,9 @@ impl<
         // 
         // x = A⁻¹(p - By)
 
-        self.a.solve_vec_into(&self.p_nl, &mut self.a_inv_p);
-        self.c.sub_mat_vec_mul_into(&self.a_inv_p, &self.q, &mut self.tmp_q_ca_inv_p);
-        self.schur.solve_vec(&self.tmp_q_ca_inv_p, &mut self.y);
+        self.a.solve_vec(&self.p, &mut self.a_inv_p);
+        self.c.sub_mat_vec_mul_into(&self.a_inv_p, &self.q, &mut self.q_ca_inv_p);
+        self.schur.solve_vec(&self.q_ca_inv_p, &mut self.y);
         self.a_inv_b.sub_mat_vec_mul_into(&self.y, &self.a_inv_p, &mut self.x);
     }
 
@@ -226,26 +169,25 @@ impl<
     }
 
     fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
-        // c = 2.0 * c * sample_rate -> * new/old
-        // l = 1.0 / (2.0 * l * sample_rate) * old/new
-
-        let old_fs = self.oversampled_sample_rate;
+        let old = self.oversampled_sample_rate;
+        let new = sample_rate * oversampling;
+        self.oversampled_sample_rate = new;
         self.base_sample_rate = sample_rate;
-        self.oversampled_sample_rate = sample_rate * oversampling;
 
-        let c_fs = self.oversampled_sample_rate / old_fs;
-        for i in 0..self.num_cap {
-            self.gx[i * NUM_X + i] *= c_fs;
+        let c_scale = new/old;
+        let l_scale = old/new;
+
+        for i in 0..NUM_X {
+            match self.reactive_nodes[i] {
+                Node::CNonGrounded(_, _)
+                | Node::CGrounded(_) => self.reactives[i] *= c_scale,
+                Node::LNonGrounded(_, _)
+                | Node::LGrounded(_) => self.reactives[i] *= l_scale,
+            }
         }
 
-        let l_fs = old_fs / self.oversampled_sample_rate;
-        for i in self.num_cap..NUM_X {
-            self.gx[i * NUM_X + i] *= l_fs;
-        }
-
-        self.nx_t.mat_mul_into(&self.gx, &mut self.tmp_nx_t_gx);
-        self.tmp_nx_t_gx.mat_mul_into(&self.nx, &mut self.a.a_inv.matrix);
-        self.a.a_inv.matrix.add_from_slice(self.a0.as_slice());
+        self.a_linear.reset();
+        self.is_dirty = true;
     }
 }
 
@@ -257,66 +199,36 @@ impl<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
     const NUM_X: usize,
-> MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
-    fn constant_state_builder(&mut self)
-    -> ConstantStateBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL> {
+> MnaState2<NODES, EXTRA, SWITCHES, NUM_X> {
+    fn constant_state_builder(&mut self) -> ConstantStateBuilder<'_, NODES, EXTRA, SWITCHES> {
         ConstantStateBuilder {
-            a: &mut self.a0,
+            resistors: &mut self.resistors,
+            a_linear: &mut self.a_linear,
             b: &mut self.b,
             c: &mut self.c,
             q: &mut self.q,
-            v_nl: &mut self.a.v,
-            u_nl: &mut self.a.u,
-            num_nl: 0,
         }
     }
 
-    fn reactive_builder(&mut self)
-    -> ReactiveBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
+    fn reactive_builder(&mut self) -> ReactiveBuilder<'_, NODES, NUM_X> {
         ReactiveBuilder {
-            a0: &mut self.a0,
-            z_identity: &mut self.z_identity,
-            nx: &mut self.nx,
-            nx_t: &mut self.nx_t,
-            gx: &mut self.gx,
+            a_linear: &mut self.a_linear,
+            reactives: &mut self.reactives,
+            reactive_nodes: &mut self.reactive_nodes,
             oversampled_sample_rate: self.oversampled_sample_rate,
-            num_c: 0,
-            num_l: NUM_X,
+            num_x: 0,
         }
     }
 
-    fn variables_builder(&mut self)
-    -> VariablesBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL> {
+    fn variables_builder(&mut self) -> VariablesBuilder<'_, NODES, EXTRA, SWITCHES> {
         VariablesBuilder {
-            a: &mut self.a,
+            a_linear: &mut self.a_linear,
             b: &mut self.b,
             c: &mut self.c,
             d: &mut self.d,
             num_switch: 0,
         }
-    }
-}
-
-// ================================================================
-// Stamp NL-jacobian
-// ================================================================
-
-impl<
-    const NODES: usize,
-    const EXTRA: usize,
-    const SWITCHES: usize,
-    const NUM_NL: usize,
-    const NUM_X: usize,
-> MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
-    pub fn stamp_nl_conductance(&mut self, g_grid: f64, g_plate: f64, g_m: f64, idx: usize) {
-        let offset0 = idx * 2;
-        let offset1 = offset0 + 1;
-
-        self.a.c_inv[offset0 * NUM_NL + offset0] = 1.0/g_grid;
-        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m/(g_grid * g_plate);
-        self.a.c_inv[offset1 * NUM_NL + offset1] = 1.0/g_plate;
     }
 }
 
@@ -328,9 +240,8 @@ impl<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
     const NUM_X: usize,
-> MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
+> MnaState2<NODES, EXTRA, SWITCHES, NUM_X> {
     /// Update switch state happens on c & d
     pub fn update_switch_state(
         &mut self,
@@ -377,6 +288,81 @@ impl<
 }
 
 // ================================================================
+// Reactives
+// ================================================================
+
+impl<
+    const NODES: usize,
+    const EXTRA: usize,
+    const SWITCHES: usize,
+    const NUM_X: usize,
+> MnaState2<NODES, EXTRA, SWITCHES, NUM_X> {
+    #[inline]
+    fn stamp_reactives(&mut self) {
+        for i in 0..NUM_X {
+            let g = self.reactives[i];
+            match self.reactive_nodes[i] {
+                Node::CNonGrounded(n1, n2) | Node::LNonGrounded(n1, n2) => {
+                    self.a_linear[n1 * NODES + n1] += g;
+                    self.a_linear[n1 * NODES + n2] -= g;
+                    self.a_linear[n2 * NODES + n1] -= g;
+                    self.a_linear[n2 * NODES + n2] += g;
+                },
+                Node::CGrounded(node) | Node::LGrounded(node) => {
+                    self.a_linear[node * NODES + node] += g;
+                },
+            }
+        }
+    }
+
+    #[inline]
+    fn stamp_z_state(&mut self) {
+        self.p_linear.reset();
+
+        for i in 0..NUM_X {
+            let z_state = self.z_state[i];
+            match self.reactive_nodes[i] {
+                Node::CNonGrounded(n1, n2) => {
+                    self.p_linear[n1] += z_state;
+                    self.p_linear[n2] -= z_state;
+                },
+                Node::CGrounded(node) => self.p_linear[node] += z_state,
+                Node::LNonGrounded(n1, n2) => {
+                    self.p_linear[n1] -= z_state;
+                    self.p_linear[n2] += z_state;
+                },
+                Node::LGrounded(node) => self.p_linear[node] -= z_state,
+            }
+        }
+    }
+
+    #[inline]
+    fn update_z_state(&mut self) {
+        for i in 0..NUM_X {
+            let g = self.reactives[i];
+            let z_state = &mut self.z_state[i];
+
+            match self.reactive_nodes[i] {
+                Node::CNonGrounded(n1, n2) => {
+                    let v = self.x[n1] - self.x[n2];
+                    *z_state = 2.0 * g * v - *z_state;
+                },
+                Node::CGrounded(node) => {
+                    *z_state = 2.0 * g * self.x[node] - *z_state;
+                },
+                Node::LNonGrounded(n1, n2) => {
+                    let v = self.x[n1] - self.x[n2];
+                    *z_state += 2.0 * g * v;
+                },
+                Node::LGrounded(node) => {
+                    *z_state += 2.0 * g * self.x[node];
+                },
+            }
+        }
+    }
+}
+
+// ================================================================
 // Stamp rhs
 // ================================================================
 
@@ -384,37 +370,56 @@ impl<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
     const NUM_X: usize,
-> MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
+> MnaState2<NODES, EXTRA, SWITCHES, NUM_X> {
     pub fn set_input(&mut self, idx: usize, v_in: f64) {
         let idx = idx + SWITCHES;
         self.q[idx] = v_in;
     }
 
     pub fn stamp_current_source(&mut self, n_1: usize, n_2: usize, i: f64) {
-        self.p_nl[n_1] -= i;
-        self.p_nl[n_2] += i;
+        self.p[n_1] -= i;
+        self.p[n_2] += i;
     }
 
     pub fn stamp_current_source_grounded(&mut self, n_0: usize, i: f64) {
-        self.p_nl[n_0] -= i;
+        self.p[n_0] -= i;
     }
+}
 
-    fn stamp_z_state(&mut self) {
-        self.nx_t.mat_vec_mul_into(&self.z_state, &mut self.p);
-    }
+// ================================================================
+// Stamp NL-jacobian
+// ================================================================
 
-    /// z is diagonal of 1.0 for c, and -1.0 for l
-    /// z_state =  2.0 * (2.0 * c * sample_rate) * v - z_state;
-    /// z_state = -2.0 / (2.0 * l * sample_rate) * v + z_state
-    fn update_z_state(&mut self) {
-        // v = nx * x
-        // new = 2.0 * gx * v - z_state
-        // z_state = z * (2 * gx * v - z_state)
-        self.nx.mat_vec_mul_scalar_into(&self.x, 2.0, &mut self.vx);
-        self.gx.mat_vec_mul_sub_into(&self.vx, &self.z_state, &mut self.tmp_z_state);
-        self.z_identity.vec_s_mul(&self.tmp_z_state, &mut self.z_state);
+impl<
+    const NODES: usize,
+    const EXTRA: usize,
+    const SWITCHES: usize,
+    const NUM_X: usize,
+> MnaState2<NODES, EXTRA, SWITCHES, NUM_X> {
+    pub fn stamp_nl_conductance(
+        &mut self,
+        ng: usize,
+        np: usize,
+        nk: usize,
+        g_grid: f64,
+        g_plate: f64,
+        g_m: f64,
+    ) {
+        self.a[ng * NODES + ng] += g_grid;
+        self.a[ng * NODES + nk] -= g_grid;
+        self.a[nk * NODES + ng] -= g_grid;
+        self.a[nk * NODES + nk] += g_grid;
+
+        self.a[np * NODES + np] += g_plate;
+        self.a[np * NODES + nk] -= g_plate;
+        self.a[nk * NODES + np] -= g_plate;
+        self.a[nk * NODES + nk] += g_plate;
+
+        self.a[np * NODES + ng] += g_m;
+        self.a[np * NODES + nk] -= g_m;
+        self.a[nk * NODES + ng] -= g_m;
+        self.a[nk * NODES + nk] += g_m;
     }
 }
 
@@ -428,24 +433,25 @@ impl<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
     const NUM_X: usize,
-> MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
+> MnaState2<NODES, EXTRA, SWITCHES, NUM_X> {
     /// Newton-raphson solver
-    pub fn solve<T>(&mut self, model: &T)
+    pub fn solve<T>(&mut self, model: &T, nl_start: usize)
     where
-        T: Model<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>
+        T: Model<NODES, EXTRA, SWITCHES, NUM_X>
     {
         if self.is_dirty {
-            self.a.a_inv.matrix.copy_data(&self.a0);
-            let mut variable_builder = self.variables_builder();
-            model.build_variables(&mut variable_builder);
+            self.a_linear.matrix.copy_data(&self.resistors);
+            self.stamp_reactives();
+            model.build_variables(self.variables_builder());
 
-            if !self.a.initialize() {
+            if !self.a_linear.factorize_partial_until(nl_start) {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
+
+            self.a.update(&self.a_linear, 0, nl_start);
             self.is_dirty = false;
         }
 
@@ -455,10 +461,11 @@ impl<
             #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
 
             self.prev_x.copy_data(&self.x);
-            self.p_nl.copy_data(&self.p);
+            self.p.copy_data(&self.p_linear);
+            self.a.update(&self.a_linear, nl_start, NODES);
             model.stamp_non_linear(self);
 
-            if !self.a.factorize_update() {
+            if !self.a.factorize_partial_from(nl_start) {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return;
@@ -564,214 +571,161 @@ fn convergence_check<const EXTRA: usize>(new: &HeapVector<EXTRA>, old: &HeapVect
 // Constant State Builder
 // ================================================================
 
-pub struct ConstantStateBuilder<
-    'a,
-    const NODES: usize,
-    const EXTRA: usize,
-    const SWITCHES: usize,
-    const NUM_NL: usize,
-> {
-    a: &'a mut HeapMatrix<NODES>,
+pub struct ConstantStateBuilder<'a, const NODES: usize, const EXTRA: usize, const SWITCHES: usize> {
+    resistors: &'a mut HeapMatrix<NODES>,
+    a_linear: &'a mut HeapLU<NODES>,
     b: &'a mut HeapMatrix<NODES, EXTRA>,
     c: &'a mut HeapMatrix<EXTRA, NODES>,
     q: &'a mut HeapVector<EXTRA>,
-    v_nl: &'a mut HeapMatrix<NUM_NL, NODES>,
-    u_nl: &'a mut HeapMatrix<NODES, NUM_NL>,
-
-    num_nl: usize,
 }
 
 impl<
-    const NODES: usize,
-    const EXTRA: usize,
-    const SWITCHES: usize,
-    const NUM_NL: usize,
-> ConstantStateBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL> {
-    pub fn stamp_voltage_source_incident(&mut self, node: usize, idx: usize) -> &mut Self {
+    const NODES: usize, const EXTRA: usize, const SWITCHES: usize
+> ConstantStateBuilder<'_, NODES, EXTRA, SWITCHES> {
+    pub fn stamp_voltage_source_incident(&mut self, node: usize, idx: usize) {
         let idx = idx + SWITCHES;
         self.b[node * EXTRA + idx] = 1.0;
         self.c[idx * NODES + node] = 1.0;
-        self
     }
 
-    pub fn set_power_supply(&mut self, idx: usize, v: f64) -> &mut Self {
+    pub fn set_power_supply(&mut self, idx: usize, v: f64) {
         self.q[idx + SWITCHES] = v;
-        self
     }
 
     /// Use this to add the resistors one-by-one,
     /// or you can use [`set_resistor_state`](Self::set_resistor_state),
     /// to add them in one go
-    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: f64) -> &mut Self {
+    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: f64) {
         let g = r.recip();
-        self.a[n1 * NODES + n1] += g;
-        self.a[n1 * NODES + n2] -= g;
-        self.a[n2 * NODES + n1] -= g;
-        self.a[n2 * NODES + n2] += g;
-        self
+        self.resistors[n1 * NODES + n1] += g;
+        self.resistors[n1 * NODES + n2] -= g;
+        self.resistors[n2 * NODES + n1] -= g;
+        self.resistors[n2 * NODES + n2] += g;
     }
 
     /// Use this to add the resistors one-by-one,
     /// or you can use [`set_resistor_state`](Self::set_resistor_state),
     /// to add them in one go
-    pub fn stamp_resistor_grounded(&mut self, node: usize, r: f64) -> &mut Self {
+    pub fn stamp_resistor_grounded(&mut self, node: usize, r: f64) {
         let g = r.recip();
-        self.a[node * NODES + node] += g;
-        self
+        self.resistors[node * NODES + node] += g;
     }
 
     /// Use this to automatically add all the resistors in one go,
     /// or you can use [`stamp_resistor`](Self::stamp_resistor) and [`stamp_resistor_grounded`](Self::stamp_resistor_grounded),
     /// to add them one-by-one
-    pub fn set_resistor_state(&mut self, src: &[f64]) -> &mut Self {
-        self.a.data.copy_from_slice(src);
-        self
+    pub fn set_resistor_state(&mut self, src: &[f64]) {
+        self.resistors.data.copy_from_slice(src);
     }
 
-    pub fn stamp_non_linear_incident(&mut self, n_g: usize, n_p: usize, n_k: usize) -> &mut Self {
-        let offset_0 = self.num_nl * NODES;
-        let offset_1 = (self.num_nl + 1) * NODES;
-
-        self.v_nl[offset_0 + n_g] = 1.0;
-        self.v_nl[offset_0 + n_k] = -1.0;
-        self.v_nl[offset_1 + n_p] = 1.0;
-        self.v_nl[offset_1 + n_k] = -1.0;
-
-        let idx_0 = self.num_nl;
-        let idx_1 = self.num_nl + 1;
-
-        self.u_nl[n_g * NUM_NL + idx_0] = 1.0;
-        self.u_nl[n_k * NUM_NL + idx_0] = -1.0;
-        self.u_nl[n_p * NUM_NL + idx_1] = 1.0;
-        self.u_nl[n_k * NUM_NL + idx_1] = -1.0;
-
-        self.num_nl += 2;
-        self
+    pub fn finish(self) {
+        self.a_linear.matrix.copy_data(self.resistors);
     }
+}
 
-    pub fn stamp_non_linear_incident_grounded(&mut self, n_g: usize, n_p: usize) -> &mut Self {
-        let offset_0 = self.num_nl * NODES;
-        let offset_1 = (self.num_nl + 1) * NODES;
+// ================================================================
+// Reactive Nodes
+// ================================================================
 
-        self.v_nl[offset_0 + n_g] = 1.0;
-        self.v_nl[offset_1 + n_p] = 1.0;
+#[derive(Debug, Clone, Copy)]
+enum Node {
+    CNonGrounded(usize, usize),
+    CGrounded(usize),
+    LNonGrounded(usize, usize),
+    LGrounded(usize)
+}
 
-        let idx_0 = self.num_nl;
-        let idx_1 = self.num_nl + 1;
+#[derive(Debug)]
+struct ReactiveNodes<const NUM_X: usize> {
+    nodes: Box<[Node]>
+}
 
-        self.u_nl[n_g * NUM_NL + idx_0] = 1.0;
-        self.u_nl[n_p * NUM_NL + idx_1] = 1.0;
-
-        self.num_nl += 2;
-        self
+impl<const NUM_X: usize> ReactiveNodes<NUM_X> {
+    fn init() -> Self {
+        Self {
+            nodes: vec![Node::CNonGrounded(0, 0); NUM_X].into_boxed_slice()
+        }
     }
+}
 
-    pub fn finish(&mut self) {}
+impl<const NUM_X: usize> core::ops::Index<usize> for ReactiveNodes<NUM_X> {
+    type Output = Node;
+    fn index(&self, index: usize) -> &Self::Output {
+        unsafe {
+            self.nodes.get_unchecked(index)
+        }
+    }
+}
+
+impl<const NUM_X: usize> core::ops::IndexMut<usize> for ReactiveNodes<NUM_X> {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        unsafe {
+            self.nodes.get_unchecked_mut(index)
+        }
+    }
 }
 
 // ================================================================
 // Reactive Builder
 // ================================================================
 
-pub struct ReactiveBuilder<
-    'a,
-    const NODES: usize,
-    const EXTRA: usize,
-    const SWITCHES: usize,
-    const NUM_NL: usize,
-    const NUM_X: usize,
-> {
-    a0: &'a mut HeapMatrix<NODES>,
-    z_identity: &'a mut HeapVector<NUM_X>,
-    nx: &'a mut HeapMatrix<NUM_X, NODES>,
-    nx_t: &'a mut HeapMatrix<NODES, NUM_X>,
-    gx: &'a mut HeapMatrix<NUM_X>,
-
+pub struct ReactiveBuilder<'a, const NODES: usize, const NUM_X: usize> {
+    a_linear: &'a mut HeapLU<NODES>,
+    reactives: &'a mut HeapVector<NUM_X>,
+    reactive_nodes: &'a mut ReactiveNodes<NUM_X>,
     oversampled_sample_rate: f64,
-    num_c: usize,
-    num_l: usize,
+    num_x: usize,
 }
 
-impl<
-    const NODES: usize,
-    const EXTRA: usize,
-    const SWITCHES: usize,
-    const NUM_NL: usize,
-    const NUM_X: usize,
-> ReactiveBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> {
-    pub fn stamp_capacitor(&mut self, n1: usize, n2: usize, c: f64) -> &mut Self {
+impl<const NODES: usize, const NUM_X: usize> ReactiveBuilder<'_, NODES, NUM_X> {
+    pub fn stamp_capacitor(&mut self, n1: usize, n2: usize, c: f64) {
         let g = 2.0 * self.oversampled_sample_rate * c;
-        self.a0[n1 * NODES + n1] += g;
-        self.a0[n1 * NODES + n2] -= g;
-        self.a0[n2 * NODES + n1] -= g;
-        self.a0[n2 * NODES + n2] += g;
 
-        self.z_identity[self.num_c] = 1.0;
-        self.gx[self.num_c * NUM_X + self.num_c] = g;
-
-        let offset = self.num_c * NODES;
-
-        self.nx[offset + n1] = 1.0;
-        self.nx[offset + n2] = -1.0;
-
-        self.nx_t[n1 * NUM_X + self.num_c] = 1.0;
-        self.nx_t[n2 * NUM_X + self.num_c] = -1.0;
-
-        self.num_c += 1;
-        self
+        self.reactives[self.num_x] = g;
+        self.reactive_nodes[self.num_x] = Node::CNonGrounded(n1, n2);
+        self.num_x += 1;
     }
 
-    pub fn stamp_capacitor_grounded(&mut self, node: usize, c: f64) -> &mut Self {
+    pub fn stamp_capacitor_grounded(&mut self, node: usize, c: f64) {
         let g = 2.0 * self.oversampled_sample_rate * c;
-        self.a0[node * NODES + node] += g;
 
-        self.z_identity[self.num_c] = 1.0;
-        self.gx[self.num_c * NUM_X + self.num_c] = g;
-
-        self.nx[self.num_c * NODES + node] = 1.0;
-        self.nx_t[node * NUM_X + self.num_c] = 1.0;
-
-        self.num_c += 1;
-        self
+        self.reactives[self.num_x] = g;
+        self.reactive_nodes[self.num_x] = Node::CGrounded(node);
+        self.num_x += 1;
     }
 
-    pub fn stamp_inductor(&mut self, n1: usize, n2: usize, l: f64) -> &mut Self {
+    pub fn stamp_inductor(&mut self, n1: usize, n2: usize, l: f64) {
         let g = 1.0 / (2.0 * self.oversampled_sample_rate * l);
-        self.a0[n1 * NODES + n1] += g;
-        self.a0[n1 * NODES + n2] -= g;
-        self.a0[n2 * NODES + n1] -= g;
-        self.a0[n2 * NODES + n2] += g;
 
-        self.num_l -= 1;
-        self.z_identity[self.num_l] = -1.0;
-        self.gx[self.num_l * NUM_X + self.num_l] = g;
-
-        let offset = self.num_l * NODES;
-
-        self.nx[offset + n1] = 1.0;
-        self.nx[offset + n2] = -1.0;
-
-        self.nx_t[n1 * NUM_X + self.num_l] = 1.0;
-        self.nx_t[n2 * NUM_X + self.num_l] = -1.0;
-
-        self
+        self.reactives[self.num_x] = g;
+        self.reactive_nodes[self.num_x] = Node::LNonGrounded(n1, n2);
+        self.num_x += 1;
     }
 
-    pub fn stamp_inductor_grounded(&mut self, node: usize, l: f64) -> &mut Self {
+    pub fn stamp_inductor_grounded(&mut self, node: usize, l: f64) {
         let g = 1.0 / (2.0 * self.oversampled_sample_rate * l);
-        self.a0[node * NODES + node] += g;
 
-        self.num_l -= 1;
-        self.z_identity[self.num_l] = -1.0;
-        self.gx[self.num_l * NUM_X + self.num_l] = g;
-
-        self.nx[self.num_l * NODES + node] = 1.0;
-        self.nx_t[node * NUM_X + self.num_l] = 1.0;
-
-        self
+        self.reactives[self.num_x] = g;
+        self.reactive_nodes[self.num_x] = Node::LGrounded(node);
+        self.num_x += 1;
     }
 
-    pub fn finish(&mut self) {}
+    pub fn finish(self) {
+        for i in 0..NUM_X {
+            let g = self.reactives[i];
+            match self.reactive_nodes[i] {
+                Node::CNonGrounded(n1, n2) | Node::LNonGrounded(n1, n2) => {
+                    self.a_linear[n1 * NODES + n1] += g;
+                    self.a_linear[n1 * NODES + n2] -= g;
+                    self.a_linear[n2 * NODES + n1] -= g;
+                    self.a_linear[n2 * NODES + n2] += g;
+                },
+                Node::CGrounded(node) | Node::LGrounded(node) => {
+                    self.a_linear[node * NODES + node] += g;
+                },
+            }
+        }
+    }
 }
 
 // ===================================================================
@@ -783,9 +737,8 @@ pub struct VariablesBuilder<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
 > {
-    a: &'a mut HeapWoodbury<NODES, NUM_NL>,
+    a_linear: &'a mut HeapLU<NODES>,
     b: &'a mut HeapMatrix<NODES, EXTRA>,
     c: &'a mut HeapMatrix<EXTRA, NODES>,
     d: &'a mut HeapMatrix<EXTRA>,
@@ -796,8 +749,7 @@ impl<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
-> VariablesBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL> {
+> VariablesBuilder<'_, NODES, EXTRA, SWITCHES> {
     pub fn stamp_switch_ideal(&mut self, n_1: usize, n_2: usize, closed: bool) -> &mut Self {
         let p = closed as u8 as f64;
 
@@ -836,15 +788,15 @@ impl<
         g_top: f64,
         g_bot: f64,
     ) -> &mut Self {
-        self.a[n_top * NODES + n_top] += g_top;
-        self.a[n_top * NODES + n_mid] -= g_top;
-        self.a[n_mid * NODES + n_top] -= g_top;
-        self.a[n_mid * NODES + n_mid] += g_top;
+        self.a_linear[n_top * NODES + n_top] += g_top;
+        self.a_linear[n_top * NODES + n_mid] -= g_top;
+        self.a_linear[n_mid * NODES + n_top] -= g_top;
+        self.a_linear[n_mid * NODES + n_mid] += g_top;
 
-        self.a[n_mid * NODES + n_mid] += g_bot;
-        self.a[n_mid * NODES + n_bot] -= g_bot;
-        self.a[n_bot * NODES + n_mid] -= g_bot;
-        self.a[n_bot * NODES + n_bot] += g_bot;
+        self.a_linear[n_mid * NODES + n_mid] += g_bot;
+        self.a_linear[n_mid * NODES + n_bot] -= g_bot;
+        self.a_linear[n_bot * NODES + n_mid] -= g_bot;
+        self.a_linear[n_bot * NODES + n_bot] += g_bot;
 
         self
     }
@@ -856,29 +808,47 @@ impl<
         g_top: f64,
         g_bot: f64
     ) -> &mut Self {
-        self.a[n_top * NODES + n_top] += g_top;
-        self.a[n_top * NODES + n_mid] -= g_top;
-        self.a[n_mid * NODES + n_top] -= g_top;
-        self.a[n_mid * NODES + n_mid] += g_top;
+        self.a_linear[n_top * NODES + n_top] += g_top;
+        self.a_linear[n_top * NODES + n_mid] -= g_top;
+        self.a_linear[n_mid * NODES + n_top] -= g_top;
+        self.a_linear[n_mid * NODES + n_mid] += g_top;
 
-        self.a[n_mid * NODES + n_mid] += g_bot;
+        self.a_linear[n_mid * NODES + n_mid] += g_bot;
         self
     }
 
     pub fn stamp_var_resistor(&mut self, n1: usize, n2: usize, g: f64) -> &mut Self {
-        self.a[n1 * NODES + n1] += g;
-        self.a[n1 * NODES + n2] -= g;
-        self.a[n2 * NODES + n1] -= g;
-        self.a[n2 * NODES + n2] += g;
+        self.a_linear[n1 * NODES + n1] += g;
+        self.a_linear[n1 * NODES + n2] -= g;
+        self.a_linear[n2 * NODES + n1] -= g;
+        self.a_linear[n2 * NODES + n2] += g;
         self
     }
 
     pub fn stamp_var_resistor_grounded(&mut self, node: usize, g: f64) -> &mut Self {
-        self.a[node * NODES + node] += g;
+        self.a_linear[node * NODES + node] += g;
         self
     }
 
     pub fn finish(&mut self) {}
+}
+
+// ================================================================
+// Model
+// ================================================================
+
+pub trait Model<
+    const NODES: usize,
+    const EXTRA: usize,
+    const SWITCHES: usize,
+    const NUM_X: usize,
+> {
+    fn new() -> Self;
+    fn build_constant_state(&self, builder: ConstantStateBuilder<'_, NODES, EXTRA, SWITCHES>);
+    fn build_reactive_state(&self, builder: ReactiveBuilder<'_, NODES, NUM_X>);
+    fn build_variables(&self, builder: VariablesBuilder<'_, NODES, EXTRA, SWITCHES>);
+    fn stamp_non_linear(&self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_X>);
+    fn process(&self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_X>, v_in: f64) -> f64;
 }
 
 // ================================================================
@@ -890,11 +860,10 @@ pub struct Circuit<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
     const NUM_X: usize,
 > {
     pub model: T,
-    pub mna: MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>
+    pub mna: MnaState2<NODES, EXTRA, SWITCHES, NUM_X>
 }
 
 impl<
@@ -902,30 +871,17 @@ impl<
     const NODES: usize,
     const EXTRA: usize,
     const SWITCHES: usize,
-    const NUM_NL: usize,
     const NUM_X: usize,
->Circuit<T, NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>
+>Circuit<T, NODES, EXTRA, SWITCHES, NUM_X>
 where
-    T: Model<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>
+    T: Model<NODES, EXTRA, SWITCHES, NUM_X>
 {
     pub fn new(sample_rate: f64, oversampling: f64) -> Self {
         let mut mna = MnaState2::init(sample_rate, oversampling);
         let model = T::new();
 
-        let mut constant_state_builder = mna.constant_state_builder();
-        model.build_constant_state(&mut constant_state_builder);
-
-        let mut reactive_builder = mna.reactive_builder();
-        model.build_reactive_state(&mut reactive_builder);
-        mna.num_cap = reactive_builder.num_c;
-        mna.a.a_inv.matrix.copy_data(&mna.a0);
-
-        let mut variables_builder = mna.variables_builder();
-        model.build_variables(&mut variables_builder);
-
-        if !mna.a.initialize() {
-            panic!("Linear State is singular")
-        }
+        model.build_constant_state(mna.constant_state_builder());
+        model.build_reactive_state(mna.reactive_builder());
 
         Self {
             model,
@@ -935,10 +891,6 @@ where
 
     pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
         self.mna.set_sample_rate(sample_rate, oversampling);
-
-        if !self.mna.a.initialize() {
-            panic!("Linear State is singular")
-        }
     }
 
     pub fn update_pot(&mut self, f: impl FnOnce(&mut T, f64), scale: f64) {
@@ -946,8 +898,9 @@ where
         self.mna.is_dirty = true;
     }
 
-    pub fn toggle_switch(&mut self, f: impl FnOnce(&mut T, &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>, bool), active: bool) {
-        f(&mut self.model, &mut self.mna, active);
+    pub fn toggle_switch(&mut self, f: impl FnOnce(&mut T, bool), active: bool) {
+        f(&mut self.model, active);
+        self.mna.is_dirty = true;
     }
 
     pub fn process(&mut self, sample: f64) -> f64 {
@@ -965,11 +918,10 @@ where
 macro_rules! define_state {
     (
         $circuit:ident, $inner:ident,
-        $nodes:expr, $vs:expr, $switches:expr,
-        $num_nl:expr, $num_x:expr
+        $nodes:expr, $vs:expr,
+        $switches:expr, $num_x:expr
     ) => {
         const EXTRA: usize = $vs + $switches;
-        const NUM_NL: usize = $num_nl * 2;
-        pub type $circuit = Circuit<$inner, $nodes, EXTRA, $switches, NUM_NL, $num_x>;
+        pub type $circuit = Circuit<$inner, $nodes, EXTRA, $switches, $num_x>;
     };
 }

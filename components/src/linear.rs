@@ -1,45 +1,10 @@
+// ================================================================
+// Resistor
+// ================================================================
+
 #[derive(Debug)]
 pub struct Resistor {
     pub g: f64,
-}
-
-#[derive(Debug)]
-pub struct VariResistor {
-    pub g: f64,
-}
-
-#[derive(Debug)]
-pub struct Potentiometer {
-    pub g_top: f64,
-    pub g_bot: f64,
-}
-
-#[derive(Debug)]
-pub struct Capacitor {
-    /// get conductance: g * sample_rate
-    pub g0: f64,
-    pub z_state: f64,
-}
-
-#[derive(Debug)]
-pub struct RCapacitor {
-    pub r: f64,
-    pub gc0: f64,
-    pub z_state: f64,
-}
-
-#[derive(Debug)]
-pub struct Inductor {
-    /// get conductance: g / sample_rate
-    pub g0: f64,
-    pub z_state: f64,
-}
-
-#[derive(Debug)]
-pub struct RInductor {
-    pub r: f64,
-    pub gl0: f64,
-    pub z_state: f64,
 }
 
 impl Resistor {
@@ -47,6 +12,15 @@ impl Resistor {
     pub const fn new(r: f64) -> Self {
         Self { g: r.recip() }
     }
+}
+
+// ================================================================
+// Variable Resistor
+// ================================================================
+
+#[derive(Debug)]
+pub struct VariResistor {
+    pub g: f64,
 }
 
 impl VariResistor {
@@ -57,6 +31,16 @@ impl VariResistor {
     pub fn update(&mut self, r: f64, scale: f64) {
         self.g = (r * scale).max(1e-3).recip()
     }
+}
+
+// ================================================================
+// Potentiometer
+// ================================================================
+
+#[derive(Debug)]
+pub struct Potentiometer {
+    pub g_top: f64,
+    pub g_bot: f64,
 }
 
 impl Potentiometer {
@@ -73,6 +57,17 @@ impl Potentiometer {
     }
 }
 
+// ================================================================
+// Capacitor
+// ================================================================
+
+#[derive(Debug)]
+pub struct Capacitor {
+    /// get conductance: g * sample_rate
+    pub g0: f64,
+    pub z_state: f64,
+}
+
 impl Capacitor {
     /// pass the capacitance (Farad) value
     pub const fn new(c: f64) -> Self {
@@ -81,6 +76,10 @@ impl Capacitor {
             z_state: 0.0
         }
     }
+
+    // pub fn set_sample_rate(&mut self, new: f64, old: f64) {
+    //     self.g0 *= new/old
+    // }
 
     pub const fn get_conductance(&self, sample_rate: f64) -> f64 {
         // 2C/T
@@ -91,6 +90,17 @@ impl Capacitor {
         // 2(2C/T) - z_prev
         self.z_state = 2.0 * self.g0 * sample_rate * v - self.z_state;
     }
+}
+
+// ================================================================
+// Folded Resistor + Capacitor
+// ================================================================
+
+#[derive(Debug)]
+pub struct RCapacitor {
+    pub r: f64,
+    pub gc0: f64,
+    pub z_state: f64,
 }
 
 impl RCapacitor {
@@ -120,6 +130,17 @@ impl RCapacitor {
     }
 }
 
+// ================================================================
+// Inductor
+// ================================================================
+
+#[derive(Debug)]
+pub struct Inductor {
+    /// get conductance: g / sample_rate
+    pub g0: f64,
+    pub z_state: f64,
+}
+
 impl Inductor {
     /// pass the inductance (Henry) value
     pub const fn new(l: f64) -> Self {
@@ -138,6 +159,17 @@ impl Inductor {
         // -2(T/2L) + z_prev
         self.z_state += 2.0 * self.g0 / sample_rate * v
     }
+}
+
+// ================================================================
+// Folded Resistor + Inductor
+// ================================================================
+
+#[derive(Debug)]
+pub struct RInductor {
+    pub r: f64,
+    pub gl0: f64,
+    pub z_state: f64,
 }
 
 impl RInductor {

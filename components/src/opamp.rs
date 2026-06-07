@@ -83,11 +83,11 @@ pub fn calc_i_g(v: f64) -> (f64, f64) {
     let v1 = (v - V_MAX) / K_KNEE;
     let v2 = (v - V_MIN) / K_KNEE;
 
-    let hi_arg = softplus(v1);
-    let lo_arg = softplus(-v2);
+    let hi_softplus = softplus(v1);
+    let lo_softplus = softplus(-v2);
 
-    let i_hi = K_KNEE * hi_arg;
-    let i_lo = K_KNEE * lo_arg;
+    let i_hi = K_KNEE * hi_softplus;
+    let i_lo = K_KNEE * lo_softplus;
     let i = (i_hi - i_lo) * G_CLAMP;
 
     let g_hi = 1.0 / (1.0 + (-v1).exp());
@@ -98,10 +98,10 @@ pub fn calc_i_g(v: f64) -> (f64, f64) {
 }
 
 pub fn soft_clamp_i(v: f64, v_min: f64, v_max: f64, g_clamp: f64) -> f64 {
-    let hi_arg = softplus((v - v_max) / K_KNEE);
-    let lo_arg = softplus(-(v - v_min) / K_KNEE);
-    let i_hi = K_KNEE * hi_arg;
-    let i_lo = K_KNEE * lo_arg;
+    let hi_softplus = softplus((v - v_max) / K_KNEE);
+    let lo_softplus = softplus(-(v - v_min) / K_KNEE);
+    let i_hi = K_KNEE * hi_softplus;
+    let i_lo = K_KNEE * lo_softplus;
     (i_hi - i_lo) * g_clamp
 }
 

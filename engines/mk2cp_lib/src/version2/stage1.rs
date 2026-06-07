@@ -34,7 +34,7 @@ const R_BASS: f64 = 250e3;
 const R_MIDDLE: f64 = 10e3;
 const R_TREBLE: f64 = 250e3;
 
-mna::define_state!(Stage1, Stage1Inner, NODES, VS, SWITCHES, 2, NUM_X);
+mna::define_state!(Stage1, Stage1Inner, NODES, VS, SWITCHES, NUM_X);
 
 // mna::build_reactive!(
 //     NODES, ReactiveState,
@@ -74,47 +74,34 @@ pub struct Stage1Inner {
 impl Stage1Inner {
     pub fn set_vol(&mut self, scale: f64) {
         self.vol.update(R_VOL1, scale);
-        // const G_VOL: f64 = 1.0 / R_VOL1;
-        // mna.update_variable_state(1.0/(self.vol.g_top - G_VOL), 0);
-        // mna.update_variable_state(1.0/(self.vol.g_bot - G_VOL), 1);
     }
 
     pub fn set_treble(&mut self, scale: f64) {
         self.treble.update(R_TREBLE, scale);
-        // const G_TREBLE: f64 = 1.0 / R_TREBLE;
-        // mna.update_variable_state(1.0/(self.treble.g_top - G_TREBLE), 2);
-        // mna.update_variable_state(1.0/(self.treble.g_bot - G_TREBLE), 3);
     }
 
     pub fn set_bass(&mut self, scale: f64) {
         self.bass.update(R_BASS, scale);
-        // const G_BASS: f64 = 1.0 / R_BASS;
-        // mna.update_variable_state(1.0/(self.bass.g - G_BASS), 4);
     }
 
     pub fn set_mid(&mut self, scale: f64) {
         self.mid.update(R_MIDDLE, scale);
-        // const G_MID: f64 = 1.0 / R_MIDDLE;
-        // mna.update_variable_state(1.0/(self.mid.g - G_MID), 5);
     }
 
-    pub fn toggle_bass_shift(&mut self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>, active: bool) {
+    pub fn toggle_bass_shift(&mut self, active: bool) {
         self.bass_shift = active;
-        mna.update_switch_state_grounded(N003, 0, active);
     }
 
-    pub fn toggle_treble_shift(&mut self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>, active: bool) {
+    pub fn toggle_treble_shift(&mut self, active: bool) {
         self.treble_shift = active;
-        mna.update_switch_state(N005, N006, 1, active);
     }
 
-    pub fn toggle_bright(&mut self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>, active: bool) {
+    pub fn toggle_bright(&mut self, active: bool) {
         self.bright = active;
-        mna.update_switch_state(N007, N011, 2, active);
     }
 }
 
-impl Model<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> for Stage1Inner {
+impl Model<NODES, EXTRA, SWITCHES, NUM_X> for Stage1Inner {
     fn new() -> Self {
         Self {
             vol: Potentiometer::new(R_VOL1, 0.7),
@@ -129,62 +116,58 @@ impl Model<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> for Stage1Inner {
         }
     }
 
-    fn build_constant_state(&self, builder: &mut ConstantStateBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL>) {
-        mna::build_resistor!(
-            NODES, Resistors, 8 {
-                r1: 1e6              => (N000,),
-                r2: 1.5e3            => (N002,),
-                r3: 15e3             => (N003,),
-                r4: 150e3            => (N010, N001),
-                r5: 100e3            => (N001, N004),
-                r6: 10e6             => (N005, N006),
-                r8: 100e3            => (N010, N014),
-                r9: 1.5e3            => (N015,),
+    fn build_constant_state(&self, mut builder: ConstantStateBuilder<'_, NODES, EXTRA, SWITCHES>) {
+        const LEN: usize = NODES * NODES;
+        const RESISTORS: Matrix<LEN, NODES> = mna::build_resistor!(
+            NODES, {
+                r1: 1e6    => (N000,),
+                r2: 1.5e3  => (N002,),
+                r3: 15e3   => (N003,),
+                r4: 150e3  => (N010, N001),
+                r5: 100e3  => (N001, N004),
+                r6: 10e6   => (N005, N006),
+                r8: 100e3  => (N010, N014),
+                r9: 1.5e3  => (N015,),
             }
         );
 
-        builder
-            .set_resistor_state(Resistors::STATE.as_slice())
-            .stamp_voltage_source_incident(N000, 0)
-            .stamp_voltage_source_incident(N010, 1)
-            .set_power_supply(1, crate::VE3)
-            .stamp_non_linear_incident(N000, N001, N002)
-            .stamp_non_linear_incident(N013, N014, N015)
-            .finish();
+        builder.set_resistor_state(RESISTORS.as_slice());
+        builder.stamp_voltage_source_incident(N000, 0);
+        builder.stamp_voltage_source_incident(N010, 1);
+        builder.set_power_supply(1, crate::VE3);
+        builder.finish();
     }
 
-    fn build_reactive_state(&self, builder: &mut ReactiveBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>) {
-        builder
-            .stamp_capacitor_grounded(N002, 0.047e-6)
-            .stamp_capacitor(N002, N003, 22e-6)       // bass_shift -> 22e-6 / 15e-6
-            .stamp_capacitor(N004, N009, 0.047e-6)
-            .stamp_capacitor(N004, N008, 0.1e-6)
-            .stamp_capacitor(N001, N006, 250e-12)
-            .stamp_capacitor(N001, N005, 750e-12)
-            .stamp_capacitor(N011, N013, 180e-12)
-            .stamp_capacitor_grounded(N015, 22e-6)    // v1b cathode bypass -> 22e-6 / 15e-6
-            .stamp_capacitor(N001, N000, triode::CAG)
-            .stamp_capacitor(N001, N002, triode::CAK)
-            .stamp_capacitor(N000, N002, triode::CGK)
-            .stamp_capacitor(N014, N013, triode::CAG)
-            .stamp_capacitor(N014, N015, triode::CAK)
-            .stamp_capacitor(N013, N015, triode::CGK)
-            .finish();
+    fn build_reactive_state(&self, mut builder: ReactiveBuilder<'_, NODES, NUM_X>) {
+        builder.stamp_capacitor_grounded(N002, 0.047e-6);
+        builder.stamp_capacitor(N002, N003, 22e-6);       // bass_shift -> 22e-6 / 15e-6
+        builder.stamp_capacitor(N004, N009, 0.047e-6);
+        builder.stamp_capacitor(N004, N008, 0.1e-6);
+        builder.stamp_capacitor(N001, N006, 250e-12);
+        builder.stamp_capacitor(N001, N005, 750e-12);
+        builder.stamp_capacitor(N011, N013, 180e-12);
+        builder.stamp_capacitor_grounded(N015, 22e-6);    // v1b cathode bypass -> 22e-6 / 15e-6
+        builder.stamp_capacitor(N001, N000, triode::CAG);
+        builder.stamp_capacitor(N001, N002, triode::CAK);
+        builder.stamp_capacitor(N000, N002, triode::CGK);
+        builder.stamp_capacitor(N014, N013, triode::CAG);
+        builder.stamp_capacitor(N014, N015, triode::CAK);
+        builder.stamp_capacitor(N013, N015, triode::CGK);
+        builder.finish();
     }
 
-    fn build_variables(&self, builder: &mut VariablesBuilder<'_, NODES, EXTRA, SWITCHES, NUM_NL>) {
-        builder
-            .stamp_switch_ideal_grounded(N003, self.bass_shift)
-            .stamp_switch_ideal(N005, N006, self.treble_shift)
-            .stamp_switch_ideal(N007, N011, self.bright)
-            .stamp_potentiometer_grounded(N007, N013, self.vol.g_top, self.vol.g_bot)
-            .stamp_potentiometer(N006, N007, N008, self.treble.g_top, self.treble.g_bot)
-            .stamp_var_resistor(N008, N009, self.bass.g)
-            .stamp_var_resistor_grounded(N009, self.mid.g)
-            .finish();
+    fn build_variables(&self, mut builder: VariablesBuilder<'_, NODES, EXTRA, SWITCHES>) {
+        builder.stamp_switch_ideal_grounded(N003, self.bass_shift);
+        builder.stamp_switch_ideal(N005, N006, self.treble_shift);
+        builder.stamp_switch_ideal(N007, N011, self.bright);
+        builder.stamp_potentiometer_grounded(N007, N013, self.vol.g_top, self.vol.g_bot);
+        builder.stamp_potentiometer(N006, N007, N008, self.treble.g_top, self.treble.g_bot);
+        builder.stamp_var_resistor(N008, N009, self.bass.g);
+        builder.stamp_var_resistor_grounded(N009, self.mid.g);
+        builder.finish();
     }
 
-    fn stamp_non_linear(&self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>) {
+    fn stamp_non_linear(&self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_X>) {
         let v_g_1a = mna.get_voltage(N000);
         let v_p_1a = mna.get_voltage(N001);
         let v_k_1a = mna.get_voltage(N002);
@@ -213,52 +196,13 @@ impl Model<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X> for Stage1Inner {
         mna.stamp_current_source(N013, N015, i_g_1b);
         mna.stamp_current_source(N014, N015, i_p_1b);
 
-        mna.stamp_nl_conductance(g_grid[0], g_plate[0], g_m[0], 0);
-        mna.stamp_nl_conductance(g_grid[1], g_plate[1], g_m[1], 1);
+        mna.stamp_nl_conductance(N000, N001, N002, g_grid[0], g_plate[0], g_m[0]);
+        mna.stamp_nl_conductance(N013, N014, N015, g_grid[1], g_plate[1], g_m[1]);
     }
 
-    fn process(&mut self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_NL, NUM_X>, v_in: f64) -> f64 {
+    fn process(&self, mna: &mut MnaState2<NODES, EXTRA, SWITCHES, NUM_X>, v_in: f64) -> f64 {
         mna.set_input(0, v_in);
-        mna.solve(self);
+        mna.solve(self, N000);
         mna.get_voltage(N014)
-    }
-}
-
-#[cfg(test)]
-mod s1_mna2 {
-    #![allow(unused)]
-    use super::*;
-    use math::heap::heap_matrix::HeapVector;
-
-    const NUM_SAMPLE: usize = 200;
-
-    fn sine_wave() -> Box<[f64]> {
-        (0..NUM_SAMPLE).map(|n| {
-            let t = n as f64 / 48e3;
-            (2.0 * core::f64::consts::PI * 440.0 * t).sin()
-        }).collect()
-    }
-
-    #[test]
-    fn circuit_test() {
-        let mut stage1 = Stage1::new(48e3, 1.0);
-
-        stage1.update_pot(Stage1Inner::set_vol, 0.75);
-        stage1.update_pot(Stage1Inner::set_treble, 0.8);
-        stage1.update_pot(Stage1Inner::set_bass, 0.25);
-        stage1.update_pot(Stage1Inner::set_mid, 0.33);
-
-        stage1.process(0.0);
-
-        println!("{:#?}", stage1.mna);
-
-        // let samples = sine_wave();
-        // let mut out: HeapVector<NUM_SAMPLE> = HeapVector::zero();
-        // for i in 0..NUM_SAMPLE {
-        //     out[i] = stage1.process(samples[i]);
-        // }
-        // println!(" >> output: {:?}", out.data);
-        // #[cfg(feature = "stats")]
-        // stage1.mna.stats.print_stats("stage1 - state2", NUM_SAMPLE as f64);
     }
 }

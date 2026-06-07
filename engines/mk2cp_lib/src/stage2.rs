@@ -35,7 +35,6 @@ const LEN: usize = ELEM * ELEM;
 mna::tonestack!(Stage2, V3bV4a, NODES, VS);
 
 pub struct V3bV4a {
-    // pub reactive: ReactiveState,
     // ============================
     // Rhythm path
     // ============================
@@ -106,7 +105,7 @@ const R_GAIN: f64 = 1e6;
 
 impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, 14 {
+        ELEM, NODES, {
             // --- rhythm path ---
 
             r10: 100e3 => (N016,),
@@ -127,10 +126,9 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
             r22: 220e3 => (N028, N029),
             r23: 100e3 => (N029,),
         }
-    ).expand();
+    );
 
     const INIT: Self = Self {
-        // reactive: ReactiveState::INIT,
         // ============================
         // Rhythm path
         // ============================
@@ -252,12 +250,12 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
 
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let v_p_3b = x[N020];
         let v_g_3b = x[N019];
+        let v_p_3b = x[N020];
         let v_k_3b = x[N021];
 
-        let v_p_4a = x[N024];
         let v_g_4a = x[N023];
+        let v_p_4a = x[N024];
         let v_k_4a = x[N025];
 
         let SimdState {
@@ -283,13 +281,16 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_current_source(N024, N025, i_p4a_lin);
         mna.stamp_current_source(N023, N025, i_g4a_lin);
 
-        mna.stamp_conductance(N020, N021, g_plate[0]);
-        mna.stamp_conductance(N019, N021, g_grid[0]);
-        mna.stamp_transconductance(N020, N019, N021, g_m[0]);
+        mna.stamp_nl_conductance(N019, N020, N021, g_grid[0], g_plate[0], g_m[0]);
+        mna.stamp_nl_conductance(N023, N024, N025, g_grid[1], g_plate[1], g_m[1]);
 
-        mna.stamp_conductance(N024, N025, g_plate[1]);
-        mna.stamp_conductance(N023, N025, g_grid[1]);
-        mna.stamp_transconductance(N024, N023, N025, g_m[1]);
+        // mna.stamp_conductance(N020, N021, g_plate[0]);
+        // mna.stamp_conductance(N019, N021, g_grid[0]);
+        // mna.stamp_transconductance(N020, N019, N021, g_m[0]);
+
+        // mna.stamp_conductance(N024, N025, g_plate[1]);
+        // mna.stamp_conductance(N023, N025, g_grid[1]);
+        // mna.stamp_transconductance(N024, N023, N025, g_m[1]);
     }
 
     #[cfg(not(target_feature = "neon"))]

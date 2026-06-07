@@ -35,8 +35,6 @@ pub struct V2aV2b {
     pub lead_master: VariResistor,
     pub master: VariResistor,
 
-    // pub reactive: ReactiveState,
-
     pub c26: Capacitor,
     pub c31: Capacitor,
     pub c32: Capacitor,
@@ -80,7 +78,7 @@ impl V2aV2b {
 
 impl Circuit<NODES, ELEM, LEN> for V2aV2b {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, 11 {
+        ELEM, NODES, {
             r24: 1.5e3 => (N032,),
             r25: 100e3 => (N043, N031),
             r26: 47e3  => (N033, N034),
@@ -93,13 +91,11 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
             r33: 120e3 => (N043, N038),
             r34: 15e3  => (N041, N042), // 22e3 / 15e3
         }
-    ).expand();
+    );
 
     const INIT: Self = Self {
         lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
         master: VariResistor::new(R_MASTER, 0.5),
-
-        // reactive: ReactiveState::INIT,
 
         c26: Capacitor::new(0.047e-6),
         c31: Capacitor::new(22e-6),   // 22e-6 / 15e-6
@@ -150,8 +146,6 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_voltage_source_b(0, v_in);
         mna.stamp_voltage_source_b(1, VC3);
 
-        // self.reactive.stamp_z_state(&mut mna.b_linear);
-
         mna.stamp_capacitor_z_state(N031, N033, &self.c26);
         mna.stamp_capacitor_z_state(N039, N040, &self.c31);
         mna.stamp_capacitor_z_state_gnd(N039, &self.c32);
@@ -169,12 +163,12 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
 
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        let vp_2a = x[N031];
         let vg_2a = x[N030];
+        let vp_2a = x[N031];
         let vk_2a = x[N032];
 
-        let vp_2b = x[N038];
         let vg_2b = x[N037];
+        let vp_2b = x[N038];
         let vk_2b = x[N039];
 
         let SimdState {
@@ -189,23 +183,26 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
             [vg_2a - vk_2a, vg_2b - vk_2b],
         );
 
-        let i_p2a_lin = ip[0] - g_plate[0] * (vp_2a - vk_2a) - g_m[0] * (vg_2a - vk_2a);
         let i_g2a_lin = ig[0] - g_grid[0] * (vg_2a - vk_2a);
-        let i_p2b_lin = ip[1] - g_plate[1] * (vp_2b - vk_2b) - g_m[1] * (vg_2b - vk_2b);
+        let i_p2a_lin = ip[0] - g_plate[0] * (vp_2a - vk_2a) - g_m[0] * (vg_2a - vk_2a);
         let i_g2b_lin = ig[1] - g_grid[1] * (vg_2b - vk_2b);
+        let i_p2b_lin = ip[1] - g_plate[1] * (vp_2b - vk_2b) - g_m[1] * (vg_2b - vk_2b);
 
-        mna.stamp_current_source(N031, N032, i_p2a_lin);
         mna.stamp_current_source(N030, N032, i_g2a_lin);
-        mna.stamp_current_source(N038, N039, i_p2b_lin);
+        mna.stamp_current_source(N031, N032, i_p2a_lin);
         mna.stamp_current_source(N037, N039, i_g2b_lin);
+        mna.stamp_current_source(N038, N039, i_p2b_lin);
 
-        mna.stamp_conductance(N031, N032, g_plate[0]);
-        mna.stamp_conductance(N030, N032, g_grid[0]);
-        mna.stamp_transconductance(N031, N030, N032, g_m[0]);
+        mna.stamp_nl_conductance(N030, N031, N032, g_grid[0], g_plate[0], g_m[0]);
+        mna.stamp_nl_conductance(N037, N038, N039, g_grid[1], g_plate[1], g_m[1]);
 
-        mna.stamp_conductance(N038, N039, g_plate[1]);
-        mna.stamp_conductance(N037, N039, g_grid[1]);
-        mna.stamp_transconductance(N038, N037, N039, g_m[1]);
+        // mna.stamp_conductance(N031, N032, g_plate[0]);
+        // mna.stamp_conductance(N030, N032, g_grid[0]);
+        // mna.stamp_transconductance(N031, N030, N032, g_m[0]);
+
+        // mna.stamp_conductance(N038, N039, g_plate[1]);
+        // mna.stamp_conductance(N037, N039, g_grid[1]);
+        // mna.stamp_transconductance(N038, N037, N039, g_m[1]);
     }
 
     #[cfg(not(target_feature = "neon"))]

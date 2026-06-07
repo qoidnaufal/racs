@@ -168,7 +168,7 @@ impl V1AV1B {
 
 impl Circuit<NODES, ELEM, LEN> for V1AV1B {
     const LINEAR: math::matrix::Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, 8 {
+        ELEM, NODES, {
             r1: 1e6   => (N010,),
             r2: 1.5e3 => (N011,),
             r3: 15e3  => (N007,),
@@ -178,7 +178,7 @@ impl Circuit<NODES, ELEM, LEN> for V1AV1B {
             r7: 100e3 => (N008, N012),
             r9: 1.5e3 => (N014,),
         }
-    ).expand();
+    );
 
     const INIT: Self = Self {
         c2: Capacitor::new(0.47e-6),

@@ -7,7 +7,6 @@ pub struct HeapLU<const ROW: usize, const COL: usize = ROW> {
     perm: Perm<ROW>,
 }
 
-#[repr(align(32))]
 struct Perm<const N: usize> {
     data: Box<[usize]>,
 }

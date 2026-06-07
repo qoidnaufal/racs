@@ -34,7 +34,6 @@ const LEN: usize = ELEM * ELEM;
 mna::tonestack!(PostEq, GraphEq, NODES, VS);
 
 pub struct GraphEq {
-    // pub reactive: ReactiveState,
     pub c41: Capacitor,
     pub c46: Capacitor,
 
@@ -105,16 +104,6 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
-// mna::build_resistor!(
-//     NODES, ResistorState, 5 {
-//         r41: 1e6 => (N044,),
-//         r42: 3.32e3 => (N046, N047),
-//         r43: 47e3 => (N066,),
-//         r45: 3.32e3 => (N049, N048),
-//         r46: 100e3 => (N050,),
-//     }
-// );
-
 // mna::build_reactive!(
 //     NODES, ReactiveState,
 //     c: 7 {
@@ -138,18 +127,18 @@ pub const DEFAULT_EQ6600: f64 = 0.666;
 
 impl Circuit<NODES, ELEM, LEN> for GraphEq {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
-        NODES, 5 {
-            r41: 1e6 => (N042,),
+        ELEM, NODES, {
+            r41: 1e6    => (N042,),
             r42: 3.32e3 => (N046, N047),
-            r43: 68e3 => (N066,),         // 47e3 / 68e3
+            r43: 68e3   => (N066,),         // 47e3 / 68e3
             r45: 3.32e3 => (N049, N048),
-            r46: 100e3 => (N050,),
+            r46: 100e3  => (N050,),
         }
-    ).expand();
+    );
 
     const INIT: Self = Self {
         c41: Capacitor::new(0.1e-6),
-        c46: Capacitor::new(0.22e-6),
+        c46: Capacitor::new(0.22e-6), // 0.22 / 10e-6 on mark iv
 
         pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
         rl60: RInductor::new(470.0, 1.0),
