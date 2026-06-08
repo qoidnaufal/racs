@@ -411,8 +411,8 @@ impl<'a> Preamp<'a> {
     }
 }
 
-// const PITCH: f32 = 1.0 / mk2cp_lib::VC as f32;
-const PITCH: f32 = 1.0 / 440.0;
+// 410 is the B+ supply from the last stage of the preamp
+const SCALE: f32 = 1.0 / 410.0;
 
 pub struct Mk2cpAudioProcessor<'a> {
     pub preamp: Preamp<'a>,
@@ -466,12 +466,12 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
                     match channel_pair {
                         ChannelPair::InputOutput(i, o) => {
                             i[bounds].iter().zip(&mut o[bounds]).for_each(|(i, o)| {
-                                *o = self.preamp.process(*i as f64) as f32 * PITCH;
+                                *o = self.preamp.process(*i as f64) as f32 * SCALE;
                             });
                         },
                         ChannelPair::InPlace(b) => {
                             b[bounds].iter_mut().for_each(|s| {
-                                *s = self.preamp.process(*s as f64) as f32 * PITCH;
+                                *s = self.preamp.process(*s as f64) as f32 * SCALE;
                             });
                         },
                         _ => {}
@@ -487,7 +487,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
 
                             for i in 0..i_l.len() {
                                 let mono_in = (i_l[i] + i_r[i]) * 0.5;
-                                let processed = self.preamp.process(mono_in as f64) as f32 * PITCH;
+                                let processed = self.preamp.process(mono_in as f64) as f32 * SCALE;
                                 o_l[i] = processed;
                                 o_r[i] = processed;
                             }
@@ -495,7 +495,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
                         (ChannelPair::InPlace(l), ChannelPair::InPlace(r)) => {
                             l[bounds].iter_mut().zip(r[bounds].iter_mut()).for_each(|(l, r)| {
                                 let sample = (*l + *r) / 2.0;
-                                let processed = self.preamp.process(sample as f64) as f32 * PITCH;
+                                let processed = self.preamp.process(sample as f64) as f32 * SCALE;
                                 *l = processed;
                                 *r = processed;
                             });
@@ -508,7 +508,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
 
                             for i in 0..i0.len() {
                                 let mono_in = (i0[i] + io[i]) * 0.5;
-                                let processed = self.preamp.process(mono_in as f64) as f32 * PITCH;
+                                let processed = self.preamp.process(mono_in as f64) as f32 * SCALE;
                                 io[i] = processed;
                                 o0[i] = processed;
                             }
@@ -520,7 +520,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
                             let o1 = &mut o1[bounds];
 
                             for i in 0..i0.len() {
-                                let processed = self.preamp.process(i0[i] as f64) as f32 * PITCH;
+                                let processed = self.preamp.process(i0[i] as f64) as f32 * SCALE;
                                 o0[i] = processed;
                                 o1[i] = processed;
                             }
@@ -528,7 +528,7 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
                         (ChannelPair::InPlace(io), ChannelPair::OutputOnly(o))
                         | (ChannelPair::OutputOnly(o), ChannelPair::InPlace(io)) => {
                             io[bounds].iter_mut().zip(o[bounds].iter_mut()).for_each(|(io, o)| {
-                                let processed = self.preamp.process(*io as f64) as f32 * PITCH;
+                                let processed = self.preamp.process(*io as f64) as f32 * SCALE;
                                 *io = processed;
                                 *o = processed;
                             });

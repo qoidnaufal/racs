@@ -73,16 +73,42 @@ impl Preamp {
     }
 }
 
-fn main() {
+fn sine_wave<const NUM_SAMPLE: usize>(amplitude: f64) -> Vec<f64> {
+    let mut b = vec![0f64; NUM_SAMPLE];
+    (0..NUM_SAMPLE).for_each(|n| {
+        let t = n as f64 / 48e3;
+        b[n] = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude;
+    });
+    b
+}
+
+#[inline]
+fn check_scaling_factor(p: &mut Preamp) {
+    let mut dc_point = 0.0;
+    for _ in 0..100 { dc_point = p.warm_up(0.0); }
+    const NUM_SAMPLE: usize = 48000;
+    let amplitude = 0.01;
+    let inputs = sine_wave::<NUM_SAMPLE>(amplitude);
+    let mut peak = 0.0;
+    for i in 0..NUM_SAMPLE {
+        let out = (p.warm_up(inputs[i]) - dc_point).abs();
+        if out > peak { peak = out }
+    }
+    let gain = peak / amplitude;
+    let scaling_factor = 1.0 / gain;
+    println!("dc_point: {dc_point}");
+    println!("peak: {peak}");
+    println!("gain: {gain}");
+    println!("scaling_factor: {scaling_factor}");
+}
+
+#[inline]
+fn run_audio_file(p: &mut Preamp) {
     let root = std::path::Path::new(&env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
         .unwrap();
     let input_path = root.join("assets/input7.wav");
-    let sample_rate = 48e3;
-    let mode = OversamplingMode::None;
-    let mut p = Preamp::new(sample_rate, mode);
-    // p.post_eq.circuit.set_active(false);
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..100 { p.warm_up(0.0); }
@@ -142,5 +168,19 @@ fn main() {
             println!("\n--- ERROR ENCOUTERED ---");
             println!(" > {err:?}");
         },
+    }
+}
+
+fn main() {
+    let sample_rate = 48e3;
+    let mode = OversamplingMode::None;
+    let mut p = Preamp::new(sample_rate, mode);
+
+    let mut args = std::env::args();
+    match args.nth(1) {
+        Some(arg) => if arg == "scale" {
+            check_scaling_factor(&mut p);
+        },
+        _ => run_audio_file(&mut p),
     }
 }

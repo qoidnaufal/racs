@@ -39,15 +39,14 @@ pub struct MnaState2<
 
     a_inv_b: HeapMatrix<NODES, EXTRA>,
     schur: HeapLU<EXTRA>,
+    a_inv_p: HeapVector<NODES>,
+    q_ca_inv_p: HeapVector<EXTRA>,
 
     x: HeapVector<NODES>,
     y: HeapVector<EXTRA>,
     p_linear: HeapVector<NODES>,
     p: HeapVector<NODES>,
     q: HeapVector<EXTRA>,
-
-    a_inv_p: HeapVector<NODES>,
-    q_ca_inv_p: HeapVector<EXTRA>,
 
     prev_x: HeapVector<NODES>,
     prev_y: HeapVector<EXTRA>,
