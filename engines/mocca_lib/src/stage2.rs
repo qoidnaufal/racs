@@ -1,4 +1,4 @@
-use components::triode::{self, TriodeModel, Triode, SimdState};
+use components::triode::{self, TriodeModel, SimdState};
 use components::linear::*;
 use math::vector::VecF;
 use math::vecf;
@@ -34,7 +34,6 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-math::create_vec!(CapZState => [f64; 18]);
 mna::tonestack!(Stage2, V2AV2B, NODES, VS);
 
 pub struct V2AV2B {
@@ -62,13 +61,21 @@ pub struct V2AV2B {
     pub c22: Capacitor,
     pub c23: Capacitor,
 
+    pub v2a_cag: Capacitor,
+    pub v2a_cak: Capacitor,
+    pub v2a_cgk: Capacitor,
+
+    pub v2b_cag: Capacitor,
+    pub v2b_cak: Capacitor,
+    pub v2b_cgk: Capacitor,
+
     pub channel: Channel,
     pub bright_lead: bool,
     cached_x: [VecF<ELEM>; 3],
     cache_index: Option<usize>,
 
-    pub v2a: Triode,
-    pub v2b: Triode,
+    pub v2a: TriodeModel,
+    pub v2b: TriodeModel,
 }
 
 impl V2AV2B {
@@ -99,7 +106,7 @@ impl V2AV2B {
 
 const R_LEAD_DRIVE: f64 = 1e6;
 
-impl Circuit<NODES, ELEM, LEN> for V2AV2B {
+impl Model<NODES, ELEM, LEN> for V2AV2B {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             // --- rhythm path ---
@@ -121,39 +128,73 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         }
     );
 
-    const INIT: Self = Self {
-        // ============================
-        // Rhythm path
-        // ============================
+    fn new(sample_rate: f64) -> Self {
+        Self {
+            // ============================
+            // Rhythm path
+            // ============================
 
-        c10: Capacitor::new(0.047e-6),
-        c11: Capacitor::new(20e-12),
-        c12: Capacitor::new(47e-12),
+            c10: Capacitor::new(0.047e-6, sample_rate),
+            c11: Capacitor::new(20e-12, sample_rate),
+            c12: Capacitor::new(47e-12, sample_rate),
 
-        // ============================
-        // Lead path
-        // ============================
+            // ============================
+            // Lead path
+            // ============================
 
-        lead_drive: Potentiometer::new(R_LEAD_DRIVE, 0.7),
+            lead_drive: Potentiometer::new(R_LEAD_DRIVE, 0.7),
 
-        c14: Capacitor::new(120e-12),
-        c15: Capacitor::new(2.2e-6),
-        c17: Capacitor::new(0.022e-6),
-        c18: Capacitor::new(1000e-12),
-        c19: Capacitor::new(500e-12),
-        c20: Capacitor::new(0.22e-6),
-        c21: Capacitor::new(0.047e-6),
-        c22: Capacitor::new(250e-12),
-        c23: Capacitor::new(500e-12),
+            c14: Capacitor::new(120e-12, sample_rate),
+            c15: Capacitor::new(2.2e-6, sample_rate),
+            c17: Capacitor::new(0.022e-6, sample_rate),
+            c18: Capacitor::new(1000e-12, sample_rate),
+            c19: Capacitor::new(500e-12, sample_rate),
+            c20: Capacitor::new(0.22e-6, sample_rate),
+            c21: Capacitor::new(0.047e-6, sample_rate),
+            c22: Capacitor::new(250e-12, sample_rate),
+            c23: Capacitor::new(500e-12, sample_rate),
 
-        channel: Channel::Lead,
-        bright_lead: true,
-        cached_x: [vecf!(); 3],
-        cache_index: None,
+            v2a_cag: Capacitor::cag_triode(sample_rate),
+            v2a_cak: Capacitor::cak_triode(sample_rate),
+            v2a_cgk: Capacitor::cgk_triode(sample_rate),
 
-        v2a: Triode::new(TriodeModel::Rsd1),
-        v2b: Triode::new(TriodeModel::Rsd1),
-    };
+            v2b_cag: Capacitor::cag_triode(sample_rate),
+            v2b_cak: Capacitor::cak_triode(sample_rate),
+            v2b_cgk: Capacitor::cgk_triode(sample_rate),
+
+            channel: Channel::Lead,
+            bright_lead: true,
+            cached_x: [vecf!(); 3],
+            cache_index: None,
+
+            v2a: TriodeModel::Rsd1,
+            v2b: TriodeModel::Rsd1,
+        }
+    }
+
+    fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.c10.update_sample_rate(new, old);
+        self.c11.update_sample_rate(new, old);
+        self.c12.update_sample_rate(new, old);
+
+        self.c14.update_sample_rate(new, old);
+        self.c15.update_sample_rate(new, old);
+        self.c17.update_sample_rate(new, old);
+        self.c18.update_sample_rate(new, old);
+        self.c19.update_sample_rate(new, old);
+        self.c20.update_sample_rate(new, old);
+        self.c21.update_sample_rate(new, old);
+        self.c22.update_sample_rate(new, old);
+        self.c23.update_sample_rate(new, old);
+
+        self.v2a_cag.update_sample_rate(new, old);
+        self.v2a_cak.update_sample_rate(new, old);
+        self.v2a_cgk.update_sample_rate(new, old);
+
+        self.v2b_cag.update_sample_rate(new, old);
+        self.v2b_cak.update_sample_rate(new, old);
+        self.v2b_cgk.update_sample_rate(new, old);
+    }
 
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N012, 0);
@@ -189,18 +230,18 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_capacitor(N020, N021, &self.c22);
         mna.stamp_capacitor_gnd(N021, &self.c23);
 
-        mna.stamp_capacitor(N024, N025, &self.v2a.cag);
-        mna.stamp_capacitor(N024, N026, &self.v2a.cak);
-        mna.stamp_capacitor(N025, N026, &self.v2a.cgk);
+        mna.stamp_capacitor(N024, N025, &self.v2a_cag);
+        mna.stamp_capacitor(N024, N026, &self.v2a_cak);
+        mna.stamp_capacitor(N025, N026, &self.v2a_cgk);
 
-        mna.stamp_capacitor(N027, N028, &self.v2b.cag);
-        mna.stamp_capacitor(N027, N029, &self.v2b.cak);
-        mna.stamp_capacitor(N028, N029, &self.v2b.cgk);
+        mna.stamp_capacitor(N027, N028, &self.v2b_cag);
+        mna.stamp_capacitor(N027, N029, &self.v2b_cak);
+        mna.stamp_capacitor(N028, N029, &self.v2b_cgk);
     }
 
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
-        mna.stamp_voltage_source_b(0, v_in);
-        mna.stamp_voltage_source_b(1, VC);
+        mna.set_input(0, v_in);
+        mna.set_input(1, VC);
 
         // ================================================================
         // Rhythm path
@@ -224,13 +265,13 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.stamp_capacitor_z_state(N020, N021, &self.c22);
         mna.stamp_capacitor_z_state_gnd(N021, &self.c23);
 
-        mna.stamp_capacitor_z_state(N024, N025, &self.v2a.cag);
-        mna.stamp_capacitor_z_state(N024, N026, &self.v2a.cak);
-        mna.stamp_capacitor_z_state(N025, N026, &self.v2a.cgk);
+        mna.stamp_capacitor_z_state(N024, N025, &self.v2a_cag);
+        mna.stamp_capacitor_z_state(N024, N026, &self.v2a_cak);
+        mna.stamp_capacitor_z_state(N025, N026, &self.v2a_cgk);
 
-        mna.stamp_capacitor_z_state(N027, N028, &self.v2b.cag);
-        mna.stamp_capacitor_z_state(N027, N029, &self.v2b.cak);
-        mna.stamp_capacitor_z_state(N028, N029, &self.v2b.cgk);
+        mna.stamp_capacitor_z_state(N027, N028, &self.v2b_cag);
+        mna.stamp_capacitor_z_state(N027, N029, &self.v2b_cak);
+        mna.stamp_capacitor_z_state(N028, N029, &self.v2b_cgk);
     }
 
     #[cfg(target_feature = "neon")]
@@ -250,8 +291,8 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
             g_plate,
             g_m,
         } = triode::calc_simd_2(
-            self.v2a.model,
-            self.v2b.model,
+            self.v2a,
+            self.v2b,
             [v_p_2a - v_k_2a, v_p_2b - v_k_2b],
             [v_g_2a - v_k_2a, v_g_2b - v_k_2b],
         );
@@ -333,13 +374,13 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         mna.update_capacitor_z_state(N020, N021, &mut self.c22);
         mna.update_capacitor_z_state_gnd(N021, &mut self.c23);
 
-        mna.update_capacitor_z_state(N024, N025, &mut self.v2a.cag);
-        mna.update_capacitor_z_state(N024, N026, &mut self.v2a.cak);
-        mna.update_capacitor_z_state(N025, N026, &mut self.v2a.cgk);
+        mna.update_capacitor_z_state(N024, N025, &mut self.v2a_cag);
+        mna.update_capacitor_z_state(N024, N026, &mut self.v2a_cak);
+        mna.update_capacitor_z_state(N025, N026, &mut self.v2a_cgk);
 
-        mna.update_capacitor_z_state(N027, N028, &mut self.v2b.cag);
-        mna.update_capacitor_z_state(N027, N029, &mut self.v2b.cak);
-        mna.update_capacitor_z_state(N028, N029, &mut self.v2b.cgk);
+        mna.update_capacitor_z_state(N027, N028, &mut self.v2b_cag);
+        mna.update_capacitor_z_state(N027, N029, &mut self.v2b_cak);
+        mna.update_capacitor_z_state(N028, N029, &mut self.v2b_cgk);
 
         mna.x[N041]
     }
@@ -352,7 +393,7 @@ mod stage2 {
     #[test]
     fn s2() {
         let mut c = Stage2::new(48e3, 1.0);
-        c.circuit.set_channel(Channel::Lead);
+        c.model.set_channel(Channel::Lead);
 
         let inputs = [0.0, 50.0, 400.0];
         let mut outputs = [0.0, 0.0, 0.0];

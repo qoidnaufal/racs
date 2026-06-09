@@ -345,24 +345,63 @@ impl<'a, T, const N: usize> DoubleEndedIterator for IterMut<'a, T, N> {
     }
 }
 
-pub struct VecBool<const N: usize> {
-    pub data: [bool; N]
-}
+// =============================================================================
+// Additional impl for Vector f4
+// =============================================================================
 
-impl<const N: usize> core::ops::Index<usize> for VecBool<N> {
-    type Output = bool;
+impl<const N: usize> VecF<N> {
+    #[inline]
+    /// res = self * scalar - rhs
+    pub fn scalar_mul_sub(&self, scalar: f64, rhs: &Self) -> Self {
+        let mut res = Self::ZERO;
+        self.scalar_mul_sub_into(scalar, rhs, &mut res);
+        res
+    }
 
-    fn index(&self, index: usize) -> &Self::Output {
-        unsafe {
-            self.data.get_unchecked(index)
+    #[inline]
+    #[cfg(target_feature = "neon")]
+    /// res = self * scalar - rhs
+    pub fn scalar_mul_sub_into(&self, scalar: f64, rhs: &Self, res: &mut Self) {
+        use core::arch::aarch64::*;
+
+        let s_v = unsafe { vdupq_n_f64(scalar) };
+        let mut i = 0;
+        while i + 4 <= N {
+            unsafe {
+                let l_v = vld1q_f64_x2(self.data.as_ptr().add(i));
+                let r_v = vld1q_f64_x2(rhs.data.as_ptr().add(i));
+                vst1q_f64_x2(
+                    res.data.as_mut_ptr().add(i),
+                    float64x2x2_t(
+                        vfmaq_f64(vnegq_f64(r_v.0), l_v.0, s_v),
+                        vfmaq_f64(vnegq_f64(r_v.1), l_v.1, s_v),
+                    )
+                );
+            }
+            i += 4
+        }
+        while i + 2 <= N {
+            unsafe {
+                let l_v = vld1q_f64(self.data.as_ptr().add(i));
+                let r_v = vld1q_f64(rhs.data.as_ptr().add(i));
+                vst1q_f64(
+                    res.data.as_mut_ptr().add(i),
+                    vfmaq_f64(vnegq_f64(r_v), l_v, s_v),
+                );
+            }
+            i += 2
+        }
+        if i < N {
+            res[i] = self[i] * scalar - rhs[i]
         }
     }
-}
 
-impl<const N: usize> core::ops::IndexMut<usize> for VecBool<N> {
-    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        unsafe {
-            self.data.get_unchecked_mut(index)
+    #[inline]
+    #[cfg(not(target_feature = "neon"))]
+    /// res = self * scalar - rhs
+    pub fn scalar_mul_sub_into(&self, scalar: f64, rhs: &Self, res: &mut Self) {
+        for i in 0..N {
+            res[i] = self[i] * scalar - rhs[i]
         }
     }
 }

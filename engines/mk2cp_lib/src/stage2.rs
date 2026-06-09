@@ -6,7 +6,7 @@ use mna::circuit::*;
 use mna::state::*;
 use components::linear::*;
 
-use crate::VC3;
+use crate::VC;
 
 const N014: usize = 0;
 const N016: usize = 1;
@@ -62,6 +62,7 @@ pub struct V3bV4a {
     pub v3b_cag: Capacitor,
     pub v3b_cak: Capacitor,
     pub v3b_cgk: Capacitor,
+
     pub v4a_cag: Capacitor,
     pub v4a_cak: Capacitor,
     pub v4a_cgk: Capacitor,
@@ -103,7 +104,7 @@ impl V3bV4a {
 
 const R_GAIN: f64 = 1e6;
 
-impl Circuit<NODES, ELEM, LEN> for V3bV4a {
+impl Model<NODES, ELEM, LEN> for V3bV4a {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             // --- rhythm path ---
@@ -128,48 +129,68 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         }
     );
 
-    const INIT: Self = Self {
-        // ============================
-        // Rhythm path
-        // ============================
+    fn new(sample_rate: f64) -> Self {
+        Self {
+            c10: Capacitor::new(0.047e-6, sample_rate),
+            c11: Capacitor::new(20e-12, sample_rate),
+            c12: Capacitor::new(47e-12, sample_rate),
 
-        c10: Capacitor::new(0.047e-6),
-        c11: Capacitor::new(20e-12),
-        c12: Capacitor::new(47e-12),
+            lead_drive: Potentiometer::new(R_GAIN, 0.7),
 
-        // ============================
-        // Lead path
-        // ============================
+            c14: Capacitor::new(120e-12, sample_rate),
+            c15: Capacitor::new(2.2e-6, sample_rate),
+            c17: Capacitor::new(0.022e-6, sample_rate),
+            c18: Capacitor::new(1000e-12, sample_rate),
+            c19: Capacitor::new(1000e-12, sample_rate), // 1000pF / (500pF) mark iv
+            c20: Capacitor::new(0.22e-6, sample_rate),  // c_bright
+            c21: Capacitor::new(0.047e-6, sample_rate),
+            c22: Capacitor::new(250e-12, sample_rate),
+            c23: Capacitor::new(500e-12, sample_rate),
 
-        lead_drive: Potentiometer::new(R_GAIN, 0.7),
+            v3b_cag: Capacitor::cag_triode(sample_rate),
+            v3b_cak: Capacitor::cak_triode(sample_rate),
+            v3b_cgk: Capacitor::cgk_triode(sample_rate),
 
-        c14: Capacitor::new(120e-12),
-        c15: Capacitor::new(2.2e-6),
-        c17: Capacitor::new(0.022e-6),
-        c18: Capacitor::new(1000e-12),
-        c19: Capacitor::new(1000e-12), // 1000pF / (500pF) mark iv
-        c20: Capacitor::new(0.22e-6),  // c_bright
-        c21: Capacitor::new(0.047e-6),
-        c22: Capacitor::new(250e-12),
-        c23: Capacitor::new(500e-12),
+            v4a_cag: Capacitor::cag_triode(sample_rate),
+            v4a_cak: Capacitor::cak_triode(sample_rate),
+            v4a_cgk: Capacitor::cgk_triode(sample_rate),
 
-        v3b_cag: Capacitor::new(CAG),
-        v3b_cak: Capacitor::new(CAK),
-        v3b_cgk: Capacitor::new(CGK),
-        v4a_cag: Capacitor::new(CAG),
-        v4a_cak: Capacitor::new(CAK),
-        v4a_cgk: Capacitor::new(CGK),
+            lead: true,
+            bright_lead: true,
 
-        lead: true,
-        bright_lead: true,
+            cached_x: [vecf!(); 2],
+            cache_index: None,
 
-        cached_x: [vecf!(); 2],
-        cache_index: None,
+            v3b: TriodeModel::Rsd1,
+            v4a: TriodeModel::Rsd1,
+        }
+    }
 
-        v3b: TriodeModel::Rsd1,
-        v4a: TriodeModel::Rsd1,
-    };
+    fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.c10.update_sample_rate(new, old);
+        self.c11.update_sample_rate(new, old);
+        self.c12.update_sample_rate(new, old);
 
+        self.c14.update_sample_rate(new, old);
+        self.c15.update_sample_rate(new, old);
+        self.c17.update_sample_rate(new, old);
+        self.c18.update_sample_rate(new, old);
+        self.c19.update_sample_rate(new, old);
+        self.c20.update_sample_rate(new, old);
+        self.c21.update_sample_rate(new, old);
+        self.c22.update_sample_rate(new, old);
+        self.c23.update_sample_rate(new, old);
+
+        self.v3b_cag.update_sample_rate(new, old);
+        self.v3b_cak.update_sample_rate(new, old);
+        self.v3b_cgk.update_sample_rate(new, old);
+
+        self.v4a_cag.update_sample_rate(new, old);
+        self.v4a_cak.update_sample_rate(new, old);
+        self.v4a_cgk.update_sample_rate(new, old);
+    }
+
+    #[inline]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N014, 0);
         mna.stamp_voltage_source_a_gnd(N027, 1);
@@ -211,11 +232,10 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_capacitor(N023, N025, &self.v4a_cgk);
     }
 
+    #[inline]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
-        mna.stamp_voltage_source_b(0, v_in);
-        mna.stamp_voltage_source_b(1, VC3);
-
-        // self.reactive.stamp_z_state(&mut mna.b_linear);
+        mna.set_input(0, v_in);
+        mna.set_input(1, VC);
 
         // ================================================================
         // Rhythm path
@@ -249,6 +269,7 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     }
 
     #[cfg(target_feature = "neon")]
+    #[inline]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_g_3b = x[N019];
         let v_p_3b = x[N020];
@@ -281,8 +302,8 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_current_source(N024, N025, i_p4a_lin);
         mna.stamp_current_source(N023, N025, i_g4a_lin);
 
-        mna.stamp_nl_conductance(N019, N020, N021, g_grid[0], g_plate[0], g_m[0]);
-        mna.stamp_nl_conductance(N023, N024, N025, g_grid[1], g_plate[1], g_m[1]);
+        mna.stamp_triode_conductance(N019, N020, N021, g_grid[0], g_plate[0], g_m[0]);
+        mna.stamp_triode_conductance(N023, N024, N025, g_grid[1], g_plate[1], g_m[1]);
 
         // mna.stamp_conductance(N020, N021, g_plate[0]);
         // mna.stamp_conductance(N019, N021, g_grid[0]);
@@ -294,6 +315,7 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
     }
 
     #[cfg(not(target_feature = "neon"))]
+    #[inline]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_p_3b = x[N020];
         let v_g_3b = x[N019];
@@ -325,11 +347,10 @@ impl Circuit<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_transconductance(N024, N023, N025, ts_4a.g_m);
     }
 
+    #[inline]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         self.swap_state_if_necessary(mna);
         mna.solve(self, v_in, N019);
-
-        // self.reactive.update_z_state(&mna.x, mna.sample_rate);
 
         // ================================================================
         // Rhythm path

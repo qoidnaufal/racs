@@ -4,7 +4,7 @@ use core::arch::aarch64::*;
 use math::vector::VecF;
 use math::vecf;
 
-use crate::circuit::Circuit;
+use crate::circuit::Model;
 use crate::state::MnaState;
 
 // ================================================================
@@ -15,7 +15,7 @@ impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
     pub fn solve_linear<T>(&mut self, circuit: &T, input: f64, linear_end: usize)
     where
-        T: Circuit<NODES, ELEM, LEN>
+        T: Model<NODES, ELEM, LEN>
     {
         if self.is_dirty {
             self.a_linear.matrix = T::LINEAR;
@@ -62,7 +62,7 @@ const ABSOLUTE_TOLERANCE: f64 = 1e-6;
 #[cfg(target_feature = "neon")]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
-    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
+    pub fn solve<T: Model<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
         if self.is_dirty {
             self.a_linear.matrix = T::LINEAR;
             circuit.stamp_linear(self);
@@ -77,7 +77,10 @@ MnaState<NODES, ELEM, LEN> {
             self.is_dirty = false;
         }
 
-        let mut next_x = self.x;
+        let mut next_x = self.x.scalar_mul_sub(2.0, &self.prev_x);
+        self.prev_x = self.x;
+
+        // let mut next_x = self.x;
         self.b_linear = vecf!();
         circuit.stamp_dynamic(self, input);
 
@@ -175,7 +178,7 @@ MnaState<NODES, ELEM, LEN> {
 #[cfg(not(target_feature = "neon"))]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
-    pub fn solve<T: Circuit<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
+    pub fn solve<T: Model<NODES, ELEM, LEN>>(&mut self, circuit: &T, input: f64, linear_end: usize) {
         if self.is_dirty {
             self.a_linear.matrix = T::LINEAR;
             circuit.stamp_linear(self);
@@ -190,7 +193,10 @@ MnaState<NODES, ELEM, LEN> {
             self.is_dirty = false;
         }
 
-        let mut next_x = self.x;
+        let mut next_x = self.x.scalar_mul_sub(2.0, &self.prev_x);
+        self.prev_x = self.x;
+
+        // let mut next_x = self.x;
         self.b_linear = vecf!();
         circuit.stamp_dynamic(self, input);
 

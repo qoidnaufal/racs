@@ -10,8 +10,9 @@ crate-type = ["cdylib"]
 [dependencies]
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }
 oversampling = { path = "../../oversampling" }
-clack-extensions = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0", features = ["audio-ports", "clack-plugin", "note-ports", "params", "state", "gui", "raw-window-handle_05"] }
-clack-plugin = { git = "https://github.com/prokopyl/clack.git", version = "0.1.0" }
-baseview = { git = "https://github.com/RustAudio/baseview.git", rev = "237d323c729f3aa99476ba3efa50129c5e86cad3", version = "0.1.0" }
-egui-baseview = { git = "https://codeberg.org/BillyDM/egui-baseview.git", version = "0.7.0" }
+clack-extensions = { git = "https://github.com/prokopyl/clack.git", features = ["audio-ports", "clack-plugin", "note-ports", "params", "state", "gui", "raw-window-handle_05"] }
+clack-plugin = { git = "https://github.com/prokopyl/clack.git" }
+baseview = { git = "https://github.com/RustAudio/baseview.git", tag = "v0.1.1" }
+egui-baseview = { git = "https://codeberg.org/RustAudio/egui-baseview.git", branch = "main" }
+egui = { version = "0.34.3" }
 clap-wrapper = { git = "https://github.com/blepfx/clap-wrapper-rs.git" }

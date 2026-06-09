@@ -39,6 +39,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
         perm: VecU::SEQUENTIAL,
     };
 
+    #[inline(always)]
     pub fn update_start(&mut self, other: &Self, end: usize) {
         let row_end = end * COL;
         unsafe {
@@ -55,6 +56,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
         }
     }
 
+    #[inline(always)]
     pub fn update_end(&mut self, other: &Self, start: usize) {
         let row_start = start * COL;
         unsafe {
@@ -114,6 +116,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
 #[cfg(target_feature = "neon")]
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
+    #[inline(always)]
     pub fn factorize(&mut self) -> bool {
         self.perm = VecU::SEQUENTIAL;
 
@@ -192,6 +195,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    #[inline(always)]
     pub fn factorize2(&mut self) -> bool {
         self.perm = VecU::SEQUENTIAL;
 
@@ -226,7 +230,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let len = N - i1;
 
             for j in i1..N {
-                self[j * N + i] = self[j * N + i] * pivot;
+                self[j * N + i] *= pivot;
             }
 
             let mat_ptr = self.matrix.data.as_mut_ptr();
@@ -278,6 +282,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    #[inline(always)]
     pub fn factorize_partial(&mut self, stop: usize) -> bool {
         self.perm = VecU::SEQUENTIAL;
 
@@ -357,6 +362,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    #[inline(always)]
     pub fn factorize_partial2(&mut self, stop: usize) -> bool {
         self.perm = VecU::SEQUENTIAL;
 
@@ -392,7 +398,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
 
             for j in i1..N {
-                self[j * N + i] = self[j * N + i] * pivot;
+                self[j * N + i] *= pivot;
             }
 
             let mat_ptr = self.matrix.data.as_mut_ptr();
@@ -445,6 +451,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    #[inline(always)]
     pub fn factorize_remaining(&mut self, start: usize) -> bool {
         for i in start..N {
             let i_offset = i * N;
@@ -522,6 +529,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    #[inline(always)]
     pub fn factorize_remaining2(&mut self, start: usize) -> bool {
         for i in start..N {
             let i_offset = i * N;
@@ -554,7 +562,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let len = N - i1;
 
             for j in i1..N {
-                self[j * N + i] = self[j * N + i] * pivot;
+                self[j * N + i] *= pivot;
             }
 
             let mat_ptr = self.matrix.data.as_mut_ptr();
@@ -607,6 +615,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    #[inline(always)]
     pub fn solve_vec_into(&self, b: &VecF<N>, x: &mut VecF<N>) {
         for i in 0..N {
             let offset = i * N;
@@ -683,6 +692,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         }
     }
 
+    #[inline(always)]
     pub fn solve_mat_into<const LEN2: usize, const COL2: usize>(
         &self,
         b: &Matrix<LEN2, N, COL2>,
@@ -797,6 +807,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
 #[cfg(not(target_feature = "neon"))]
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
+    #[inline(always)]
     pub fn factorize(&mut self) -> bool {
         self.perm = VecU::SEQUENTIAL;
 
@@ -842,7 +853,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn factorize_partial(&mut self, stop: usize) -> bool {
         self.perm = VecU::SEQUENTIAL;
 
@@ -884,7 +895,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn factorize_remaining(&mut self, start: usize) -> bool {
         for i in start..N {
             let i_offset = i * N;
@@ -924,6 +935,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         true
     }
 
+    #[inline(always)]
     pub fn solve_vec_into(&self, b: &VecF<N>, x: &mut VecF<N>) {
         for i in 0..N {
             let offset = i * N;
@@ -944,6 +956,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         }
     }
 
+    #[inline(always)]
     pub fn solve_mat_into<const LEN2: usize, const COL2: usize>(
         &self,
         b: &Matrix<LEN2, N, COL2>,

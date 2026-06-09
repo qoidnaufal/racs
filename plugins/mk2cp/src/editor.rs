@@ -1,10 +1,10 @@
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 
-use baseview::{Size, WindowHandle, WindowOpenOptions, WindowScalePolicy};
-use egui_baseview::egui::style::HandleShape;
+use egui_baseview::baseview::{Size, WindowHandle, WindowOpenOptions, WindowScalePolicy};
+use egui::style::HandleShape;
 use egui_baseview::{EguiWindow, Queue};
-use egui_baseview::egui::*;
+use egui::*;
 use clack_extensions::gui::Window;
 use oversampling::OversamplingMode;
 
@@ -32,6 +32,8 @@ pub struct AppState {
     pub shared_params: Arc<SharedParams>,
 }
 
+unsafe impl Send for AppState {}
+
 impl AppState {
     pub fn new(shared: &Arc<SharedParams>) -> Self {
         Self {
@@ -52,7 +54,7 @@ impl PreampGUI {
             title: TITLE.to_owned(),
             size: Size::new(WIDTH, HEIGHT),
             scale: WindowScalePolicy::SystemScaleFactor,
-            gl_config: Some(Default::default()),
+            ..Default::default()
         };
 
         let (tx, rx) = channel();
@@ -62,10 +64,10 @@ impl PreampGUI {
             settings,
             Default::default(),
             AppState::new(&state.params),
-            move |cx: &Context, _queue: &mut Queue, _state: &mut AppState| {
-                tx.send(cx.clone()).unwrap()
+            move |cx, _queue, _state| {
+                tx.send(cx.clone()).unwrap();
             },
-            update
+            |ui, queue, state| update(ui, queue, state)
         );
 
         let cx = rx.recv().unwrap();
@@ -81,10 +83,10 @@ impl PreampGUI {
     }
 }
 
-fn update(cx: &Context, _queue: &mut Queue, state: &mut AppState) {
+fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
     state.local_params = LocalParams::from_shared_params(&state.shared_params);
 
-    CentralPanel::default().show(cx, |ui| {
+    CentralPanel::default().show_inside(ui, |ui| {
         ui.set_width(WIDTH as _);
         ui.set_height(HEIGHT as _);
 

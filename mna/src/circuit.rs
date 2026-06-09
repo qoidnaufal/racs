@@ -6,22 +6,26 @@ use crate::state::MnaState;
 /// wrap the circuit into [`ToneStack`]
 macro_rules! tonestack {
     ($name:ident, $inner:ident, $ns:ident, $vs:ident) => {
-        pub type $name = ToneStack<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
+        pub type $name = Circuit<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
     };
     ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
-        pub type $name = ToneStack<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
+        pub type $name = Circuit<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
     };
 }
 
 // ================================================================
-// Circuit
+// Model
 // ================================================================
 
 /// ELEM => (NODES + Voltage Sources)
 /// LEN => ELEM * ELEM
-pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
-    const INIT: Self;
+pub trait Model<const NODES: usize, const ELEM: usize, const LEN: usize> {
+    // const INIT: Self;
     const LINEAR: Matrix<LEN, ELEM>;
+
+    fn new(sample_rate: f64) -> Self;
+
+    fn update_sample_rate(&mut self, new: f64, old: f64);
 
     /// stamp the circuit topology
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>);
@@ -42,25 +46,29 @@ pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
 
 /// ELEM => (NODES + Voltage Sources)
 /// LEN => ELEM * ELEM
-pub struct ToneStack<T, const NODES: usize, const ELEM: usize, const LEN: usize> {
-    pub circuit: T,
+pub struct Circuit<T, const NODES: usize, const ELEM: usize, const LEN: usize> {
+    pub model: T,
     pub mna: MnaState<NODES, ELEM, LEN>,
 }
 
 impl<T, const NODES: usize, const ELEM: usize, const LEN: usize>
-ToneStack<T, NODES, ELEM, LEN>
+Circuit<T, NODES, ELEM, LEN>
 where
-    T: Circuit<NODES, ELEM, LEN>
+    T: Model<NODES, ELEM, LEN>
 {
     pub fn new(sample_rate: f64, oversampling: f64) -> Self {
+        let mna = MnaState::new(sample_rate, oversampling);
+        let model = T::new(mna.sample_rate);
         Self {
-            circuit: T::INIT,
-            mna: MnaState::new(sample_rate, oversampling),
+            model,
+            mna,
         }
     }
 
     pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
+        let old = self.mna.sample_rate;
         self.mna.set_sample_rate(sample_rate, oversampling);
+        self.model.update_sample_rate(self.mna.sample_rate, old);
     }
 
     pub fn set_dirty(&mut self) {
@@ -68,6 +76,6 @@ where
     }
 
     pub fn process(&mut self, input: f64) -> f64 {
-        self.circuit.process(&mut self.mna, input)
+        self.model.process(&mut self.mna, input)
     }
 }

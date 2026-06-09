@@ -5,7 +5,7 @@ use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
 
-use crate::VC3;
+use crate::VC;
 
 const N033: usize = 0;
 const N034: usize = 1;
@@ -44,6 +44,7 @@ pub struct V2aV2b {
     pub v2a_cag: Capacitor,
     pub v2a_cak: Capacitor,
     pub v2a_cgk: Capacitor,
+
     pub v2b_cag: Capacitor,
     pub v2b_cak: Capacitor,
     pub v2b_cgk: Capacitor,
@@ -76,7 +77,7 @@ impl V2aV2b {
     }
 }
 
-impl Circuit<NODES, ELEM, LEN> for V2aV2b {
+impl Model<NODES, ELEM, LEN> for V2aV2b {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             r24: 1.5e3 => (N032,),
@@ -93,30 +94,50 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         }
     );
 
-    const INIT: Self = Self {
-        lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
-        master: VariResistor::new(R_MASTER, 0.5),
+    fn new(sample_rate: f64) -> Self {
+        Self {
+            lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
+            master: VariResistor::new(R_MASTER, 0.5),
 
-        c26: Capacitor::new(0.047e-6),
-        c31: Capacitor::new(22e-6),   // 22e-6 / 15e-6
-        c32: Capacitor::new(0.47e-6),
-        c33: Capacitor::new(500e-12),
-        c34: Capacitor::new(0.047e-6),
+            c26: Capacitor::new(0.047e-6, sample_rate),
+            c31: Capacitor::new(22e-6, sample_rate),   // 22e-6 / 15e-6
+            c32: Capacitor::new(0.47e-6, sample_rate),
+            c33: Capacitor::new(500e-12, sample_rate),
+            c34: Capacitor::new(0.047e-6, sample_rate),
 
-        v2a_cag: Capacitor::new(CAG),
-        v2a_cak: Capacitor::new(CAK),
-        v2a_cgk: Capacitor::new(CGK),
-        v2b_cag: Capacitor::new(CAG),
-        v2b_cak: Capacitor::new(CAK),
-        v2b_cgk: Capacitor::new(CGK),
+            v2a_cag: Capacitor::cag_triode(sample_rate),
+            v2a_cak: Capacitor::cak_triode(sample_rate),
+            v2a_cgk: Capacitor::cgk_triode(sample_rate),
 
-        lead: true,
-        deep: true,
+            v2b_cag: Capacitor::cag_triode(sample_rate),
+            v2b_cak: Capacitor::cak_triode(sample_rate),
+            v2b_cgk: Capacitor::cgk_triode(sample_rate),
 
-        v2a: TriodeModel::Rsd1,
-        v2b: TriodeModel::Rsd1,
-    };
+            lead: true,
+            deep: true,
 
+            v2a: TriodeModel::Rsd1,
+            v2b: TriodeModel::Rsd1,
+        }
+    }
+
+    fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.c26.update_sample_rate(new, old);
+        self.c31.update_sample_rate(new, old);
+        self.c32.update_sample_rate(new, old);
+        self.c33.update_sample_rate(new, old);
+        self.c34.update_sample_rate(new, old);
+
+        self.v2a_cag.update_sample_rate(new, old);
+        self.v2a_cak.update_sample_rate(new, old);
+        self.v2a_cgk.update_sample_rate(new, old);
+
+        self.v2b_cag.update_sample_rate(new, old);
+        self.v2b_cak.update_sample_rate(new, old);
+        self.v2b_cgk.update_sample_rate(new, old);
+    }
+
+    #[inline]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N030, 0);
         mna.stamp_voltage_source_a_gnd(N043, 1);
@@ -142,9 +163,10 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_capacitor(N037, N039, &self.v2b_cgk);
     }
 
+    #[inline]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
-        mna.stamp_voltage_source_b(0, v_in);
-        mna.stamp_voltage_source_b(1, VC3);
+        mna.set_input(0, v_in);
+        mna.set_input(1, VC);
 
         mna.stamp_capacitor_z_state(N031, N033, &self.c26);
         mna.stamp_capacitor_z_state(N039, N040, &self.c31);
@@ -162,6 +184,7 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
     }
 
     #[cfg(target_feature = "neon")]
+    #[inline]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let vg_2a = x[N030];
         let vp_2a = x[N031];
@@ -193,19 +216,12 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_current_source(N037, N039, i_g2b_lin);
         mna.stamp_current_source(N038, N039, i_p2b_lin);
 
-        mna.stamp_nl_conductance(N030, N031, N032, g_grid[0], g_plate[0], g_m[0]);
-        mna.stamp_nl_conductance(N037, N038, N039, g_grid[1], g_plate[1], g_m[1]);
-
-        // mna.stamp_conductance(N031, N032, g_plate[0]);
-        // mna.stamp_conductance(N030, N032, g_grid[0]);
-        // mna.stamp_transconductance(N031, N030, N032, g_m[0]);
-
-        // mna.stamp_conductance(N038, N039, g_plate[1]);
-        // mna.stamp_conductance(N037, N039, g_grid[1]);
-        // mna.stamp_transconductance(N038, N037, N039, g_m[1]);
+        mna.stamp_triode_conductance(N030, N031, N032, g_grid[0], g_plate[0], g_m[0]);
+        mna.stamp_triode_conductance(N037, N038, N039, g_grid[1], g_plate[1], g_m[1]);
     }
 
     #[cfg(not(target_feature = "neon"))]
+    #[inline]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let vp_2a = x[N031];
         let vg_2a = x[N030];
@@ -228,19 +244,13 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_current_source(N038, N039, i_p2b_lin);
         mna.stamp_current_source(N037, N039, i_g2b_lin);
 
-        mna.stamp_conductance(N031, N032, s2a.g_plate);
-        mna.stamp_conductance(N030, N032, s2a.g_grid);
-        mna.stamp_transconductance(N031, N030, N032, s2a.g_m);
-
-        mna.stamp_conductance(N038, N039, s2b.g_plate);
-        mna.stamp_conductance(N037, N039, s2b.g_grid);
-        mna.stamp_transconductance(N038, N037, N039, s2b.g_m);
+        mna.stamp_triode_conductance(N030, N031, N032, s2a.g_grid, s2a.g_plate, s2a.g_m);
+        mna.stamp_triode_conductance(N037, N038, N039, s2b.g_grid, s2b.g_plate, s2b.g_m);
     }
 
+    #[inline]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N030);
-
-        // self.reactive.update_z_state(&mna.x, mna.sample_rate);
 
         mna.update_capacitor_z_state(N031, N033, &mut self.c26);
         mna.update_capacitor_z_state(N039, N040, &mut self.c31);

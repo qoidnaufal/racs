@@ -8,7 +8,6 @@ pub enum Transistor {
     MPSA63,
     MPSA70,
     MPSA20,
-    MPSA20National,
 }
 
 impl Transistor {
@@ -17,15 +16,14 @@ impl Transistor {
             Transistor::MPSA63 => MPSA63.calculate(v_b - v_e, v_b - v_c),
             Transistor::MPSA70 => MPSA70.calculate(v_b - v_e, v_b - v_c),
             Transistor::MPSA20 => MPSA20.calculate(v_b - v_e, v_b - v_c),
-            Transistor::MPSA20National => MPSA20_NATIONAL.calculate(v_b - v_e, v_b - v_c),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Polarity {
-    NPN = 1,
-    PNP = -1,
+    Npn = 1,
+    Pnp = -1,
 }
 
 #[derive(Debug, Clone)]
@@ -34,7 +32,9 @@ pub struct Params {
 
     /// Transport saturation current (A)
     pub is: f64,
+    /// Forward current gain
     pub beta_f: f64,
+    /// Reverse current gain
     pub beta_r: f64,
     /// Forward emission coefficient
     pub nf: f64,
@@ -51,8 +51,11 @@ pub struct Params {
     /// Reverse knee current (A)
     pub ikr: f64,
     
+    /// Base-emitter saturation current
     pub is_be: f64,
+    /// Base-collector saturation current
     pub is_bc: f64,
+
     /// B-E leakage emission coefficient
     pub ne: f64,
     /// B-C leakage emission coefficient
@@ -60,71 +63,54 @@ pub struct Params {
 }
 
 pub const MPSA63: Params = Params {
-    polarity: Polarity::PNP,
-    is:  600e-15,
-    beta_f:  255.0,
-    beta_r:  4.0,
-    nf:  1.0,
-    nr:  1.0,
+    polarity: Polarity::Pnp,
+    is: 600e-15,
+    beta_f: 255.0,
+    beta_r: 4.0,
+    nf: 1.0,
+    nr: 1.0,
     va_f: 98.6,
     va_r: 40.0,
     ikf: 0.24,
     ikr: 0.36,
     is_be: 14.8e-12,
     is_bc: 1.0e-15,
-    ne:  2.0,
-    nc:  2.0,
+    ne: 2.0,
+    nc: 2.0,
 };
 
 pub const MPSA70: Params = Params {
-    polarity: Polarity::PNP,
-    is:  28.0e-15,
-    beta_f:  284.436,
-    beta_r:  4.8,
-    nf:  1.0,
-    nr:  1.005,
+    polarity: Polarity::Pnp,
+    is: 28.0e-15,
+    beta_f: 284.436,
+    beta_r: 4.8,
+    nf: 1.0,
+    nr: 1.005,
     va_f: 43.0,
     va_r: 6.96,
     ikf: 0.380,
     ikr: 0.932,
     is_be: 24.903e-15,
     is_bc: 0.125e-12,
-    ne:  2.234,
-    nc:  2.074,
+    ne: 2.234,
+    nc: 2.074,
 };
 
 pub const MPSA20: Params = Params {
-    polarity: Polarity::NPN,
-    is:  18.0e-15,
-    beta_f:  400.0,
-    beta_r:  35.5,
-    nf:  0.9955,
-    nr:  1.005,
+    polarity: Polarity::Npn,
+    is: 18.0e-15,
+    beta_f: 400.0,
+    beta_r: 35.5,
+    nf: 0.9955,
+    nr: 1.005,
     va_f: 80.0,
     va_r: 12.5,
     ikf: 0.14,
     ikr: 0.03,
     is_be: 50.0e-15,
     is_bc: 0.172e-12,
-    ne:  1.46,
-    nc:  1.27,
-};
-
-pub const MPSA20_NATIONAL: Params = Params {
-    polarity: Polarity::NPN,
-    is:  1.949e-15,
-    beta_f:  873.5,
-    beta_r:  3.237,
-    nf:  1.0,
-    nr:  1.0,
-    va_f: 30.7,
-    va_r: 10.0,
-    ikf: 73.69e-3,
-    ikr: 0.0,
-    is_be: 2.059e-15,
-    is_bc: 0.0,
-    ne:  1.203,
-    nc:  2.0,
+    ne: 1.46,
+    nc: 1.27,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -192,8 +178,8 @@ impl Params {
         let ie_npn = -(ic_npn + ib_npn);
 
         let (i_c, i_b, i_e) = match self.polarity {
-            Polarity::PNP => (-ic_npn, -ib_npn, -ie_npn),
-            Polarity::NPN => (ic_npn, ib_npn, ie_npn),
+            Polarity::Pnp => (-ic_npn, -ib_npn, -ie_npn),
+            Polarity::Npn => (ic_npn, ib_npn, ie_npn),
         };
 
         // --- derivatives ---

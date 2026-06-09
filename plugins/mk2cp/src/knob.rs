@@ -1,7 +1,7 @@
 use core::f32::consts::{PI, FRAC_PI_2};
 
-use egui_baseview::egui::*;
-use egui_baseview::egui::epaint::TextShape;
+use egui::*;
+use egui::epaint::TextShape;
 
 use crate::editor::*;
 

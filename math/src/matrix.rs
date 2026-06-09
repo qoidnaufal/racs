@@ -398,8 +398,8 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<VecF<C
     }
 }
 
-impl<'a, const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<VecF<COL>>
-    for &'a Matrix<LEN, ROW, COL>
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<VecF<COL>>
+    for &Matrix<LEN, ROW, COL>
 {
     type Output = VecF<ROW>;
 
@@ -408,8 +408,8 @@ impl<'a, const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<Ve
     }
 }
 
-impl<'a, const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<&'a VecF<COL>>
-    for &'a Matrix<LEN, ROW, COL>
+impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Mul<&VecF<COL>>
+    for &Matrix<LEN, ROW, COL>
 {
     type Output = VecF<ROW>;
 
@@ -538,7 +538,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> PartialEq
     for Matrix<LEN, ROW, COL>
 {
     fn eq(&self, other: &Self) -> bool {
-        &self.data == &other.data
+        self.data == other.data
     }
 }
 

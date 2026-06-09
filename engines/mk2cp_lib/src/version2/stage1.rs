@@ -134,7 +134,7 @@ impl Model<NODES, EXTRA, SWITCHES, NUM_X> for Stage1Inner {
         builder.set_resistor_state(RESISTORS.as_slice());
         builder.stamp_voltage_source_incident(N000, 0);
         builder.stamp_voltage_source_incident(N010, 1);
-        builder.set_power_supply(1, crate::VE3);
+        builder.set_power_supply(1, crate::VE);
         builder.finish();
     }
 

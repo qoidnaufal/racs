@@ -110,7 +110,7 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
-impl Circuit<NODES, ELEM, LEN> for GraphEq {
+impl Model<NODES, ELEM, LEN> for GraphEq {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             r41: 1e6    => (N044,),
@@ -121,34 +121,51 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         }
     );
 
-    const INIT: Self = Self {
-        c41: Capacitor::new(0.1e-6),
-        c46: Capacitor::new(10e-6),
+    fn new(sample_rate: f64) -> Self {
+        Self {
+            c41: Capacitor::new(0.1e-6, sample_rate),
+            c46: Capacitor::new(10e-6, sample_rate),
 
-        pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
-        rl60: RInductor::new(470.0, 1.0),
-        c60: Capacitor::new(3.3e-6),
+            pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
+            rl60: RInductor::new(470.0, 1.0, sample_rate),
+            c60: Capacitor::new(3.3e-6, sample_rate),
 
-        pot240: Potentiometer::new(R_POT, DEFAULT_EQ240),
-        rl61: RInductor::new(470.0, 0.39),
-        c61: Capacitor::new(0.47e-6),
+            pot240: Potentiometer::new(R_POT, DEFAULT_EQ240),
+            rl61: RInductor::new(470.0, 0.39, sample_rate),
+            c61: Capacitor::new(0.47e-6, sample_rate),
 
-        pot750: Potentiometer::new(R_POT, DEFAULT_EQ750),
-        rl62: RInductor::new(470.0, 0.22),
-        c62: Capacitor::new(0.22e-6),
+            pot750: Potentiometer::new(R_POT, DEFAULT_EQ750),
+            rl62: RInductor::new(470.0, 0.22, sample_rate),
+            c62: Capacitor::new(0.22e-6, sample_rate),
 
-        pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
-        rl63: RInductor::new(1e3, 0.068),
-        c63: Capacitor::new(0.15e-6),
+            pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
+            rl63: RInductor::new(1e3, 0.068, sample_rate),
+            c63: Capacitor::new(0.15e-6, sample_rate),
 
-        pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
-        rl64: RInductor::new(1e3, 0.033),
-        c64: Capacitor::new(0.033e-6),
+            pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
+            rl64: RInductor::new(1e3, 0.033, sample_rate),
+            c64: Capacitor::new(0.033e-6, sample_rate),
 
-        u1a: OpAmp::OPA2134,
-        u1b: OpAmp::OPA2134,
-        active: true,
-    };
+            u1a: OpAmp::OPA2134,
+            u1b: OpAmp::OPA2134,
+            active: true,
+        }
+    }
+
+    fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.c41.update_sample_rate(new, old);
+        self.c46.update_sample_rate(new, old);
+        self.rl60.update_sample_rate(new, old);
+        self.c60.update_sample_rate(new, old);
+        self.rl61.update_sample_rate(new, old);
+        self.c61.update_sample_rate(new, old);
+        self.rl62.update_sample_rate(new, old);
+        self.c62.update_sample_rate(new, old);
+        self.rl63.update_sample_rate(new, old);
+        self.c63.update_sample_rate(new, old);
+        self.rl64.update_sample_rate(new, old);
+        self.c64.update_sample_rate(new, old);
+    }
 
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N042, 0);
@@ -157,12 +174,6 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_opamp_non_ideal(N047, N048, N049, 2, self.u1b.a_ol, self.u1b.r_out);
 
         mna.stamp_switch_ideal_gnd(N066, SWITCHES, 0, self.active);
-
-        // mna.stamp_resistor_gnd(N044, &self.r41);
-        // mna.stamp_resistor(N046, N047, &self.r42);
-        // mna.stamp_resistor_gnd(N066, &self.r43);
-        // mna.stamp_resistor(N049, N048, &self.r45);
-        // mna.stamp_resistor_gnd(N050, &self.r46);
 
         mna.stamp_capacitor(N042, N044, &self.c41);
         mna.stamp_capacitor(N049, N050, &self.c46);
@@ -189,7 +200,7 @@ impl Circuit<NODES, ELEM, LEN> for GraphEq {
     }
 
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
-        mna.stamp_voltage_source_b(0, v_in);
+        mna.set_input(0, v_in);
 
         mna.stamp_capacitor_z_state(N042, N044, &self.c41); // C41
         mna.stamp_capacitor_z_state(N049, N050, &self.c46); // C46
@@ -249,7 +260,7 @@ mod post_eq2_test {
     #[test]
     fn opamp() {
         let mut c = PostEq::new(48e3, 1.0);
-        c.circuit.set_active(false);
+        c.model.set_active(false);
 
         let inputs = [-1.0, 0.0, 1.0];
         let mut outputs = [0.0, 0.0, 0.0];

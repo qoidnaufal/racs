@@ -1,28 +1,5 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
-use crate::linear::Capacitor;
-
-pub struct Triode {
-    pub model: TriodeModel,
-    pub cag: Capacitor,
-    pub cak: Capacitor,
-    pub cgk: Capacitor,
-}
-
-impl Triode {
-    pub const fn new(model: TriodeModel) -> Self {
-        Self {
-            model,
-            cag: Capacitor::new(CAG),
-            cak: Capacitor::new(CAK),
-            cgk: Capacitor::new(CGK),
-        }
-    }
-
-    pub fn calc(self, v_p: f64, v_g: f64) -> State {
-        self.model.calc(v_p, v_g)
-    }
-}
 
 // ==========================================================================
 // TriodeModel

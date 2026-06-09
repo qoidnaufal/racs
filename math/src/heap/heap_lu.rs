@@ -166,7 +166,7 @@ impl<const N: usize> HeapLU<N> {
             let len = N - i1;
 
             for j in i1..N {
-                self[j * N + i] = self[j * N + i] * pivot;
+                self[j * N + i] *= pivot;
             }
 
             let mat_ptr = self.matrix.data.as_mut_ptr();

@@ -136,10 +136,10 @@ impl<'a> Preamp<'a> {
     }
 
     pub fn lead_channel(&mut self, active: bool) {
-        if active != self.stage2.circuit.lead {
+        if active != self.stage2.model.lead {
             self.params.lead = active;
-            self.stage2.circuit.lead_channel(active);
-            self.stage3.circuit.lead_channel(active);
+            self.stage2.model.lead_channel(active);
+            self.stage3.model.lead_channel(active);
             self.stage2.set_dirty();
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::Lead);
@@ -147,9 +147,9 @@ impl<'a> Preamp<'a> {
     }
 
     pub fn post_eq(&mut self, active: bool) {
-        if active != self.post_eq.circuit.active {
+        if active != self.post_eq.model.active {
             self.params.post_eq = active;
-            self.post_eq.circuit.set_active(active);
+            self.post_eq.model.set_active(active);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq);
         }
@@ -158,7 +158,7 @@ impl<'a> Preamp<'a> {
     pub fn set_volume1(&mut self, val: f32) {
         if val != self.params.volume1 {
             self.params.volume1 = val;
-            self.stage1.circuit.set_volume1(val as f64);
+            self.stage1.model.set_volume1(val as f64);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Volume1);
         }
@@ -167,7 +167,7 @@ impl<'a> Preamp<'a> {
     pub fn set_treble(&mut self, val: f32) {
         if val != self.params.treble {
             self.params.treble = val;
-            self.stage1.circuit.set_treble(val as f64);
+            self.stage1.model.set_treble(val as f64);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Treble);
         }
@@ -176,7 +176,7 @@ impl<'a> Preamp<'a> {
     pub fn set_bass(&mut self, val: f32) {
         if val != self.params.bass {
             self.params.bass = val;
-            self.stage1.circuit.set_bass(val as f64);
+            self.stage1.model.set_bass(val as f64);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Bass);
         }
@@ -185,7 +185,7 @@ impl<'a> Preamp<'a> {
     pub fn set_middle(&mut self, val: f32) {
         if val != self.params.middle {
             self.params.middle = val;
-            self.stage1.circuit.set_middle(val as f64);
+            self.stage1.model.set_middle(val as f64);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::Middle);
         }
@@ -194,7 +194,7 @@ impl<'a> Preamp<'a> {
     pub fn set_master(&mut self, val: f32) {
         if val != self.params.master {
             self.params.master = val;
-            self.stage3.circuit.set_master(val as f64);
+            self.stage3.model.set_master(val as f64);
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::Master1);
         }
@@ -203,7 +203,7 @@ impl<'a> Preamp<'a> {
     pub fn set_lead_drive(&mut self, val: f32) {
         if val != self.params.lead_drive {
             self.params.lead_drive = val;
-            self.stage2.circuit.set_lead_drive(val as f64);
+            self.stage2.model.set_lead_drive(val as f64);
             self.stage2.set_dirty();
             self.push_dirty_params(DirtyParams::LeadDrive);
         }
@@ -212,7 +212,7 @@ impl<'a> Preamp<'a> {
     pub fn set_lead_master(&mut self, val: f32) {
         if val != self.params.lead_master {
             self.params.lead_master = val;
-            self.stage3.circuit.set_lead_master(val as f64);
+            self.stage3.model.set_lead_master(val as f64);
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::LeadMaster);
         }
@@ -221,7 +221,7 @@ impl<'a> Preamp<'a> {
     pub fn bass_shift(&mut self, active: bool) {
         if active != self.params.bass_shift {
             self.params.bass_shift = active;
-            self.stage1.circuit.bass_shift(active);
+            self.stage1.model.bass_shift(active);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::BassShift);
         }
@@ -230,7 +230,7 @@ impl<'a> Preamp<'a> {
     pub fn treble_shift(&mut self, active: bool) {
         if active != self.params.treble_shift {
             self.params.treble_shift = active;
-            self.stage1.circuit.treble_shift(active);
+            self.stage1.model.treble_shift(active);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::TrebleShift);
         }
@@ -239,7 +239,7 @@ impl<'a> Preamp<'a> {
     pub fn rhythm_bright(&mut self, active: bool) {
         if active != self.params.rhythm_bright {
             self.params.rhythm_bright = active;
-            self.stage1.circuit.rhythm_bright(active);
+            self.stage1.model.rhythm_bright(active);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::RhythmBright);
         }
@@ -248,7 +248,7 @@ impl<'a> Preamp<'a> {
     pub fn lead_bright(&mut self, active: bool) {
         if active != self.params.lead_bright {
             self.params.lead_bright = active;
-            self.stage2.circuit.lead_bright(active);
+            self.stage2.model.lead_bright(active);
             self.stage2.set_dirty();
             self.push_dirty_params(DirtyParams::LeadBright);
         }
@@ -257,7 +257,7 @@ impl<'a> Preamp<'a> {
     pub fn deep(&mut self, active: bool) {
         if active != self.params.deep {
             self.params.deep = active;
-            self.stage3.circuit.deep(active);
+            self.stage3.model.deep(active);
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::Deep);
         }
@@ -266,7 +266,7 @@ impl<'a> Preamp<'a> {
     pub fn set_80hz(&mut self, val: f32) {
         if val != self.params.post_eq_80 {
             self.params.post_eq_80 = val;
-            self.post_eq.circuit.set_80_hz(val as f64);
+            self.post_eq.model.set_80_hz(val as f64);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq80);
         }
@@ -275,7 +275,7 @@ impl<'a> Preamp<'a> {
     pub fn set_240hz(&mut self, val: f32) {
         if val != self.params.post_eq_240 {
             self.params.post_eq_240 = val;
-            self.post_eq.circuit.set_240_hz(val as f64);
+            self.post_eq.model.set_240_hz(val as f64);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq240);
         }
@@ -284,7 +284,7 @@ impl<'a> Preamp<'a> {
     pub fn set_750hz(&mut self, val: f32) {
         if val != self.params.post_eq_750 {
             self.params.post_eq_750 = val;
-            self.post_eq.circuit.set_750_hz(val as f64);
+            self.post_eq.model.set_750_hz(val as f64);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq750);
         }
@@ -293,7 +293,7 @@ impl<'a> Preamp<'a> {
     pub fn set_2200hz(&mut self, val: f32) {
         if val != self.params.post_eq_2200 {
             self.params.post_eq_2200 = val;
-            self.post_eq.circuit.set_2200_hz(val as f64);
+            self.post_eq.model.set_2200_hz(val as f64);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq2200);
         }
@@ -302,7 +302,7 @@ impl<'a> Preamp<'a> {
     pub fn set_6600hz(&mut self, val: f32) {
         if val != self.params.post_eq_6600 {
             self.params.post_eq_6600 = val;
-            self.post_eq.circuit.set_6600_hz(val as f64);
+            self.post_eq.model.set_6600_hz(val as f64);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq6600);
         }
@@ -411,8 +411,8 @@ impl<'a> Preamp<'a> {
     }
 }
 
-// 410 is the B+ supply from the last stage of the preamp
-const SCALE: f32 = 1.0 / 410.0;
+// VC is the B+ supply from the last stage of the preamp
+const SCALE: f32 = (1.0 / mk2cp_lib::VC) as f32;
 
 pub struct Mk2cpAudioProcessor<'a> {
     pub preamp: Preamp<'a>,

@@ -4,7 +4,7 @@ use mna::{circuit::*, state::*, tonestack};
 use components::triode::*;
 use components::linear::*;
 
-use crate::VE3;
+use crate::VE;
 
 const N003: usize = 0;
 const N004: usize = 1;
@@ -114,7 +114,7 @@ impl V1aV1b {
     }
 }
 
-impl Circuit<NODES, ELEM, LEN> for V1aV1b {
+impl Model<NODES, ELEM, LEN> for V1aV1b {
     const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             r1: 1e6   => (N000,),
@@ -128,36 +128,59 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         }
     );
 
-    const INIT: Self = Self {
-        vol: Potentiometer::new(R_VOL1, 0.75),
-        treble: Potentiometer::new(R_TREBLE, 0.8),
-        bass: VariResistor::new(R_BASS, 0.25),
-        mid: VariResistor::new(R_MIDDLE, 0.33),
+    fn new(sample_rate: f64) -> Self {
+        Self {
+            vol: Potentiometer::new(R_VOL1, 0.75),
+            treble: Potentiometer::new(R_TREBLE, 0.8),
+            bass: VariResistor::new(R_BASS, 0.25),
+            mid: VariResistor::new(R_MIDDLE, 0.33),
 
-        c2: Capacitor::new(0.47e-6),
-        c3: Capacitor::new(22e-6),    // bass_shift -> 22e-6 / 15e6
-        c4: Capacitor::new(0.047e-6),
-        c5: Capacitor::new(0.1e-6),
-        c6: Capacitor::new(250e-12),
-        c7: Capacitor::new(750e-12),
-        c9: Capacitor::new(22e-6),    // v1b cathode bypass 22e-6 / 15e-6
-        c_bright: Capacitor::new(180e-12),
+            c2: Capacitor::new(0.47e-6, sample_rate),
+            c3: Capacitor::new(22e-6, sample_rate),    // bass_shift -> 22e-6 / 15e6
+            c4: Capacitor::new(0.047e-6, sample_rate),
+            c5: Capacitor::new(0.1e-6, sample_rate),
+            c6: Capacitor::new(250e-12, sample_rate),
+            c7: Capacitor::new(750e-12, sample_rate),
+            c9: Capacitor::new(22e-6, sample_rate),    // v1b cathode bypass 22e-6 / 15e-6
+            c_bright: Capacitor::new(180e-12, sample_rate),
 
-        v1a_cag: Capacitor::new(CAG),
-        v1a_cak: Capacitor::new(CAK),
-        v1a_cgk: Capacitor::new(CGK),
-        v1b_cag: Capacitor::new(CAG),
-        v1b_cak: Capacitor::new(CAK),
-        v1b_cgk: Capacitor::new(CGK),
+            v1a_cag: Capacitor::cag_triode(sample_rate),
+            v1a_cak: Capacitor::cak_triode(sample_rate),
+            v1a_cgk: Capacitor::cgk_triode(sample_rate),
 
-        bass_shift: false,
-        treble_shift: true,
-        bright: false,
+            v1b_cag: Capacitor::cag_triode(sample_rate),
+            v1b_cak: Capacitor::cak_triode(sample_rate),
+            v1b_cgk: Capacitor::cgk_triode(sample_rate),
 
-        v1a: TriodeModel::Rsd1,
-        v1b: TriodeModel::Rsd1,
-    };
+            bass_shift: false,
+            treble_shift: true,
+            bright: false,
 
+            v1a: TriodeModel::Rsd1,
+            v1b: TriodeModel::Rsd1,
+        }
+    }
+
+    fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.c2.update_sample_rate(new, old);
+        self.c3.update_sample_rate(new, old);
+        self.c4.update_sample_rate(new, old);
+        self.c5.update_sample_rate(new, old);
+        self.c6.update_sample_rate(new, old);
+        self.c7.update_sample_rate(new, old);
+        self.c9.update_sample_rate(new, old);
+        self.c_bright.update_sample_rate(new, old);
+
+        self.v1a_cag.update_sample_rate(new, old);
+        self.v1a_cak.update_sample_rate(new, old);
+        self.v1a_cgk.update_sample_rate(new, old);
+
+        self.v1b_cag.update_sample_rate(new, old);
+        self.v1b_cak.update_sample_rate(new, old);
+        self.v1b_cgk.update_sample_rate(new, old);
+    }
+
+    #[inline]
     fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         mna.stamp_voltage_source_a_gnd(N000, 0);
         mna.stamp_voltage_source_a_gnd(N010, 1);
@@ -189,9 +212,10 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_capacitor(N013, N015, &self.v1b_cgk);
     }
 
+    #[inline]
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
-        mna.stamp_voltage_source_b(0, v_in);
-        mna.stamp_voltage_source_b(1, VE3);
+        mna.set_input(0, v_in);
+        mna.set_input(1, VE);
 
         mna.stamp_capacitor_z_state_gnd(N002, &self.c2);
         mna.stamp_capacitor_z_state(N002, N003, &self.c3);
@@ -212,6 +236,7 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     }
 
     #[cfg(target_feature = "neon")]
+    #[inline]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_g_1a = x[N000];
         let v_p_1a = x[N001];
@@ -244,8 +269,8 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_current_source(N013, N015, i_g_1b);
         mna.stamp_current_source(N014, N015, i_p_1b);
 
-        mna.stamp_nl_conductance(N000, N001, N002, g_grid[0], g_plate[0], g_m[0]);
-        mna.stamp_nl_conductance(N013, N014, N015, g_grid[1], g_plate[1], g_m[1]);
+        mna.stamp_triode_conductance(N000, N001, N002, g_grid[0], g_plate[0], g_m[0]);
+        mna.stamp_triode_conductance(N013, N014, N015, g_grid[1], g_plate[1], g_m[1]);
 
         // mna.stamp_conductance(N001, N002, g_plate[0]);
         // mna.stamp_conductance(N000, N002, g_grid[0]);
@@ -257,6 +282,7 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
     }
 
     #[cfg(not(target_feature = "neon"))]
+    #[inline]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_g_1a = x[N000];
         let v_p_1a = x[N001];
@@ -288,6 +314,7 @@ impl Circuit<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_transconductance(N014, N013, N015, state_1b.g_m);
     }
 
+    #[inline]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve(self, v_in, N000);
 

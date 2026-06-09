@@ -64,31 +64,42 @@ impl Potentiometer {
 #[derive(Debug)]
 pub struct Capacitor {
     /// get conductance: g * sample_rate
-    pub g0: f64,
+    pub g: f64,
     pub z_state: f64,
 }
 
+const CGK: f64 = 2.3e-12;
+const CAG: f64 = 2.4e-12;
+const CAK: f64 = 0.9e-12;
+
 impl Capacitor {
     /// pass the capacitance (Farad) value
-    pub const fn new(c: f64) -> Self {
+    pub const fn new(c: f64, sample_rate: f64) -> Self {
         Self {
-            g0: 2.0 * c,
+            g: 2.0 * c * sample_rate,
             z_state: 0.0
         }
     }
 
-    // pub fn set_sample_rate(&mut self, new: f64, old: f64) {
-    //     self.g0 *= new/old
-    // }
-
-    pub const fn get_conductance(&self, sample_rate: f64) -> f64 {
-        // 2C/T
-        self.g0 * sample_rate
+    pub const fn cag_triode(sample_rate: f64) -> Self {
+        Self::new(CAG, sample_rate)
     }
 
-    pub const fn update_z_state(&mut self, sample_rate: f64, v: f64) {
-        // 2(2C/T) - z_prev
-        self.z_state = 2.0 * self.g0 * sample_rate * v - self.z_state;
+    pub const fn cak_triode(sample_rate: f64) -> Self {
+        Self::new(CAK, sample_rate)
+    }
+
+    pub const fn cgk_triode(sample_rate: f64) -> Self {
+        Self::new(CGK, sample_rate)
+    }
+
+    pub fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.g *= new/old
+    }
+
+    pub const fn update_z_state(&mut self, v: f64) {
+        // 2(2C/T)V - z_prev
+        self.z_state = 2.0 * self.g * v - self.z_state;
     }
 }
 
@@ -99,34 +110,33 @@ impl Capacitor {
 #[derive(Debug)]
 pub struct RCapacitor {
     pub r: f64,
-    pub gc0: f64,
+    pub g_c: f64,
+    pub g: f64,
     pub z_state: f64,
 }
 
 impl RCapacitor {
-    pub const fn new(r: f64, c: f64) -> Self {
+    pub const fn new(r: f64, c: f64, sample_rate: f64) -> Self {
+        let g_c = 2.0 * c * sample_rate;
+        let g = g_c / (1.0 + r * g_c);
         Self {
-            r, gc0: 2.0 * c,
+            r,
+            g_c,
+            g,
             z_state: 0.0
         }
     }
 
-    pub const fn get_conductance(&self, sample_rate: f64) -> f64 {
-        let gc = self.gc0 * sample_rate;
-        gc / (1.0 + self.r * gc)
+    pub const fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.g_c *= new/old;
+        self.g = self.g_c / (1.0 + self.r * self.g_c);
     }
 
-    pub const fn get_z_state(&self, sample_rate: f64) -> f64 {
-        let gc = self.gc0 * sample_rate;
-        self.z_state / (1.0 + self.r * gc)
-    }
-
-    pub const fn update_z_state(&mut self, sample_rate: f64, v: f64) {
-        let gc = self.gc0 * sample_rate;
-        let denom = 1.0 + self.r * gc;
-        let v_c = (v + self.z_state * self.r) / denom;
-
-        self.z_state = 2.0 * gc * v_c - self.z_state
+    pub const fn update_z_state(&mut self, v: f64) {
+        // (2GcV + z(RGc - 1)) / (1 + RGc)
+        let a = (2.0 * self.g_c * v) + (self.z_state * (self.r * self.g_c - 1.0));
+        let b = 1.0 + self.r * self.g_c;
+        self.z_state = a/b
     }
 }
 
@@ -137,27 +147,26 @@ impl RCapacitor {
 #[derive(Debug)]
 pub struct Inductor {
     /// get conductance: g / sample_rate
-    pub g0: f64,
+    pub g: f64,
     pub z_state: f64,
 }
 
 impl Inductor {
     /// pass the inductance (Henry) value
-    pub const fn new(l: f64) -> Self {
+    pub const fn new(l: f64, sample_rate: f64) -> Self {
         Self {
-            g0: 1.0 / (2.0 * l),
+            g: 1.0 / (2.0 * l * sample_rate),
             z_state: 0.0,
         }
     }
 
-    pub const fn get_conductance(&self, sample_rate: f64) -> f64 {
-        // T/2L
-        self.g0 / sample_rate
+    pub const fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.g *= old/new;
     }
 
-    pub const fn update_z_state(&mut self, sample_rate: f64, v: f64) {
+    pub const fn update_z_state(&mut self, v: f64) {
         // -2(T/2L) + z_prev
-        self.z_state += 2.0 * self.g0 / sample_rate * v
+        self.z_state += 2.0 * self.g * v
     }
 }
 
@@ -168,33 +177,32 @@ impl Inductor {
 #[derive(Debug)]
 pub struct RInductor {
     pub r: f64,
-    pub gl0: f64,
+    pub r_l: f64,
+    pub g: f64,
     pub z_state: f64,
 }
 
 impl RInductor {
-    pub const fn new(r: f64, l: f64) -> Self {
+    pub const fn new(r: f64, l: f64, sample_rate: f64) -> Self {
+        let r_l = 2.0 * l * sample_rate;
+        let g = 1.0 / (r_l + r);
         Self {
-            r, gl0: 2.0 * l,
+            r,
+            r_l,
+            g,
             z_state: 0.0
         }
     }
 
-    pub const fn get_conductance(&self, sample_rate: f64) -> f64 {
-        // t = 1.0 / sample_rate;
-        // grl = t / (2.0 * l + r * t);
-        // 1.0 / (sample_rate * (2.0 * l + self.r / sample_rate))
-        // 1.0 / ((sample_rate * (2.0 * self.l)) + self.r)
-        // 1.0 / (sample_rate * gl + self.r)
-        1.0 / (sample_rate * self.gl0 + self.r)
+    pub const fn update_sample_rate(&mut self, new: f64, old: f64) {
+        self.r_l *= new/old;
+        self.g = 1.0 / (self.r_l + self.r);
     }
 
-    pub const fn update_z_state(&mut self, sample_rate: f64, v: f64) {
-        let t = 1.0 / sample_rate;
-        let rt = self.r * t;
-        let g_rl = 1.0 / (sample_rate * self.gl0 + self.r);
-        let beta = (self.gl0 - rt) / (self.gl0 + rt);
-        let i_n = g_rl * v + self.z_state;
-        self.z_state = beta * i_n + g_rl * v
+    pub const fn update_z_state(&mut self, v: f64) {
+        // (2V + z(Rl - R))/(R + Rl)
+        let a = 2.0 * v + self.z_state * (self.r_l - self.r);
+        let b = self.r + self.r_l;
+        self.z_state = a/b;
     }
 }
