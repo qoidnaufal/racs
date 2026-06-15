@@ -78,7 +78,7 @@ impl V2aV2b {
 }
 
 impl Model<NODES, ELEM, LEN> for V2aV2b {
-    const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
+    const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             r24: 1.5e3 => (N032,),
             r25: 100e3 => (N043, N031),
@@ -183,8 +183,8 @@ impl Model<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_capacitor_z_state(N037, N039, &self.v2b_cgk);
     }
 
-    #[cfg(target_feature = "neon")]
     #[inline]
+    #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let vg_2a = x[N030];
         let vp_2a = x[N031];
@@ -220,8 +220,8 @@ impl Model<NODES, ELEM, LEN> for V2aV2b {
         mna.stamp_triode_conductance(N037, N038, N039, g_grid[1], g_plate[1], g_m[1]);
     }
 
-    #[cfg(not(target_feature = "neon"))]
     #[inline]
+    #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let vp_2a = x[N031];
         let vg_2a = x[N030];

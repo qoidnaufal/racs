@@ -21,7 +21,7 @@ macro_rules! tonestack {
 /// LEN => ELEM * ELEM
 pub trait Model<const NODES: usize, const ELEM: usize, const LEN: usize> {
     // const INIT: Self;
-    const LINEAR: Matrix<LEN, ELEM>;
+    const RESISTORS: Matrix<LEN, ELEM>;
 
     fn new(sample_rate: f64) -> Self;
 

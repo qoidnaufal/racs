@@ -1,87 +1,131 @@
+#[derive(Clone, Copy, Debug)]
+pub enum OpAmpKind {
+    TL072,
+    NE5532,
+    OPA2134,
+}
+
 pub struct OpAmp {
+    kind: OpAmpKind,
+    pub dt: f64,
+    max_delta: f64,
+    pub v_out: f64,
+}
+
+pub struct OpAmpParams {
     pub a_ol: f64,
     pub r_out: f64,
-    // pub slew_rate: f64,
-    // pub gbw: f64,
-    // pub r_in: f64,
-    // pub v_out: f64,
+    pub r_in: f64,
+    pub slew_rate: f64,
 }
 
-pub struct State {
-    pub gm: f64,
-    pub cc: f64,
-    pub g_int: f64,
-    pub g_out: f64,
-}
+pub const TL072: OpAmpParams = OpAmpParams {
+    a_ol: 2e5,
+    r_out: 100.0,
+    r_in: 1e12,
+    slew_rate: 13.0,
+};
+
+pub const NE5532: OpAmpParams = OpAmpParams {
+    a_ol: 1e5,
+    r_out: 70.0,
+    r_in: 1e12,
+    slew_rate: 9.0,
+};
+
+pub const OPA2134: OpAmpParams = OpAmpParams {
+    a_ol: 1e6,
+    r_out: 10.0,
+    r_in: 1e13,
+    slew_rate: 20.0,
+};
 
 impl OpAmp {
-    pub const TL072: OpAmp = OpAmp {
-        a_ol: 2e5,
-        r_out: 100.0,
-        // slew_rate: 13.0,
-        // gbw: 3e6,
-        // r_in: 1e12,
-        // v_out: 0.0,
-    };
+    pub const fn tl072(sample_rate: f64) -> Self {
+        let params = &TL072;
+        let dt = sample_rate.recip();
+        Self {
+            kind: OpAmpKind::TL072,
+            max_delta: params.slew_rate * 1e6 * dt,
+            dt,
+            v_out: 0.0,
+        }
+    }
 
-    pub const NE5532: OpAmp = OpAmp {
-        a_ol: 1e5,
-        r_out: 70.0,
-        // slew_rate: 9.0,
-        // gbw: 10e6,
-        // r_in: 0.0,
-        // v_out: 0.0,
-    };
+    pub const fn ne5532(sample_rate: f64) -> Self {
+        let params = &NE5532;
+        let dt = sample_rate.recip();
+        Self {
+            kind: OpAmpKind::NE5532,
+            max_delta: params.slew_rate * 1e6 * dt,
+            dt,
+            v_out: 0.0,
+        }
+    }
 
-    pub const OPA2134: OpAmp = OpAmp {
-        a_ol: 1e6,
-        r_out: 0.01,
-        // slew_rate: 20.0,
-        // gbw: 8e6,
-        // r_in: 1e13,
-        // v_out: 0.0,
-    };
+    pub const fn opa2134(sample_rate: f64) -> Self {
+        let params = &OPA2134;
+        let dt = sample_rate.recip();
+        Self {
+            kind: OpAmpKind::OPA2134,
+            max_delta: params.slew_rate * 1e6 * dt,
+            dt,
+            v_out: 0.0,
+        }
+    }
 
-    // pub fn v_out(&mut self, v_p: f64, v_n: f64, sample_rate: f64) -> f64 {
-    //     let v_target = (v_p - v_n)
-    //         .max(V_MIN + 0.5)
-    //         .min(V_MAX - 0.5);
+    pub const fn params(&self) -> &'static OpAmpParams {
+        match self.kind {
+            OpAmpKind::TL072 => &TL072,
+            OpAmpKind::NE5532 => &NE5532,
+            OpAmpKind::OPA2134 => &OPA2134,
+        }
+    }
 
-    //     if self.slew_rate > 0.0 {
-    //         let max_change = self.slew_rate * 1e6 * sample_rate;
-    //         let change = (v_target - self.v_out).clamp(-max_change, max_change);
-    //         self.v_out += change
-    //     } else {
-    //         self.v_out = v_target
-    //     }
+    pub fn update_sample_rate(&mut self, sample_rate: f64) {
+        let params = self.params();
+        self.dt = sample_rate.recip();
+        self.max_delta = params.slew_rate * 1e6 * self.dt;
+    }
 
-    //     self.v_out
-    // }
+    #[inline]
+    pub fn update_v_out(
+        &mut self,
+        v_p: f64,
+        v_n: f64,
+        v_cc: f64,
+        v_ee: f64,
+    ) -> f64 {
+        let params = self.params();
+        let v_ideal = (v_p - v_n) * params.a_ol;
+        let v_target = v_ideal.max(v_ee + 0.5).min(v_cc - 0.5);
 
-    // pub fn calc(&self) -> State {
-    //     let g_int = 1.0 / self.r_out;
-    //     let gm = self.a_ol * g_int;
-    //     let cc = gm / (2.0 * core::f64::consts::PI * self.gbw);
+        let change = (v_target - self.v_out).clamp(-self.max_delta, self.max_delta);
+        self.v_out += change;
 
-    //     State {
-    //         gm,
-    //         cc,
-    //         g_int,
-    //         g_out: self.r_out.recip(),
-    //     }
-    // }
+        self.v_out
+    }
+
+    #[inline]
+    pub fn calc_i_g(&self, v: f64, v_cc: f64, v_ee: f64) -> (f64, f64) {
+        let (mut i, mut g) = calc_i_g_inner(v, v_cc, v_ee);
+        let delta = v - self.v_out;
+        if delta.abs() > self.max_delta {
+            i += (delta.signum() * self.max_delta - delta) * 1e-3;
+            g += 1e-3;
+        }
+        (i, g)
+    }
 }
 
-const V_MIN: f64 = -12.0;
-const V_MAX: f64 = 12.0;
 const G_CLAMP: f64 = 0.007;
-
 const K_KNEE: f64 = 0.5;
 const LIMIT: f64 = 20.0;
 
-pub fn calc_i_g(v: f64) -> (f64, f64) {
-    let v1 = (v - V_MAX) / K_KNEE;
-    let v2 = (v - V_MIN) / K_KNEE;
+#[inline]
+fn calc_i_g_inner(v: f64, vcc: f64, vee: f64) -> (f64, f64) {
+    let v1 = (v - vcc) / K_KNEE;
+    let v2 = (v - vee) / K_KNEE;
 
     let hi_softplus = softplus(v1);
     let lo_softplus = softplus(-v2);
@@ -97,20 +141,7 @@ pub fn calc_i_g(v: f64) -> (f64, f64) {
     (i, g)
 }
 
-pub fn soft_clamp_i(v: f64, v_min: f64, v_max: f64, g_clamp: f64) -> f64 {
-    let hi_softplus = softplus((v - v_max) / K_KNEE);
-    let lo_softplus = softplus(-(v - v_min) / K_KNEE);
-    let i_hi = K_KNEE * hi_softplus;
-    let i_lo = K_KNEE * lo_softplus;
-    (i_hi - i_lo) * g_clamp
-}
-
-pub fn soft_clamp_g(v: f64, v_min: f64, v_max: f64, g_clamp: f64) -> f64 {
-    let g_hi = 1.0 / (1.0 + (-(v - v_max) / K_KNEE).exp());
-    let g_lo = 1.0 / (1.0 + ((v - v_min) / K_KNEE).exp());
-    (g_hi + g_lo) * g_clamp
-}
-
+#[inline]
 pub fn softplus(x: f64) -> f64 {
     if x > LIMIT {
         x

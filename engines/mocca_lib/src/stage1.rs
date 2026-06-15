@@ -175,7 +175,7 @@ impl V1AV1B {
 }
 
 impl Model<NODES, ELEM, LEN> for V1AV1B {
-    const LINEAR: math::matrix::Matrix<LEN, ELEM> = mna::build_resistor!(
+    const RESISTORS: math::matrix::Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             r1: 1e6   => (N010,),
             r2: 1.5e3 => (N011,),
@@ -406,23 +406,5 @@ impl Model<NODES, ELEM, LEN> for V1AV1B {
         mna.update_capacitor_z_state(N013, N014, &mut self.v1b_cgk);
 
         mna.x[N012]
-    }
-}
-
-#[cfg(test)]
-mod stage1 {
-    use super::*;
-
-    #[test]
-    fn s1() {
-        let mut c = Stage1::new(48e3, 1.0);
-
-        let inputs = [0.0, 0.5, 1.0];
-        let mut outputs = [0.0, 0.0, 0.0];
-        for i in 0..3 {
-            outputs[i] = c.process(inputs[i]);
-        }
-        #[cfg(feature = "stats")] c.mna.print_stats("stage 1", 3.0);
-        println!("{inputs:?} => {outputs:?}");
     }
 }

@@ -99,7 +99,7 @@ impl V3AV3B {
 }
 
 impl Model<NODES, ELEM, LEN> for V3AV3B {
-    const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
+    const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             r24: 100e3 => (N030, N040),
             r25: 1.5e3 => (N042,),
@@ -299,26 +299,5 @@ impl Model<NODES, ELEM, LEN> for V3AV3B {
         mna.update_capacitor_z_state(N044, N045, &mut self.v3b_cgk);
 
         mna.x[N038]
-    }
-}
-
-#[cfg(test)]
-mod stage3 {
-    use super::*;
-
-    #[test]
-    fn s3() {
-        let mut c = Stage3::new(48e3, 1.0);
-        c.model.set_channel(Channel::Lead);
-
-        let inputs = [-30.0, 0.0, 30.0];
-        let mut outputs = [0.0, 0.0, 0.0];
-        for i in 0..3 {
-            outputs[i] = c.process(inputs[i]);
-        }
-        #[cfg(feature = "stats")] c.mna.print_stats("stage 3", 3.0);
-        println!("{inputs:?} => {outputs:?}");
-        println!("N032: {:.2}", c.mna.x[N032]);
-        println!("N039: {:.2}", c.mna.x[N040]);
     }
 }

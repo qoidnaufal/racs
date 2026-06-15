@@ -115,7 +115,7 @@ impl V1aV1b {
 }
 
 impl Model<NODES, ELEM, LEN> for V1aV1b {
-    const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
+    const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             r1: 1e6   => (N000,),
             r2: 1.5e3 => (N002,),
@@ -235,8 +235,8 @@ impl Model<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_capacitor_z_state(N013, N015, &self.v1b_cgk);
     }
 
-    #[cfg(target_feature = "neon")]
     #[inline]
+    #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_g_1a = x[N000];
         let v_p_1a = x[N001];
@@ -271,18 +271,10 @@ impl Model<NODES, ELEM, LEN> for V1aV1b {
 
         mna.stamp_triode_conductance(N000, N001, N002, g_grid[0], g_plate[0], g_m[0]);
         mna.stamp_triode_conductance(N013, N014, N015, g_grid[1], g_plate[1], g_m[1]);
-
-        // mna.stamp_conductance(N001, N002, g_plate[0]);
-        // mna.stamp_conductance(N000, N002, g_grid[0]);
-        // mna.stamp_transconductance(N001, N000, N002, g_m[0]);
-
-        // mna.stamp_conductance(N014, N015, g_plate[1]);
-        // mna.stamp_conductance(N013, N015, g_grid[1]);
-        // mna.stamp_transconductance(N014, N013, N015, g_m[1]);
     }
 
-    #[cfg(not(target_feature = "neon"))]
     #[inline]
+    #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
         let v_g_1a = x[N000];
         let v_p_1a = x[N001];

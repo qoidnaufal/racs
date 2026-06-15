@@ -1,9 +1,10 @@
 pub mod stage1;
 pub mod stage2;
 pub mod stage3;
-// pub mod post_eq;
+pub mod post_eq;
 pub mod post_eq_2;
-// pub mod power_amp;
+// pub mod post_eq_3;
+pub mod power_amp;
 
 pub mod version2;
 

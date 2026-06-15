@@ -175,6 +175,8 @@ fn main() {
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);
+    // p.post_eq.model.flat();
+    p.post_eq.model.set_active(false);
 
     let mut args = std::env::args();
     match args.nth(1) {

@@ -43,6 +43,7 @@ macro_rules! build_resistor {
             $($field:ident: $val:literal => ($n1:ident, $($n2:ident)?)),* $(,)?
         }
     ) => {{
+        const _: () = debug_assert!($elem >= $nodes);
         $(const _: () = debug_assert!($n1 < $nodes);)*
         $($(const _: () = debug_assert!($n2 < $nodes);)?)*
         let mut m = Matrix::ZERO;

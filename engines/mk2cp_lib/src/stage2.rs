@@ -105,7 +105,7 @@ impl V3bV4a {
 const R_GAIN: f64 = 1e6;
 
 impl Model<NODES, ELEM, LEN> for V3bV4a {
-    const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
+    const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             // --- rhythm path ---
 
@@ -304,14 +304,6 @@ impl Model<NODES, ELEM, LEN> for V3bV4a {
 
         mna.stamp_triode_conductance(N019, N020, N021, g_grid[0], g_plate[0], g_m[0]);
         mna.stamp_triode_conductance(N023, N024, N025, g_grid[1], g_plate[1], g_m[1]);
-
-        // mna.stamp_conductance(N020, N021, g_plate[0]);
-        // mna.stamp_conductance(N019, N021, g_grid[0]);
-        // mna.stamp_transconductance(N020, N019, N021, g_m[0]);
-
-        // mna.stamp_conductance(N024, N025, g_plate[1]);
-        // mna.stamp_conductance(N023, N025, g_grid[1]);
-        // mna.stamp_transconductance(N024, N023, N025, g_m[1]);
     }
 
     #[cfg(not(target_feature = "neon"))]

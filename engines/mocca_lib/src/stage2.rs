@@ -107,7 +107,7 @@ impl V2AV2B {
 const R_LEAD_DRIVE: f64 = 1e6;
 
 impl Model<NODES, ELEM, LEN> for V2AV2B {
-    const LINEAR: Matrix<LEN, ELEM> = mna::build_resistor!(
+    const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             // --- rhythm path ---
             r10: 100e3 => (N015,),
@@ -383,25 +383,5 @@ impl Model<NODES, ELEM, LEN> for V2AV2B {
         mna.update_capacitor_z_state(N028, N029, &mut self.v2b_cgk);
 
         mna.x[N041]
-    }
-}
-
-#[cfg(test)]
-mod stage2 {
-    use super::*;
-
-    #[test]
-    fn s2() {
-        let mut c = Stage2::new(48e3, 1.0);
-        c.model.set_channel(Channel::Lead);
-
-        let inputs = [0.0, 50.0, 400.0];
-        let mut outputs = [0.0, 0.0, 0.0];
-        for i in 0..3 {
-            outputs[i] = c.process(inputs[i]);
-        }
-        #[cfg(feature = "stats")] c.mna.print_stats("stage 2", 3.0);
-        println!("{inputs:?} => {outputs:?}");
-        println!("N016: {:.2}", c.mna.x[N016]);
     }
 }

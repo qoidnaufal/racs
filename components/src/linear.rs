@@ -108,14 +108,14 @@ impl Capacitor {
 // ================================================================
 
 #[derive(Debug)]
-pub struct RCapacitor {
+pub struct FoldedRC {
     pub r: f64,
     pub g_c: f64,
     pub g: f64,
     pub z_state: f64,
 }
 
-impl RCapacitor {
+impl FoldedRC {
     pub const fn new(r: f64, c: f64, sample_rate: f64) -> Self {
         let g_c = 2.0 * c * sample_rate;
         let g = g_c / (1.0 + r * g_c);
@@ -165,7 +165,7 @@ impl Inductor {
     }
 
     pub const fn update_z_state(&mut self, v: f64) {
-        // -2(T/2L) + z_prev
+        // -(2(T/2L) + z_prev)
         self.z_state += 2.0 * self.g * v
     }
 }
@@ -175,17 +175,18 @@ impl Inductor {
 // ================================================================
 
 #[derive(Debug)]
-pub struct RInductor {
+pub struct FoldedRL {
     pub r: f64,
     pub r_l: f64,
     pub g: f64,
     pub z_state: f64,
 }
 
-impl RInductor {
+impl FoldedRL {
     pub const fn new(r: f64, l: f64, sample_rate: f64) -> Self {
         let r_l = 2.0 * l * sample_rate;
-        let g = 1.0 / (r_l + r);
+        let g = r_l.recip() + r.recip();
+        // let g = 1.0 / (r_l + r);
         Self {
             r,
             r_l,
@@ -196,11 +197,12 @@ impl RInductor {
 
     pub const fn update_sample_rate(&mut self, new: f64, old: f64) {
         self.r_l *= new/old;
-        self.g = 1.0 / (self.r_l + self.r);
+        self.g = self.r_l.recip() + self.r.recip();
+        // self.g = 1.0 / (self.r_l + self.r);
     }
 
     pub const fn update_z_state(&mut self, v: f64) {
-        // (2V + z(Rl - R))/(R + Rl)
+        // -(2V + z(Rl - R))/(R + Rl)
         let a = 2.0 * v + self.z_state * (self.r_l - self.r);
         let b = self.r + self.r_l;
         self.z_state = a/b;
