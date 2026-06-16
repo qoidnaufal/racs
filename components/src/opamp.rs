@@ -7,9 +7,9 @@ pub enum OpAmpKind {
 
 pub struct OpAmp {
     kind: OpAmpKind,
-    pub dt: f64,
+    dt: f64,
     max_delta: f64,
-    pub v_out: f64,
+    v_out: f64,
 }
 
 pub struct OpAmpParams {

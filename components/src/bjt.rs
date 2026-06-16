@@ -71,13 +71,6 @@ pub struct Params {
     pub ne: f64,
     /// B-C leakage emission coefficient
     pub nc: f64,
-
-    /// Base resistance
-    pub rb: f64,
-    /// Collector resistance
-    pub rc: f64,
-    /// Emitter resistance
-    pub re: f64,
 }
 
 /// MPSA63 PNP
@@ -99,9 +92,6 @@ pub const MPSA63: Params = Params {
     is_bc: 1.0e-15,
     ne: 2.0,
     nc: 2.0,
-    rb: 3.2,
-    rc: 0.32,
-    re: 0.8,
 };
 
 
@@ -129,9 +119,6 @@ pub const MPSA70: Params = Params {
     is_bc: 0.125e-12,
     ne: 2.234,
     nc: 2.074,
-    rb: 2.2,
-    rc: 2.251,
-    re: 0.3,
 };
 
 /// MPSA20 NPN
@@ -159,9 +146,6 @@ pub const MPSA20: Params = Params {
     is_bc: 1.084e-12,
     ne: 2.567,
     nc: 4.063,
-    rb: 9.0,
-    rc: 1.445,
-    re: 0.35,
 };
 
 // #[derive(Debug, Clone, PartialEq)]

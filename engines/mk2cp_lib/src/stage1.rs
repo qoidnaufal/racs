@@ -297,13 +297,8 @@ impl Model<NODES, ELEM, LEN> for V1aV1b {
         mna.stamp_current_source(N014, N015, i_p_1b);
         mna.stamp_current_source(N013, N015, i_g_1b);
 
-        mna.stamp_conductance(N001, N002, state_1a.g_plate);
-        mna.stamp_conductance(N000, N002, state_1a.g_grid);
-        mna.stamp_transconductance(N001, N000, N002, state_1a.g_m);
-
-        mna.stamp_conductance(N014, N015, state_1b.g_plate);
-        mna.stamp_conductance(N013, N015, state_1b.g_grid);
-        mna.stamp_transconductance(N014, N013, N015, state_1b.g_m);
+        mna.stamp_triode_conductance(N000, N001, N002, state_1a.g_grid, state_1a.g_plate, state_1a.g_m);
+        mna.stamp_triode_conductance(N013, N014, N015, state_1b.g_grid, state_1b.g_plate, state_1b.g_m);
     }
 
     #[inline]

@@ -8,6 +8,7 @@ use clack_plugin::plugin::PluginShared;
 use clack_plugin::utils::ClapId;
 
 use oversampling::OversamplingMode;
+use components::triode::TriodeModel;
 
 use crate::atomic::AtomicF32;
 
@@ -36,6 +37,13 @@ pub const POST_EQ6600_ID: ClapId = ClapId::new(18);
 
 pub const OVERSAMPLING_ID: ClapId = ClapId::new(19);
 
+pub const TUBE_SWAP_V1A: ClapId = ClapId::new(20);
+pub const TUBE_SWAP_V1B: ClapId = ClapId::new(21);
+pub const TUBE_SWAP_V3B: ClapId = ClapId::new(22);
+pub const TUBE_SWAP_V4A: ClapId = ClapId::new(23);
+pub const TUBE_SWAP_V2A: ClapId = ClapId::new(24);
+pub const TUBE_SWAP_V2B: ClapId = ClapId::new(25);
+
 pub struct SharedParams {
     pub volume1: AtomicF32,
     pub treble: AtomicF32,
@@ -61,6 +69,13 @@ pub struct SharedParams {
     pub post_eq_6600: AtomicF32,
 
     pub oversampling: AtomicF32,
+
+    pub v1a: AtomicF32,
+    pub v1b: AtomicF32,
+    pub v3b: AtomicF32,
+    pub v4a: AtomicF32,
+    pub v2a: AtomicF32,
+    pub v2b: AtomicF32,
 
     pub dirty: AtomicBool,
 }
@@ -119,6 +134,13 @@ impl SharedParams {
         post_eq_6600: AtomicF32::new(DEFAULT_EQ6600 as f32),
 
         oversampling: AtomicF32::new(0.0),
+
+        v1a: AtomicF32::new(0.0),
+        v1b: AtomicF32::new(0.0),
+        v3b: AtomicF32::new(0.0),
+        v4a: AtomicF32::new(0.0),
+        v2a: AtomicF32::new(0.0),
+        v2b: AtomicF32::new(0.0),
 
         dirty: AtomicBool::new(true)
     };
@@ -202,6 +224,30 @@ impl SharedParams {
     pub fn set_6600hz(&self, value: f32) {
         self.post_eq_6600.store(value);
     }
+
+    pub fn set_v1a(&self, value: f32) {
+        self.v1a.store(value);
+    }
+
+    pub fn set_v1b(&self, value: f32) {
+        self.v1b.store(value);
+    }
+
+    pub fn set_v3b(&self, value: f32) {
+        self.v3b.store(value);
+    }
+
+    pub fn set_v4a(&self, value: f32) {
+        self.v4a.store(value);
+    }
+
+    pub fn set_v2a(&self, value: f32) {
+        self.v2a.store(value);
+    }
+
+    pub fn set_v2b(&self, value: f32) {
+        self.v2b.store(value);
+    }
 }
 
 impl Default for SharedParams {
@@ -250,6 +296,13 @@ pub struct LocalParams {
     pub post_eq_6600: f32,
 
     pub oversampling: OversamplingMode,
+
+    pub v1a: TriodeModel,
+    pub v1b: TriodeModel,
+    pub v3b: TriodeModel,
+    pub v4a: TriodeModel,
+    pub v2a: TriodeModel,
+    pub v2b: TriodeModel,
 }
 
 impl LocalParams {
@@ -277,7 +330,14 @@ impl LocalParams {
             post_eq_2200: shared.post_eq_2200.load(),
             post_eq_6600: shared.post_eq_6600.load(),
 
-            oversampling: shared.oversampling.load().into()
+            oversampling: shared.oversampling.load().into(),
+
+            v1a: shared.v1a.load().into(),
+            v1b: shared.v1b.load().into(),
+            v3b: shared.v3b.load().into(),
+            v4a: shared.v4a.load().into(),
+            v2a: shared.v2a.load().into(),
+            v2b: shared.v2b.load().into(),
         }
     }
 
@@ -306,6 +366,13 @@ impl LocalParams {
         self.post_eq_6600 = shared.post_eq_6600.load();
 
         self.oversampling = shared.oversampling.load().into();
+
+        self.v1a = shared.v1a.load().into();
+        self.v1b = shared.v1b.load().into();
+        self.v3b = shared.v3b.load().into();
+        self.v4a = shared.v4a.load().into();
+        self.v2a = shared.v2a.load().into();
+        self.v2b = shared.v2b.load().into();
     }
 
     pub fn push_updates(&self, shared: &SharedParams) {
@@ -333,6 +400,13 @@ impl LocalParams {
         shared.post_eq_6600.store(self.post_eq_6600);
 
         shared.oversampling.store(self.oversampling.into());
+
+        shared.v1a.store(self.v1a as u32 as f32);
+        shared.v1b.store(self.v1b as u32 as f32);
+        shared.v3b.store(self.v3b as u32 as f32);
+        shared.v4a.store(self.v4a as u32 as f32);
+        shared.v2a.store(self.v2a as u32 as f32);
+        shared.v2b.store(self.v2b as u32 as f32);
     }
 
     pub fn handle_events(&mut self, event: &UnknownEvent) {
@@ -341,30 +415,37 @@ impl LocalParams {
             let active = val == 1.0;
 
             match e.param_id().map(ClapId::get) {
-                Some(0) => { self.volume1 = val }
-                Some(1) => { self.treble = val }
-                Some(2) => { self.bass = val }
-                Some(3) => { self.middle = val }
-                Some(4) => { self.master = val }
-                Some(5) => { self.lead_drive = val }
-                Some(6) => { self.lead_master = val }
+                Some(0) => self.volume1 = val,
+                Some(1) => self.treble = val,
+                Some(2) => self.bass = val,
+                Some(3) => self.middle = val,
+                Some(4) => self.master = val,
+                Some(5) => self.lead_drive = val,
+                Some(6) => self.lead_master = val,
 
-                Some(7) => { self.bass_shift = active }
-                Some(8) => { self.treble_shift = active }
-                Some(9) => { self.rhythm_bright = active }
-                Some(10) => { self.lead_bright = active }
-                Some(11) => { self.deep = active }
+                Some(7) => self.bass_shift = active,
+                Some(8) => self.treble_shift = active,
+                Some(9) => self.rhythm_bright = active,
+                Some(10) => self.lead_bright = active,
+                Some(11) => self.deep = active,
 
-                Some(12) => { self.lead = active }
-                Some(13) => { self.post_eq = active }
+                Some(12) => self.lead = active,
+                Some(13) => self.post_eq = active,
 
-                Some(14) => { self.post_eq_80 = val }
-                Some(15) => { self.post_eq_240 = val }
-                Some(16) => { self.post_eq_750 = val }
-                Some(17) => { self.post_eq_2200 = val }
-                Some(18) => { self.post_eq_6600 = val }
+                Some(14) => self.post_eq_80 = val,
+                Some(15) => self.post_eq_240 = val,
+                Some(16) => self.post_eq_750 = val,
+                Some(17) => self.post_eq_2200 = val,
+                Some(18) => self.post_eq_6600 = val,
 
-                Some(19) => { self.oversampling = val.into() }
+                Some(19) => self.oversampling = val.into(),
+
+                Some(20) => self.v1a = val.into(),
+                Some(21) => self.v1b = val.into(),
+                Some(22) => self.v3b = val.into(),
+                Some(23) => self.v4a = val.into(),
+                Some(24) => self.v2a = val.into(),
+                Some(25) => self.v2b = val.into(),
 
                 _ => {}
             }

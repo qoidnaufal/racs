@@ -362,15 +362,15 @@ MnaState<NODES, ELEM, LEN> {
     #[inline]
     pub fn stamp_transconductance(
         &mut self,
-        np: usize,
-        ng: usize,
-        nk: usize,
+        n_o: usize,
+        n_i: usize,
+        n_c: usize,
         g_m: f64,
     ) {
-        self.a[np * ELEM + ng] += g_m;
-        self.a[np * ELEM + nk] -= g_m;
-        self.a[nk * ELEM + ng] -= g_m;
-        self.a[nk * ELEM + nk] += g_m;
+        self.a[n_o * ELEM + n_i] += g_m;
+        self.a[n_o * ELEM + n_c] -= g_m;
+        self.a[n_c * ELEM + n_i] -= g_m;
+        self.a[n_c * ELEM + n_c] += g_m;
     }
 
     #[inline]
@@ -404,7 +404,7 @@ MnaState<NODES, ELEM, LEN> {
         nb: usize,
         nc: usize,
         ne: usize,
-        state: &components::transistor::State,
+        state: &components::bjt::State,
     ) {
         self.a[nb * ELEM + nb] += state.gbe;
         self.a[nb * ELEM + ne] -= state.gbe;

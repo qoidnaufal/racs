@@ -7,6 +7,7 @@ use egui_baseview::{EguiWindow, Queue};
 use egui::*;
 use clack_extensions::gui::Window;
 use oversampling::OversamplingMode;
+use components::triode::TriodeModel;
 
 use crate::params::{Mk2cpSharedParams, LocalParams, SharedParams};
 use crate::knob::*;
@@ -91,18 +92,7 @@ fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
         ui.set_height(HEIGHT as _);
 
         ui.vertical_centered(|ui| {
-            let before = state.local_params.oversampling;
-            ComboBox::from_label("Oversampling Mode")
-                .selected_text(state.local_params.oversampling.to_string())
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::None, "x1");
-                    ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::X2, "x2");
-                    ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::X4, "x4");
-                });
-            if before != state.local_params.oversampling {
-                state.shared_params.set_oversampling(state.local_params.oversampling.into());
-                state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
-            }
+            list_selector(ui, state);
 
             ui.horizontal(|ui| {
                 knobs_and_switches(ui, state);
@@ -349,6 +339,46 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                 }
             })
         });
+}
+
+macro_rules! select_tube {
+    ($ui:ident, $state:ident, $tube:ident, $set_tube:ident) => {
+        let $tube = $state.local_params.$tube;
+        ComboBox::from_label(stringify!($tube))
+            .selected_text($state.local_params.$tube.to_string())
+            .show_ui($ui, |ui| {
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "Rsd1");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "Rsd2");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "Ehx");
+            });
+        if $tube != $state.local_params.$tube {
+            $state.shared_params.$set_tube($state.local_params.$tube as u32 as f32);
+            $state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    };
+}
+
+fn list_selector(ui: &mut Ui, state: &mut AppState) {
+    ui.horizontal(|ui| {
+        let before = state.local_params.oversampling;
+        ComboBox::from_label("Oversampling Mode")
+            .selected_text(state.local_params.oversampling.to_string())
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::None, "x1");
+                ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::X2, "x2");
+                ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::X4, "x4");
+            });
+        if before != state.local_params.oversampling {
+            state.shared_params.set_oversampling(state.local_params.oversampling.into());
+            state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        select_tube!(ui, state, v1a, set_v1a);
+        select_tube!(ui, state, v1b, set_v1b);
+        select_tube!(ui, state, v3b, set_v3b);
+        select_tube!(ui, state, v4a, set_v4a);
+        select_tube!(ui, state, v2a, set_v2a);
+        select_tube!(ui, state, v2b, set_v2b);
+    });
 }
 
 fn slider<'a>(value: &'a mut f32) -> Slider<'a> {

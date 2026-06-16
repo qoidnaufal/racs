@@ -3,7 +3,7 @@ use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
 use mna::build_resistor;
-use components::transistor::*;
+use components::bjt::*;
 use components::linear::*;
 
 const N043: usize = 0;
@@ -74,8 +74,6 @@ pub struct GraphEq {
     q4: Transistor,
 
     pub active: bool,
-    // cached_x: [VecF<ELEM>; 2],
-    // cache_index: Option<usize>,
 }
 
 const R_POT: f64 = 50e3;
@@ -84,10 +82,6 @@ const V_SUPPLY: f64 = 24.0;
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
         self.active = active
-        // if active != self.active {
-        //     self.cache_index = Some(self.active as usize);
-        //     self.active = active
-        // }
     }
 
     /// val between 0-1
@@ -114,13 +108,6 @@ impl GraphEq {
     pub fn set_6600_hz(&mut self, val: f64) {
         self.pot66k.update(R_POT, val);
     }
-
-    // fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
-    //     if let Some(idx) = self.cache_index.take() {
-    //         self.cached_x[idx] = mna.x;
-    //         mna.x = self.cached_x[1 - idx];
-    //     }
-    // }
 }
 
 pub const DEFAULT_EQ80: f64 = 0.75;
@@ -177,9 +164,6 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
             q3: Transistor::MPSA20,
             q4: Transistor::MPSA63,
             active: true,
-
-            // cached_x: [math::vecf!(); 2],
-            // cache_index: None,
         }
     }
 
@@ -291,9 +275,6 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
     }
 
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
-        // self.swap_state_if_necessary(mna);
-
-        // N044 is where non-linear starts for partially factorize the a_linear matrix
         mna.solve(self, v_in, N044);
 
         mna.update_capacitor_z_state(N043, N044, &mut self.c1);

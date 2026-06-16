@@ -5,28 +5,59 @@ use core::arch::aarch64::*;
 // TriodeModel
 // ==========================================================================
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum TriodeModel {
     #[default]
-    Rsd1,
-    Rsd2,
-    Ehx,
+    Rsd1 = 0,
+    Rsd2 = 1,
+    Ehx = 2,
+}
+
+impl From<u8> for TriodeModel {
+    fn from(value: u8) -> Self {
+        match value {
+            1 => Self::Rsd2,
+            2 => Self::Ehx,
+            _ => Self::Rsd1,
+        }
+    }
+}
+
+impl From<f32> for TriodeModel {
+    fn from(value: f32) -> Self {
+        match value {
+            1.0 => Self::Rsd2,
+            2.0 => Self::Ehx,
+            _ => Self::Rsd1,
+        }
+    }
+}
+
+impl core::fmt::Display for TriodeModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let txt = match self {
+            TriodeModel::Rsd1 => "Rsd1",
+            TriodeModel::Rsd2 => "Rsd2",
+            TriodeModel::Ehx => "Ehx",
+        };
+        write!(f, "{txt}")
+    }
 }
 
 impl TriodeModel {
     pub const fn params<'a>(self) -> &'a Params {
         match self {
-            TriodeModel::Rsd1 => &RSD1,
-            TriodeModel::Rsd2 => &RSD2,
-            TriodeModel::Ehx => &EHX,
+            Self::Rsd1 => &RSD1,
+            Self::Rsd2 => &RSD2,
+            Self::Ehx => &EHX,
         }
     }
 
     pub fn calc(self, v_p: f64, v_g: f64) -> State {
         match self {
-            TriodeModel::Rsd1 => RSD1.calc(v_p, v_g),
-            TriodeModel::Rsd2 => RSD2.calc(v_p, v_g),
-            TriodeModel::Ehx => EHX.calc(v_p, v_g),
+            Self::Rsd1 => RSD1.calc(v_p, v_g),
+            Self::Rsd2 => RSD2.calc(v_p, v_g),
+            Self::Ehx => EHX.calc(v_p, v_g),
         }
     }
 }

@@ -94,6 +94,14 @@ impl V3bV4a {
         }
     }
 
+    pub fn set_v3b(&mut self, model: TriodeModel) {
+        self.v3b = model
+    }
+
+    pub fn set_v4a(&mut self, model: TriodeModel) {
+        self.v4a = model
+    }
+
     fn swap_state_if_necessary(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>) {
         if let Some(idx) = self.cache_index.take() {
             self.cached_x[idx] = mna.x;
@@ -330,13 +338,8 @@ impl Model<NODES, ELEM, LEN> for V3bV4a {
         mna.stamp_current_source(N024, N025, i_p4a_lin);
         mna.stamp_current_source(N023, N025, i_g4a_lin);
 
-        mna.stamp_conductance(N020, N021, ts_3b.g_plate);
-        mna.stamp_conductance(N019, N021, ts_3b.g_grid);
-        mna.stamp_transconductance(N020, N019, N021, ts_3b.g_m);
-
-        mna.stamp_conductance(N024, N025, ts_4a.g_plate);
-        mna.stamp_conductance(N023, N025, ts_4a.g_grid);
-        mna.stamp_transconductance(N024, N023, N025, ts_4a.g_m);
+        mna.stamp_triode_conductance(N019, N020, N021, ts_3b.g_grid, ts_3b.g_plate, ts_3b.g_m);
+        mna.stamp_triode_conductance(N023, N024, N025, ts_4a.g_grid, ts_4a.g_plate, ts_4a.g_m);
     }
 
     #[inline]

@@ -45,27 +45,22 @@ pub struct GraphEq {
 
     pub pot80: Potentiometer,
     pub l60: Inductor,
-    // pub rl60: FoldedRL,
     pub c60: Capacitor,
 
     pub pot240: Potentiometer,
     pub l61: Inductor,
-    // pub rl61: FoldedRL,
     pub c61: Capacitor,
 
     pub pot750: Potentiometer,
     pub l62: Inductor,
-    // pub rl62: FoldedRL,
     pub c62: Capacitor,
 
     pub pot2200: Potentiometer,
     pub l63: Inductor,
-    // pub rl63: FoldedRL,
     pub c63: Capacitor,
 
     pub pot6600: Potentiometer,
     pub l64: Inductor,
-    // pub rl64: FoldedRL,
     pub c64: Capacitor,
 
     u1a: OpAmp,
@@ -130,7 +125,6 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
             r42: 3.32e3 => (N046, N047),
             r43: 68e3   => (N066,),         // 47e3 / 68e3
             r44: 3.32e3 => (N048, N049),
-            // r46: 100e3  => (N050,),
 
             r60: 470.0  => (N051, N052),
             r61: 470.0  => (N054, N055),
@@ -147,27 +141,22 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
 
             pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
             l60: Inductor::new(1.0, sample_rate),
-            // rl60: FoldedRL::new(470.0, 1.0, sample_rate),
             c60: Capacitor::new(3.3e-6, sample_rate),
 
             pot240: Potentiometer::new(R_POT, DEFAULT_EQ240),
             l61: Inductor::new(0.39, sample_rate),
-            // rl61: FoldedRL::new(470.0, 0.39, sample_rate),
             c61: Capacitor::new(0.47e-6, sample_rate),
 
             pot750: Potentiometer::new(R_POT, DEFAULT_EQ750),
             l62: Inductor::new(0.22, sample_rate),
-            // rl62: FoldedRL::new(470.0, 0.22, sample_rate),
             c62: Capacitor::new(0.22e-6, sample_rate),
 
             pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
             l63: Inductor::new(0.068, sample_rate),
-            // rl63: FoldedRL::new(1e3, 0.068, sample_rate),
             c63: Capacitor::new(0.15e-6, sample_rate),
 
             pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
             l64: Inductor::new(0.033, sample_rate),
-            // rl64: FoldedRL::new(1e3, 0.033, sample_rate),
             c64: Capacitor::new(0.033e-6, sample_rate),
 
             u1a: OpAmp::tl072(sample_rate),
@@ -248,7 +237,6 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_capacitor_z_state(N065, N066, &self.c64);
     }
 
-    #[inline]
     fn stamp_non_linear(&self, _x: &VecF<ELEM>, _mna: &mut MnaState<NODES, ELEM, LEN>) {
         // const VCC: f64 = 12.0;
         // const VEE: f64 = -VCC;
@@ -272,12 +260,6 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
     #[inline]
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
         mna.solve_linear(self, v_in);
-        // mna.solve(self, v_in, N044);
-
-        // const VCC: f64 = 12.0;
-        // const VEE: f64 = -VCC;
-        // self.u1a.update_v_out(mna.x[N044], 0.0, VCC, VEE);
-        // self.u1b.update_v_out(mna.x[N047], mna.x[N048], VCC, VEE);
 
         mna.update_capacitor_z_state(N042, N044, &mut self.c41);
         mna.update_capacitor_z_state(N049, N050, &mut self.c46);

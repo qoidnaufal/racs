@@ -1609,6 +1609,7 @@ dependencies = [
  "clack-extensions",
  "clack-plugin",
  "clap-wrapper",
+ "components",
  "egui",
  "egui-baseview",
  "mk2cp_lib",

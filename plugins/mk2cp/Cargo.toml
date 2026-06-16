@@ -8,6 +8,7 @@ description.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+components = { path = "../../components" }
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }
 oversampling = { path = "../../oversampling" }
 clack-extensions = { git = "https://github.com/prokopyl/clack.git", features = ["audio-ports", "clack-plugin", "note-ports", "params", "state", "gui", "raw-window-handle_05"] }

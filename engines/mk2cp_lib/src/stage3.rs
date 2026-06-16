@@ -75,6 +75,14 @@ impl V2aV2b {
     pub fn lead_channel(&mut self, active: bool) {
         self.lead = active
     }
+
+    pub fn set_v2a(&mut self, model: TriodeModel) {
+        self.v2a = model
+    }
+
+    pub fn set_v2b(&mut self, model: TriodeModel) {
+        self.v2b = model
+    }
 }
 
 impl Model<NODES, ELEM, LEN> for V2aV2b {
