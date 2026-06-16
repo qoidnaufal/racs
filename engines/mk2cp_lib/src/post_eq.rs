@@ -21,20 +21,25 @@ const N061: usize = 10;
 const N062: usize = 11;
 const N063: usize = 12;
 const N064: usize = 13;
+const N065: usize = 14;
+const N066: usize = 15;
+const N067: usize = 16;
+const N068: usize = 17;
+const N069: usize = 18;
 
-const N044: usize = 14;
-const N045: usize = 15;
+const N044: usize = 19;
+const N045: usize = 20;
 
-const N046: usize = 16;
-const N047: usize = 17;
-const N048: usize = 18;
+const N046: usize = 21;
+const N047: usize = 22;
+const N048: usize = 23;
 
-const N049: usize = 19;
-const N050: usize = 20;
-const N052: usize = 21;
+const N049: usize = 24;
+const N050: usize = 25;
+const N052: usize = 26;
 
 const SWITCHES: usize = 1;
-const NODES: usize = 22 + SWITCHES;
+const NODES: usize = 27 + SWITCHES;
 const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
@@ -49,23 +54,23 @@ pub struct GraphEq {
     pub c5: Capacitor,
 
     pub pot_80: Potentiometer,
-    pub rl_80: FoldedRL,
+    pub l_80: Inductor,
     pub c_80: Capacitor,
 
     pub pot240: Potentiometer,
-    pub rl240: FoldedRL,
+    pub l240: Inductor,
     pub c240: Capacitor,
 
     pub pot750: Potentiometer,
-    pub rl750: FoldedRL,
+    pub l750: Inductor,
     pub c750: Capacitor,
 
     pub pot22k: Potentiometer,
-    pub rl22k: FoldedRL,
+    pub l22k: Inductor,
     pub c22k: Capacitor,
 
     pub pot66k: Potentiometer,
-    pub rl66k: FoldedRL,
+    pub l66k: Inductor,
     pub c66k: Capacitor,
 
     q1: Transistor,
@@ -119,15 +124,22 @@ pub const DEFAULT_EQ6600: f64 = 0.666;
 impl Model<NODES, ELEM, LEN> for GraphEq {
     const RESISTORS: Matrix<LEN, ELEM> = build_resistor!(
         ELEM, NODES, {
-            r1: 1e6    => (N044,),
-            r2: 470e3  => (N044, N051),
-            r3: 3.32e3 => (N050, N051),
-            r4: 3.32e3 => (N045,),
-            r5: 3.32e3 => (N045, N046),
-            r6: 22e3   => (N047,),
-            r7: 3.32e3 => (N048, N052),
-            r8: 3.32e3 => (N052,),
-            r9: 68e3   => (N063,),
+            r1: 1e6     => (N044,),
+            r2: 470e3   => (N044, N051),
+            r3: 3.32e3  => (N050, N051),
+            r4: 3.32e3  => (N045,),
+            r5: 3.32e3  => (N045, N046),
+            r6: 22e3    => (N047,),
+            r7: 3.32e3  => (N048, N052),
+            r8: 3.32e3  => (N052,),
+            r10: 68e3   => (N069,),
+            // r9: 100e3   => (N053,),
+
+            r80:  470.0 => (N054, N055),
+            r240: 470.0 => (N057, N058),
+            r750: 470.0 => (N060, N061),
+            r22k: 1e3   => (N063, N064),
+            r66k: 1e3   => (N066, N067),
         }
     );
 
@@ -137,26 +149,26 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
             c2: Capacitor::new(10e-6, sample_rate),
             c3: Capacitor::new(10e-12, sample_rate),
             c4: Capacitor::new(10e-12, sample_rate),
-            c5: Capacitor::new(0.22e-6, sample_rate),
+            c5: Capacitor::new(10e-6, sample_rate),
 
             pot_80: Potentiometer::new(R_POT, 0.5),
-            rl_80: FoldedRL::new(470.0, 1.0, sample_rate),
+            l_80: Inductor::new(1.0, sample_rate),
             c_80: Capacitor::new(3.3e-6, sample_rate),
 
             pot240: Potentiometer::new(R_POT, 0.5),
-            rl240: FoldedRL::new(470.0, 0.39, sample_rate),
+            l240: Inductor::new(0.39, sample_rate),
             c240: Capacitor::new(0.47e-6, sample_rate),
 
             pot750: Potentiometer::new(R_POT, 0.5),
-            rl750: FoldedRL::new(470.0, 0.22, sample_rate),
+            l750: Inductor::new(0.22, sample_rate),
             c750: Capacitor::new(0.22e-6, sample_rate),
 
             pot22k: Potentiometer::new(R_POT, 0.5),
-            rl22k: FoldedRL::new(1e3, 0.068, sample_rate),
+            l22k: Inductor::new(0.068, sample_rate),
             c22k: Capacitor::new(0.15e-6, sample_rate),
 
             pot66k: Potentiometer::new(R_POT, 0.5),
-            rl66k: FoldedRL::new(1e3, 0.033, sample_rate),
+            l66k: Inductor::new(0.033, sample_rate),
             c66k: Capacitor::new(0.033e-6, sample_rate),
 
             q1: Transistor::MPSA20,
@@ -174,11 +186,11 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
         self.c4.update_sample_rate(new, old);
         self.c5.update_sample_rate(new, old);
 
-        self.rl_80.update_sample_rate(new, old);
-        self.rl240.update_sample_rate(new, old);
-        self.rl750.update_sample_rate(new, old);
-        self.rl22k.update_sample_rate(new, old);
-        self.rl66k.update_sample_rate(new, old);
+        self.l_80.update_sample_rate(new, old);
+        self.l240.update_sample_rate(new, old);
+        self.l750.update_sample_rate(new, old);
+        self.l22k.update_sample_rate(new, old);
+        self.l66k.update_sample_rate(new, old);
 
         self.c_80.update_sample_rate(new, old);
         self.c240.update_sample_rate(new, old);
@@ -191,7 +203,7 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_voltage_source_a_gnd(N043, 0);
         mna.stamp_voltage_source_a_gnd(N050, 1);
 
-        mna.stamp_switch_ideal_gnd(N063, SWITCHES, 0, self.active);
+        mna.stamp_switch_ideal_gnd(N069, SWITCHES, 0, self.active);
 
         mna.stamp_capacitor(N043, N044, &self.c1);
         mna.stamp_capacitor_gnd(N051, &self.c2);
@@ -200,22 +212,22 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_capacitor(N052, N053, &self.c5);
 
         mna.stamp_potentiometer(N048, N054, N046, &self.pot_80);
-        mna.stamp_potentiometer(N048, N056, N046, &self.pot240);
-        mna.stamp_potentiometer(N048, N058, N046, &self.pot750);
-        mna.stamp_potentiometer(N048, N060, N046, &self.pot22k);
-        mna.stamp_potentiometer(N048, N062, N046, &self.pot66k);
+        mna.stamp_potentiometer(N048, N057, N046, &self.pot240);
+        mna.stamp_potentiometer(N048, N060, N046, &self.pot750);
+        mna.stamp_potentiometer(N048, N063, N046, &self.pot22k);
+        mna.stamp_potentiometer(N048, N066, N046, &self.pot66k);
 
-        mna.stamp_rl(N054, N055, &self.rl_80);
-        mna.stamp_rl(N056, N057, &self.rl240);
-        mna.stamp_rl(N058, N059, &self.rl750);
-        mna.stamp_rl(N060, N061, &self.rl22k);
-        mna.stamp_rl(N062, N063, &self.rl66k);
+        mna.stamp_inductor(N055, N056, &self.l_80);
+        mna.stamp_inductor(N058, N059, &self.l240);
+        mna.stamp_inductor(N061, N062, &self.l750);
+        mna.stamp_inductor(N064, N065, &self.l22k);
+        mna.stamp_inductor(N067, N068, &self.l66k);
 
-        mna.stamp_capacitor(N055, N064, &self.c_80);
-        mna.stamp_capacitor(N057, N064, &self.c240);
-        mna.stamp_capacitor(N059, N064, &self.c750);
-        mna.stamp_capacitor(N061, N064, &self.c22k);
-        mna.stamp_capacitor(N063, N064, &self.c66k);
+        mna.stamp_capacitor(N056, N069, &self.c_80);
+        mna.stamp_capacitor(N059, N069, &self.c240);
+        mna.stamp_capacitor(N062, N069, &self.c750);
+        mna.stamp_capacitor(N065, N069, &self.c22k);
+        mna.stamp_capacitor(N068, N069, &self.c66k);
     }
 
     fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
@@ -228,17 +240,17 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
         mna.stamp_capacitor_z_state(N048, N052, &self.c4);
         mna.stamp_capacitor_z_state(N052, N053, &self.c5);
 
-        mna.stamp_capacitor_z_state(N055, N064, &self.c_80);
-        mna.stamp_capacitor_z_state(N057, N064, &self.c240);
-        mna.stamp_capacitor_z_state(N059, N064, &self.c750);
-        mna.stamp_capacitor_z_state(N061, N064, &self.c22k);
-        mna.stamp_capacitor_z_state(N063, N064, &self.c66k);
+        mna.stamp_inductor_z_state(N055, N056, &self.l_80);
+        mna.stamp_inductor_z_state(N058, N059, &self.l240);
+        mna.stamp_inductor_z_state(N061, N062, &self.l750);
+        mna.stamp_inductor_z_state(N064, N065, &self.l22k);
+        mna.stamp_inductor_z_state(N067, N068, &self.l66k);
 
-        mna.stamp_rl_z_state(N054, N055, &self.rl_80);
-        mna.stamp_rl_z_state(N056, N057, &self.rl240);
-        mna.stamp_rl_z_state(N058, N059, &self.rl750);
-        mna.stamp_rl_z_state(N060, N061, &self.rl22k);
-        mna.stamp_rl_z_state(N062, N063, &self.rl66k);
+        mna.stamp_capacitor_z_state(N056, N069, &self.c_80);
+        mna.stamp_capacitor_z_state(N059, N069, &self.c240);
+        mna.stamp_capacitor_z_state(N062, N069, &self.c750);
+        mna.stamp_capacitor_z_state(N065, N069, &self.c22k);
+        mna.stamp_capacitor_z_state(N068, N069, &self.c66k);
     }
 
     fn stamp_non_linear(&self, x: &VecF<ELEM>, mna: &mut MnaState<NODES, ELEM, LEN>) {
@@ -247,12 +259,11 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
             N044, N050, N045,
             N046, N049, N047,
             N048, N050, N047,
-            N049, N052, N050,
         ];
 
-        let devices = [&self.q1, &self.q2, &self.q3, &self.q4];
+        let devices = [&self.q1, &self.q2, &self.q3];
 
-        for i in 0..4 {
+        for i in 0..3 {
             let nb = nodes[i * 3];
             let nc = nodes[i * 3 + 1];
             let ne = nodes[i * 3 + 2];
@@ -272,6 +283,21 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
             mna.stamp_current_source(nc, ne, i_c);
             mna.stamp_bjt_conductance(nb, nc, ne, &state);
         }
+
+        let vb = x[N049];
+        let vc = x[N052];
+        let ve = x[N050];
+
+        let v_eb = ve - vb;
+        let v_cb = vc - vb;
+
+        let state = self.q4.calc(v_eb, v_cb);
+        let i_b = state.i_b - state.gbe * v_eb - state.gbc * v_cb;
+        let i_c = state.i_c - state.gm * v_eb - state.go * v_cb;
+
+        mna.stamp_current_source(N049, N050, -i_b);
+        mna.stamp_current_source(N052, N050, -i_c);
+        mna.stamp_bjt_conductance(N049, N052, N050, &state);
     }
 
     fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
@@ -283,17 +309,17 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
         mna.update_capacitor_z_state(N048, N052, &mut self.c4);
         mna.update_capacitor_z_state(N052, N053, &mut self.c5);
 
-        mna.update_capacitor_z_state(N055, N064, &mut self.c_80);
-        mna.update_capacitor_z_state(N057, N064, &mut self.c240);
-        mna.update_capacitor_z_state(N059, N064, &mut self.c750);
-        mna.update_capacitor_z_state(N061, N064, &mut self.c22k);
-        mna.update_capacitor_z_state(N063, N064, &mut self.c66k);
+        mna.update_inductor_z_state(N055, N056, &mut self.l_80);
+        mna.update_inductor_z_state(N058, N059, &mut self.l240);
+        mna.update_inductor_z_state(N061, N062, &mut self.l750);
+        mna.update_inductor_z_state(N064, N065, &mut self.l22k);
+        mna.update_inductor_z_state(N067, N068, &mut self.l66k);
 
-        mna.update_rl_z_state(N054, N055, &mut self.rl_80);
-        mna.update_rl_z_state(N056, N057, &mut self.rl240);
-        mna.update_rl_z_state(N058, N059, &mut self.rl750);
-        mna.update_rl_z_state(N060, N061, &mut self.rl22k);
-        mna.update_rl_z_state(N062, N063, &mut self.rl66k);
+        mna.update_capacitor_z_state(N056, N069, &mut self.c_80);
+        mna.update_capacitor_z_state(N059, N069, &mut self.c240);
+        mna.update_capacitor_z_state(N062, N069, &mut self.c750);
+        mna.update_capacitor_z_state(N065, N069, &mut self.c22k);
+        mna.update_capacitor_z_state(N068, N069, &mut self.c66k);
 
         mna.x[N053]
     }
@@ -306,7 +332,7 @@ mod peq1 {
     const NUM_SAMPLE: usize = 100;
 
     #[test]
-    fn opamp() {
+    fn bjt() {
         let mut c = PostEq::new(48e3, 1.0);
         c.model.set_80_hz(DEFAULT_EQ80);
         c.model.set_240_hz(DEFAULT_EQ240);
@@ -314,6 +340,12 @@ mod peq1 {
         c.model.set_2200_hz(DEFAULT_EQ2200);
         c.model.set_6600_hz(DEFAULT_EQ6600);
         // c.model.set_active(false);
+
+        for _ in 0..48000 {
+            c.process(0.0);
+        }
+
+        #[cfg(feature = "stats")] c.mna.stats.reset_stats();
 
         for _ in 0..NUM_SAMPLE {
             let out = c.process(1.0);

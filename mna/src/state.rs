@@ -406,26 +406,17 @@ MnaState<NODES, ELEM, LEN> {
         ne: usize,
         state: &components::bjt::State,
     ) {
-        self.a[nb * ELEM + nb] += state.gbe;
-        self.a[nb * ELEM + ne] -= state.gbe;
-        self.a[ne * ELEM + nb] -= state.gbe;
-        self.a[ne * ELEM + ne] += state.gbe;
-
-        self.a[nb * ELEM + nb] += state.gbc;
+        self.a[nb * ELEM + nb] += state.gbe + state.gbc;
         self.a[nb * ELEM + nc] -= state.gbc;
-        self.a[nc * ELEM + nb] -= state.gbc;
-        self.a[nc * ELEM + nc] += state.gbc;
+        self.a[nb * ELEM + ne] -= state.gbe;
 
-        let gx = state.gbc - state.go;
-        self.a[nc * ELEM + nb] += gx;
-        self.a[nc * ELEM + nc] -= gx;
-        self.a[ne * ELEM + nb] -= gx;
-        self.a[ne * ELEM + nc] += gx;
-
-        self.a[nc * ELEM + nb] += state.gm;
+        self.a[nc * ELEM + nb] += state.gm + state.go;
+        self.a[nc * ELEM + nc] -= state.go;
         self.a[nc * ELEM + ne] -= state.gm;
-        self.a[ne * ELEM + nb] -= state.gm;
-        self.a[ne * ELEM + ne] += state.gm;
+
+        self.a[ne * ELEM + nb] -= state.gbe + state.gbc + state.gm + state.go;
+        self.a[ne * ELEM + nc] += state.gbc + state.go;
+        self.a[ne * ELEM + ne] += state.gbe + state.gm;
     }
 
     // ================================================================

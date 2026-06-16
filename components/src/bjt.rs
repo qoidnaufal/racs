@@ -3,7 +3,7 @@ const CHARGE: f64 = 1.602176634e-19;
 const TEMPERATURE: f64 = 300.15;
 const VT: f64 = BOLTZMANN * TEMPERATURE / CHARGE;
 
-const G_MIN: f64 = 1e-12;
+pub const G_MIN: f64 = 1e-12;
 
 #[derive(Clone, Copy)]
 pub enum Transistor {
@@ -18,6 +18,14 @@ impl Transistor {
             Transistor::MPSA63 => MPSA63.calculate(v_be, v_bc),
             Transistor::MPSA70 => MPSA70.calculate(v_be, v_bc),
             Transistor::MPSA20 => MPSA20.calculate(v_be, v_bc),
+        }
+    }
+
+    pub fn params(self) -> &'static Params {
+        match self {
+            Transistor::MPSA63 => &MPSA63,
+            Transistor::MPSA70 => &MPSA70,
+            Transistor::MPSA20 => &MPSA20,
         }
     }
 }
@@ -181,84 +189,48 @@ pub struct State {
 }
 
 impl Params {
+    /// Ebers-Moll model
     pub fn calculate(&self, v_be: f64, v_bc: f64) -> State {
         let sign = self.polarity.sign();
+
+        let v_be_eff = v_be.min(0.8) * sign;
+        let v_bc_eff = v_bc.min(0.8) * sign;
+
+        let vt_nf = VT * self.nf;
+        let vt_nr = VT * self.nr;
         
-        // let v_be = v_be * sign;
-        // let v_bc = v_bc * sign;
+        let v_be_vt = v_be_eff / vt_nf;
+        let v_bc_vt = v_bc_eff / vt_nr;
+        
+        let is_bf = self.is / self.beta_f;
+        let is_br = self.is / self.beta_r;
+        
+        let exp_m1_vbe = safe_exp_m1(v_be_vt);
+        let exp_m1_vbc = safe_exp_m1(v_bc_vt);
 
-        let nc_vt = self.nc * VT;
-        let ne_vt = self.ne * VT;
-        let nf_vt = self.nf * VT;
-        let nr_vt = self.nr * VT;
+        let i_be = is_bf * exp_m1_vbe;
+        let i_bc = is_br * exp_m1_vbc;
+        let i_cc = self.is * (exp_m1_vbe - exp_m1_vbc);
 
-        let (i_be, i_be_leak) = if v_be > 80.0 * nf_vt {
-            let i_be = self.is * ((v_be/nf_vt - 79.0) * 80f64.exp() - 1.0) + G_MIN * v_be;
-            let i_be_leak = self.is_be * ((v_be - 80.0 * nf_vt + ne_vt) * safe_exp(80.0 * nf_vt/ne_vt) / ne_vt - 1.0);
-            (i_be, i_be_leak)
-        } else {
-            let i_be = self.is * safe_exp_m1(v_be/nf_vt) + G_MIN * v_be;
-            let i_be_leak = self.is_be * safe_exp_m1(v_be/ne_vt);
-            (i_be, i_be_leak)
-        };
+        let i_b = (i_be + i_bc) * sign;
+        let i_c = (i_cc - i_bc) * sign;
 
-        let (i_bc, i_bc_leak) = if v_bc > 80.0 * nr_vt {
-            let i_bc = self.is * ((v_bc/nr_vt - 79.0) * 80f64.exp() - 1.0) + G_MIN * v_bc;
-            let i_bc_leak = self.is_bc * ((v_bc - 80.0 * nr_vt + nc_vt) * safe_exp(80.0 * nr_vt/nc_vt) / nc_vt - 1.0);
-            (i_bc, i_bc_leak)
-        } else {
-            let i_bc = self.is_bc * safe_exp_m1(v_bc/nr_vt) + G_MIN * v_bc;
-            let i_bc_leak = self.is_bc * safe_exp_m1(v_bc/nc_vt);
-            (i_bc, i_bc_leak)
-        };
+        let exp_vbe = safe_exp(v_be_vt);
+        let exp_vbc = safe_exp(v_bc_vt);
 
-        let q1 = 1.0 / (1.0 - v_bc / self.va_f - v_be / self.va_r);
-        let q2 = i_be / self.ikf + i_bc / self.ikr;
-        let arg = 1.0 + 4.0 * q2 - 1e-4;
-        let inner = 0.5 * ((arg.powi(2) + 1e-8).sqrt() + arg) + 1e-4;
-        let qb = (q1/2.0) * (1.0 + inner.sqrt());
-        let q2_sqrt = (1.0 + 4.0 * q2).sqrt();
-        // let qb = (q1 / 2.0) * (1.0 + q2_sqrt);
-
-        let i_transport = (i_be - i_bc) / qb;
-        let i_c = (i_transport - i_bc / self.beta_r - i_bc_leak) * sign;
-        let i_b = (i_be / self.beta_f + i_bc / self.beta_r + i_be_leak + i_bc_leak) * sign;
-
-        // --- derivatives ---
-
-        let d_icc_be = (i_be + self.is) / nf_vt;
-        let d_iec_bc = (i_bc + self.is) / nr_vt;
-
-        let q1_sq = q1 * q1;
-        let dq1_be = q1_sq / self.va_r;
-        let dq1_bc = q1_sq / self.va_f;
-
-        let dq2_be = d_icc_be / self.ikf;
-        let dq2_bc = d_iec_bc / self.ikr;
-
-        let dqb_be = 0.5 * (dq1_be * (1.0 + q2_sqrt) + q1 * 2.0 * dq2_be / q2_sqrt);
-        let dqb_bc = 0.5 * (dq1_bc * (1.0 + q2_sqrt) + q1 * 2.0 * dq2_bc / q2_sqrt);
-
-        let qb_sq = qb * qb;
-        let i_be_minus_i_bc = i_be - i_bc;
-        let dit_be = (d_icc_be * qb - i_be_minus_i_bc * dqb_be) / qb_sq;
-        let dit_bc = (-d_iec_bc * qb - i_be_minus_i_bc * dqb_bc) / qb_sq;
-
-        let d_ibe_be = (i_be_leak + self.is_be) / ne_vt;
-        let d_ibc_bc = (i_bc_leak + self.is_bc) / nc_vt;
-
-        let dic_be = dit_be;
-        let dic_bc = dit_bc - d_iec_bc / self.beta_r - d_ibc_bc;
-        let dib_be = d_icc_be / self.beta_f + d_ibe_be;
-        let dib_bc = d_iec_bc / self.beta_r + d_ibc_bc;
+        let gbe = (is_bf / vt_nf) * exp_vbe + G_MIN;
+        let gbc = (is_br / vt_nr) * exp_vbc + G_MIN;
+        
+        let gm = (self.is / vt_nf) * exp_vbe;
+        let go = -(self.is / vt_nr) * exp_vbc - gbc;
 
         State {
             i_c,
             i_b,
-            gm: dic_be,
-            go: -dic_bc,
-            gbe: dib_be,
-            gbc: dib_bc,
+            gm,
+            go,
+            gbe,
+            gbc,
         }
     }
 }
@@ -282,7 +254,3 @@ fn safe_exp(x: f64) -> f64 {
         x.exp()
     }
 }
-
-// fn vcrit(nvt: f64, is: f64) -> f64 {
-//     nvt * (nvt / (core::f64::consts::SQRT_2 * is)).ln()
-// }

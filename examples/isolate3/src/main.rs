@@ -2,7 +2,7 @@ use mk2cp_lib::{
     stage1::Stage1,
     stage2::Stage2,
     stage3::Stage3,
-    post_eq_2::PostEq,
+    post_eq::PostEq,
 };
 
 use oversampling::*;
@@ -111,7 +111,7 @@ fn run_audio_file(p: &mut Preamp) {
     let input_path = root.join("assets/input7.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
-    for _ in 0..100 { p.warm_up(0.0); }
+    for _ in 0..48000 { p.warm_up(0.0); }
     #[cfg(feature = "stats")] p.reset_stats();
     println!("--- \x1B[1;32mWorking on:\x1B[0m {input_path:?} ---");
 
@@ -176,7 +176,7 @@ fn main() {
     let mode = OversamplingMode::None;
     let mut p = Preamp::new(sample_rate, mode);
     // p.post_eq.model.flat();
-    p.post_eq.model.set_active(false);
+    // p.post_eq.model.set_active(false);
 
     let mut args = std::env::args();
     match args.nth(1) {
