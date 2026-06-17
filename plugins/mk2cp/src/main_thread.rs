@@ -22,7 +22,7 @@ use crate::params::*;
 use crate::editor::{PreampGUI, WIDTH, HEIGHT};
 
 pub struct Mk2cpMainThread<'a> {
-    pub params: LocalParams,
+    pub params: GUIParams,
     pub shared: &'a Mk2cpSharedParams,
     pub gui: Option<PreampGUI>,
 }
@@ -47,8 +47,7 @@ impl<'a> PluginGuiImpl for Mk2cpMainThread<'a> {
             ));
         }
 
-        let supported_type =
-            GuiApiType::default_for_current_platform().expect("Unsupported platform");
+        let supported_type = GuiApiType::default_for_current_platform().expect("Unsupported platform");
 
         if configuration.api_type != supported_type {
             return Err(PluginError::Message(
@@ -142,6 +141,13 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
 
         output.write_all(&f32::from(self.params.oversampling).to_le_bytes())?;
 
+        output.write_all(&f32::from(self.params.v1a).to_le_bytes())?;
+        output.write_all(&f32::from(self.params.v1b).to_le_bytes())?;
+        output.write_all(&f32::from(self.params.v3b).to_le_bytes())?;
+        output.write_all(&f32::from(self.params.v4a).to_le_bytes())?;
+        output.write_all(&f32::from(self.params.v2a).to_le_bytes())?;
+        output.write_all(&f32::from(self.params.v2b).to_le_bytes())?;
+
         Ok(())
     }
 
@@ -193,6 +199,19 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
         input.read_exact(&mut buf)?;
         self.params.oversampling = f32::from_le_bytes(buf).into();
 
+        input.read_exact(&mut buf)?;
+        self.params.v1a = f32::from_le_bytes(buf).into();
+        input.read_exact(&mut buf)?;
+        self.params.v1b = f32::from_le_bytes(buf).into();
+        input.read_exact(&mut buf)?;
+        self.params.v3b = f32::from_le_bytes(buf).into();
+        input.read_exact(&mut buf)?;
+        self.params.v4a = f32::from_le_bytes(buf).into();
+        input.read_exact(&mut buf)?;
+        self.params.v2a = f32::from_le_bytes(buf).into();
+        input.read_exact(&mut buf)?;
+        self.params.v2b = f32::from_le_bytes(buf).into();
+
         self.params.push_updates(&self.shared.params);
 
         Ok(())
@@ -228,7 +247,7 @@ impl PluginAudioPortsImpl for Mk2cpMainThread<'_> {
     }
 }
 
-macro_rules! knob_info {
+macro_rules! pot_info {
     ($id:ident, $name:expr, $default:ident) => {
        &ParamInfo {
             id: $id,
@@ -258,8 +277,8 @@ macro_rules! bool_info {
     }
 }
 
-macro_rules! eq_info {
-    ($id:ident, $name:expr, $default:ident) => {
+macro_rules! tube_info {
+    ($id:ident, $name:expr) => {
        &ParamInfo {
             id: $id,
             flags: ParamInfoFlags::IS_AUTOMATABLE,
@@ -267,26 +286,26 @@ macro_rules! eq_info {
             name: $name,
             module: b"",
             min_value: 0.0,
-            max_value: 1.0,
-            default_value: $default as f64,
+            max_value: 2.0,
+            default_value: 0.0,
        } 
-    }
+    };
 }
 
 impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     fn count(&mut self) -> u32 {
-        20
+        26
     }
 
     fn get_info(&mut self, param_index: u32, info: &mut ParamInfoWriter) {
         match param_index {
-            0 => info.set(knob_info!(VOLUME_ID, b"Volume1", DEFAULT_VOLUME1)),
-            1 => info.set(knob_info!(TREBLE_ID, b"Treble", DEFAULT_TREBLE)),
-            2 => info.set(knob_info!(BASS_ID, b"Bass", DEFAULT_BASS)),
-            3 => info.set(knob_info!(MIDDLE_ID, b"Middle", DEFAULT_MIDDLE)),
-            4 => info.set(knob_info!(MASTER1_ID, b"Master1", DEFAULT_MASTER)),
-            5 => info.set(knob_info!(LEAD_DRIVE_ID, b"Lead Drive", DEFAULT_LEAD_DRIVE)),
-            6 => info.set(knob_info!(LEAD_MASTER_ID, b"Lead Master", DEFAULT_LEAD_MASTER)),
+            0 => info.set(pot_info!(VOLUME_ID, b"Volume1", DEFAULT_VOLUME1)),
+            1 => info.set(pot_info!(TREBLE_ID, b"Treble", DEFAULT_TREBLE)),
+            2 => info.set(pot_info!(BASS_ID, b"Bass", DEFAULT_BASS)),
+            3 => info.set(pot_info!(MIDDLE_ID, b"Middle", DEFAULT_MIDDLE)),
+            4 => info.set(pot_info!(MASTER1_ID, b"Master1", DEFAULT_MASTER)),
+            5 => info.set(pot_info!(LEAD_DRIVE_ID, b"Lead Drive", DEFAULT_LEAD_DRIVE)),
+            6 => info.set(pot_info!(LEAD_MASTER_ID, b"Lead Master", DEFAULT_LEAD_MASTER)),
 
             7 => info.set(bool_info!(BASS_SHIFT_ID, b"Bass Shift", DEFAULT_BASS_SHIFT)),
             8 => info.set(bool_info!(TREBLE_SHIFT_ID, b"Treble Shift", DEFAULT_TREBLE_SHIFT)),
@@ -297,11 +316,11 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
             12 => info.set(bool_info!(LEAD_ID, b"Lead", DEFAULT_LEAD)),
             13 => info.set(bool_info!(POST_EQ_ID, b"Graphical Eq", DEFAULT_POST_EQ)),
 
-            14 => info.set(eq_info!(POST_EQ80_ID, b"80 hz", DEFAULT_EQ80)),
-            15 => info.set(eq_info!(POST_EQ240_ID, b"240 hz", DEFAULT_EQ240)),
-            16 => info.set(eq_info!(POST_EQ750_ID, b"750 hz", DEFAULT_EQ750)),
-            17 => info.set(eq_info!(POST_EQ2200_ID, b"2200 hz", DEFAULT_EQ2200)),
-            18 => info.set(eq_info!(POST_EQ6600_ID, b"6600 hz", DEFAULT_EQ6600)),
+            14 => info.set(pot_info!(POST_EQ80_ID, b"80 hz", DEFAULT_EQ80)),
+            15 => info.set(pot_info!(POST_EQ240_ID, b"240 hz", DEFAULT_EQ240)),
+            16 => info.set(pot_info!(POST_EQ750_ID, b"750 hz", DEFAULT_EQ750)),
+            17 => info.set(pot_info!(POST_EQ2200_ID, b"2200 hz", DEFAULT_EQ2200)),
+            18 => info.set(pot_info!(POST_EQ6600_ID, b"6600 hz", DEFAULT_EQ6600)),
 
             19 => info.set(&ParamInfo {
                 id: OVERSAMPLING_ID,
@@ -313,36 +332,50 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
                 max_value: 4.0,
                 default_value: 0.0,
             }),
+
+            20 => info.set(tube_info!(TUBE_SWAP_V1A, b"v1a")),
+            21 => info.set(tube_info!(TUBE_SWAP_V1B, b"v1b")),
+            22 => info.set(tube_info!(TUBE_SWAP_V3B, b"v3b")),
+            23 => info.set(tube_info!(TUBE_SWAP_V4A, b"v4a")),
+            24 => info.set(tube_info!(TUBE_SWAP_V2A, b"v2a")),
+            25 => info.set(tube_info!(TUBE_SWAP_V2B, b"v2b")),
             _ => {}
         }
     }
 
     fn get_value(&mut self, param_id: ClapId) -> Option<f64> {
         match param_id.get() {
-            0 => { Some(self.params.volume1 as f64) }
-            1 => { Some(self.params.treble as f64) }
-            2 => { Some(self.params.bass as f64) }
-            3 => { Some(self.params.middle as f64) }
-            4 => { Some(self.params.master as f64) }
-            5 => { Some(self.params.lead_drive as f64) }
-            6 => { Some(self.params.lead_master as f64) }
+            0 => Some(self.params.volume1 as f64),
+            1 => Some(self.params.treble as f64),
+            2 => Some(self.params.bass as f64),
+            3 => Some(self.params.middle as f64),
+            4 => Some(self.params.master as f64),
+            5 => Some(self.params.lead_drive as f64),
+            6 => Some(self.params.lead_master as f64),
 
-            7 => { Some(self.params.bass_shift as u8 as f64) }
-            8 => { Some(self.params.treble_shift as u8 as f64) }
-            9 => { Some(self.params.rhythm_bright as u8 as f64) }
-            10 => { Some(self.params.lead_bright as u8 as f64) }
-            11 => { Some(self.params.deep as u8 as f64) }
+            7 => Some(self.params.bass_shift as u8 as f64),
+            8 => Some(self.params.treble_shift as u8 as f64),
+            9 => Some(self.params.rhythm_bright as u8 as f64),
+            10 => Some(self.params.lead_bright as u8 as f64),
+            11 => Some(self.params.deep as u8 as f64),
 
-            12 => { Some(self.params.lead as u8 as f64) }
-            13 => { Some(self.params.post_eq as u8 as f64) }
+            12 => Some(self.params.lead as u8 as f64),
+            13 => Some(self.params.post_eq as u8 as f64),
 
-            14 => { Some(self.params.post_eq_80 as f64) }
-            15 => { Some(self.params.post_eq_240 as f64) }
-            16 => { Some(self.params.post_eq_750 as f64) }
-            17 => { Some(self.params.post_eq_2200 as f64) }
-            18 => { Some(self.params.post_eq_6600 as f64) }
+            14 => Some(self.params.post_eq_80 as f64),
+            15 => Some(self.params.post_eq_240 as f64),
+            16 => Some(self.params.post_eq_750 as f64),
+            17 => Some(self.params.post_eq_2200 as f64),
+            18 => Some(self.params.post_eq_6600 as f64),
 
-            19 => { Some(self.params.oversampling as u8 as f64) }
+            19 => Some(self.params.oversampling as u8 as f64),
+
+            20 => Some(self.params.v1a as u8 as f64),
+            21 => Some(self.params.v1b as u8 as f64),
+            22 => Some(self.params.v3b as u8 as f64),
+            23 => Some(self.params.v4a as u8 as f64),
+            24 => Some(self.params.v2a as u8 as f64),
+            25 => Some(self.params.v2b as u8 as f64),
             _ => None
         }
     }
@@ -355,30 +388,15 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     ) -> core::fmt::Result {
         let active = if value == 1.0 { "on" } else { "off" };
         match param_id.get() {
-            0 => { write!(writer, "{:.3}", value) }
-            1 => { write!(writer, "{:.3}", value) }
-            2 => { write!(writer, "{:.3}", value) }
-            3 => { write!(writer, "{:.3}", value) }
-            4 => { write!(writer, "{:.3}", value) }
-            5 => { write!(writer, "{:.3}", value) }
-            6 => { write!(writer, "{:.3}", value) }
+            0 | 1 | 2 | 3 | 4 | 5 | 6 => write!(writer, "{:.3}", value),
 
-            7 => { write!(writer, "{active}") }
-            8 => { write!(writer, "{active}") }
-            9 => { write!(writer, "{active}") }
-            10 => { write!(writer, "{active}") }
-            11 => { write!(writer, "{active}") }
+            7 | 8 | 9 | 10 | 11 | 12 | 13 => write!(writer, "{active}"),
 
-            12 => { write!(writer, "{active}") }
-            13 => { write!(writer, "{active}") }
+            14 | 15 | 16 | 17 | 18 => write!(writer, "{:.2}", value),
 
-            14 => { write!(writer, "{:.2}", value) }
-            15 => { write!(writer, "{:.2}", value) }
-            16 => { write!(writer, "{:.2}", value) }
-            17 => { write!(writer, "{:.2}", value) }
-            18 => { write!(writer, "{:.2}", value) }
+            19 => write!(writer, "{:.1}", value),
 
-            19 => { write!(writer, "{:.1}", value) }
+            20 | 21 | 22 | 23 | 24 | 25 => write!(writer, "{:.1}", value),
 
             _ => Err(std::fmt::Error)
         }
@@ -389,7 +407,8 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
 
         match param_id.get() {
             0 | 1 | 2 | 3 | 4 | 5 | 6
-            | 14 | 15 | 16 | 17 | 18 | 19 => { text.parse::<f64>().ok() }
+            | 14 | 15 | 16 | 17 | 18
+            | 19 | 20 | 21 | 22 | 23 | 24 | 25 => { text.parse::<f64>().ok() }
 
             7 | 8 | 9 | 10 | 11 | 12 | 13 => match text {
                 "on" => Some(1.0),

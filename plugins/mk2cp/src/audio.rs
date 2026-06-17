@@ -23,8 +23,7 @@ use crate::Mk2cpMainThread;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DirtyParams {
-    None,
-    Volume1,
+    Volume1 = 1,
     Treble,
     Bass,
     Middle,
@@ -72,47 +71,37 @@ macro_rules! send_event {
     }};
 }
 
-pub struct Preamp<'a> {
-    pub stage1: Stage1,
-    pub stage2: Stage2,
-    pub stage3: Stage3,
-    pub post_eq: PostEq,
-    pub sampler: FixedOversampler,
-    pub params: LocalParams,
-    pub shared: &'a Mk2cpSharedParams,
-    pub dirty_param_id: u32,
+struct Preamp<'a> {
+    stage1: Stage1,
+    stage2: Stage2,
+    stage3: Stage3,
+    post_eq: PostEq,
+    sampler: Sampler,
+    params: AudioParams,
+    shared: &'a Mk2cpSharedParams,
+    base_sample_rate: f64,
+    sample_rate: f64,
+    dirty_param_id: u32,
 }
 
 impl<'a> Preamp<'a> {
-    pub fn new(sample_rate: f64, shared: &'a Mk2cpSharedParams) -> Self {
-        let params = LocalParams::from_shared_params(&shared.params);
-        let mode = params.oversampling;
-        let factor = mode.factor();
-        Self {
-            stage1: Stage1::new(sample_rate, factor),
-            stage2: Stage2::new(sample_rate, factor),
-            stage3: Stage3::new(sample_rate, factor),
-            post_eq: PostEq::new(sample_rate, factor),
-            sampler: FixedOversampler::new(mode),
+    pub fn new(sr: f64, shared: &'a Mk2cpSharedParams) -> Self {
+        let mode: OversamplingMode = shared.params.oversampling.load().into();
+        let params = AudioParams::from_shared_params(&shared.params);
+        let base_sample_rate = sr;
+        let sample_rate = sr * mode.factor();
 
+        Self {
+            stage1: Stage1::new(sample_rate),
+            stage2: Stage2::new(sample_rate),
+            stage3: Stage3::new(sample_rate),
+            post_eq: PostEq::new(sample_rate),
+            sampler: Sampler::new(mode),
             params,
             shared,
+            base_sample_rate,
+            sample_rate,
             dirty_param_id: 0,
-        }
-    }
-
-    pub fn set_sample_rate(&mut self, sample_rate: f64) {
-        if self.stage1.mna.base_sample_rate != sample_rate {
-            let factor = self.sampler.mode.factor();
-            self.stage1.set_sample_rate(sample_rate, factor);
-            self.stage2.set_sample_rate(sample_rate, factor);
-            self.stage3.set_sample_rate(sample_rate, factor);
-            self.post_eq.set_sample_rate(sample_rate, factor);
-
-            self.stage1.set_dirty();
-            self.stage2.set_dirty();
-            self.stage3.set_dirty();
-            self.post_eq.set_dirty();
         }
     }
 
@@ -120,18 +109,18 @@ impl<'a> Preamp<'a> {
         self.dirty_param_id |= 1 << (dirty as u32);
     }
 
-    pub fn set_oversampling(&mut self, mode: OversamplingMode) {
+    pub fn set_sampling_mode(&mut self, mode: OversamplingMode) {
         if mode != self.sampler.mode {
             self.sampler.mode = mode;
-            self.params.oversampling = mode;
 
-            let sample_rate = self.stage1.mna.base_sample_rate;
-            let factor = mode.factor();
+            let new = self.base_sample_rate * mode.factor();
+            let old = self.sample_rate;
+            self.sample_rate = new;
 
-            self.stage1.set_sample_rate(sample_rate, factor);
-            self.stage2.set_sample_rate(sample_rate, factor);
-            self.stage3.set_sample_rate(sample_rate, factor);
-            self.post_eq.set_sample_rate(sample_rate, factor);
+            self.stage1.set_sample_rate(new, old);
+            self.stage2.set_sample_rate(new, old);
+            self.stage3.set_sample_rate(new, old);
+            self.post_eq.set_sample_rate(new, old);
 
             self.stage1.set_dirty();
             self.stage2.set_dirty();
@@ -144,7 +133,6 @@ impl<'a> Preamp<'a> {
 
     pub fn lead_channel(&mut self, active: bool) {
         if active != self.stage2.model.lead {
-            self.params.lead = active;
             self.stage2.model.lead_channel(active);
             self.stage3.model.lead_channel(active);
             self.stage2.set_dirty();
@@ -155,7 +143,6 @@ impl<'a> Preamp<'a> {
 
     pub fn post_eq(&mut self, active: bool) {
         if active != self.post_eq.model.active {
-            self.params.post_eq = active;
             self.post_eq.model.set_active(active);
             self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq);
@@ -226,8 +213,7 @@ impl<'a> Preamp<'a> {
     }
 
     pub fn bass_shift(&mut self, active: bool) {
-        if active != self.params.bass_shift {
-            self.params.bass_shift = active;
+        if active != self.stage1.model.bass_shift {
             self.stage1.model.bass_shift(active);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::BassShift);
@@ -235,8 +221,7 @@ impl<'a> Preamp<'a> {
     }
 
     pub fn treble_shift(&mut self, active: bool) {
-        if active != self.params.treble_shift {
-            self.params.treble_shift = active;
+        if active != self.stage1.model.treble_shift {
             self.stage1.model.treble_shift(active);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::TrebleShift);
@@ -244,8 +229,7 @@ impl<'a> Preamp<'a> {
     }
 
     pub fn rhythm_bright(&mut self, active: bool) {
-        if active != self.params.rhythm_bright {
-            self.params.rhythm_bright = active;
+        if active != self.stage1.model.bright {
             self.stage1.model.rhythm_bright(active);
             self.stage1.set_dirty();
             self.push_dirty_params(DirtyParams::RhythmBright);
@@ -253,8 +237,7 @@ impl<'a> Preamp<'a> {
     }
 
     pub fn lead_bright(&mut self, active: bool) {
-        if active != self.params.lead_bright {
-            self.params.lead_bright = active;
+        if active != self.stage2.model.bright_lead {
             self.stage2.model.lead_bright(active);
             self.stage2.set_dirty();
             self.push_dirty_params(DirtyParams::LeadBright);
@@ -262,8 +245,7 @@ impl<'a> Preamp<'a> {
     }
 
     pub fn deep(&mut self, active: bool) {
-        if active != self.params.deep {
-            self.params.deep = active;
+        if active != self.stage3.model.deep {
             self.stage3.model.deep(active);
             self.stage3.set_dirty();
             self.push_dirty_params(DirtyParams::Deep);
@@ -316,48 +298,42 @@ impl<'a> Preamp<'a> {
     }
 
     pub fn set_v1a(&mut self, val: TriodeModel) {
-        if self.params.v1a != val {
-            self.params.v1a = val;
+        if self.stage1.model.v1a != val {
             self.stage1.model.v1a = val;
             self.push_dirty_params(DirtyParams::TubeSwapV1A);
         }
     }
 
     pub fn set_v1b(&mut self, val: TriodeModel) {
-        if self.params.v1b != val {
-            self.params.v1b = val;
+        if self.stage1.model.v1b != val {
             self.stage1.model.v1b = val;
             self.push_dirty_params(DirtyParams::TubeSwapV1B);
         }
     }
 
     pub fn set_v3b(&mut self, val: TriodeModel) {
-        if self.params.v3b != val {
-            self.params.v3b = val;
+        if self.stage2.model.v3b != val {
             self.stage2.model.v3b = val;
             self.push_dirty_params(DirtyParams::TubeSwapV3B);
         }
     }
 
     pub fn set_v4a(&mut self, val: TriodeModel) {
-        if self.params.v4a != val {
-            self.params.v4a = val;
+        if self.stage2.model.v4a != val {
             self.stage2.model.v4a = val;
             self.push_dirty_params(DirtyParams::TubeSwapV4A);
         }
     }
 
     pub fn set_v2a(&mut self, val: TriodeModel) {
-        if self.params.v2a != val {
-            self.params.v2a = val;
+        if self.stage3.model.v2a != val {
             self.stage3.model.v2a = val;
             self.push_dirty_params(DirtyParams::TubeSwapV2A);
         }
     }
 
     pub fn set_v2b(&mut self, val: TriodeModel) {
-        if self.params.v2b != val {
-            self.params.v2b = val;
+        if self.stage3.model.v2b != val {
             self.stage3.model.v2b = val;
             self.push_dirty_params(DirtyParams::TubeSwapV2B);
         }
@@ -389,7 +365,7 @@ impl<'a> Preamp<'a> {
         self.set_2200hz(self.shared.params.post_eq_2200.load());
         self.set_6600hz(self.shared.params.post_eq_6600.load());
 
-        self.set_oversampling(self.shared.params.oversampling.load().into());
+        self.set_sampling_mode(self.shared.params.oversampling.load().into());
 
         self.set_v1a(self.shared.params.v1a.load().into());
         self.set_v1b(self.shared.params.v1b.load().into());
@@ -427,7 +403,7 @@ impl<'a> Preamp<'a> {
                 Some(17) => self.set_2200hz(val),
                 Some(18) => self.set_6600hz(val),
 
-                Some(19) => self.set_oversampling(val.into()),
+                Some(19) => self.set_sampling_mode(val.into()),
 
                 Some(20) => self.set_v1a(val.into()),
                 Some(21) => self.set_v1b(val.into()),
@@ -451,25 +427,25 @@ impl<'a> Preamp<'a> {
                 5 => send_event!(output, MASTER1_ID, self.params.master),
                 6 => send_event!(output, LEAD_DRIVE_ID, self.params.lead_drive),
                 7 => send_event!(output, LEAD_MASTER_ID, self.params.lead_master),
-                8 => send_event!(output, BASS_SHIFT_ID, self.params.bass_shift as u8),
-                9 => send_event!(output, TREBLE_SHIFT_ID, self.params.treble_shift as u8),
-                10 => send_event!(output, RHYTHM_BRIGHT_ID, self.params.rhythm_bright as u8),
-                11 => send_event!(output, LEAD_BRIGHT_ID, self.params.lead_bright as u8),
-                12 => send_event!(output, DEEP_ID, self.params.deep as u8),
-                13 => send_event!(output, LEAD_ID, self.params.lead as u8),
-                14 => send_event!(output, POST_EQ_ID, self.params.post_eq as u8),
+                8 => send_event!(output, BASS_SHIFT_ID, self.stage1.model.bass_shift as u8),
+                9 => send_event!(output, TREBLE_SHIFT_ID, self.stage1.model.treble_shift as u8),
+                10 => send_event!(output, RHYTHM_BRIGHT_ID, self.stage1.model.bright as u8),
+                11 => send_event!(output, LEAD_BRIGHT_ID, self.stage2.model.bright_lead as u8),
+                12 => send_event!(output, DEEP_ID, self.stage3.model.deep as u8),
+                13 => send_event!(output, LEAD_ID, self.stage2.model.lead as u8),
+                14 => send_event!(output, POST_EQ_ID, self.post_eq.model.active as u8),
                 15 => send_event!(output, POST_EQ80_ID, self.params.post_eq_80),
                 16 => send_event!(output, POST_EQ240_ID, self.params.post_eq_240),
                 17 => send_event!(output, POST_EQ750_ID, self.params.post_eq_750),
                 18 => send_event!(output, POST_EQ2200_ID, self.params.post_eq_2200),
                 19 => send_event!(output, POST_EQ6600_ID, self.params.post_eq_6600),
-                20 => send_event!(output, OVERSAMPLING_ID, self.params.oversampling as u8),
-                21 => send_event!(output, TUBE_SWAP_V1A, self.params.v1a as u8),
-                22 => send_event!(output, TUBE_SWAP_V1B, self.params.v1b as u8),
-                23 => send_event!(output, TUBE_SWAP_V3B, self.params.v3b as u8),
-                24 => send_event!(output, TUBE_SWAP_V4A, self.params.v4a as u8),
-                25 => send_event!(output, TUBE_SWAP_V2A, self.params.v2a as u8),
-                26 => send_event!(output, TUBE_SWAP_V2B, self.params.v2b as u8),
+                20 => send_event!(output, OVERSAMPLING_ID, self.sampler.mode as u8),
+                21 => send_event!(output, TUBE_SWAP_V1A, self.stage1.model.v1a as u8),
+                22 => send_event!(output, TUBE_SWAP_V1B, self.stage1.model.v1b as u8),
+                23 => send_event!(output, TUBE_SWAP_V3B, self.stage2.model.v3b as u8),
+                24 => send_event!(output, TUBE_SWAP_V4A, self.stage2.model.v4a as u8),
+                25 => send_event!(output, TUBE_SWAP_V2A, self.stage3.model.v2a as u8),
+                26 => send_event!(output, TUBE_SWAP_V2B, self.stage3.model.v2b as u8),
                 _ => {}
             }
             self.dirty_param_id &= !(1 << idx);
@@ -490,8 +466,8 @@ impl<'a> Preamp<'a> {
 
 
 pub struct Mk2cpAudioProcessor<'a> {
-    pub preamp: Preamp<'a>,
-    pub host: HostAudioProcessorHandle<'a>,
+    preamp: Preamp<'a>,
+    host: HostAudioProcessorHandle<'a>,
 }
 
 impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk2cpAudioProcessor<'a> {

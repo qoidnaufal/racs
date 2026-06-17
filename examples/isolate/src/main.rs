@@ -14,7 +14,7 @@ pub struct Preamp {
     stage2: Stage2,
     stage3: Stage3,
     post_eq: PostEq,
-    oversampler: FixedOversampler,
+    oversampler: Sampler,
 }
 
 impl Preamp {
@@ -25,8 +25,8 @@ impl Preamp {
             stage1: Stage1::new(sample_rate, factor),
             stage2: Stage2::new(sample_rate, factor),
             stage3: Stage3::new(sample_rate, factor),
-            post_eq: PostEq::new(sample_rate, factor),
-            oversampler: FixedOversampler::new(mode)
+            post_eq: PostEq::new(sample_rate * factor),
+            oversampler: Sampler::new(mode)
         }
     }
 

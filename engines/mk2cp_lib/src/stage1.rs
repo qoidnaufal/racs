@@ -343,7 +343,7 @@ mod s1_standard_mna {
 
     #[test]
     fn abc() {
-        let mut s = Stage1::new(48e3, 1.0);
+        let mut s = Stage1::new(48e3);
         let mut out: VecF<NUM_SAMPLE> = math::vecf!();
         let sine = sine_wave();
         for i in 0..NUM_SAMPLE {

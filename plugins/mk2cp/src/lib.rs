@@ -18,7 +18,7 @@ mod params;
 mod editor;
 mod knob;
 
-use crate::params::{LocalParams, Mk2cpSharedParams, SharedParams};
+use crate::params::{GUIParams, Mk2cpSharedParams, SharedParams};
 use crate::audio::*;
 use crate::main_thread::Mk2cpMainThread;
 
@@ -60,7 +60,7 @@ impl DefaultPluginFactory for Mk2cp {
         shared: &'a Self::Shared<'a>,
     ) -> Result<Self::MainThread<'a>, PluginError> {
         Ok(Self::MainThread {
-            params: LocalParams::from_shared_params(&shared.params),
+            params: GUIParams::from_shared_params(&shared.params),
             shared,
             gui: None,
         })

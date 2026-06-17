@@ -399,8 +399,8 @@ mod s2_standard {
 
     #[test]
     fn abc() {
-        let mut s1 = Stage1::new(48e3, 1.0);
-        let mut s2 = Stage2::new(48e3, 1.0);
+        let mut s1 = Stage1::new(48e3);
+        let mut s2 = Stage2::new(48e3);
         let mut out: VecF<NUM_SAMPLE> = math::vecf!();
         let sine = sine_wave();
         for i in 0..NUM_SAMPLE {

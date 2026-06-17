@@ -9,7 +9,7 @@ use clack_extensions::gui::Window;
 use oversampling::OversamplingMode;
 use components::triode::TriodeModel;
 
-use crate::params::{Mk2cpSharedParams, LocalParams, SharedParams};
+use crate::params::{Mk2cpSharedParams, GUIParams, SharedParams};
 use crate::knob::*;
 
 pub const WIDTH: f64 = 1080.0;
@@ -29,7 +29,7 @@ pub const YELLOW2: Color32 = Color32::from_rgb(0xfa, 0xbd, 0x2f);
 pub const RED1: Color32 = Color32::from_rgb(0xcc, 0x24, 0x1d);
 
 pub struct AppState {
-    pub local_params: LocalParams,
+    pub local_params: GUIParams,
     pub shared_params: Arc<SharedParams>,
 }
 
@@ -38,7 +38,7 @@ unsafe impl Send for AppState {}
 impl AppState {
     pub fn new(shared: &Arc<SharedParams>) -> Self {
         Self {
-            local_params: LocalParams::from_shared_params(shared),
+            local_params: GUIParams::from_shared_params(shared),
             shared_params: Arc::clone(shared),
         }
     }
@@ -85,7 +85,7 @@ impl PreampGUI {
 }
 
 fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
-    state.local_params = LocalParams::from_shared_params(&state.shared_params);
+    state.local_params = GUIParams::from_shared_params(&state.shared_params);
 
     CentralPanel::default().show_inside(ui, |ui| {
         ui.set_width(WIDTH as _);
@@ -344,12 +344,12 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
 macro_rules! select_tube {
     ($ui:ident, $state:ident, $tube:ident, $set_tube:ident) => {
         let $tube = $state.local_params.$tube;
-        ComboBox::from_label(stringify!($tube))
+        ComboBox::from_label(stringify!($tube).to_uppercase())
             .selected_text($state.local_params.$tube.to_string())
             .show_ui($ui, |ui| {
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "Rsd1");
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "Rsd2");
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "Ehx");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "RSD new");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "RSD old");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "EHX");
             });
         if $tube != $state.local_params.$tube {
             $state.shared_params.$set_tube($state.local_params.$tube as u32 as f32);

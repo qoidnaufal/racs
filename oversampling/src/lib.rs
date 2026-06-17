@@ -83,12 +83,7 @@ impl OversamplingMode {
 
 impl From<f32> for OversamplingMode {
     fn from(value: f32) -> Self {
-        let value = value as u8;
-        match value {
-            0..=1 => Self::None,
-            2..=3 => Self::X2,
-            _ => Self::X4,
-        }
+        (value as u8).into()
     }
 }
 
@@ -125,10 +120,10 @@ impl core::fmt::Display for OversamplingMode {
 }
 
 // ================================================================
-// Oversampler
+// Sampler
 // ================================================================
 
-pub struct FixedOversampler {
+pub struct Sampler {
     pub mode: OversamplingMode,
     stage1a: Decimator2x, 
     stage1b: Decimator2x,
@@ -136,7 +131,7 @@ pub struct FixedOversampler {
     prev_in: f64,
 }
 
-impl FixedOversampler {
+impl Sampler {
     pub const fn new(mode: OversamplingMode) -> Self {
         Self {
             mode,

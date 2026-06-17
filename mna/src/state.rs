@@ -17,16 +17,10 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub x: VecF<ELEM>,
     pub b: VecF<ELEM>,
 
-    // ==================================
-    // cached linear state
-    // ==================================
-
     pub a_linear: LUMatrix<LEN, ELEM>,
     pub b_linear: VecF<ELEM>,
     pub prev_x: VecF<ELEM>,
 
-    pub base_sample_rate: f64,
-    pub sample_rate: f64,
     pub is_dirty: bool,
 
     // --- debug stats ---
@@ -36,9 +30,7 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 MnaState<NODES, ELEM, LEN> {
-    pub const fn new(sample_rate: f64, oversampling: f64) -> Self {
-        let base_sample_rate = sample_rate;
-        let sample_rate = sample_rate * oversampling;
+    pub const fn new() -> Self {
         Self {
             a: LUMatrix::INIT,
             x: vecf!(),
@@ -46,19 +38,11 @@ MnaState<NODES, ELEM, LEN> {
             a_linear: LUMatrix::INIT,
             b_linear: vecf!(),
             prev_x: vecf!(),
-            base_sample_rate,
-            sample_rate,
             is_dirty: true,
 
             #[cfg(feature = "stats")]
             stats: Stats::DEFAULT,
         }
-    }
-
-    pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
-        self.base_sample_rate = sample_rate;
-        self.sample_rate = sample_rate * oversampling;
-        self.is_dirty = true;
     }
 
     // ================================================================

@@ -13,10 +13,10 @@ macro_rules! impl_vec {
         }
 
         impl<const N: usize> $name<N> {
-            pub const ZERO: Self = Self { data: unsafe { core::mem::zeroed::<[$ty; N]>() } };
+            pub const ZERO: Self = Self { data: [0 as $ty; N] };
 
             pub const SEQUENTIAL: Self = {
-                let mut data = unsafe { core::mem::zeroed::<[$ty; N]>() };
+                let mut data = [0 as $ty; N];
                 let mut i = 1;
                 while i < N {
                     data[i] = i as $ty;
@@ -25,10 +25,12 @@ macro_rules! impl_vec {
                 Self { data }
             };
 
-            pub fn sequential() -> Self {
-                Self {
-                    data: core::array::from_fn::<$ty, N, _>(|i| i as $ty)
-                }
+            pub const fn sequential() -> Self {
+                Self::SEQUENTIAL
+            }
+
+            pub fn reset(&mut self) {
+                self.data.fill(0 as $ty)
             }
 
             pub const fn swap(&mut self, a: usize, b: usize) {
@@ -346,7 +348,7 @@ impl<'a, T, const N: usize> DoubleEndedIterator for IterMut<'a, T, N> {
 }
 
 // =============================================================================
-// Additional impl for Vector f4
+// Additional impl for Vector f64
 // =============================================================================
 
 impl<const N: usize> VecF<N> {

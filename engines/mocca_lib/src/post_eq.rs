@@ -264,7 +264,7 @@ mod peq1 {
 
     #[test]
     fn opamp() {
-        let mut c = PostEq::new(48e3, 1.0);
+        let mut c = PostEq::new(48e3);
         c.model.set_80_hz(DEFAULT_EQ80);
         c.model.set_240_hz(DEFAULT_EQ240);
         c.model.set_750_hz(DEFAULT_EQ750);

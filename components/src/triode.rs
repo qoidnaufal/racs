@@ -33,12 +33,18 @@ impl From<f32> for TriodeModel {
     }
 }
 
+impl From<TriodeModel> for f32 {
+    fn from(value: TriodeModel) -> Self {
+        value as u32 as f32
+    }
+}
+
 impl core::fmt::Display for TriodeModel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let txt = match self {
-            TriodeModel::Rsd1 => "Rsd1",
-            TriodeModel::Rsd2 => "Rsd2",
-            TriodeModel::Ehx => "Ehx",
+            TriodeModel::Rsd1 => "RSD new",
+            TriodeModel::Rsd2 => "RSD old",
+            TriodeModel::Ehx => "EHX",
         };
         write!(f, "{txt}")
     }

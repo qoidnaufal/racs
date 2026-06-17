@@ -56,19 +56,15 @@ Circuit<T, NODES, ELEM, LEN>
 where
     T: Model<NODES, ELEM, LEN>
 {
-    pub fn new(sample_rate: f64, oversampling: f64) -> Self {
-        let mna = MnaState::new(sample_rate, oversampling);
-        let model = T::new(mna.sample_rate);
+    pub fn new(sample_rate: f64) -> Self {
         Self {
-            model,
-            mna,
+            model: T::new(sample_rate),
+            mna: MnaState::new(),
         }
     }
 
-    pub fn set_sample_rate(&mut self, sample_rate: f64, oversampling: f64) {
-        let old = self.mna.sample_rate;
-        self.mna.set_sample_rate(sample_rate, oversampling);
-        self.model.update_sample_rate(self.mna.sample_rate, old);
+    pub fn set_sample_rate(&mut self, new: f64, old: f64) {
+        self.model.update_sample_rate(new, old);
     }
 
     pub fn set_dirty(&mut self) {

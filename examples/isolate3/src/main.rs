@@ -12,24 +12,24 @@ pub struct Preamp {
     stage2: Stage2,
     stage3: Stage3,
     post_eq: PostEq,
-    oversampler: FixedOversampler,
+    sampler: Sampler,
 }
 
 impl Preamp {
     fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
-        let factor = mode.factor();
+        let sample_rate = sample_rate * mode.factor();
 
         Self {
-            stage1: Stage1::new(sample_rate, factor),
-            stage2: Stage2::new(sample_rate, factor),
-            stage3: Stage3::new(sample_rate, factor),
-            post_eq: PostEq::new(sample_rate, factor),
-            oversampler: FixedOversampler::new(mode)
+            stage1: Stage1::new(sample_rate),
+            stage2: Stage2::new(sample_rate),
+            stage3: Stage3::new(sample_rate),
+            post_eq: PostEq::new(sample_rate),
+            sampler: Sampler::new(mode)
         }
     }
 
     fn process(&mut self, input: f64, min_max: &mut [f64]) -> f64 {
-        self.oversampler.process(input, |v_in| {
+        self.sampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             if v_in < min_max[0] { min_max[0] = v_in }
             if v_in > min_max[1] { min_max[1] = v_in }
@@ -47,7 +47,7 @@ impl Preamp {
     }
 
     fn warm_up(&mut self, input: f64) -> f64 {
-        self.oversampler.process(input, |v_in| {
+        self.sampler.process(input, |v_in| {
             let v_in = self.stage1.process(v_in);
             let v_in = self.stage2.process(v_in);
             let v_in = self.stage3.process(v_in);

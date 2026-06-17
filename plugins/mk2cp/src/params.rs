@@ -271,7 +271,7 @@ impl Mk2cpSharedParams {
 impl PluginShared<'_> for Mk2cpSharedParams {}
 
 #[derive(Clone)]
-pub struct LocalParams {
+pub struct GUIParams {
     pub volume1: f32,
     pub treble: f32,
     pub bass: f32,
@@ -305,7 +305,7 @@ pub struct LocalParams {
     pub v2b: TriodeModel,
 }
 
-impl LocalParams {
+impl GUIParams {
     pub fn from_shared_params(shared: &SharedParams) -> Self {
         Self {
             volume1: shared.volume1.load(),
@@ -449,6 +449,41 @@ impl LocalParams {
 
                 _ => {}
             }
+        }
+    }
+}
+
+pub struct AudioParams {
+    pub volume1: f32,
+    pub treble: f32,
+    pub bass: f32,
+    pub middle: f32,
+    pub master: f32,
+    pub lead_drive: f32,
+    pub lead_master: f32,
+
+    pub post_eq_80: f32,
+    pub post_eq_240: f32,
+    pub post_eq_750: f32,
+    pub post_eq_2200: f32,
+    pub post_eq_6600: f32,
+}
+
+impl AudioParams {
+    pub fn from_shared_params(shared: &SharedParams) -> Self {
+        Self {
+            volume1: shared.volume1.load(),
+            treble: shared.treble.load(),
+            bass: shared.bass.load(),
+            middle: shared.middle.load(),
+            master: shared.master.load(),
+            lead_drive: shared.lead_drive.load(),
+            lead_master: shared.lead_master.load(),
+            post_eq_80: shared.post_eq_80.load(),
+            post_eq_240: shared.post_eq_240.load(),
+            post_eq_750: shared.post_eq_750.load(),
+            post_eq_2200: shared.post_eq_2200.load(),
+            post_eq_6600: shared.post_eq_6600.load(),
         }
     }
 }
