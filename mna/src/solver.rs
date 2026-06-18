@@ -21,7 +21,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize() {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
@@ -29,7 +29,7 @@ MnaState<NODES, ELEM, LEN> {
             self.is_dirty = false;
         }
 
-        self.b_linear.reset();
+        self.b_linear = math::vecf!();
         circuit.stamp_dynamic(self, input);
         self.a_linear.solve_vec_into(&self.b_linear, &mut self.x);
 
@@ -56,7 +56,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize_partial(nl_start) {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
@@ -67,7 +67,7 @@ MnaState<NODES, ELEM, LEN> {
 
         let mut next_x = self.x.scalar_mul_sub(2.0, &self.prev_x);
         self.prev_x = self.x;
-        self.b_linear.reset();
+        self.b_linear = math::vecf!();
         circuit.stamp_dynamic(self, input);
 
         for _i in 0..MAX_ITER {
@@ -78,7 +78,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_non_linear(&next_x, self);
 
             if !self.a.factorize_remaining(nl_start) {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }
@@ -102,7 +102,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize_partial(nl_start) {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
@@ -112,7 +112,7 @@ MnaState<NODES, ELEM, LEN> {
         }
 
         let mut next_x = self.x;
-        self.b_linear.reset();
+        self.b_linear = math::vecf!();
         circuit.stamp_dynamic(self, input);
 
         for _i in 0..MAX_ITER {
@@ -123,7 +123,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_non_linear(&next_x, self);
 
             if !self.a.factorize_remaining(nl_start) {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }
@@ -155,7 +155,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize_partial(linear_end) {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
@@ -168,7 +168,7 @@ MnaState<NODES, ELEM, LEN> {
         self.prev_x = self.x;
 
         // let mut next_x = self.x;
-        self.b_linear.reset();
+        self.b_linear = math::vecf!();
         circuit.stamp_dynamic(self, input);
 
         for _i in 0..MAX_ITER {
@@ -179,7 +179,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_non_linear(&next_x, self);
 
             if !self.a.factorize_remaining(linear_end) {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }
@@ -212,7 +212,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize_partial(linear_end) {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
@@ -222,7 +222,7 @@ MnaState<NODES, ELEM, LEN> {
         }
 
         let mut next_x = self.x;
-        self.b_linear.reset();
+        self.b_linear = math::vecf!();
         circuit.stamp_dynamic(self, input);
 
         for _i in 0..MAX_ITER {
@@ -233,7 +233,7 @@ MnaState<NODES, ELEM, LEN> {
             circuit.stamp_non_linear(&next_x, self);
 
             if !self.a.factorize_remaining(linear_end) {
-                self.x.reset();
+                self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }

@@ -27,6 +27,43 @@ pub struct Mk2cpMainThread<'a> {
     pub gui: Option<PreampGUI>,
 }
 
+impl<'a> PluginMainThread<'a, Mk2cpSharedParams> for Mk2cpMainThread<'a> {
+    fn on_main_thread(&mut self) {
+        if let Some(gui) = &self.gui {
+            gui.request_redraw();
+        }
+    }
+}
+
+impl PluginAudioPortsImpl for Mk2cpMainThread<'_> {
+    fn count(&mut self, _is_input: bool) -> u32 {
+        1
+    }
+
+    fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
+        if index != 0 { return }
+        if is_input {
+            writer.set(&AudioPortInfo {
+                id: ClapId::new(1),
+                name: b"InputPort",
+                channel_count: 2,
+                flags: AudioPortFlags::IS_MAIN,
+                port_type: Some(AudioPortType::STEREO),
+                in_place_pair: None,
+            })
+        } else {
+            writer.set(&AudioPortInfo {
+                id: ClapId::new(1),
+                name: b"OutputPort",
+                channel_count: 2,
+                flags: AudioPortFlags::IS_MAIN,
+                port_type: Some(AudioPortType::STEREO),
+                in_place_pair: None,
+            })
+        }
+    }
+}
+
 impl<'a> PluginGuiImpl for Mk2cpMainThread<'a> {
     fn is_api_supported(&mut self, configuration: GuiConfiguration) -> bool {
         configuration.api_type == GuiApiType::default_for_current_platform().expect("Unsupported platform")
@@ -100,15 +137,6 @@ impl<'a> PluginGuiImpl for Mk2cpMainThread<'a> {
         }
 
         Ok(())
-    }
-}
-
-
-impl<'a> PluginMainThread<'a, Mk2cpSharedParams> for Mk2cpMainThread<'a> {
-    fn on_main_thread(&mut self) {
-        if let Some(gui) = &self.gui {
-            gui.request_redraw();
-        }
     }
 }
 
@@ -215,35 +243,6 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
         self.params.push_updates(&self.shared.params);
 
         Ok(())
-    }
-}
-
-impl PluginAudioPortsImpl for Mk2cpMainThread<'_> {
-    fn count(&mut self, _is_input: bool) -> u32 {
-        1
-    }
-
-    fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
-        if index != 0 { return }
-        if is_input {
-            writer.set(&AudioPortInfo {
-                id: ClapId::new(1),
-                name: b"InputPort",
-                channel_count: 2,
-                flags: AudioPortFlags::IS_MAIN,
-                port_type: Some(AudioPortType::STEREO),
-                in_place_pair: None,
-            })
-        } else {
-            writer.set(&AudioPortInfo {
-                id: ClapId::new(1),
-                name: b"OutputPort",
-                channel_count: 2,
-                flags: AudioPortFlags::IS_MAIN,
-                port_type: Some(AudioPortType::STEREO),
-                in_place_pair: None,
-            })
-        }
     }
 }
 

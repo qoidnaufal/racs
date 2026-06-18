@@ -39,11 +39,6 @@ pub struct Matrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
 impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL> {
     pub const ZERO: Self = Self { data: [0.0; LEN] };
 
-    #[inline(always)]
-    pub fn reset(&mut self) {
-        self.data.fill(0.0);
-    }
-
     pub const fn split_at_mut(&mut self, mid: usize) -> (&mut [f64], &mut [f64]) {
         unsafe { self.data.split_at_mut_unchecked(mid) }
     }

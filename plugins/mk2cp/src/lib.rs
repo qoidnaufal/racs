@@ -6,7 +6,7 @@ use clack_extensions::params::PluginParams;
 use clack_extensions::state::PluginState;
 use clack_plugin::entry::{DefaultPluginFactory, SinglePluginEntry};
 use clack_plugin::host::HostSharedHandle;
-use clack_plugin::prelude::PluginExtensions;
+use clack_plugin::prelude::{PluginExtensions, HostMainThreadHandle};
 use clack_plugin::{clack_export_entry, plugin::*};
 use clack_plugin::plugin::features::*;
 
@@ -56,7 +56,7 @@ impl DefaultPluginFactory for Mk2cp {
     }
 
     fn new_main_thread<'a>(
-        _host: clack_plugin::prelude::HostMainThreadHandle<'a>,
+        _host: HostMainThreadHandle<'a>,
         shared: &'a Self::Shared<'a>,
     ) -> Result<Self::MainThread<'a>, PluginError> {
         Ok(Self::MainThread {

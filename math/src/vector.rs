@@ -29,10 +29,6 @@ macro_rules! impl_vec {
                 Self::SEQUENTIAL
             }
 
-            pub fn reset(&mut self) {
-                self.data.fill(0 as $ty)
-            }
-
             pub const fn swap(&mut self, a: usize, b: usize) {
                 self.data.swap(a, b)
             }
