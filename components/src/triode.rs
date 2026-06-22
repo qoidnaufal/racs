@@ -59,7 +59,7 @@ impl TriodeModel {
         }
     }
 
-    pub fn calc(self, v_p: f64, v_g: f64) -> State {
+    pub fn calc(self, v_p: f64, v_g: f64) -> TriodeOutput {
         match self {
             Self::Rsd1 => RSD1.calc(v_p, v_g),
             Self::Rsd2 => RSD2.calc(v_p, v_g),
@@ -139,7 +139,7 @@ pub const EHX: Params = Params {
 // ==========================================================================
 
 impl Params {
-    fn calc(&self, v_p: f64, v_g: f64) -> State {
+    fn calc(&self, v_p: f64, v_g: f64) -> TriodeOutput {
         let vk_eff_arg = self.c * (v_p / self.mu + v_g);
         let ln1p_exp_k = softplus(vk_eff_arg);
         let vk_eff = (ln1p_exp_k / self.c).powf(self.y);
@@ -162,7 +162,7 @@ impl Params {
         let g_grid = dig_dvg.max(1e-12);
         let g_m = dik_dvk - dig_dvg;
 
-        State { ig, ip, g_grid, g_plate, g_m }
+        TriodeOutput { ig, ip, g_grid, g_plate, g_m }
     }
 }
 
@@ -170,7 +170,7 @@ impl Params {
 // Calc
 // ==========================================================================
 
-pub struct State {
+pub struct TriodeOutput {
     /// Grid current
     pub ig: f64,
     /// Plate current
@@ -183,7 +183,7 @@ pub struct State {
     pub g_m: f64,
 }
 
-pub struct SimdState<const N: usize> {
+pub struct TriodeSimdOutput<const N: usize> {
     pub ig: [f64; N],
     pub ip: [f64; N],
     /// Grid conductance (dIg / dVgk)
@@ -194,7 +194,7 @@ pub struct SimdState<const N: usize> {
     pub g_m: [f64; N],
 }
 
-impl State {
+impl TriodeOutput {
     pub const INIT: Self = Self {
         ig: 0.0,
         ip: 0.0,
@@ -210,7 +210,7 @@ pub fn calc_simd_2(
     model2: TriodeModel,
     v_p: [f64; 2],
     v_g: [f64; 2]
-) -> SimdState<2> {
+) -> TriodeSimdOutput<2> {
     let param1 = model1.params();
     let param2 = model2.params();
 
@@ -219,7 +219,7 @@ pub fn calc_simd_2(
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
-fn calc_simd_2_inner(param1: &Params, param2: &Params, v_p: [f64; 2], v_g: [f64; 2]) -> SimdState<2> {
+fn calc_simd_2_inner(param1: &Params, param2: &Params, v_p: [f64; 2], v_g: [f64; 2]) -> TriodeSimdOutput<2> {
     let c_ = [param1.c, param2.c];
     let cg_ = [param1.cg, param2.cg];
 
@@ -286,7 +286,7 @@ fn calc_simd_2_inner(param1: &Params, param2: &Params, v_p: [f64; 2], v_g: [f64;
         let g_plate_vec = vmaxq_f64(g_plate_vec, guard);
         let g_m_vec = vsubq_f64(dik_vec, dig_vec);
 
-        SimdState {
+        TriodeSimdOutput {
             ig: core::mem::transmute(ig_vec),
             ip: core::mem::transmute(ip_vec),
             g_grid: core::mem::transmute(dig_vec),
@@ -304,7 +304,7 @@ pub fn calc_simd_4(
     model4: TriodeModel,
     v_p: [f64; 4],
     v_g: [f64; 4]
-) -> SimdState<4> {
+) -> TriodeSimdOutput<4> {
     let param1 = model1.params();
     let param2 = model2.params();
     let param3 = model3.params();
@@ -319,7 +319,7 @@ fn calc_simd_4_inner(
     param1: &Params, param2: &Params,
     param3: &Params, param4: &Params,
     v_p: [f64; 4], v_g: [f64; 4]
-) -> SimdState<4> {
+) -> TriodeSimdOutput<4> {
     let c_ = [param1.c, param2.c, param3.c, param4.c];
     let cg_ = [param1.cg, param2.cg, param3.cg, param4.cg];
 
@@ -446,7 +446,7 @@ fn calc_simd_4_inner(
             vsubq_f64(dik_vec.0, dig_vec.1),
         );
 
-        SimdState {
+        TriodeSimdOutput {
             ig: core::mem::transmute(ig_vec),
             ip: core::mem::transmute(ip_vec),
             g_grid: core::mem::transmute(dig_vec),

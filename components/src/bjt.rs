@@ -13,24 +13,36 @@ pub enum Transistor {
 }
 
 impl Transistor {
-    pub fn calc(self, v_be: f64, v_bc: f64) -> State {
+    pub fn ebers_moll(self, v_be: f64, v_bc: f64) -> EbersMoll {
         match self {
-            Transistor::MPSA63 => MPSA63.calculate(v_be, v_bc),
-            Transistor::MPSA70 => MPSA70.calculate(v_be, v_bc),
-            Transistor::MPSA20 => MPSA20.calculate(v_be, v_bc),
+            Transistor::MPSA63 => MPSA63.ebers_moll(v_be, v_bc),
+            Transistor::MPSA70 => MPSA70.ebers_moll(v_be, v_bc),
+            Transistor::MPSA20 => MPSA20.ebers_moll(v_be, v_bc),
         }
     }
 
-    pub fn params(self) -> &'static Params {
+    pub fn gummel_poon(self, v_b: f64, v_c: f64, v_e: f64) -> GummelPoon {
+        match self {
+            Transistor::MPSA63 => MPSA63.gummel_poon(v_b, v_c, v_e),
+            Transistor::MPSA70 => MPSA70.gummel_poon(v_b, v_c, v_e),
+            Transistor::MPSA20 => MPSA20.gummel_poon(v_b, v_c, v_e),
+        }
+    }
+
+    pub const fn params(self) -> &'static Params {
         match self {
             Transistor::MPSA63 => &MPSA63,
             Transistor::MPSA70 => &MPSA70,
             Transistor::MPSA20 => &MPSA20,
         }
     }
+
+    pub const fn sign(self) -> f64 {
+        self.params().polarity.sign()
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Polarity {
     Npn,
     Pnp,
@@ -45,7 +57,6 @@ impl Polarity {
     }
 }
 
-#[derive(Debug, Clone)]
 pub struct Params {
     pub polarity: Polarity,
 
@@ -102,7 +113,6 @@ pub const MPSA63: Params = Params {
     nc: 2.0,
 };
 
-
 /// MPSA70 PNP
 /// + IS=28.000E-15 ISE=24.903E-15 ISC=0.125E-12 XTI=3.300
 /// + BF=284.436 BR=4.800 IKF=0.380 IKR=0.932 XTB=1.600
@@ -156,45 +166,66 @@ pub const MPSA20: Params = Params {
     nc: 4.063,
 };
 
-// #[derive(Debug, Clone, PartialEq)]
-// pub enum Region {
-//     Saturation,
-//     Cutoff,
-//     ForwardActive,
-//     ReverseActive
-// }
+/// QMPSA20 NPN
+/// + IS=1.8E-14 BF=400 NF=0.9955 VAF=80 IKF=0.14 ISE=5E-14 
+/// + NE=1.46 BR=35.5 NR=1.005 VAR=12.5 IKR=0.03 ISC=1.72E-13 NC=1.27 RB=0.56 
+/// + RE=0.6 RC=0.25 CJE=1.3E-11 TF=6.4E-10 CJC=4E-12 VJC=0.54 TR=5.072E-8
+pub const QMPSA20: Params = Params {
+    polarity: Polarity::Npn,
+    is: 1.8e-14,
+    beta_f: 400.0,
+    beta_r: 35.5,
+    nf: 0.9955,
+    nr: 1.005,
+    va_f: 80.0,
+    va_r: 12.5,
+    ikf: 0.14,
+    ikr: 0.03,
+    is_be: 5e-14,
+    is_bc: 1.72e-13,
+    ne: 1.46,
+    nc: 1.27,
+};
 
-// impl Region {
-//     pub const fn get(v_be: f64, v_bc: f64, params: &Params) -> Self {
-//         let vt_nf = -5.0 * params.nf * VT;
-//         let vt_nr = -5.0 * params.nr * VT;
-
-//         match (v_be > vt_nf, v_bc > vt_nr) {
-//             (true, true)   => Self::Saturation,
-//             (false, false) => Self::Cutoff,
-//             (true, false)  => Self::ForwardActive,
-//             (false, true)  => Self::ReverseActive,
-//         }
-//     }
-// }
-
-pub struct State {
+pub struct EbersMoll {
     pub i_c: f64,
     pub i_b: f64,
 
-    pub gm: f64,
-    pub go: f64,
-    pub gbe: f64,
-    pub gbc: f64,
+    /// dIc/dV_be
+    pub g_m: f64,
+    /// dIc/dV_bc -> dIc/dV_ce = -dIc/dV_bc
+    pub g_o: f64,
+    /// dIb/dV_be
+    pub g_pi: f64,
+    /// dIb/dV_bc
+    pub g_mu: f64,
+}
+
+pub struct GummelPoon {
+    /// Ibe - g_pi * Vbe
+    pub i_be_eq: f64,
+    /// Ibc - g_mu * Vbc
+    pub i_bc_eq: f64,
+    /// It - g_mf * Vbe - g_o * Vce
+    pub i_ce_eq: f64,
+
+    /// dIbc/dV_bc
+    pub g_mu: f64,
+    /// dIbe/dV_be
+    pub g_pi: f64,
+    /// dIt/dVce
+    pub g_o: f64,
+    /// dIt/dVbe
+    pub g_m: f64,
 }
 
 impl Params {
     /// Ebers-Moll model
-    pub fn calculate(&self, v_be: f64, v_bc: f64) -> State {
+    fn ebers_moll(&self, v_be: f64, v_bc: f64) -> EbersMoll {
         let sign = self.polarity.sign();
 
-        let v_be_eff = v_be.min(0.8) * sign;
-        let v_bc_eff = v_bc.min(0.8) * sign;
+        let v_be_eff = v_be * sign;
+        let v_bc_eff = v_bc * sign;
 
         let vt_nf = VT * self.nf;
         let vt_nr = VT * self.nr;
@@ -205,8 +236,8 @@ impl Params {
         let is_bf = self.is / self.beta_f;
         let is_br = self.is / self.beta_r;
         
-        let exp_m1_vbe = safe_exp_m1(v_be_vt);
-        let exp_m1_vbc = safe_exp_m1(v_bc_vt);
+        let (exp_m1_vbe, dexp_vbe) = safe_exp_m1(v_be_vt);
+        let (exp_m1_vbc, dexp_vbc) = safe_exp_m1(v_bc_vt);
 
         let i_be = is_bf * exp_m1_vbe;
         let i_bc = is_br * exp_m1_vbc;
@@ -215,42 +246,147 @@ impl Params {
         let i_b = (i_be + i_bc) * sign;
         let i_c = (i_cc - i_bc) * sign;
 
-        let exp_vbe = safe_exp(v_be_vt);
-        let exp_vbc = safe_exp(v_bc_vt);
+        // let (exp_vbe, d_exp_vbe) = safe_exp(v_be_vt);
+        // let (exp_vbc, d_exp_vbc) = safe_exp(v_bc_vt);
 
-        let gbe = (is_bf / vt_nf) * exp_vbe + G_MIN;
-        let gbc = (is_br / vt_nr) * exp_vbc + G_MIN;
+        let gbe = (is_bf / vt_nf) * dexp_vbe + G_MIN;
+        let gbc0 = (is_br / vt_nr) * dexp_vbc;
+        let gbc = gbc0 + G_MIN;
         
-        let gm = (self.is / vt_nf) * exp_vbe;
-        let go = -(self.is / vt_nr) * exp_vbc - gbc;
+        let gm = (self.is / vt_nf) * dexp_vbe;
+        let go = -(self.is / vt_nr) * dexp_vbc - gbc0;
 
-        State {
+        EbersMoll {
             i_c,
             i_b,
-            gm,
-            go,
-            gbe,
-            gbc,
+            g_m: gm,
+            g_o: go,
+            g_pi: gbe,
+            g_mu: gbc,
+        }
+    }
+
+    #[inline]
+    fn gummel_poon(&self, v_b: f64, v_c: f64, v_e: f64) -> GummelPoon {
+        let sign = self.polarity.sign();
+
+        let v_be = (v_b - v_e) * sign;
+        let v_ce = (v_c - v_e) * sign;
+        let v_bc = (v_b - v_c) * sign;
+
+        let mut out = self.gummel_poon_inner(v_be, v_ce, v_bc);
+
+        out.i_be_eq *= sign;
+        out.i_bc_eq *= sign;
+        out.i_ce_eq *= sign;
+        out
+    }
+
+    #[inline(always)]
+    fn gummel_poon_inner(
+        &self,
+        v_be: f64,
+        v_ce: f64,
+        v_bc: f64,
+    ) -> GummelPoon {
+        let vt_nf = VT * self.nf;
+        let vt_nr = VT * self.nr;
+        let vt_ne = VT * self.ne;
+        let vt_nc = VT * self.nc;
+
+        let arg_vbe = v_be / vt_nf;
+        let arg_vbc = v_bc / vt_nr;
+    
+        let (exp_vbe, dexp_vbe_0) = safe_exp(arg_vbe);
+        let (exp_vbc, dexp_vbc_0) = safe_exp(arg_vbc);
+        let exp_vbe_m1 = exp_vbe - 1.0;
+        let exp_vbc_m1 = exp_vbc - 1.0;
+
+        let dexp_vbe = dexp_vbe_0 / vt_nf;
+        let dexp_vbc = dexp_vbc_0 / vt_nr;
+
+        let i_f = self.is * exp_vbe_m1;
+        let i_r = self.is * exp_vbc_m1;
+
+        let q1 = 1.0 / (1.0 - v_be / self.va_r - v_bc / self.va_f);
+        let q2 = i_f / self.ikf + i_r / self.ikr;
+        let inner = (1.0 + 4.0 * q2).max(0.0);
+        let sqrt_inner = inner.sqrt();
+        let qb = q1 / 2.0 * (1.0 + sqrt_inner);
+
+        let i_bei = i_f / self.beta_f;
+        let i_bci = i_r / self.beta_r;
+        let i_t = (i_f - i_r) / qb;
+
+        let g_if = self.is * dexp_vbe;
+        let g_ir = self.is * dexp_vbc;
+        let g_bei = g_if / self.beta_f;
+        let g_bci = g_ir / self.beta_r;
+
+        let (i_ben, g_ben) = {
+            let (e, de) = safe_exp(v_be / vt_ne);
+            (
+                self.is_be * (e - 1.0),
+                self.is_be / vt_ne * de,
+            )
+        };
+
+        let i_be = i_bei + i_ben;
+        let g_pi = g_bei + g_ben + G_MIN;
+
+        let (i_bcn, g_bcn) = {
+            let (e, de) = safe_exp(v_bc / vt_nc);
+            (
+                self.is_bc * (e - 1.0),
+                self.is_bc / vt_nc * de,
+            )
+        };
+
+        let i_bc = i_bci + i_bcn;
+        let g_mu = g_bci + g_bcn + G_MIN;
+
+        let d_qb_d_vbe = q1 * (qb / self.va_r + g_if / (self.ikf * sqrt_inner));
+        let d_qb_d_vbc = q1 * (qb / self.va_f + g_ir / (self.ikr * sqrt_inner));
+
+        let g_o = 1.0 / qb * (g_ir + i_t * d_qb_d_vbc) + G_MIN;
+        let g_m = 1.0 / qb * (g_if - i_t * d_qb_d_vbe) - g_o;
+
+        let i_be_eq = i_be - g_pi * v_be;
+        let i_bc_eq = i_bc - g_mu * v_bc;
+        let i_ce_eq = i_t - g_m * v_be - g_o * v_ce;
+
+        GummelPoon {
+            i_be_eq,
+            i_bc_eq,
+            i_ce_eq,
+            g_mu,
+            g_pi,
+            g_o,
+            g_m,
         }
     }
 }
 
 #[inline]
-fn safe_exp_m1(x: f64) -> f64 {
-    const LIMIT: f64 = 500.0;
+fn safe_exp(x: f64) -> (f64, f64) {
+    const LIMIT: f64 = 40.0;
     if x > LIMIT {
-        LIMIT.exp_m1()
+        let e = LIMIT.exp();
+        (e + e * (x - LIMIT), e)
     } else {
-        x.exp_m1()
+        let e = x.exp();
+        (e, e)
     }
 }
 
 #[inline]
-fn safe_exp(x: f64) -> f64 {
-    const LIMIT: f64 = 500.0;
+fn safe_exp_m1(x: f64) -> (f64, f64) {
+    const LIMIT: f64 = 40.0;
     if x > LIMIT {
-        LIMIT.exp()
+        let e = LIMIT.exp();
+        ((e - 1.0) + e * (x - LIMIT), e)
     } else {
-        x.exp()
+        let e = x.exp();
+        (e - 1.0, e)
     }
 }

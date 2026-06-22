@@ -7,9 +7,8 @@ pub enum OpAmpKind {
 
 pub struct OpAmp {
     kind: OpAmpKind,
-    dt: f64,
     max_delta: f64,
-    v_out: f64,
+    pub v_out: f64,
 }
 
 pub struct OpAmpParams {
@@ -47,7 +46,6 @@ impl OpAmp {
         Self {
             kind: OpAmpKind::TL072,
             max_delta: params.slew_rate * 1e6 * dt,
-            dt,
             v_out: 0.0,
         }
     }
@@ -58,7 +56,6 @@ impl OpAmp {
         Self {
             kind: OpAmpKind::NE5532,
             max_delta: params.slew_rate * 1e6 * dt,
-            dt,
             v_out: 0.0,
         }
     }
@@ -69,7 +66,6 @@ impl OpAmp {
         Self {
             kind: OpAmpKind::OPA2134,
             max_delta: params.slew_rate * 1e6 * dt,
-            dt,
             v_out: 0.0,
         }
     }
@@ -84,8 +80,7 @@ impl OpAmp {
 
     pub fn update_sample_rate(&mut self, sample_rate: f64) {
         let params = self.params();
-        self.dt = sample_rate.recip();
-        self.max_delta = params.slew_rate * 1e6 * self.dt;
+        self.max_delta = params.slew_rate * 1e6 * sample_rate.recip();
     }
 
     #[inline]
@@ -96,13 +91,9 @@ impl OpAmp {
         v_cc: f64,
         v_ee: f64,
     ) -> f64 {
-        let params = self.params();
-        let v_ideal = (v_p - v_n) * params.a_ol;
-        let v_target = v_ideal.max(v_ee + 0.5).min(v_cc - 0.5);
-
+        let v_target = (v_p - v_n).max(v_ee + 0.5).min(v_cc - 0.5);
         let change = (v_target - self.v_out).clamp(-self.max_delta, self.max_delta);
         self.v_out += change;
-
         self.v_out
     }
 
@@ -123,16 +114,13 @@ const K_KNEE: f64 = 0.5;
 const LIMIT: f64 = 20.0;
 
 #[inline]
-fn calc_i_g_inner(v: f64, vcc: f64, vee: f64) -> (f64, f64) {
-    let v1 = (v - vcc) / K_KNEE;
-    let v2 = (v - vee) / K_KNEE;
+fn calc_i_g_inner(v: f64, v_cc: f64, v_ee: f64) -> (f64, f64) {
+    let v1 = (v - v_cc) / K_KNEE;
+    let v2 = (v - v_ee) / K_KNEE;
 
-    let hi_softplus = softplus(v1);
-    let lo_softplus = softplus(-v2);
-
-    let i_hi = K_KNEE * hi_softplus;
-    let i_lo = K_KNEE * lo_softplus;
-    let i = (i_hi - i_lo) * G_CLAMP;
+    let v_hi = K_KNEE * softplus(v1);
+    let v_lo = K_KNEE * softplus(-v2);
+    let i = (v_hi - v_lo) * G_CLAMP;
 
     let g_hi = 1.0 / (1.0 + (-v1).exp());
     let g_lo = 1.0 / (1.0 + v2.exp());

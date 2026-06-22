@@ -3,7 +3,7 @@ use mna::state2::MnaState2;
 use mna::state2::Model;
 use mna::state2::Circuit;
 use mna::state2::{ReactiveBuilder, VariablesBuilder, ConstantStateBuilder};
-use components::triode::{self, TriodeModel, SimdState};
+use components::triode::{self, TriodeModel, TriodeSimdOutput};
 use components::linear::*;
 
 const N003: usize = 0;
@@ -176,7 +176,7 @@ impl Model<NODES, EXTRA, SWITCHES, NUM_X> for Stage1Inner {
         let v_p_1b = mna.get_voltage(N014);
         let v_k_1b = mna.get_voltage(N015);
 
-        let SimdState {
+        let TriodeSimdOutput {
             ig, ip,
             g_grid, g_plate, g_m,
         } = triode::calc_simd_2(

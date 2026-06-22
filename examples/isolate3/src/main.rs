@@ -46,60 +46,31 @@ impl Preamp {
         })
     }
 
-    fn warm_up(&mut self, input: f64) -> f64 {
-        self.sampler.process(input, |v_in| {
-            let v_in = self.stage1.process(v_in);
-            let v_in = self.stage2.process(v_in);
-            let v_in = self.stage3.process(v_in);
-            self.post_eq.process(v_in)
-        })
+    fn warm_up(&mut self) {
+        self.sampler.process(0.0, |_| {
+            self.stage1.process(0.0);
+            self.stage2.process(0.0);
+            self.stage3.process(0.0);
+            self.post_eq.process(0.0)
+        });
     }
 
     #[cfg(feature = "stats")]
     pub fn reset_stats(&mut self) {
-        self.stage1.mna.stats.reset_stats();
-        self.stage2.mna.stats.reset_stats();
-        self.stage3.mna.stats.reset_stats();
-        self.post_eq.mna.stats.reset_stats();
+        self.stage1.state.stats.reset_stats();
+        self.stage2.state.stats.reset_stats();
+        self.stage3.state.stats.reset_stats();
+        self.post_eq.state.stats.reset_stats();
     }
 
     #[cfg(feature = "stats")]
     pub fn print_stats(&self, num_samples: usize) {
         let factor = self.sampler.mode.factor();
-        self.stage1.mna.stats.print_stats("stage1", num_samples as f64 * factor);
-        self.stage2.mna.stats.print_stats("stage2", num_samples as f64 * factor);
-        self.stage3.mna.stats.print_stats("stage3", num_samples as f64 * factor);
-        self.post_eq.mna.stats.print_stats("post-eq", num_samples as f64 * factor);
+        self.stage1.state.stats.print_stats("stage1", num_samples as f64 * factor);
+        self.stage2.state.stats.print_stats("stage2", num_samples as f64 * factor);
+        self.stage3.state.stats.print_stats("stage3", num_samples as f64 * factor);
+        self.post_eq.state.stats.print_stats("post-eq", num_samples as f64 * factor);
     }
-}
-
-fn sine_wave<const NUM_SAMPLE: usize>(amplitude: f64) -> Vec<f64> {
-    let mut b = vec![0f64; NUM_SAMPLE];
-    (0..NUM_SAMPLE).for_each(|n| {
-        let t = n as f64 / 48e3;
-        b[n] = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude;
-    });
-    b
-}
-
-#[inline]
-fn check_scaling_factor(p: &mut Preamp) {
-    let mut dc_point = 0.0;
-    for _ in 0..100 { dc_point = p.warm_up(0.0); }
-    const NUM_SAMPLE: usize = 48000;
-    let amplitude = 0.01;
-    let inputs = sine_wave::<NUM_SAMPLE>(amplitude);
-    let mut peak = 0.0;
-    for i in 0..NUM_SAMPLE {
-        let out = (p.warm_up(inputs[i]) - dc_point).abs();
-        if out > peak { peak = out }
-    }
-    let gain = peak / amplitude;
-    let scaling_factor = 1.0 / gain;
-    println!("dc_point: {dc_point}");
-    println!("peak: {peak}");
-    println!("gain: {gain}");
-    println!("scaling_factor: {scaling_factor}");
 }
 
 #[inline]
@@ -111,7 +82,7 @@ fn run_audio_file(p: &mut Preamp) {
     let input_path = root.join("assets/input7.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
-    for _ in 0..48000 { p.warm_up(0.0); }
+    for _ in 0..48000 { p.warm_up() }
     #[cfg(feature = "stats")] p.reset_stats();
     println!("--- \x1B[1;32mWorking on:\x1B[0m {input_path:?} ---");
 
@@ -178,11 +149,5 @@ fn main() {
     // p.post_eq.model.flat();
     // p.post_eq.model.set_active(false);
 
-    let mut args = std::env::args();
-    match args.nth(1) {
-        Some(arg) => if arg == "scale" {
-            check_scaling_factor(&mut p);
-        },
-        _ => run_audio_file(&mut p),
-    }
+    run_audio_file(&mut p);
 }

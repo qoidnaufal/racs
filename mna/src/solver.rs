@@ -3,24 +3,25 @@ use core::arch::aarch64::*;
 
 use math::vector::VecF;
 
-use crate::circuit::Model;
-use crate::state::MnaState;
+use crate::circuit::Circuit;
+use crate::linear_state::LinearState;
+use crate::state::NonLinearState;
 
 // ================================================================
 // Solve linear
 // ================================================================
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, ELEM, LEN> {
-    pub fn solve_linear<T>(&mut self, circuit: &T, input: f64)
+LinearState<NODES, ELEM, LEN> {
+    pub fn solve<T>(&mut self, circuit: &T, input: f64)
     where
-        T: Model<NODES, ELEM, LEN>
+        T: Circuit<NODES, ELEM, LEN, State = Self>
     {
         if self.is_dirty {
-            self.a_linear.matrix = T::RESISTORS;
+            self.a.matrix = T::RESISTORS;
             circuit.stamp_linear(self);
 
-            if !self.a_linear.factorize() {
+            if !self.a.factorize() {
                 self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
@@ -29,9 +30,9 @@ MnaState<NODES, ELEM, LEN> {
             self.is_dirty = false;
         }
 
-        self.b_linear = math::vecf!();
+        self.b = math::vecf!();
         circuit.stamp_dynamic(self, input);
-        self.a_linear.solve_vec_into(&self.b_linear, &mut self.x);
+        self.a.solve_vec_into(&self.b, &mut self.x);
 
         #[cfg(feature = "stats")] {
             self.stats.converged();
@@ -49,8 +50,11 @@ const ABSOLUTE_TOLERANCE: f64 = 1e-6;
 
 #[cfg(target_feature = "neon")]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, ELEM, LEN> {
-    pub fn solve<T: Model<NODES, ELEM, LEN>>(&mut self, circuit: &mut T, input: f64, nl_start: usize) {
+NonLinearState<NODES, ELEM, LEN> {
+    pub fn solve<T>(&mut self, circuit: &mut T, input: f64, nl_start: usize)
+    where
+        T: Circuit<NODES, ELEM, LEN, State = Self>
+    {
         if self.is_dirty {
             self.a_linear.matrix = T::RESISTORS;
             circuit.stamp_linear(self);
@@ -96,7 +100,10 @@ MnaState<NODES, ELEM, LEN> {
         #[cfg(feature = "stats")] self.stats.diverged();
     }
 
-    pub fn solve_without_interpolation<T: Model<NODES, ELEM, LEN>>(&mut self, circuit: &mut T, input: f64, nl_start: usize) {
+    pub fn solve_without_interpolation<T>(&mut self, circuit: &mut T, input: f64, nl_start: usize)
+    where
+        T: Circuit<NODES, ELEM, LEN, State = Self>
+    {
         if self.is_dirty {
             self.a_linear.matrix = T::RESISTORS;
             circuit.stamp_linear(self);
@@ -148,8 +155,11 @@ MnaState<NODES, ELEM, LEN> {
 
 #[cfg(not(target_feature = "neon"))]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, ELEM, LEN> {
-    pub fn solve<T: Model<NODES, ELEM, LEN>>(&mut self, circuit: &mut T, input: f64, linear_end: usize) {
+NonLinearState<NODES, ELEM, LEN> {
+    pub fn solve<T>(&mut self, circuit: &mut T, input: f64, linear_end: usize)
+    where
+        T: Circuit<NODES, ELEM, LEN, State = Self>
+    {
         if self.is_dirty {
             self.a_linear.matrix = T::RESISTORS;
             circuit.stamp_linear(self);
@@ -206,7 +216,10 @@ MnaState<NODES, ELEM, LEN> {
         #[cfg(feature = "stats")] self.stats.diverged();
     }
 
-    pub fn solve_without_linear_interpolation<T: Model<NODES, ELEM, LEN>>(&mut self, circuit: &mut T, input: f64, linear_end: usize) {
+    pub fn solve_without_linear_interpolation<T>(&mut self, circuit: &mut T, input: f64, linear_end: usize)
+    where
+        T: Circuit<NODES, ELEM, LEN, State = Self>
+    {
         if self.is_dirty {
             self.a_linear.matrix = T::RESISTORS;
             circuit.stamp_linear(self);

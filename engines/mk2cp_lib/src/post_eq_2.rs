@@ -1,7 +1,7 @@
 use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
-use mna::state::*;
+use mna::linear_state::*;
 use components::opamp::*;
 use components::linear::*;
 
@@ -37,9 +37,9 @@ const VS: usize = 1;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-mna::tonestack!(PostEq, GraphEq, NODES, VS);
+mna::create_model!(PostEq, OpAmpGraphEq, NODES, VS);
 
-pub struct GraphEq {
+pub struct OpAmpGraphEq {
     pub c41: Capacitor,
     pub c46: Capacitor,
 
@@ -64,14 +64,14 @@ pub struct GraphEq {
     pub c64: Capacitor,
 
     u1a: OpAmp,
-    u2a: OpAmp,
+    u1b: OpAmp,
 
     pub active: bool,
 }
 
 const R_POT: f64 = 50e3;
 
-impl GraphEq {
+impl OpAmpGraphEq {
     pub fn set_active(&mut self, active: bool) {
         if self.active != active {
             self.active = active
@@ -118,7 +118,9 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
-impl Model<NODES, ELEM, LEN> for GraphEq {
+impl Circuit<NODES, ELEM, LEN> for OpAmpGraphEq {
+    type State = LinearState<NODES, ELEM, LEN>;
+
     const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
         ELEM, NODES, {
             r41: 1e6    => (N044,),
@@ -160,7 +162,7 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
             c64: Capacitor::new(0.033e-6, sample_rate),
 
             u1a: OpAmp::tl072(sample_rate),
-            u2a: OpAmp::tl072(sample_rate),
+            u1b: OpAmp::tl072(sample_rate),
 
             active: true,
         }
@@ -178,66 +180,66 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
 
         self.c60.update_sample_rate(new, old);
         self.c61.update_sample_rate(new, old);
-        self.c61.update_sample_rate(new, old);
-        self.c61.update_sample_rate(new, old);
+        self.c62.update_sample_rate(new, old);
+        self.c63.update_sample_rate(new, old);
         self.c64.update_sample_rate(new, old);
 
         self.u1a.update_sample_rate(new);
-        self.u2a.update_sample_rate(new);
+        self.u1b.update_sample_rate(new);
     }
 
     #[inline]
-    fn stamp_linear(&self, mna: &mut MnaState<NODES, ELEM, LEN>) {
-        mna.stamp_voltage_source_a_gnd(N042, 0);
+    fn stamp_linear(&self, state: &mut Self::State) {
+        state.stamp_voltage_source_a_gnd(N042, 0);
 
-        mna.stamp_opamp_vccs(N044, N046, N046, &self.u1a);
-        mna.stamp_opamp_vccs(N047, N048, N049, &self.u2a);
+        state.stamp_opamp_vccs(N044, N046, N046, &self.u1a);
+        state.stamp_opamp_vccs(N047, N048, N049, &self.u1b);
 
-        mna.stamp_switch_ideal_gnd(N066, SWITCHES, 0, self.active);
+        state.stamp_switch_ideal_gnd(N066, SWITCHES, 0, self.active);
 
-        mna.stamp_capacitor(N042, N044, &self.c41);
-        mna.stamp_capacitor(N049, N050, &self.c46);
+        state.stamp_capacitor(N042, N044, &self.c41);
+        state.stamp_capacitor(N049, N050, &self.c46);
 
-        mna.stamp_potentiometer(N048, N051, N047, &self.pot80);
-        mna.stamp_potentiometer(N048, N054, N047, &self.pot240);
-        mna.stamp_potentiometer(N048, N057, N047, &self.pot750);
-        mna.stamp_potentiometer(N048, N060, N047, &self.pot2200);
-        mna.stamp_potentiometer(N048, N063, N047, &self.pot6600);
+        state.stamp_potentiometer(N048, N051, N047, &self.pot80);
+        state.stamp_potentiometer(N048, N054, N047, &self.pot240);
+        state.stamp_potentiometer(N048, N057, N047, &self.pot750);
+        state.stamp_potentiometer(N048, N060, N047, &self.pot2200);
+        state.stamp_potentiometer(N048, N063, N047, &self.pot6600);
 
-        mna.stamp_inductor(N052, N053, &self.l60);
-        mna.stamp_inductor(N055, N056, &self.l61);
-        mna.stamp_inductor(N058, N059, &self.l62);
-        mna.stamp_inductor(N061, N062, &self.l63);
-        mna.stamp_inductor(N064, N065, &self.l64);
+        state.stamp_inductor(N052, N053, &self.l60);
+        state.stamp_inductor(N055, N056, &self.l61);
+        state.stamp_inductor(N058, N059, &self.l62);
+        state.stamp_inductor(N061, N062, &self.l63);
+        state.stamp_inductor(N064, N065, &self.l64);
 
-        mna.stamp_capacitor(N053, N066, &self.c60);
-        mna.stamp_capacitor(N056, N066, &self.c61);
-        mna.stamp_capacitor(N059, N066, &self.c62);
-        mna.stamp_capacitor(N062, N066, &self.c63);
-        mna.stamp_capacitor(N065, N066, &self.c64);
+        state.stamp_capacitor(N053, N066, &self.c60);
+        state.stamp_capacitor(N056, N066, &self.c61);
+        state.stamp_capacitor(N059, N066, &self.c62);
+        state.stamp_capacitor(N062, N066, &self.c63);
+        state.stamp_capacitor(N065, N066, &self.c64);
     }
 
     #[inline]
-    fn stamp_dynamic(&self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) {
-        mna.set_input(0, v_in);
+    fn stamp_dynamic(&self, state: &mut Self::State, v_in: f64) {
+        state.set_input(0, v_in);
 
-        mna.stamp_capacitor_z_state(N042, N044, &self.c41);
-        mna.stamp_capacitor_z_state(N049, N050, &self.c46);
+        state.stamp_capacitor_z_state(N042, N044, &self.c41);
+        state.stamp_capacitor_z_state(N049, N050, &self.c46);
 
-        mna.stamp_inductor_z_state(N052, N053, &self.l60);
-        mna.stamp_inductor_z_state(N055, N056, &self.l61);
-        mna.stamp_inductor_z_state(N058, N059, &self.l62);
-        mna.stamp_inductor_z_state(N061, N062, &self.l63);
-        mna.stamp_inductor_z_state(N064, N065, &self.l64);
+        state.stamp_inductor_z_state(N052, N053, &self.l60);
+        state.stamp_inductor_z_state(N055, N056, &self.l61);
+        state.stamp_inductor_z_state(N058, N059, &self.l62);
+        state.stamp_inductor_z_state(N061, N062, &self.l63);
+        state.stamp_inductor_z_state(N064, N065, &self.l64);
 
-        mna.stamp_capacitor_z_state(N053, N066, &self.c60);
-        mna.stamp_capacitor_z_state(N056, N066, &self.c61);
-        mna.stamp_capacitor_z_state(N059, N066, &self.c62);
-        mna.stamp_capacitor_z_state(N062, N066, &self.c63);
-        mna.stamp_capacitor_z_state(N065, N066, &self.c64);
+        state.stamp_capacitor_z_state(N053, N066, &self.c60);
+        state.stamp_capacitor_z_state(N056, N066, &self.c61);
+        state.stamp_capacitor_z_state(N059, N066, &self.c62);
+        state.stamp_capacitor_z_state(N062, N066, &self.c63);
+        state.stamp_capacitor_z_state(N065, N066, &self.c64);
     }
 
-    fn stamp_non_linear(&self, _x: &VecF<ELEM>, _mna: &mut MnaState<NODES, ELEM, LEN>) {
+    fn stamp_non_linear(&self, _x: &VecF<ELEM>, _mna: &mut Self::State) {
         // const VCC: f64 = 12.0;
         // const VEE: f64 = -VCC;
 
@@ -258,25 +260,25 @@ impl Model<NODES, ELEM, LEN> for GraphEq {
     }
 
     #[inline]
-    fn process(&mut self, mna: &mut MnaState<NODES, ELEM, LEN>, v_in: f64) -> f64 {
-        mna.solve_linear(self, v_in);
+    fn process(&mut self, state: &mut Self::State, v_in: f64) -> f64 {
+        state.solve(self, v_in);
 
-        mna.update_capacitor_z_state(N042, N044, &mut self.c41);
-        mna.update_capacitor_z_state(N049, N050, &mut self.c46);
+        state.update_capacitor_z_state(N042, N044, &mut self.c41);
+        state.update_capacitor_z_state(N049, N050, &mut self.c46);
 
-        mna.update_inductor_z_state(N052, N053, &mut self.l60);
-        mna.update_inductor_z_state(N055, N056, &mut self.l61);
-        mna.update_inductor_z_state(N058, N059, &mut self.l62);
-        mna.update_inductor_z_state(N061, N062, &mut self.l63);
-        mna.update_inductor_z_state(N064, N065, &mut self.l64);
+        state.update_inductor_z_state(N052, N053, &mut self.l60);
+        state.update_inductor_z_state(N055, N056, &mut self.l61);
+        state.update_inductor_z_state(N058, N059, &mut self.l62);
+        state.update_inductor_z_state(N061, N062, &mut self.l63);
+        state.update_inductor_z_state(N064, N065, &mut self.l64);
 
-        mna.update_capacitor_z_state(N053, N066, &mut self.c60);
-        mna.update_capacitor_z_state(N056, N066, &mut self.c61);
-        mna.update_capacitor_z_state(N059, N066, &mut self.c62);
-        mna.update_capacitor_z_state(N062, N066, &mut self.c63);
-        mna.update_capacitor_z_state(N065, N066, &mut self.c64);
+        state.update_capacitor_z_state(N053, N066, &mut self.c60);
+        state.update_capacitor_z_state(N056, N066, &mut self.c61);
+        state.update_capacitor_z_state(N059, N066, &mut self.c62);
+        state.update_capacitor_z_state(N062, N066, &mut self.c63);
+        state.update_capacitor_z_state(N065, N066, &mut self.c64);
 
-        mna.x[N050]
+        state.x[N050]
     }
 }
 
@@ -300,6 +302,6 @@ mod peq2 {
             let out = c.process(1.0);
             println!("output: {out}");
         }
-        #[cfg(feature = "stats")] c.mna.stats.print_stats("post-eq", NUM_SAMPLE as f64);
+        #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
     }
 }

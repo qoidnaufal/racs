@@ -4,6 +4,8 @@ use math::vecf;
 use components::linear::*;
 use components::opamp::OpAmp;
 
+use crate::circuit::MnaState;
+
 #[cfg(feature = "stats")]
 use crate::stats::*;
 
@@ -12,7 +14,7 @@ pub const GND: usize = usize::MAX;
 /// NODES => Nodes + Switches
 /// ELEM  => NODES + Voltage Sources
 /// LEN   => ELEM * ELEM
-pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
+pub struct NonLinearState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub a: LUMatrix<LEN, ELEM>,
     pub x: VecF<ELEM>,
     pub b: VecF<ELEM>,
@@ -28,8 +30,18 @@ pub struct MnaState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub stats: Stats
 }
 
+impl<const NODES: usize, const ELEM: usize, const LEN: usize> MnaState for NonLinearState<NODES, ELEM, LEN> {
+    fn new() -> Self {
+        Self::new()
+    }
+
+    fn set_dirty(&mut self) {
+        self.is_dirty = true
+    }
+}
+
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
-MnaState<NODES, ELEM, LEN> {
+NonLinearState<NODES, ELEM, LEN> {
     pub const fn new() -> Self {
         Self {
             a: LUMatrix::INIT,
@@ -120,28 +132,6 @@ MnaState<NODES, ELEM, LEN> {
         self.a_linear[node * ELEM + node] += l.g;
     }
 
-    pub fn stamp_rc(&mut self, n1: usize, n2: usize, rc: &FoldedRC) {
-        self.a_linear[n1 * ELEM + n1] += rc.g;
-        self.a_linear[n1 * ELEM + n2] -= rc.g;
-        self.a_linear[n2 * ELEM + n1] -= rc.g;
-        self.a_linear[n2 * ELEM + n2] += rc.g;
-    }
-
-    pub fn stamp_rc_gnd(&mut self, node: usize, rc: &FoldedRC) {
-        self.a_linear[node * ELEM + node] += rc.g
-    }
-
-    pub fn stamp_rl(&mut self, n1: usize, n2: usize, rl: &FoldedRL) {
-        self.a_linear[n1 * ELEM + n1] += rl.g;
-        self.a_linear[n1 * ELEM + n2] -= rl.g;
-        self.a_linear[n2 * ELEM + n1] -= rl.g;
-        self.a_linear[n2 * ELEM + n2] += rl.g;
-    }
-
-    pub fn stamp_rl_gnd(&mut self, node: usize, rl: &FoldedRL) {
-        self.a_linear[node * ELEM + node] += rl.g
-    }
-
     // ================================================================
     // Switch
     // ================================================================
@@ -221,7 +211,7 @@ MnaState<NODES, ELEM, LEN> {
         self.a_linear[idx * ELEM + n_n] = params.a_ol;
     }
 
-    pub fn stamp_opamp_buffer_vcvs(
+    pub fn stamp_opamp_vcvs_buffer(
         &mut self,
         n_p: usize,
         n_o: usize,
@@ -236,7 +226,7 @@ MnaState<NODES, ELEM, LEN> {
         self.a_linear[idx * ELEM + n_p] = -params.a_ol;
     }
 
-    pub fn stamp_opamp_inverting_vcvs(
+    pub fn stamp_opamp_vcvs_inverting(
         &mut self, 
         n_n: usize, 
         n_o: usize, 
@@ -383,24 +373,44 @@ MnaState<NODES, ELEM, LEN> {
         self.a[nk * ELEM + nk] += g_m;
     }
 
-    pub fn stamp_bjt_conductance(
+    pub fn stamp_bjt_ebers_moll(
         &mut self,
         nb: usize,
         nc: usize,
         ne: usize,
-        state: &components::bjt::State,
+        state: &components::bjt::EbersMoll,
     ) {
-        self.a[nb * ELEM + nb] += state.gbe + state.gbc;
-        self.a[nb * ELEM + nc] -= state.gbc;
-        self.a[nb * ELEM + ne] -= state.gbe;
+        self.a[nb * ELEM + nb] += state.g_pi + state.g_mu;
+        self.a[nb * ELEM + nc] -= state.g_mu;
+        self.a[nb * ELEM + ne] -= state.g_pi;
 
-        self.a[nc * ELEM + nb] += state.gm + state.go;
-        self.a[nc * ELEM + nc] -= state.go;
-        self.a[nc * ELEM + ne] -= state.gm;
+        self.a[nc * ELEM + nb] += state.g_m + state.g_o;
+        self.a[nc * ELEM + nc] -= state.g_o;
+        self.a[nc * ELEM + ne] -= state.g_m;
 
-        self.a[ne * ELEM + nb] -= state.gbe + state.gbc + state.gm + state.go;
-        self.a[ne * ELEM + nc] += state.gbc + state.go;
-        self.a[ne * ELEM + ne] += state.gbe + state.gm;
+        self.a[ne * ELEM + nb] -= state.g_pi + state.g_mu + state.g_m + state.g_o;
+        self.a[ne * ELEM + nc] += state.g_mu + state.g_o;
+        self.a[ne * ELEM + ne] += state.g_pi + state.g_m;
+    }
+
+    pub fn stamp_bjt_gummel_poon(
+        &mut self,
+        nb: usize,
+        nc: usize,
+        ne: usize,
+        state: &components::bjt::GummelPoon,
+    ) {
+        self.a[nb * ELEM + nb] += state.g_mu + state.g_pi;
+        self.a[nb * ELEM + nc] -= state.g_mu;
+        self.a[nb * ELEM + ne] -= state.g_pi;
+
+        self.a[nc * ELEM + nb] += state.g_m - state.g_mu;
+        self.a[nc * ELEM + nc] += state.g_o + state.g_mu;
+        self.a[nc * ELEM + ne] -= state.g_o + state.g_m;
+
+        self.a[ne * ELEM + nb] -= state.g_pi + state.g_m;
+        self.a[ne * ELEM + nc] -= state.g_o;
+        self.a[ne * ELEM + ne] += state.g_pi + state.g_o + state.g_m;
     }
 
     // ================================================================
@@ -419,12 +429,6 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline]
-    pub fn stamp_rc_z_state(&mut self, n1: usize, n2: usize, rc: &FoldedRC) {
-        self.b_linear[n1] += rc.z_state;
-        self.b_linear[n2] -= rc.z_state;
-    }
-
-    #[inline]
     pub fn stamp_inductor_z_state(&mut self, n1: usize, n2: usize, l: &Inductor) {
         self.b_linear[n1] -= l.z_state;
         self.b_linear[n2] += l.z_state;
@@ -433,17 +437,6 @@ MnaState<NODES, ELEM, LEN> {
     #[inline]
     pub fn stamp_inductor_z_state_gnd(&mut self, node: usize, l: &Inductor) {
         self.b_linear[node] -= l.z_state;
-    }
-
-    #[inline]
-    pub fn stamp_rl_z_state(&mut self, n1: usize, n2: usize, rl: &FoldedRL) {
-        self.b_linear[n1] -= rl.z_state;
-        self.b_linear[n2] += rl.z_state;
-    }
-
-    #[inline]
-    pub fn stamp_rl_z_state_gnd(&mut self, node: usize, rl: &FoldedRL) {
-        self.b_linear[node] -= rl.z_state;
     }
 
     #[inline]
@@ -457,17 +450,7 @@ MnaState<NODES, ELEM, LEN> {
     }
 
     #[inline]
-    pub fn update_rc_z_state(&self, n1: usize, n2: usize, rc: &mut FoldedRC) {
-        rc.update_z_state(self.x[n1] - self.x[n2]);
-    }
-
-    #[inline]
     pub fn update_inductor_z_state(&self, n1: usize, n2: usize, l: &mut Inductor) {
         l.update_z_state(self.x[n1] - self.x[n2]);
-    }
-
-    #[inline]
-    pub fn update_rl_z_state(&self, n1: usize, n2: usize, rl: &mut FoldedRL) {
-        rl.update_z_state(self.x[n1] - self.x[n2]);
     }
 }
