@@ -38,6 +38,26 @@ const N049: usize = 24;
 const N050: usize = 25;
 const N052: usize = 26;
 
+// // --- Q1 internal nodes ---
+// const N100: usize = 27;
+// const N101: usize = 28;
+// const N102: usize = 29;
+
+// // --- Q2 internal nodes ---
+// const N200: usize = 30;
+// const N201: usize = 31;
+// const N202: usize = 32;
+
+// // --- Q3 internal nodes ---
+// const N300: usize = 33;
+// const N301: usize = 34;
+// const N302: usize = 35;
+
+// // --- Q4 internal nodes ---
+// const N400: usize = 36;
+// const N401: usize = 37;
+// const N042: usize = 38;
+
 const SWITCHES: usize = 1;
 const NODES: usize = 27 + SWITCHES;
 const VS: usize = 2;
@@ -53,7 +73,7 @@ pub struct BjtGraphEq {
     pub c4: Capacitor,
     pub c5: Capacitor,
 
-    pub pot_80: Potentiometer,
+    pub pot80: Potentiometer,
     pub l55: Inductor,
     pub c55: Capacitor,
 
@@ -91,7 +111,7 @@ impl BjtGraphEq {
 
     /// val between 0-1
     pub fn set_80_hz(&mut self, val: f64) {
-        self.pot_80.update(R_POT, val);
+        self.pot80.update(R_POT, val);
     }
 
     /// val between 0-1
@@ -152,7 +172,7 @@ impl Circuit<NODES, ELEM, LEN> for BjtGraphEq {
             c4: Capacitor::new(10e-12, sample_rate),
             c5: Capacitor::new(0.22e-6, sample_rate),
 
-            pot_80: Potentiometer::new(R_POT, 0.5),
+            pot80: Potentiometer::new(R_POT, 0.5),
             l55: Inductor::new(1.0, sample_rate),
             c55: Capacitor::new(3.3e-6, sample_rate),
 
@@ -212,7 +232,7 @@ impl Circuit<NODES, ELEM, LEN> for BjtGraphEq {
         state.stamp_capacitor(N048, N052, &self.c4);
         state.stamp_capacitor(N052, N053, &self.c5);
 
-        state.stamp_potentiometer(N048, N054, N046, &self.pot_80);
+        state.stamp_potentiometer(N048, N054, N046, &self.pot80);
         state.stamp_potentiometer(N048, N057, N046, &self.pot240);
         state.stamp_potentiometer(N048, N060, N046, &self.pot750);
         state.stamp_potentiometer(N048, N063, N046, &self.pot22k);
