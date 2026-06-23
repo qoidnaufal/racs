@@ -2,8 +2,8 @@ use math::vecf;
 use math::vector::*;
 use math::matrix::Matrix;
 use mna::{circuit::*, state::*};
-use components::triode::{self, TriodeModel, TriodeSimdOutput};
-use components::linear::*;
+use mna::components::triode::{self, TriodeModel, TriodeSimdOutput};
+use mna::components::linear::*;
 
 use crate::VE;
 use crate::Channel;

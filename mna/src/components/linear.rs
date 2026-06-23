@@ -78,15 +78,15 @@ impl Capacitor {
     }
 
     pub const fn cag_triode(sample_rate: f64) -> Self {
-        Self::new(crate::triode::CAG, sample_rate)
+        Self::new(super::triode::CAG, sample_rate)
     }
 
     pub const fn cak_triode(sample_rate: f64) -> Self {
-        Self::new(crate::triode::CAK, sample_rate)
+        Self::new(super::triode::CAK, sample_rate)
     }
 
     pub const fn cgk_triode(sample_rate: f64) -> Self {
-        Self::new(crate::triode::CGK, sample_rate)
+        Self::new(super::triode::CGK, sample_rate)
     }
 
     pub fn update_sample_rate(&mut self, new: f64, old: f64) {

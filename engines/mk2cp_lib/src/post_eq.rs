@@ -3,8 +3,8 @@ use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
 use mna::build_resistor;
-use components::bjt::*;
-use components::linear::*;
+use mna::components::bjt::*;
+use mna::components::linear::*;
 
 const N043: usize = 0;
 const N051: usize = 1;

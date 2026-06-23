@@ -1,10 +1,10 @@
-use components::triode::{self, TriodeModel, TriodeSimdOutput};
-use components::linear::*;
 use math::vector::VecF;
 use math::vecf;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
+use mna::components::triode::{self, TriodeModel, TriodeSimdOutput};
+use mna::components::linear::*;
 
 use crate::VC;
 use crate::Channel;

@@ -8,9 +8,9 @@ description.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-components = { path = "../../components" }
+mna = { path = "../../mna" }
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }
-oversampling = { path = "../../oversampling" }
+sampler = { path = "../../sampler" }
 clack-extensions = { git = "https://github.com/prokopyl/clack.git", features = ["audio-ports", "clack-plugin", "note-ports", "params", "state", "gui", "raw-window-handle_05"] }
 clack-plugin = { git = "https://github.com/prokopyl/clack.git" }
 baseview = { git = "https://github.com/RustAudio/baseview.git", tag = "v0.1.1" }

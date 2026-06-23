@@ -357,13 +357,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "components"
-version = "0.1.0"
-dependencies = [
- "math",
-]
-
-[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1302,7 +1295,7 @@ name = "isolate"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",
- "oversampling",
+ "sampler",
  "wav",
 ]
 
@@ -1311,7 +1304,7 @@ name = "isolate3"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",
- "oversampling",
+ "sampler",
  "wav",
 ]
 
@@ -1609,18 +1602,17 @@ dependencies = [
  "clack-extensions",
  "clack-plugin",
  "clap-wrapper",
- "components",
  "egui",
  "egui-baseview",
  "mk2cp_lib",
- "oversampling",
+ "mna",
+ "sampler",
 ]
 
 [[package]]
 name = "mk2cp_lib"
 version = "0.1.0"
 dependencies = [
- "components",
  "math",
  "mna",
 ]
@@ -1629,7 +1621,6 @@ dependencies = [
 name = "mna"
 version = "0.1.0"
 dependencies = [
- "components",
  "math",
 ]
 
@@ -1647,7 +1638,6 @@ dependencies = [
 name = "mocca_lib"
 version = "0.1.0"
 dependencies = [
- "components",
  "math",
  "mna",
 ]
@@ -2097,13 +2087,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "oversampling"
-version = "0.1.0"
-dependencies = [
- "math",
-]
-
-[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2267,7 +2250,6 @@ dependencies = [
 name = "process3"
 version = "0.1.0"
 dependencies = [
- "components",
  "mk2cp_lib",
 ]
 
@@ -2446,6 +2428,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "sampler"
+version = "0.1.0"
+dependencies = [
+ "math",
 ]
 
 [[package]]

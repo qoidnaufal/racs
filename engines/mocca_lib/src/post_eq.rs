@@ -2,8 +2,8 @@ use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::linear_state::*;
-use components::opamp::*;
-use components::linear::*;
+use mna::components::opamp::*;
+use mna::components::linear::*;
 
 const N042: usize = 0;
 const N050: usize = 1;

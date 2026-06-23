@@ -1,8 +1,8 @@
 use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::{circuit::*, state::*};
-use components::triode::*;
-use components::linear::*;
+use mna::components::triode::*;
+use mna::components::linear::*;
 
 use crate::VE;
 

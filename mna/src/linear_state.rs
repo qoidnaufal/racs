@@ -1,9 +1,9 @@
 use math::vector::VecF;
 use math::lu::LUMatrix;
 use math::vecf;
-use components::linear::*;
-use components::opamp::OpAmp;
 
+use crate::components::linear::*;
+use crate::components::opamp::OpAmp;
 use crate::circuit::MnaState;
 
 #[cfg(feature = "stats")]

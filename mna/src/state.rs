@@ -1,9 +1,10 @@
 use math::vector::VecF;
 use math::lu::LUMatrix;
 use math::vecf;
-use components::linear::*;
-use components::opamp::OpAmp;
 
+use crate::components::linear::*;
+use crate::components::opamp::OpAmp;
+use crate::components::bjt::*;
 use crate::circuit::MnaState;
 
 #[cfg(feature = "stats")]
@@ -378,7 +379,7 @@ NonLinearState<NODES, ELEM, LEN> {
         nb: usize,
         nc: usize,
         ne: usize,
-        state: &components::bjt::EbersMoll,
+        state: &EbersMoll,
     ) {
         self.a[nb * ELEM + nb] += state.g_pi + state.g_mu;
         self.a[nb * ELEM + nc] -= state.g_mu;
@@ -398,7 +399,7 @@ NonLinearState<NODES, ELEM, LEN> {
         nb: usize,
         nc: usize,
         ne: usize,
-        state: &components::bjt::GummelPoon,
+        state: &GummelPoon,
     ) {
         self.a[nb * ELEM + nb] += state.g_mu + state.g_pi;
         self.a[nb * ELEM + nc] -= state.g_mu;

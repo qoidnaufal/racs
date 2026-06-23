@@ -6,8 +6,9 @@ use egui::style::HandleShape;
 use egui_baseview::{EguiWindow, Queue};
 use egui::*;
 use clack_extensions::gui::Window;
-use oversampling::OversamplingMode;
-use components::triode::TriodeModel;
+
+use sampler::OversamplingMode;
+use mna::components::triode::TriodeModel;
 
 use crate::params::{Mk2cpSharedParams, GUIParams, SharedParams};
 use crate::knob::*;
@@ -119,6 +120,16 @@ fn knobs_and_switches(ui: &mut Ui, state: &mut AppState) {
     });
 }
 
+macro_rules! create_knob {
+    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
+        let response = $ui.add(knob(&mut $state.local_params.$param, $label, ORANGE));
+        if response.changed() {
+            $state.shared_params.$update($state.local_params.$param);
+            $dirty = true;
+        }
+    };
+}
+
 fn knob_controls(ui: &mut Ui, state: &mut AppState) {
     Frame::new()
         .corner_radius(8)
@@ -134,43 +145,39 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
             ui.scope_builder(builder, |ui| {
                 ui.set_height(100.0);
 
-                let volume1_knob = ui.add(knob(&mut state.local_params.volume1, "Volume1", ORANGE));
-                let treble_knob = ui.add(knob(&mut state.local_params.treble, "Treble", ORANGE));
-                let bass_knob = ui.add(knob(&mut state.local_params.bass, "Bass", ORANGE));
-                let middle_knob = ui.add(knob(&mut state.local_params.middle, "Middle", ORANGE));
-                let master_knob = ui.add(knob(&mut state.local_params.master, "Master", ORANGE));
-                let lead_drive_knob = ui.add(knob(&mut state.local_params.lead_drive, "Lead Drive", ORANGE));
-                let lead_master_knob = ui.add(knob(&mut state.local_params.lead_master, "Lead Master", ORANGE));
+                let mut dirty = false;
 
-                let volume1_changed = volume1_knob.changed();
-                let treble_changed = treble_knob.changed();
-                let bass_changed = bass_knob.changed();
-                let middle_changed = middle_knob.changed();
-                let master_changed = master_knob.changed();
-                let lead_drive_changed = lead_drive_knob.changed();
-                let lead_master_changed = lead_master_knob.changed();
+                create_knob!(volume1, set_volume1, "Volume1", ui, state, dirty);
+                create_knob!(treble, set_treble, "Treble", ui, state, dirty);
+                create_knob!(bass, set_bass, "Bass", ui, state, dirty);
+                create_knob!(middle, set_middle, "Middle", ui, state, dirty);
+                create_knob!(master, set_master, "Master", ui, state, dirty);
+                create_knob!(lead_drive, set_lead_drive, "Lead Drive", ui, state, dirty);
+                create_knob!(lead_master, set_lead_master, "Lead Master", ui, state, dirty);
 
-                if volume1_changed { state.shared_params.set_volume1(state.local_params.volume1) }
-                if treble_changed { state.shared_params.set_treble(state.local_params.treble) }
-                if bass_changed { state.shared_params.set_bass(state.local_params.bass) }
-                if middle_changed { state.shared_params.set_middle(state.local_params.middle) }
-                if master_changed { state.shared_params.set_master(state.local_params.master) }
-                if lead_drive_changed { state.shared_params.set_lead_drive(state.local_params.lead_drive) }
-                if lead_master_changed { state.shared_params.set_lead_master(state.local_params.lead_master) }
-
-                let dirty = volume1_changed
-                    || treble_changed
-                    || bass_changed
-                    || middle_changed
-                    || master_changed
-                    || lead_drive_changed
-                    || lead_master_changed;
-
-                if dirty {
-                    state.shared_params.dirty.store(dirty, std::sync::atomic::Ordering::Relaxed);
-                }
+                if dirty { state.shared_params.set_dirty() }
             })
         });
+}
+
+macro_rules! green_switch {
+    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
+        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, GREEN, YELLOW2));
+        if response.changed() {
+            $state.shared_params.$update($state.local_params.$param);
+            $dirty = true;
+        }
+    };
+}
+
+macro_rules! red_switch {
+    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
+        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, ORANGE, RED1));
+        if response.changed() {
+            $state.shared_params.$update($state.local_params.$param);
+            $dirty = true;
+        }
+    };
 }
 
 fn switches(ui: &mut Ui, state: &mut AppState) {
@@ -191,40 +198,38 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
                 ui.set_width(680.0);
                 ui.add_space(22.0);
 
-                let rhythm_bright = ui.add(toggle(&mut state.local_params.rhythm_bright, "Bright1", GREEN, YELLOW2));
-                let treble_shift = ui.add(toggle(&mut state.local_params.treble_shift, "Treble Shift", GREEN, YELLOW2));
-                let bass_shift = ui.add(toggle(&mut state.local_params.bass_shift, "Bass Shift", GREEN, YELLOW2));
+                let mut dirty = true;
+
+                green_switch!(rhythm_bright, toggle_rhythm_bright, "Bright1", ui, state, dirty);
+                green_switch!(treble_shift, toggle_treble_shift, "Treble Shift", ui, state, dirty);
+                green_switch!(bass_shift, toggle_bass_shift, "Bass Shift", ui, state, dirty);
                 ui.add_space(100.0);
-                let deep = ui.add(toggle(&mut state.local_params.deep, "Deep/Boost", GREEN, YELLOW2));
-                let lead = ui.add(toggle(&mut state.local_params.lead, "Lead", ORANGE, RED1));
-                let lead_bright = ui.add(toggle(&mut state.local_params.lead_bright, "Lead Bright", ORANGE, RED1));
+                green_switch!(deep, toggle_deep, "Deep/Boost", ui, state, dirty);
+                red_switch!(lead, toggle_lead, "Lead", ui, state, dirty);
+                red_switch!(lead_bright, toggle_lead_bright, "Lead Bright", ui, state, dirty);
 
-                let rhythm_bright_changed = rhythm_bright.changed();
-                let treble_shift_changed = treble_shift.changed();
-                let bass_shift_changed = bass_shift.changed();
-                let deep_changed = deep.changed();
-                let lead_changed = lead.changed();
-                let lead_bright_changed = lead_bright.changed();
-
-                if treble_shift_changed { state.shared_params.toggle_treble_shift(state.local_params.treble_shift) }
-                if bass_shift_changed { state.shared_params.toggle_bass_shift(state.local_params.bass_shift) }
-                if deep_changed { state.shared_params.toggle_deep(state.local_params.deep) }
-                if rhythm_bright_changed { state.shared_params.toggle_rhythm_bright(state.local_params.rhythm_bright) }
-                if lead_changed { state.shared_params.toggle_lead(state.local_params.lead) }
-                if lead_bright_changed { state.shared_params.toggle_lead_bright(state.local_params.lead_bright) }
-
-                let dirty = rhythm_bright_changed
-                    || treble_shift_changed
-                    || bass_shift_changed
-                    || deep_changed
-                    || lead_changed
-                    || lead_bright_changed;
-
-                if dirty {
-                    state.shared_params.dirty.store(dirty, std::sync::atomic::Ordering::Relaxed);
-                }
+                if dirty { state.shared_params.set_dirty() }
             })
         });
+}
+
+macro_rules! eq_slider {
+    ($hz:ident, $update:ident, $ui:ident, $state:ident, $dirty:ident, $label:literal) => {
+        let response = $ui.add(slider(&mut $state.local_params.$hz));
+        if response.changed() {
+            $dirty = true;
+            $state.shared_params.$update($state.local_params.$hz)
+        }
+        response.clone().on_hover_text(format!("{:.2}", $state.local_params.$hz));
+        let rect = response.rect;
+        $ui.painter().text(
+            pos2(rect.center().x, rect.max.y + 30.0),
+            Align2::CENTER_BOTTOM,
+            $label,
+            FontId::proportional(12.0),
+            FG1
+        );
+    };
 }
 
 fn post_eq(ui: &mut Ui, state: &mut AppState) {
@@ -264,87 +269,21 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     Stroke::new(0.5, FG0)
                 );
 
-                let eq80 = ui.add(slider(&mut state.local_params.post_eq_80));
-                if eq80.changed() {
-                    dirty = true;
-                    state.shared_params.set_80hz(state.local_params.post_eq_80)
-                }
-                let rect = eq80.rect;
-                ui.painter().text(
-                    pos2(rect.center().x, rect.max.y + 30.0),
-                    Align2::CENTER_BOTTOM,
-                    "80 hz",
-                    FontId::proportional(12.0),
-                    FG1
-                );
+                eq_slider!(post_eq_80, set_80hz, ui, state, dirty, "80hz");
+                eq_slider!(post_eq_240, set_240hz, ui, state, dirty, "240hz");
+                eq_slider!(post_eq_750, set_750hz, ui, state, dirty, "750hz");
+                eq_slider!(post_eq_2200, set_2200hz, ui, state, dirty, "2200hz");
+                eq_slider!(post_eq_6600, set_6600hz, ui, state, dirty, "6600hz");
 
-                let eq240 = ui.add(slider(&mut state.local_params.post_eq_240));
-                if eq240.changed() {
-                    dirty = true;
-                    state.shared_params.set_240hz(state.local_params.post_eq_240)
-                }
-                let rect = eq240.rect;
-                ui.painter().text(
-                    pos2(rect.center().x, rect.max.y + 30.0),
-                    Align2::CENTER_BOTTOM,
-                    "240 hz",
-                    FontId::proportional(12.0),
-                    FG1
-                );
-
-                let eq750 = ui.add(slider(&mut state.local_params.post_eq_750));
-                if eq750.changed() {
-                    dirty = true;
-                    state.shared_params.set_750hz(state.local_params.post_eq_750)
-                }
-                let rect = eq750.rect;
-                ui.painter().text(
-                    pos2(rect.center().x, rect.max.y + 30.0),
-                    Align2::CENTER_BOTTOM,
-                    "750 hz",
-                    FontId::proportional(12.0),
-                    FG1
-                );
-            
-                let eq2200 = ui.add(slider(&mut state.local_params.post_eq_2200));
-                if eq2200.changed() {
-                    dirty = true;
-                    state.shared_params.set_2200hz(state.local_params.post_eq_2200)
-                }
-                let rect = eq2200.rect;
-                ui.painter().text(
-                    pos2(rect.center().x, rect.max.y + 30.0),
-                    Align2::CENTER_BOTTOM,
-                    "2200 hz",
-                    FontId::proportional(12.0),
-                    FG1
-                );
-            
-                let eq6600 = ui.add(slider(&mut state.local_params.post_eq_6600));
-                if eq6600.changed() {
-                    dirty = true;
-                    state.shared_params.set_6600hz(state.local_params.post_eq_6600)
-                }
-                let rect = eq6600.rect;
-                ui.painter().text(
-                    pos2(rect.center().x, rect.max.y + 30.0),
-                    Align2::CENTER_BOTTOM,
-                    "6600 hz",
-                    FontId::proportional(12.0),
-                    FG1
-                );
-
-                if dirty {
-                    state.shared_params.dirty.store(dirty, std::sync::atomic::Ordering::Relaxed);
-                }
+                if dirty { state.shared_params.set_dirty() }
             })
         });
 }
 
 macro_rules! select_tube {
-    ($ui:ident, $state:ident, $tube:ident, $set_tube:ident) => {
+    ($ui:ident, $state:ident, $tube:ident, $set_tube:ident, $dirty:ident, $label:literal) => {
         let $tube = $state.local_params.$tube;
-        ComboBox::from_label(stringify!($tube).to_uppercase())
+        ComboBox::from_label($label)
             .selected_text($state.local_params.$tube.to_string())
             .show_ui($ui, |ui| {
                 ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "RSD new");
@@ -353,13 +292,14 @@ macro_rules! select_tube {
             });
         if $tube != $state.local_params.$tube {
             $state.shared_params.$set_tube($state.local_params.$tube as u32 as f32);
-            $state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            $dirty = true;
         }
     };
 }
 
 fn list_selector(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal(|ui| {
+        let mut dirty = false;
         let before = state.local_params.oversampling;
         ComboBox::from_label("Oversampling Mode")
             .selected_text(state.local_params.oversampling.to_string())
@@ -370,14 +310,16 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
             });
         if before != state.local_params.oversampling {
             state.shared_params.set_oversampling(state.local_params.oversampling.into());
-            state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            dirty = true;
         }
-        select_tube!(ui, state, v1a, set_v1a);
-        select_tube!(ui, state, v1b, set_v1b);
-        select_tube!(ui, state, v3b, set_v3b);
-        select_tube!(ui, state, v4a, set_v4a);
-        select_tube!(ui, state, v2a, set_v2a);
-        select_tube!(ui, state, v2b, set_v2b);
+        select_tube!(ui, state, v1a, set_v1a, dirty, "V1A");
+        select_tube!(ui, state, v1b, set_v1b, dirty, "V1B");
+        select_tube!(ui, state, v3b, set_v3b, dirty, "V3B");
+        select_tube!(ui, state, v4a, set_v4a, dirty, "V4A");
+        select_tube!(ui, state, v2a, set_v2a, dirty, "V2A");
+        select_tube!(ui, state, v2b, set_v2b, dirty, "V2B");
+
+        if dirty { state.shared_params.set_dirty() }
     });
 }
 

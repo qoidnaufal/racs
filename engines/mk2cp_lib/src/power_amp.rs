@@ -1,5 +1,5 @@
-use components::filter::Envelope;
-use components::filter::HiPass;
+use mna::components::filter::Envelope;
+use mna::components::filter::HiPass;
 
 pub struct PowerAmp {
     sag: f64,

@@ -5,7 +5,7 @@ use mk2cp_lib::{
     post_eq::PostEq,
 };
 
-use oversampling::*;
+use sampler::*;
 
 pub struct Preamp {
     stage1: Stage1,

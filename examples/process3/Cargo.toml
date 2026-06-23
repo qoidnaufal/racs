@@ -6,7 +6,6 @@ description.workspace = true
 
 [dependencies]
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }
-components = { path = "../../components" }
 
 [features]
 stats = ["mk2cp_lib/stats"]

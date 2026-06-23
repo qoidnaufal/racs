@@ -8,15 +8,14 @@ use clack_plugin::plugin::*;
 use clack_plugin::prelude::*;
 use clack_plugin::utils::Cookie;
 
+use mna::components::triode::TriodeModel;
+use sampler::*;
 use mk2cp_lib::{
     stage1::Stage1,
     stage2::Stage2,
     stage3::Stage3,
     post_eq_2::PostEq,
 };
-
-use oversampling::*;
-use components::triode::TriodeModel;
 
 use crate::params::*;
 use crate::Mk2cpMainThread;

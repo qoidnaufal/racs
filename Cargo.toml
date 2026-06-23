@@ -7,9 +7,8 @@ description = "Real Audio Component Simulation"
 resolver = "3"
 members = [
   "math",
-  "components",
   "mna",
-  "oversampling",
+  "sampler",
   "wav",
   "xtask",
   "engines/mk2cp_lib",

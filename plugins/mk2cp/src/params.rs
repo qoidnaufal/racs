@@ -7,8 +7,8 @@ use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::plugin::PluginShared;
 use clack_plugin::utils::ClapId;
 
-use oversampling::OversamplingMode;
-use components::triode::TriodeModel;
+use mna::components::triode::TriodeModel;
+use sampler::OversamplingMode;
 
 use crate::atomic::AtomicF32;
 
@@ -144,6 +144,10 @@ impl SharedParams {
 
         dirty: AtomicBool::new(true)
     };
+
+    pub fn set_dirty(&self) {
+        self.dirty.store(true, Relaxed);
+    }
 
     pub fn set_oversampling(&self, value: f32) {
         self.oversampling.store(value);

@@ -1,10 +1,10 @@
-use components::triode::*;
 use math::vector::VecF;
 use math::vecf;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::*;
-use components::linear::*;
+use mna::components::triode::*;
+use mna::components::linear::*;
 
 use crate::VC;
 
