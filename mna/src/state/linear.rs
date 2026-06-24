@@ -5,39 +5,22 @@ use math::vecf;
 
 use crate::components::linear::*;
 use crate::components::opamp::OpAmp;
-use super::MnaState;
 
 #[cfg(feature = "stats")]
 use crate::stats::*;
 
 pub struct LinearState<const NODES: usize, const ELEM: usize, const LEN: usize> {
-    pub a: LUMatrix<LEN, ELEM>,
-    pub b: VecF<ELEM>,
+    pub(crate) a: LUMatrix<LEN, ELEM>,
+    pub(crate) b: VecF<ELEM>,
     pub x: VecF<ELEM>,
-    pub prev_x: VecF<ELEM>,
 
-    pub resistors: Matrix<LEN, ELEM>,
+    pub(crate) resistors: Matrix<LEN, ELEM>,
 
-    pub is_dirty: bool,
+    pub(crate) is_dirty: bool,
 
     // --- debug stats ---
     #[cfg(feature = "stats")]
     pub stats: Stats
-}
-
-impl<const NODES: usize, const ELEM: usize, const LEN: usize> MnaState
-for LinearState<NODES, ELEM, LEN> {
-    fn new() -> Self {
-        Self::new()
-    }
-
-    fn reset_rhs_vec(&mut self) {
-        self.b = vecf!();
-    }
-
-    fn set_dirty(&mut self) {
-        self.is_dirty = true
-    }
 }
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
@@ -47,7 +30,6 @@ LinearState<NODES, ELEM, LEN> {
             a: LUMatrix::INIT,
             b: vecf!(),
             x: vecf!(),
-            prev_x: vecf!(),
             resistors: math::mat!(),
             is_dirty: true,
 

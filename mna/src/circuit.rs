@@ -31,13 +31,13 @@ pub trait Mna {
 
 pub struct Circuit<T: Mna> {
     pub model: T,
-    pub state: T::State,
+    pub state: Box<T::State>,
 }
 
 impl<T: Mna> Circuit<T> {
     pub fn new(sample_rate: f64) -> Self {
         let model = T::new(sample_rate);
-        let mut state = T::State::new();
+        let mut state = Box::new(T::State::new());
         model.stamp_resistors(&mut state);
         Self {
             model,

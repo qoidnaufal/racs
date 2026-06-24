@@ -6,46 +6,27 @@ use math::vecf;
 use crate::components::linear::*;
 use crate::components::opamp::OpAmp;
 use crate::components::bjt::*;
-use super::MnaState;
 
 #[cfg(feature = "stats")]
 use crate::stats::*;
 
-/// NODES => Nodes + Switches
-/// ELEM  => NODES + Voltage Sources
-/// LEN   => ELEM * ELEM
 pub struct NonLinearState<const NODES: usize, const ELEM: usize, const LEN: usize> {
-    pub a: LUMatrix<LEN, ELEM>,
+    pub(crate) a: LUMatrix<LEN, ELEM>,
     pub x: VecF<ELEM>,
-    pub b: VecF<ELEM>,
+    pub(crate) b: VecF<ELEM>,
 
-    pub a_linear: LUMatrix<LEN, ELEM>,
-    pub b_linear: VecF<ELEM>,
-    pub prev_x: VecF<ELEM>,
+    pub(crate) a_linear: LUMatrix<LEN, ELEM>,
+    pub(crate) b_linear: VecF<ELEM>,
+    prev_x: VecF<ELEM>,
     pub next_x: VecF<ELEM>,
 
-    pub resistors: Matrix<LEN, ELEM>,
+    pub(crate) resistors: Matrix<LEN, ELEM>,
 
-    pub is_dirty: bool,
+    pub(crate) is_dirty: bool,
 
     // --- debug stats ---
     #[cfg(feature = "stats")]
     pub stats: Stats
-}
-
-impl<const NODES: usize, const ELEM: usize, const LEN: usize> MnaState
-for NonLinearState<NODES, ELEM, LEN> {
-    fn new() -> Self {
-        Self::new()
-    }
-
-    fn reset_rhs_vec(&mut self) {
-        self.b_linear = vecf!();
-    }
-
-    fn set_dirty(&mut self) {
-        self.is_dirty = true
-    }
 }
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
