@@ -9,12 +9,13 @@ use clack_plugin::prelude::*;
 use clack_plugin::utils::Cookie;
 
 use mna::components::triode::TriodeModel;
+use mna::circuit::Circuit;
 use sampler::*;
 use mk2cp_lib::{
     stage1::Stage1,
     stage2::Stage2,
     stage3::Stage3,
-    post_eq_2::PostEq,
+    post_eq_2::GraphEq,
 };
 
 use crate::params::*;
@@ -71,10 +72,10 @@ macro_rules! send_event {
 }
 
 struct Preamp<'a> {
-    stage1: Stage1,
-    stage2: Stage2,
-    stage3: Stage3,
-    post_eq: PostEq,
+    stage1: Circuit<Stage1>,
+    stage2: Circuit<Stage2>,
+    stage3: Circuit<Stage3>,
+    post_eq: Circuit<GraphEq>,
     sampler: Sampler,
     params: AudioParams,
     shared: &'a Mk2cpSharedParams,
@@ -91,10 +92,10 @@ impl<'a> Preamp<'a> {
         let sample_rate = sr * mode.factor();
 
         Self {
-            stage1: Stage1::new(sample_rate),
-            stage2: Stage2::new(sample_rate),
-            stage3: Stage3::new(sample_rate),
-            post_eq: PostEq::new(sample_rate),
+            stage1: Circuit::new(sample_rate),
+            stage2: Circuit::new(sample_rate),
+            stage3: Circuit::new(sample_rate),
+            post_eq: Circuit::new(sample_rate),
             sampler: Sampler::new(mode),
             params,
             shared,

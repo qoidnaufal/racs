@@ -3,9 +3,8 @@ use core::arch::aarch64::*;
 
 use math::vector::VecF;
 
-use crate::circuit::Circuit;
-use crate::linear_state::LinearState;
-use crate::state::NonLinearState;
+use crate::circuit::Mna;
+use crate::state::{LinearState, NonLinearState};
 
 // ================================================================
 // Solve linear
@@ -13,12 +12,9 @@ use crate::state::NonLinearState;
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 LinearState<NODES, ELEM, LEN> {
-    pub fn solve<T>(&mut self, circuit: &T, input: f64)
-    where
-        T: Circuit<NODES, ELEM, LEN, State = Self>
-    {
+    pub fn solve<T: Mna<State = Self>>(&mut self, circuit: &T) {
         if self.is_dirty {
-            self.a.matrix = T::RESISTORS;
+            self.a.matrix = self.resistors;
             circuit.stamp_linear(self);
 
             if !self.a.factorize() {
@@ -30,8 +26,6 @@ LinearState<NODES, ELEM, LEN> {
             self.is_dirty = false;
         }
 
-        self.b = math::vecf!();
-        circuit.stamp_dynamic(self, input);
         self.a.solve_vec_into(&self.b, &mut self.x);
 
         #[cfg(feature = "stats")] {
@@ -41,22 +35,18 @@ LinearState<NODES, ELEM, LEN> {
 }
 
 // ================================================================
-// Solve non-linear (Neon)
+// Solve non-linear
 // ================================================================
 
 const MAX_ITER: usize = 10;
 const RELATIVE_TOLERANCE: f64 = 1e-4;
 const ABSOLUTE_TOLERANCE: f64 = 1e-6;
 
-#[cfg(target_feature = "neon")]
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 NonLinearState<NODES, ELEM, LEN> {
-    pub fn solve<T>(&mut self, circuit: &mut T, input: f64, nl_start: usize)
-    where
-        T: Circuit<NODES, ELEM, LEN, State = Self>
-    {
+    pub fn solve<T: Mna<State = Self>>(&mut self, circuit: &mut T, nl_start: usize) {
         if self.is_dirty {
-            self.a_linear.matrix = T::RESISTORS;
+            self.a_linear.matrix = self.resistors;
             circuit.stamp_linear(self);
 
             if !self.a_linear.factorize_partial(nl_start) {
@@ -69,17 +59,14 @@ NonLinearState<NODES, ELEM, LEN> {
             self.is_dirty = false;
         }
 
-        let mut next_x = self.x.scalar_mul_sub(2.0, &self.prev_x);
-        self.prev_x = self.x;
-        self.b_linear = math::vecf!();
-        circuit.stamp_dynamic(self, input);
+        self.interpolate_next_x();
 
         for _i in 0..MAX_ITER {
             #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
         
             self.b = self.b_linear;
             self.a.update_end(&self.a_linear, nl_start);
-            circuit.stamp_non_linear(&next_x, self);
+            circuit.stamp_non_linear(self);
 
             if !self.a.factorize_remaining(nl_start) {
                 self.x = math::vecf!();
@@ -87,184 +74,11 @@ NonLinearState<NODES, ELEM, LEN> {
                 return;
             }
 
-            self.a.solve_vec_into(&self.b, &mut next_x);
+            self.a.solve_vec_into(&self.b, &mut self.next_x);
 
-            let converged = convergence_check(&self.x, &next_x);
-            self.x = next_x;
+            let converged = convergence_check(&self.x, &self.next_x);
+            self.x = self.next_x;
             if converged {
-                #[cfg(feature = "stats")] self.stats.converged();
-                return;
-            }
-        }
-
-        #[cfg(feature = "stats")] self.stats.diverged();
-    }
-
-    pub fn solve_without_interpolation<T>(&mut self, circuit: &mut T, input: f64, nl_start: usize)
-    where
-        T: Circuit<NODES, ELEM, LEN, State = Self>
-    {
-        if self.is_dirty {
-            self.a_linear.matrix = T::RESISTORS;
-            circuit.stamp_linear(self);
-
-            if !self.a_linear.factorize_partial(nl_start) {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed1();
-                return;
-            }
-
-            self.a.update_start(&self.a_linear, nl_start);
-            self.is_dirty = false;
-        }
-
-        let mut next_x = self.x;
-        self.b_linear = math::vecf!();
-        circuit.stamp_dynamic(self, input);
-
-        for _i in 0..MAX_ITER {
-            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
-        
-            self.b = self.b_linear;
-            self.a.update_end(&self.a_linear, nl_start);
-            circuit.stamp_non_linear(&next_x, self);
-
-            if !self.a.factorize_remaining(nl_start) {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed2();
-                return;
-            }
-
-            self.a.solve_vec_into(&self.b, &mut next_x);
-
-            let converged = convergence_check(&self.x, &next_x);
-            self.x = next_x;
-            if converged {
-                #[cfg(feature = "stats")] self.stats.converged();
-                return;
-            }
-        }
-
-        #[cfg(feature = "stats")] self.stats.diverged();
-    }
-}
-
-// ================================================================
-// Solve non-linear (non-NEON)
-// ================================================================
-
-#[cfg(not(target_feature = "neon"))]
-impl<const NODES: usize, const ELEM: usize, const LEN: usize>
-NonLinearState<NODES, ELEM, LEN> {
-    pub fn solve<T>(&mut self, circuit: &mut T, input: f64, linear_end: usize)
-    where
-        T: Circuit<NODES, ELEM, LEN, State = Self>
-    {
-        if self.is_dirty {
-            self.a_linear.matrix = T::RESISTORS;
-            circuit.stamp_linear(self);
-
-            if !self.a_linear.factorize_partial(linear_end) {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed1();
-                return;
-            }
-
-            self.a.update_start(&self.a_linear, linear_end);
-            self.is_dirty = false;
-        }
-
-        let mut next_x = self.x.scalar_mul_sub(2.0, &self.prev_x);
-        self.prev_x = self.x;
-
-        // let mut next_x = self.x;
-        self.b_linear = math::vecf!();
-        circuit.stamp_dynamic(self, input);
-
-        for _i in 0..MAX_ITER {
-            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
-        
-            self.b = self.b_linear;
-            self.a.update_end(&self.a_linear, linear_end);
-            circuit.stamp_non_linear(&next_x, self);
-
-            if !self.a.factorize_remaining(linear_end) {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed2();
-                return;
-            }
-
-            self.a.solve_vec_into(&self.b, &mut next_x);
-
-            let mut delta_norm_sq = 0.0;
-            let mut x_norm_sq = 0.0;
-
-            next_x.iter().zip(&self.x).for_each(|(nx, sx)| {
-                let d = nx - sx;
-                delta_norm_sq += d * d;
-                x_norm_sq += nx * nx;
-            });
-
-            self.x = next_x;
-
-            if delta_norm_sq < x_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE {
-                #[cfg(feature = "stats")] self.stats.converged();
-                return;
-            }
-        }
-
-        #[cfg(feature = "stats")] self.stats.diverged();
-    }
-
-    pub fn solve_without_linear_interpolation<T>(&mut self, circuit: &mut T, input: f64, linear_end: usize)
-    where
-        T: Circuit<NODES, ELEM, LEN, State = Self>
-    {
-        if self.is_dirty {
-            self.a_linear.matrix = T::RESISTORS;
-            circuit.stamp_linear(self);
-
-            if !self.a_linear.factorize_partial(linear_end) {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed1();
-                return;
-            }
-
-            self.a.update_start(&self.a_linear, linear_end);
-            self.is_dirty = false;
-        }
-
-        let mut next_x = self.x;
-        self.b_linear = math::vecf!();
-        circuit.stamp_dynamic(self, input);
-
-        for _i in 0..MAX_ITER {
-            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
-        
-            self.b = self.b_linear;
-            self.a.update_end(&self.a_linear, linear_end);
-            circuit.stamp_non_linear(&next_x, self);
-
-            if !self.a.factorize_remaining(linear_end) {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed2();
-                return;
-            }
-
-            self.a.solve_vec_into(&self.b, &mut next_x);
-
-            let mut delta_norm_sq = 0.0;
-            let mut x_norm_sq = 0.0;
-
-            next_x.iter().zip(&self.x).for_each(|(nx, sx)| {
-                let d = nx - sx;
-                delta_norm_sq += d * d;
-                x_norm_sq += nx * nx;
-            });
-
-            self.x = next_x;
-
-            if delta_norm_sq < x_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE {
                 #[cfg(feature = "stats")] self.stats.converged();
                 return;
             }
@@ -275,6 +89,25 @@ NonLinearState<NODES, ELEM, LEN> {
 }
 
 #[inline(always)]
+#[cfg(not(target_feature = "neon"))]
+fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
+    let mut delta_norm_sq = 0.0;
+    let mut next_norm_sq = 0.0;
+
+    next
+        .iter()
+        .zip(prev)
+        .for_each(|(nx, px)| {
+            let d = nx - px;
+            delta_norm_sq += d * d;
+            next_norm_sq += nx * nx;
+        });
+
+    delta_norm_sq < next_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE
+}
+
+#[inline(always)]
+#[cfg(target_feature = "neon")]
 fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
     let mut dv0 = unsafe { vdupq_n_f64(0.0) };
     let mut dv1 = unsafe { vdupq_n_f64(0.0) };

@@ -1,17 +1,18 @@
+use mna::circuit::Circuit;
 use mk2cp_lib::{
     stage1::Stage1,
     stage2::Stage2,
     stage3::Stage3,
-    post_eq::PostEq,
+    post_eq_2::GraphEq,
 };
 
 use sampler::*;
 
 pub struct Preamp {
-    stage1: Stage1,
-    stage2: Stage2,
-    stage3: Stage3,
-    post_eq: PostEq,
+    stage1: Circuit<Stage1>,
+    stage2: Circuit<Stage2>,
+    stage3: Circuit<Stage3>,
+    post_eq: Circuit<GraphEq>,
     sampler: Sampler,
 }
 
@@ -20,10 +21,10 @@ impl Preamp {
         let sample_rate = sample_rate * mode.factor();
 
         Self {
-            stage1: Stage1::new(sample_rate),
-            stage2: Stage2::new(sample_rate),
-            stage3: Stage3::new(sample_rate),
-            post_eq: PostEq::new(sample_rate),
+            stage1: Circuit::new(sample_rate),
+            stage2: Circuit::new(sample_rate),
+            stage3: Circuit::new(sample_rate),
+            post_eq: Circuit::new(sample_rate),
             sampler: Sampler::new(mode)
         }
     }
@@ -151,3 +152,8 @@ fn main() {
 
     run_audio_file(&mut p);
 }
+
+ // > samples: 1933582
+ // > time taken: 11.676909542s
+ // > time per sample: 6.039µs
+ // > time per cycle: 289.87ms

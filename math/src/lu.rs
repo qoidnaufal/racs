@@ -1,7 +1,7 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 use crate::matrix::Matrix;
-use crate::vector::{VecF, VecU};
+use crate::vector::VecF;
 
 // =============================================================================
 // LU decomposition
@@ -10,7 +10,48 @@ use crate::vector::{VecF, VecU};
 pub struct LUMatrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
     /// a row major ROW x COL matrix stored in flat array of LEN (ROW * COL) elements
     pub matrix: Matrix<LEN, ROW, COL>,
-    pub perm: VecU<ROW>,
+    perm: Perm<ROW>,
+}
+
+#[repr(align(32))]
+struct Perm<const N: usize>([usize; N]);
+
+impl<const N: usize> Perm<N> {
+    const INIT: Self = {
+        let mut data = [0; N];
+        let mut i = 1;
+        while i < N {
+            data[i] = i;
+            i += 1;
+        }
+        Self(data)
+    };
+
+    fn reset(&mut self) {
+        *self = Self::INIT
+    }
+
+    fn swap(&mut self, a: usize, b: usize) {
+        self.0.swap(a, b);
+    }
+}
+
+impl<const N: usize> core::ops::Index<usize> for Perm<N> {
+    type Output = usize;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        unsafe {
+            self.0.get_unchecked(index)
+        }
+    }
+}
+
+impl<const N: usize> core::ops::IndexMut<usize> for Perm<N> {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        unsafe {
+            self.0.get_unchecked_mut(index)
+        }
+    }
 }
 
 impl<const LEN: usize, const ROW: usize, const COL: usize> core::ops::Index<usize>
@@ -36,7 +77,7 @@ for LUMatrix<LEN, ROW, COL> {
 impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, COL> {
     pub const INIT: Self = Self {
         matrix: Matrix::ZERO,
-        perm: VecU::SEQUENTIAL,
+        perm: Perm::INIT,
     };
 
     #[inline(always)]
@@ -49,8 +90,8 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                 row_end
             );
             core::ptr::copy_nonoverlapping(
-                other.perm.data.get_unchecked(..end).as_ptr(),
-                self.perm.data.get_unchecked_mut(..end).as_mut_ptr(),
+                other.perm.0.get_unchecked(..end).as_ptr(),
+                self.perm.0.get_unchecked_mut(..end).as_mut_ptr(),
                 end
             );
         }
@@ -66,15 +107,15 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
                 LEN - row_start
             );
             core::ptr::copy_nonoverlapping(
-                other.perm.data.get_unchecked(start..COL).as_ptr(),
-                self.perm.data.get_unchecked_mut(start..COL).as_mut_ptr(),
+                other.perm.0.get_unchecked(start..COL).as_ptr(),
+                self.perm.0.get_unchecked_mut(start..COL).as_mut_ptr(),
                 COL - start
             );
         }
     }
 
     pub fn reset(&mut self) {
-        self.matrix.data.fill(0.0);
+        self.matrix = crate::mat!();
     }
 }
 
@@ -84,13 +125,12 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     pub fn square(src: &Matrix<LEN, N>) -> Option<Self> {
-        let mut this = Self { matrix: *src, perm: VecU::SEQUENTIAL };
+        let mut this = Self { matrix: *src, perm: Perm::INIT };
         this.factorize().then_some(this)
     }
 
     pub fn set_matrix(&mut self, src: &Matrix<LEN, N>) {
         self.matrix = *src;
-        self.perm = VecU::SEQUENTIAL;
     }
 
     pub fn factorize_from(&mut self, src: &Matrix<LEN, N>) -> bool {
@@ -118,7 +158,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     pub fn factorize(&mut self) -> bool {
-        self.perm = VecU::SEQUENTIAL;
+        self.perm.reset();
 
         for i in 0..N {
             let i_offset = i * N;
@@ -195,7 +235,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
     #[inline(always)]
     pub fn factorize_partial(&mut self, stop: usize) -> bool {
-        self.perm = VecU::SEQUENTIAL;
+        self.perm.reset();
 
         for i in 0..stop {
             let i_offset = i * N;
@@ -539,7 +579,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     #[inline(always)]
     pub fn factorize(&mut self) -> bool {
-        self.perm = VecU::SEQUENTIAL;
+        self.perm.reset();
 
         for i in 0..N {
             let i_offset = i * N;
@@ -585,7 +625,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
     #[inline(always)]
     pub fn factorize_partial(&mut self, stop: usize) -> bool {
-        self.perm = VecU::SEQUENTIAL;
+        self.perm.reset();
 
         for i in 0..stop {
             let i_offset = i * N;

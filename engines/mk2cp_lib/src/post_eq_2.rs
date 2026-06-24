@@ -1,7 +1,6 @@
-use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
-use mna::linear_state::*;
+use mna::state::LinearState;
 use mna::components::opamp::*;
 use mna::components::linear::*;
 
@@ -37,9 +36,7 @@ const VS: usize = 1;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-mna::create_model!(PostEq, OpAmpGraphEq, NODES, VS);
-
-pub struct OpAmpGraphEq {
+pub struct GraphEq {
     pub c41: Capacitor,
     pub c46: Capacitor,
 
@@ -71,7 +68,7 @@ pub struct OpAmpGraphEq {
 
 const R_POT: f64 = 50e3;
 
-impl OpAmpGraphEq {
+impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
         if self.active != active {
             self.active = active
@@ -118,23 +115,8 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
-impl Circuit<NODES, ELEM, LEN> for OpAmpGraphEq {
+impl Mna for GraphEq {
     type State = LinearState<NODES, ELEM, LEN>;
-
-    const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
-        ELEM, NODES, {
-            r41: 1e6    => (N044,),
-            r42: 3.32e3 => (N046, N047),
-            r43: 68e3   => (N066,),         // 47e3 / 68e3
-            r44: 3.32e3 => (N048, N049),
-
-            r60: 470.0  => (N051, N052),
-            r61: 470.0  => (N054, N055),
-            r62: 470.0  => (N057, N058),
-            r63: 1e3    => (N060, N061),
-            r64: 1e3    => (N063, N064),
-        }
-    );
 
     fn new(sample_rate: f64) -> Self {
         Self {
@@ -166,6 +148,24 @@ impl Circuit<NODES, ELEM, LEN> for OpAmpGraphEq {
 
             active: true,
         }
+    }
+
+    fn stamp_resistors(&self, state: &mut Self::State) {
+        const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
+            ELEM, NODES, {
+                r41: 1e6    => (N044,),
+                r42: 3.32e3 => (N046, N047),
+                r43: 68e3   => (N066,),         // 47e3 / 68e3
+                r44: 3.32e3 => (N048, N049),
+
+                r60: 470.0  => (N051, N052),
+                r61: 470.0  => (N054, N055),
+                r62: 470.0  => (N057, N058),
+                r63: 1e3    => (N060, N061),
+                r64: 1e3    => (N063, N064),
+            }
+        );
+        state.set_resistors(RESISTORS);
     }
 
     fn update_sample_rate(&mut self, new: f64, old: f64) {
@@ -220,9 +220,7 @@ impl Circuit<NODES, ELEM, LEN> for OpAmpGraphEq {
     }
 
     #[inline]
-    fn stamp_dynamic(&self, state: &mut Self::State, v_in: f64) {
-        state.set_input(0, v_in);
-
+    fn stamp_reactive_state(&self, state: &mut Self::State) {
         state.stamp_capacitor_z_state(N042, N044, &self.c41);
         state.stamp_capacitor_z_state(N049, N050, &self.c46);
 
@@ -239,7 +237,11 @@ impl Circuit<NODES, ELEM, LEN> for OpAmpGraphEq {
         state.stamp_capacitor_z_state(N065, N066, &self.c64);
     }
 
-    fn stamp_non_linear(&self, _x: &VecF<ELEM>, _mna: &mut Self::State) {
+    fn set_input(&self, state: &mut Self::State, input: f64) {
+        state.set_input(0, input);
+    }
+
+    fn stamp_non_linear(&self, _mna: &mut Self::State) {
         // const VCC: f64 = 12.0;
         // const VEE: f64 = -VCC;
 
@@ -248,7 +250,7 @@ impl Circuit<NODES, ELEM, LEN> for OpAmpGraphEq {
 
         // for n in 0..2 {
         //     let node = nodes[n];
-        //     let v = _x[node];
+        //     let v = _mna.next_x[node];
         //     let (i, g) = devices[n].calc_i_g(v, VCC, VEE);
         //     let i_norton = i - g * v;
 
@@ -260,8 +262,8 @@ impl Circuit<NODES, ELEM, LEN> for OpAmpGraphEq {
     }
 
     #[inline]
-    fn process(&mut self, state: &mut Self::State, v_in: f64) -> f64 {
-        state.solve(self, v_in);
+    fn process(&mut self, state: &mut Self::State) -> f64 {
+        state.solve(self);
 
         state.update_capacitor_z_state(N042, N044, &mut self.c41);
         state.update_capacitor_z_state(N049, N050, &mut self.c46);
@@ -290,7 +292,7 @@ mod peq2 {
 
     #[test]
     fn opamp() {
-        let mut c = PostEq::new(48e3);
+        let mut c: Circuit<GraphEq> = Circuit::new(48e3);
         c.model.set_80_hz(DEFAULT_EQ80);
         c.model.set_240_hz(DEFAULT_EQ240);
         c.model.set_750_hz(DEFAULT_EQ750);

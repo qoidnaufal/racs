@@ -1,16 +1,15 @@
-use math::vector::VecF;
+use math::matrix::Matrix;
 use math::lu::LUMatrix;
+use math::vector::VecF;
 use math::vecf;
 
 use crate::components::linear::*;
 use crate::components::opamp::OpAmp;
 use crate::components::bjt::*;
-use crate::circuit::MnaState;
+use super::MnaState;
 
 #[cfg(feature = "stats")]
 use crate::stats::*;
-
-pub const GND: usize = usize::MAX;
 
 /// NODES => Nodes + Switches
 /// ELEM  => NODES + Voltage Sources
@@ -23,6 +22,9 @@ pub struct NonLinearState<const NODES: usize, const ELEM: usize, const LEN: usiz
     pub a_linear: LUMatrix<LEN, ELEM>,
     pub b_linear: VecF<ELEM>,
     pub prev_x: VecF<ELEM>,
+    pub next_x: VecF<ELEM>,
+
+    pub resistors: Matrix<LEN, ELEM>,
 
     pub is_dirty: bool,
 
@@ -31,9 +33,14 @@ pub struct NonLinearState<const NODES: usize, const ELEM: usize, const LEN: usiz
     pub stats: Stats
 }
 
-impl<const NODES: usize, const ELEM: usize, const LEN: usize> MnaState for NonLinearState<NODES, ELEM, LEN> {
+impl<const NODES: usize, const ELEM: usize, const LEN: usize> MnaState
+for NonLinearState<NODES, ELEM, LEN> {
     fn new() -> Self {
         Self::new()
+    }
+
+    fn reset_rhs_vec(&mut self) {
+        self.b_linear = vecf!();
     }
 
     fn set_dirty(&mut self) {
@@ -51,11 +58,23 @@ NonLinearState<NODES, ELEM, LEN> {
             a_linear: LUMatrix::INIT,
             b_linear: vecf!(),
             prev_x: vecf!(),
+            next_x: vecf!(),
+            resistors: math::mat!(),
             is_dirty: true,
 
             #[cfg(feature = "stats")]
             stats: Stats::DEFAULT,
         }
+    }
+
+    pub fn set_resistors(&mut self, resistors: Matrix<LEN, ELEM>) {
+        self.resistors = resistors;
+    }
+
+    #[inline(always)]
+    pub(crate) fn interpolate_next_x(&mut self) {
+        self.x.scalar_mul_sub_into(2.0, &self.prev_x, &mut self.next_x);
+        self.prev_x = self.x;
     }
 
     // ================================================================

@@ -1,7 +1,6 @@
-use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
-use mna::state::*;
+use mna::state::NonLinearState;
 use mna::components::triode::*;
 use mna::components::linear::*;
 
@@ -29,9 +28,7 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-mna::create_model!(Stage3, V2aV2b, NODES, VS);
-
-pub struct V2aV2b {
+pub struct Stage3 {
     pub lead_master: VariResistor,
     pub master: VariResistor,
 
@@ -59,7 +56,7 @@ pub struct V2aV2b {
 const R_MASTER: f64 = 1e6;
 const R_LEAD_MASTER: f64 = 250e3;
 
-impl V2aV2b {
+impl Stage3 {
     pub fn set_master(&mut self, val: f64) {
         self.master.update(R_MASTER, val);
     }
@@ -85,24 +82,8 @@ impl V2aV2b {
     }
 }
 
-impl Circuit<NODES, ELEM, LEN> for V2aV2b {
+impl Mna for Stage3 {
     type State = NonLinearState<NODES, ELEM, LEN>;
-
-    const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
-        ELEM, NODES, {
-            r24: 1.5e3 => (N032,),
-            r25: 100e3 => (N043, N031),
-            r26: 47e3  => (N033, N034),
-            r27: 150e3 => (N034, N036),
-            r28: 2.2e3 => (N036, N037),
-            r29: 4.7e3 => (N036,),
-            r30: 47e3  => (N037,),
-            r31: 68e3  => (N040,),
-            r32: 1e3   => (N039,),
-            r33: 120e3 => (N043, N038),
-            r34: 15e3  => (N041, N042), // 22e3 / 15e3
-        }
-    );
 
     fn new(sample_rate: f64) -> Self {
         Self {
@@ -129,6 +110,25 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
             v2a: TriodeModel::Rsd1,
             v2b: TriodeModel::Rsd1,
         }
+    }
+
+    fn stamp_resistors(&self, state: &mut Self::State) {
+        const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
+            ELEM, NODES, {
+                r24: 1.5e3 => (N032,),
+                r25: 100e3 => (N043, N031),
+                r26: 47e3  => (N033, N034),
+                r27: 150e3 => (N034, N036),
+                r28: 2.2e3 => (N036, N037),
+                r29: 4.7e3 => (N036,),
+                r30: 47e3  => (N037,),
+                r31: 68e3  => (N040,),
+                r32: 1e3   => (N039,),
+                r33: 120e3 => (N043, N038),
+                r34: 15e3  => (N041, N042), // 22e3 / 15e3
+            }
+        );
+        state.set_resistors(RESISTORS);
     }
 
     fn update_sample_rate(&mut self, new: f64, old: f64) {
@@ -174,10 +174,7 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
     }
 
     #[inline]
-    fn stamp_dynamic(&self, state: &mut Self::State, v_in: f64) {
-        state.set_input(0, v_in);
-        state.set_input(1, VC);
-
+    fn stamp_reactive_state(&self, state: &mut Self::State) {
         state.stamp_capacitor_z_state(N031, N033, &self.c26);
         state.stamp_capacitor_z_state(N039, N040, &self.c31);
         state.stamp_capacitor_z_state_gnd(N039, &self.c32);
@@ -193,16 +190,21 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
         state.stamp_capacitor_z_state(N037, N039, &self.v2b_cgk);
     }
 
+    fn set_input(&self, state: &mut Self::State, input: f64) {
+        state.set_input(0, input);
+        state.set_input(1, VC);
+    }
+
     #[inline]
     #[cfg(target_feature = "neon")]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, state: &mut Self::State) {
-        let vg_2a = x[N030];
-        let vp_2a = x[N031];
-        let vk_2a = x[N032];
+    fn stamp_non_linear(&self, state: &mut Self::State) {
+        let vg_2a = state.next_x[N030];
+        let vp_2a = state.next_x[N031];
+        let vk_2a = state.next_x[N032];
 
-        let vg_2b = x[N037];
-        let vp_2b = x[N038];
-        let vk_2b = x[N039];
+        let vg_2b = state.next_x[N037];
+        let vp_2b = state.next_x[N038];
+        let vk_2b = state.next_x[N039];
 
         let TriodeSimdOutput {
             ig,
@@ -210,7 +212,7 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
             g_grid,
             g_plate,
             g_m,
-        } = calc_simd_2(
+        } = TriodeSimdOutput::calc_simd_2(
             self.v2a, self.v2b,
             [vp_2a - vk_2a, vp_2b - vk_2b],
             [vg_2a - vk_2a, vg_2b - vk_2b],
@@ -232,14 +234,14 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
 
     #[inline]
     #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, state: &mut Self::State) {
-        let vp_2a = x[N031];
-        let vg_2a = x[N030];
-        let vk_2a = x[N032];
+    fn stamp_non_linear(&self, state: &mut Self::State) {
+        let vp_2a = state.next_x[N031];
+        let vg_2a = state.next_x[N030];
+        let vk_2a = state.next_x[N032];
 
-        let vp_2b = x[N038];
-        let vg_2b = x[N037];
-        let vk_2b = x[N039];
+        let vp_2b = state.next_x[N038];
+        let vg_2b = state.next_x[N037];
+        let vk_2b = state.next_x[N039];
 
         let s2a = self.v2a.calc(vp_2a - vk_2a, vg_2a - vk_2a);
         let s2b = self.v2b.calc(vp_2b - vk_2b, vg_2b - vk_2b);
@@ -259,8 +261,8 @@ impl Circuit<NODES, ELEM, LEN> for V2aV2b {
     }
 
     #[inline]
-    fn process(&mut self, state: &mut Self::State, v_in: f64) -> f64 {
-        state.solve(self, v_in, N030);
+    fn process(&mut self, state: &mut Self::State) -> f64 {
+        state.solve(self, N030);
 
         state.update_capacitor_z_state(N031, N033, &mut self.c26);
         state.update_capacitor_z_state(N039, N040, &mut self.c31);

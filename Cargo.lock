@@ -1304,6 +1304,7 @@ name = "isolate3"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",
+ "mna",
  "sampler",
  "wav",
 ]

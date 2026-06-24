@@ -2,8 +2,8 @@ use math::vector::VecF;
 use math::vecf;
 use math::matrix::Matrix;
 use mna::circuit::*;
-use mna::state::*;
-use mna::components::triode::{self, TriodeModel, TriodeSimdOutput};
+use mna::state::NonLinearState;
+use mna::components::triode::{TriodeModel, TriodeSimdOutput};
 use mna::components::linear::*;
 
 use crate::VC;
@@ -34,9 +34,7 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-mna::create_model!(Stage2, V2AV2B, NODES, VS);
-
-pub struct V2AV2B {
+pub struct Stage2 {
     // ============================
     // Rhythm path
     // ============================
@@ -78,7 +76,7 @@ pub struct V2AV2B {
     pub v2b: TriodeModel,
 }
 
-impl V2AV2B {
+impl Stage2 {
     pub fn set_lead_drive(&mut self, val: f64) -> bool {
         self.lead_drive.update(R_LEAD_DRIVE, val);
         self.channel.is_lead_channel()
@@ -106,29 +104,8 @@ impl V2AV2B {
 
 const R_LEAD_DRIVE: f64 = 1e6;
 
-impl Circuit<NODES, ELEM, LEN> for V2AV2B {
+impl Mna for Stage2 {
     type State = NonLinearState<NODES, ELEM, LEN>;
-
-    const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
-        ELEM, NODES, {
-            // --- rhythm path ---
-            r10: 100e3 => (N015,),
-            r11: 3.3e6 => (N015, N041),
-            r12: 680e3 => (N041, N022),
-            // --- lead path ---
-            r13: 680e3 => (N016, N017),
-            r14: 475e3 => (N025,),
-            r15: 1.5e3 => (N026,),
-            r16: 82e3  => (N018, N024),
-            r17: 270e3 => (N019, N028),
-            r18: 68e3  => (N028,),
-            r19: 270e3 => (N018, N027),
-            r20: 22e3  => (N023,),
-            r21: 3.3e3 => (N029,),
-            r22: 220e3 => (N020, N021),
-            r23: 100e3 => (N021,),
-        }
-    );
 
     fn new(sample_rate: f64) -> Self {
         Self {
@@ -172,6 +149,30 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
             v2a: TriodeModel::Rsd1,
             v2b: TriodeModel::Rsd1,
         }
+    }
+
+    fn stamp_resistors(&self, state: &mut Self::State) {
+        const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
+            ELEM, NODES, {
+                // --- rhythm path ---
+                r10: 100e3 => (N015,),
+                r11: 3.3e6 => (N015, N041),
+                r12: 680e3 => (N041, N022),
+                // --- lead path ---
+                r13: 680e3 => (N016, N017),
+                r14: 475e3 => (N025,),
+                r15: 1.5e3 => (N026,),
+                r16: 82e3  => (N018, N024),
+                r17: 270e3 => (N019, N028),
+                r18: 68e3  => (N028,),
+                r19: 270e3 => (N018, N027),
+                r20: 22e3  => (N023,),
+                r21: 3.3e3 => (N029,),
+                r22: 220e3 => (N020, N021),
+                r23: 100e3 => (N021,),
+            }
+        );
+        state.set_resistors(RESISTORS);
     }
 
     fn update_sample_rate(&mut self, new: f64, old: f64) {
@@ -241,10 +242,7 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         state.stamp_capacitor(N028, N029, &self.v2b_cgk);
     }
 
-    fn stamp_dynamic(&self, state: &mut Self::State, v_in: f64) {
-        state.set_input(0, v_in);
-        state.set_input(1, VC);
-
+    fn stamp_reactive_state(&self, state: &mut Self::State) {
         // ================================================================
         // Rhythm path
         // ================================================================
@@ -276,15 +274,20 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         state.stamp_capacitor_z_state(N028, N029, &self.v2b_cgk);
     }
 
-    #[cfg(target_feature = "neon")]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, state: &mut Self::State) {
-        let v_p_2a = x[N024];
-        let v_g_2a = x[N025];
-        let v_k_2a = x[N026];
+    fn set_input(&self, state: &mut Self::State, input: f64) {
+        state.set_input(0, input);
+        state.set_input(1, VC);
+    }
 
-        let v_p_2b = x[N027];
-        let v_g_2b = x[N028];
-        let v_k_2b = x[N029];
+    #[cfg(target_feature = "neon")]
+    fn stamp_non_linear(&self, state: &mut Self::State) {
+        let v_p_2a = state.next_x[N024];
+        let v_g_2a = state.next_x[N025];
+        let v_k_2a = state.next_x[N026];
+
+        let v_p_2b = state.next_x[N027];
+        let v_g_2b = state.next_x[N028];
+        let v_k_2b = state.next_x[N029];
 
         let TriodeSimdOutput {
             ig,
@@ -292,7 +295,7 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
             g_grid,
             g_plate,
             g_m,
-        } = triode::calc_simd_2(
+        } = TriodeSimdOutput::calc_simd_2(
             self.v2a,
             self.v2b,
             [v_p_2a - v_k_2a, v_p_2b - v_k_2b],
@@ -319,14 +322,14 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
     }
 
     #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, state: &mut Self::State) {
-        let v_p_2a = x[N024];
-        let v_g_2a = x[N025];
-        let v_k_2a = x[N026];
+    fn stamp_non_linear(&self, state: &mut Self::State) {
+        let v_p_2a = state.next_x[N024];
+        let v_g_2a = state.next_x[N025];
+        let v_k_2a = state.next_x[N026];
 
-        let v_p_2b = x[N027];
-        let v_g_2b = x[N028];
-        let v_k_2b = x[N029];
+        let v_p_2b = state.next_x[N027];
+        let v_g_2b = state.next_x[N028];
+        let v_k_2b = state.next_x[N029];
 
         let ts_2a = self.v2a.calc(v_p_2a - v_k_2a, v_g_2a - v_k_2a);
         let ts_2b = self.v2b.calc(v_p_4a - v_k_4a, v_g_4a - v_k_4a);
@@ -350,9 +353,9 @@ impl Circuit<NODES, ELEM, LEN> for V2AV2B {
         state.stamp_transconductance(N027, N028, N029, ts_2b.g_m);
     }
 
-    fn process(&mut self, state: &mut Self::State, v_in: f64) -> f64 {
+    fn process(&mut self, state: &mut Self::State) -> f64 {
         self.swap_state_if_necessary(state);
-        state.solve(self, v_in, N024);
+        state.solve(self, N024);
 
         // ================================================================
         // Rhythm path

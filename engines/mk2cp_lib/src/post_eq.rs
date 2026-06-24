@@ -1,8 +1,6 @@
-use math::vector::VecF;
 use math::matrix::Matrix;
 use mna::circuit::*;
-use mna::state::*;
-use mna::build_resistor;
+use mna::state::NonLinearState;
 use mna::components::bjt::*;
 use mna::components::linear::*;
 
@@ -64,9 +62,7 @@ const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
-mna::create_model!(PostEq, BjtGraphEq, NODES, VS);
-
-pub struct BjtGraphEq {
+pub struct GraphEq {
     pub c1: Capacitor,
     pub c2: Capacitor,
     pub c3: Capacitor,
@@ -104,7 +100,7 @@ pub struct BjtGraphEq {
 const R_POT: f64 = 50e3;
 const V_SUPPLY: f64 = 24.0;
 
-impl BjtGraphEq {
+impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
         self.active = active
     }
@@ -141,28 +137,8 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.625;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
-impl Circuit<NODES, ELEM, LEN> for BjtGraphEq {
+impl Mna for GraphEq {
     type State = NonLinearState<NODES, ELEM, LEN>;
-
-    const RESISTORS: Matrix<LEN, ELEM> = build_resistor!(
-        ELEM, NODES, {
-            r1: 1e6     => (N044,),
-            r2: 470e3   => (N044, N051),
-            r3: 3.32e3  => (N050, N051),
-            r4: 3.32e3  => (N045,),
-            r5: 3.32e3  => (N045, N046),
-            r6: 22e3    => (N047,),
-            r7: 3.32e3  => (N048, N052),
-            r8: 3.32e3  => (N052,),
-            r10: 68e3   => (N069,),
-
-            r55: 470.0  => (N054, N055),
-            r56: 470.0  => (N057, N058),
-            r57: 470.0  => (N060, N061),
-            r58: 1e3    => (N063, N064),
-            r59: 1e3    => (N066, N067),
-        }
-    );
 
     fn new(sample_rate: f64) -> Self {
         Self {
@@ -198,6 +174,29 @@ impl Circuit<NODES, ELEM, LEN> for BjtGraphEq {
             q4: Transistor::MPSA63,
             active: true,
         }
+    }
+
+    fn stamp_resistors(&self, state: &mut Self::State) {
+        const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
+            ELEM, NODES, {
+                r1: 1e6     => (N044,),
+                r2: 470e3   => (N044, N051),
+                r3: 3.32e3  => (N050, N051),
+                r4: 3.32e3  => (N045,),
+                r5: 3.32e3  => (N045, N046),
+                r6: 22e3    => (N047,),
+                r7: 3.32e3  => (N048, N052),
+                r8: 3.32e3  => (N052,),
+                r10: 68e3   => (N069,),
+
+                r55: 470.0  => (N054, N055),
+                r56: 470.0  => (N057, N058),
+                r57: 470.0  => (N060, N061),
+                r58: 1e3    => (N063, N064),
+                r59: 1e3    => (N066, N067),
+            }
+        );
+        state.set_resistors(RESISTORS);
     }
 
     fn update_sample_rate(&mut self, new: f64, old: f64) {
@@ -251,10 +250,7 @@ impl Circuit<NODES, ELEM, LEN> for BjtGraphEq {
         state.stamp_capacitor(N068, N069, &self.c59);
     }
 
-    fn stamp_dynamic(&self, state: &mut Self::State, v_in: f64) {
-        state.set_input(0, v_in);
-        state.set_input(1, V_SUPPLY);
-
+    fn stamp_reactive_state(&self, state: &mut Self::State) {
         state.stamp_capacitor_z_state(N043, N044, &self.c1);
         state.stamp_capacitor_z_state_gnd(N051, &self.c2);
         state.stamp_capacitor_z_state(N049, N052, &self.c3);
@@ -274,7 +270,7 @@ impl Circuit<NODES, ELEM, LEN> for BjtGraphEq {
         state.stamp_capacitor_z_state(N068, N069, &self.c59);
     }
 
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, state: &mut Self::State) {
+    fn stamp_non_linear(&self, state: &mut Self::State) {
         // nb, nc, ne
         let nodes = [
             N044, N050, N045,
@@ -290,7 +286,7 @@ impl Circuit<NODES, ELEM, LEN> for BjtGraphEq {
             let nc = nodes[i * 3 + 1];
             let ne = nodes[i * 3 + 2];
 
-            let output = devices[i].gummel_poon(x[nb], x[nc], x[ne]);
+            let output = devices[i].gummel_poon(state.next_x[nb], state.next_x[nc], state.next_x[ne]);
 
             state.stamp_current_source(nb, nc, output.i_bc_eq);
             state.stamp_current_source(nb, ne, output.i_be_eq);
@@ -299,8 +295,13 @@ impl Circuit<NODES, ELEM, LEN> for BjtGraphEq {
         }
     }
 
-    fn process(&mut self, state: &mut Self::State, v_in: f64) -> f64 {
-        state.solve(self, v_in, N044);
+    fn set_input(&self, state: &mut Self::State, input: f64) {
+        state.set_input(0, input);
+        state.set_input(1, V_SUPPLY);
+    }
+
+    fn process(&mut self, state: &mut Self::State) -> f64 {
+        state.solve(self, N044);
 
         state.update_capacitor_z_state(N043, N044, &mut self.c1);
         state.update_capacitor_z_state_gnd(N051, &mut self.c2);
@@ -339,7 +340,7 @@ mod peq1 {
 
     #[test]
     fn bjt() {
-        let mut c = PostEq::new(48e3);
+        let mut c: Circuit<GraphEq> = Circuit::new(48e3);
         c.model.set_80_hz(DEFAULT_EQ80);
         c.model.set_240_hz(DEFAULT_EQ240);
         c.model.set_750_hz(DEFAULT_EQ750);

@@ -1,73 +1,47 @@
-use math::vector::VecF;
-use math::matrix::Matrix;
+use crate::state::MnaState;
 
-#[macro_export]
-/// wrap the circuit into [`Model`]
-macro_rules! create_model {
-    ($name:ident, $inner:ident, $ns:ident, $vs:ident) => {
-        pub type $name = Model<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
-    };
-    ($name:ident, $inner:ident, $ns:literal, $vs:literal) => {
-        pub type $name = Model<$inner, $ns, { $ns + $vs }, { ($ns + $vs) * ($ns + $vs) }>;
-    };
-}
-
-pub trait MnaState {
-    fn new() -> Self;
-    fn set_dirty(&mut self);
-}
-
-// ================================================================
-// Model
-// ================================================================
-
-/// ELEM => (NODES + Voltage Sources)
-/// LEN => ELEM * ELEM
-pub trait Circuit<const NODES: usize, const ELEM: usize, const LEN: usize> {
+pub trait Mna {
     type State: MnaState;
-
-    const RESISTORS: Matrix<LEN, ELEM>;
 
     fn new(sample_rate: f64) -> Self;
 
     fn update_sample_rate(&mut self, new: f64, old: f64);
 
-    /// stamp the circuit topology
+    /// stamp only the resistors
+    fn stamp_resistors(&self, state: &mut Self::State);
+
+    /// stamp the remaining linear & reactive components
     fn stamp_linear(&self, state: &mut Self::State);
 
-    /// stamp the voltage input and reactive components (capacitor & inductor z-state)
-    fn stamp_dynamic(&self, state: &mut Self::State, v_in: f64);
+    /// stamp the voltage input and the state of reactive components (capacitor & inductor z-state)
+    fn stamp_reactive_state(&self, state: &mut Self::State);
 
-    /// stamp non linear contributions
-    fn stamp_non_linear(&self, x: &VecF<ELEM>, state: &mut Self::State);
+    /// stamp non linear components
+    fn stamp_non_linear(&self, state: &mut Self::State);
 
-    /// process the sample
-    fn process(&mut self, state: &mut Self::State, v_in: f64) -> f64;
+    fn set_input(&self, state: &mut Self::State, input: f64);
+
+    /// process the sample, and update reactive components
+    fn process(&mut self, state: &mut Self::State) -> f64;
 }
 
 // ================================================================
 // Circuit
 // ================================================================
 
-/// ELEM => (NODES + Voltage Sources)
-/// LEN => ELEM * ELEM
-pub struct Model<T, const NODES: usize, const ELEM: usize, const LEN: usize>
-where
-    T: Circuit<NODES, ELEM, LEN>
-{
+pub struct Circuit<T: Mna> {
     pub model: T,
     pub state: T::State,
 }
 
-impl<T, const NODES: usize, const ELEM: usize, const LEN: usize>
-Model<T, NODES, ELEM, LEN>
-where
-    T: Circuit<NODES, ELEM, LEN>
-{
+impl<T: Mna> Circuit<T> {
     pub fn new(sample_rate: f64) -> Self {
+        let model = T::new(sample_rate);
+        let mut state = T::State::new();
+        model.stamp_resistors(&mut state);
         Self {
-            model: T::new(sample_rate),
-            state: T::State::new(),
+            model,
+            state,
         }
     }
 
@@ -80,6 +54,9 @@ where
     }
 
     pub fn process(&mut self, input: f64) -> f64 {
-        self.model.process(&mut self.state, input)
+        self.state.reset_rhs_vec();
+        self.model.stamp_reactive_state(&mut self.state);
+        self.model.set_input(&mut self.state, input);
+        self.model.process(&mut self.state)
     }
 }
