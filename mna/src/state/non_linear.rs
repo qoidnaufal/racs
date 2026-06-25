@@ -15,8 +15,8 @@ pub struct NonLinearState<const NODES: usize, const ELEM: usize, const LEN: usiz
     pub x: VecF<ELEM>,
     pub(crate) b: VecF<ELEM>,
 
-    pub(crate) a_linear: LUMatrix<LEN, ELEM>,
-    pub(crate) b_linear: VecF<ELEM>,
+    pub a_linear: LUMatrix<LEN, ELEM>,
+    pub b_linear: VecF<ELEM>,
     prev_x: VecF<ELEM>,
     pub next_x: VecF<ELEM>,
 
@@ -61,17 +61,6 @@ NonLinearState<NODES, ELEM, LEN> {
     // ================================================================
     // Linear stamps
     // ================================================================
-
-    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: &Resistor) {
-        self.a_linear[n1 * ELEM + n1] += r.g;
-        self.a_linear[n1 * ELEM + n2] -= r.g;
-        self.a_linear[n2 * ELEM + n1] -= r.g;
-        self.a_linear[n2 * ELEM + n2] += r.g;
-    }
-
-    pub fn stamp_resistor_gnd(&mut self, node: usize, r: &Resistor) {
-        self.a_linear[node * ELEM + node] += r.g;
-    }
 
     pub fn stamp_vari_resistor(&mut self, n1: usize, n2: usize, pot: &VariResistor) {
         self.a_linear[n1 * ELEM + n1] += pot.g;

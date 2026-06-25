@@ -32,19 +32,7 @@ pub struct Stage3 {
     pub lead_master: VariResistor,
     pub master: VariResistor,
 
-    pub c26: Capacitor,
-    pub c31: Capacitor,
-    pub c32: Capacitor,
-    pub c33: Capacitor,
-    pub c34: Capacitor,
-
-    pub v2a_cag: Capacitor,
-    pub v2a_cak: Capacitor,
-    pub v2a_cgk: Capacitor,
-
-    pub v2b_cag: Capacitor,
-    pub v2b_cak: Capacitor,
-    pub v2b_cgk: Capacitor,
+    capacitors: Capacitors,
 
     pub lead: bool,
     pub deep: bool,
@@ -82,6 +70,24 @@ impl Stage3 {
     }
 }
 
+mna::build_capacitors!(
+    Capacitors, NonLinearState, a_linear, b_linear, NODES, ELEM, LEN, {
+        c26: 0.047e-6 => (N031, N033),
+        c31: 22e-6    => (N039, N040), // 22e-6 or 15e-6
+        c32: 0.47e-6  => (N039,),
+        c33: 500e-12  => (N043, N038),
+        c34: 0.047e-6 => (N038, N041),
+
+        v2a_cag: CAG  => (N031, N030),
+        v2a_cak: CAK  => (N031, N032),
+        v2a_cgk: CGK  => (N030, N032),
+
+        v2b_cag: CAG  => (N038, N037),
+        v2b_cak: CAK  => (N038, N039),
+        v2b_cgk: CGK  => (N037, N039),
+    }
+);
+
 impl Mna for Stage3 {
     type State = NonLinearState<NODES, ELEM, LEN>;
 
@@ -90,19 +96,7 @@ impl Mna for Stage3 {
             lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
             master: VariResistor::new(R_MASTER, 0.5),
 
-            c26: Capacitor::new(0.047e-6, sample_rate),
-            c31: Capacitor::new(22e-6, sample_rate),   // 22e-6 / 15e-6
-            c32: Capacitor::new(0.47e-6, sample_rate),
-            c33: Capacitor::new(500e-12, sample_rate),
-            c34: Capacitor::new(0.047e-6, sample_rate),
-
-            v2a_cag: Capacitor::cag_triode(sample_rate),
-            v2a_cak: Capacitor::cak_triode(sample_rate),
-            v2a_cgk: Capacitor::cgk_triode(sample_rate),
-
-            v2b_cag: Capacitor::cag_triode(sample_rate),
-            v2b_cak: Capacitor::cak_triode(sample_rate),
-            v2b_cgk: Capacitor::cgk_triode(sample_rate),
+            capacitors: Capacitors::new(sample_rate),
 
             lead: true,
             deep: true,
@@ -132,19 +126,7 @@ impl Mna for Stage3 {
     }
 
     fn update_sample_rate(&mut self, new: f64, old: f64) {
-        self.c26.update_sample_rate(new, old);
-        self.c31.update_sample_rate(new, old);
-        self.c32.update_sample_rate(new, old);
-        self.c33.update_sample_rate(new, old);
-        self.c34.update_sample_rate(new, old);
-
-        self.v2a_cag.update_sample_rate(new, old);
-        self.v2a_cak.update_sample_rate(new, old);
-        self.v2a_cgk.update_sample_rate(new, old);
-
-        self.v2b_cag.update_sample_rate(new, old);
-        self.v2b_cak.update_sample_rate(new, old);
-        self.v2b_cgk.update_sample_rate(new, old);
+        self.capacitors.update_sample_rate(new, old);
     }
 
     #[inline]
@@ -158,36 +140,12 @@ impl Mna for Stage3 {
         state.stamp_vari_resistor(N034, N035, &self.lead_master);
         state.stamp_vari_resistor_gnd(N042, &self.master);
 
-        state.stamp_capacitor(N031, N033, &self.c26);
-        state.stamp_capacitor(N039, N040, &self.c31);
-        state.stamp_capacitor_gnd(N039, &self.c32);
-        state.stamp_capacitor(N043, N038, &self.c33);
-        state.stamp_capacitor(N038, N041, &self.c34);
-
-        state.stamp_capacitor(N031, N030, &self.v2a_cag);
-        state.stamp_capacitor(N031, N032, &self.v2a_cak);
-        state.stamp_capacitor(N030, N032, &self.v2a_cgk);
-
-        state.stamp_capacitor(N038, N037, &self.v2b_cag);
-        state.stamp_capacitor(N038, N039, &self.v2b_cak);
-        state.stamp_capacitor(N037, N039, &self.v2b_cgk);
+        self.capacitors.stamp(state);
     }
 
     #[inline]
     fn stamp_reactive_state(&self, state: &mut Self::State) {
-        state.stamp_capacitor_z_state(N031, N033, &self.c26);
-        state.stamp_capacitor_z_state(N039, N040, &self.c31);
-        state.stamp_capacitor_z_state_gnd(N039, &self.c32);
-        state.stamp_capacitor_z_state(N038, N041, &self.c34);
-        state.stamp_capacitor_z_state(N043, N038, &self.c33);
-
-        state.stamp_capacitor_z_state(N031, N030, &self.v2a_cag);
-        state.stamp_capacitor_z_state(N031, N032, &self.v2a_cak);
-        state.stamp_capacitor_z_state(N030, N032, &self.v2a_cgk);
-
-        state.stamp_capacitor_z_state(N038, N037, &self.v2b_cag);
-        state.stamp_capacitor_z_state(N038, N039, &self.v2b_cak);
-        state.stamp_capacitor_z_state(N037, N039, &self.v2b_cgk);
+        self.capacitors.stamp_z_state(state);
     }
 
     fn set_input(&self, state: &mut Self::State, input: f64) {
@@ -263,21 +221,7 @@ impl Mna for Stage3 {
     #[inline]
     fn process(&mut self, state: &mut Self::State) -> f64 {
         state.solve(self, N030);
-
-        state.update_capacitor_z_state(N031, N033, &mut self.c26);
-        state.update_capacitor_z_state(N039, N040, &mut self.c31);
-        state.update_capacitor_z_state_gnd(N039, &mut self.c32);
-        state.update_capacitor_z_state(N038, N041, &mut self.c34);
-        state.update_capacitor_z_state(N043, N038, &mut self.c33);
-
-        state.update_capacitor_z_state(N030, N032, &mut self.v2a_cgk);
-        state.update_capacitor_z_state(N031, N030, &mut self.v2a_cag);
-        state.update_capacitor_z_state(N031, N032, &mut self.v2a_cak);
-
-        state.update_capacitor_z_state(N037, N039, &mut self.v2b_cgk);
-        state.update_capacitor_z_state(N038, N037, &mut self.v2b_cag);
-        state.update_capacitor_z_state(N038, N039, &mut self.v2b_cak);
-
+        self.capacitors.update_z_state(state);
         state.x[N042]
     }
 }

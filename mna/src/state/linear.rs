@@ -10,8 +10,8 @@ use crate::components::opamp::*;
 use crate::stats::*;
 
 pub struct LinearState<const NODES: usize, const ELEM: usize, const LEN: usize> {
-    pub(crate) a: LUMatrix<LEN, ELEM>,
-    pub(crate) b: VecF<ELEM>,
+    pub a: LUMatrix<LEN, ELEM>,
+    pub b: VecF<ELEM>,
     pub x: VecF<ELEM>,
 
     pub(crate) resistors: Matrix<LEN, ELEM>,
@@ -45,17 +45,6 @@ LinearState<NODES, ELEM, LEN> {
     // ================================================================
     // Linear stamps
     // ================================================================
-
-    pub fn stamp_resistor(&mut self, n1: usize, n2: usize, r: &Resistor) {
-        self.a[n1 * ELEM + n1] += r.g;
-        self.a[n1 * ELEM + n2] -= r.g;
-        self.a[n2 * ELEM + n1] -= r.g;
-        self.a[n2 * ELEM + n2] += r.g;
-    }
-
-    pub fn stamp_resistor_gnd(&mut self, node: usize, r: &Resistor) {
-        self.a[node * ELEM + node] += r.g;
-    }
 
     pub fn stamp_vari_resistor(&mut self, n1: usize, n2: usize, pot: &VariResistor) {
         self.a[n1 * ELEM + n1] += pot.g;
