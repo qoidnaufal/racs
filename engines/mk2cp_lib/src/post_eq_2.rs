@@ -4,41 +4,44 @@ use mna::state::LinearState;
 use mna::components::opamp::*;
 use mna::components::linear::*;
 
-const N042: usize = 0;
-const N050: usize = 1;
+const N041: usize = 0;
+const N042: usize = 1;
+const N043: usize = 2;
+const N050: usize = 3;
 
-const N051: usize = 2;
-const N052: usize = 3;
-const N053: usize = 4;
-const N054: usize = 5;
-const N055: usize = 6;
-const N056: usize = 7;
-const N057: usize = 8;
-const N058: usize = 9;
-const N059: usize = 10;
-const N060: usize = 11;
-const N061: usize = 12;
-const N062: usize = 13;
-const N063: usize = 14;
-const N064: usize = 15;
-const N065: usize = 16;
-const N066: usize = 17;
+const N051: usize = 4;
+const N052: usize = 5;
+const N053: usize = 6;
+const N054: usize = 7;
+const N055: usize = 8;
+const N056: usize = 9;
+const N057: usize = 10;
+const N058: usize = 11;
+const N059: usize = 12;
+const N060: usize = 13;
+const N061: usize = 14;
+const N062: usize = 15;
+const N063: usize = 16;
+const N064: usize = 17;
+const N065: usize = 18;
+const N066: usize = 19;
 
-const N044: usize = 18;
-const N046: usize = 19;
-const N047: usize = 20;
-const N048: usize = 21;
-const N049: usize = 22;
+const N044: usize = 20;
+const N046: usize = 21;
+const N047: usize = 22;
+const N048: usize = 23;
+const N049: usize = 24;
 
 const SWITCHES: usize = 1;
-const NODES: usize = 23 + SWITCHES;
-const VS: usize = 1;
+const NODES: usize = 25 + SWITCHES;
+const VS: usize = 2;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
 pub struct GraphEq {
     pub c41: Capacitor,
-    pub c46: Capacitor,
+    pub c42: Capacitor,
+    pub c47: Capacitor,
 
     pub pot80: Potentiometer,
     pub l60: Inductor,
@@ -60,8 +63,8 @@ pub struct GraphEq {
     pub l64: Inductor,
     pub c64: Capacitor,
 
-    u1a: OpAmp,
-    u1b: OpAmp,
+    u1a: OpAmpKind,
+    u1b: OpAmpKind,
 
     pub active: bool,
 }
@@ -121,7 +124,8 @@ impl Mna for GraphEq {
     fn new(sample_rate: f64) -> Self {
         Self {
             c41: Capacitor::new(0.1e-6, sample_rate),
-            c46: Capacitor::new(0.22e-6, sample_rate), // 0.22 / 10e-6 on mark iv
+            c42: Capacitor::new(10e-6, sample_rate),
+            c47: Capacitor::new(0.22e-6, sample_rate), // 0.22 / 10e-6 on mark iv
 
             pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
             l60: Inductor::new(1.0, sample_rate),
@@ -143,8 +147,8 @@ impl Mna for GraphEq {
             l64: Inductor::new(0.033, sample_rate),
             c64: Capacitor::new(0.033e-6, sample_rate),
 
-            u1a: OpAmp::tl072(sample_rate),
-            u1b: OpAmp::tl072(sample_rate),
+            u1a: OpAmpKind::TL072,
+            u1b: OpAmpKind::TL072,
 
             active: true,
         }
@@ -154,9 +158,12 @@ impl Mna for GraphEq {
         const RESISTORS: Matrix<LEN, ELEM> = mna::build_resistor!(
             ELEM, NODES, {
                 r41: 1e6    => (N044,),
-                r42: 3.32e3 => (N046, N047),
-                r43: 68e3   => (N066,),         // 47e3 / 68e3
-                r44: 3.32e3 => (N048, N049),
+                r42: 470e3  => (N043, N044),
+                r43: 3.32e3 => (N042, N043),
+                r44: 3.32e3 => (N046, N047),
+                r45: 68e3   => (N066,),
+                r46: 3.32e3 => (N049, N048),
+                r47: 1e6    => (N050,),
 
                 r60: 470.0  => (N051, N052),
                 r61: 470.0  => (N054, N055),
@@ -170,7 +177,8 @@ impl Mna for GraphEq {
 
     fn update_sample_rate(&mut self, new: f64, old: f64) {
         self.c41.update_sample_rate(new, old);
-        self.c46.update_sample_rate(new, old);
+        self.c42.update_sample_rate(new, old);
+        self.c47.update_sample_rate(new, old);
 
         self.l60.update_sample_rate(new, old);
         self.l61.update_sample_rate(new, old);
@@ -183,22 +191,21 @@ impl Mna for GraphEq {
         self.c62.update_sample_rate(new, old);
         self.c63.update_sample_rate(new, old);
         self.c64.update_sample_rate(new, old);
-
-        self.u1a.update_sample_rate(new);
-        self.u1b.update_sample_rate(new);
     }
 
     #[inline]
     fn stamp_linear(&self, state: &mut Self::State) {
-        state.stamp_voltage_source_a_gnd(N042, 0);
+        state.stamp_voltage_source_a_gnd(N041, 0);
+        state.stamp_voltage_source_a_gnd(N042, 1);
 
-        state.stamp_opamp_vccs(N044, N046, N046, &self.u1a);
-        state.stamp_opamp_vccs(N047, N048, N049, &self.u1b);
+        state.stamp_opamp_vccs(N044, N046, N046, self.u1a);
+        state.stamp_opamp_vccs(N047, N048, N049, self.u1b);
 
         state.stamp_switch_ideal_gnd(N066, SWITCHES, 0, self.active);
 
-        state.stamp_capacitor(N042, N044, &self.c41);
-        state.stamp_capacitor(N049, N050, &self.c46);
+        state.stamp_capacitor(N041, N044, &self.c41);
+        state.stamp_capacitor_gnd(N043, &self.c42);
+        state.stamp_capacitor(N049, N050, &self.c47);
 
         state.stamp_potentiometer(N048, N051, N047, &self.pot80);
         state.stamp_potentiometer(N048, N054, N047, &self.pot240);
@@ -221,8 +228,9 @@ impl Mna for GraphEq {
 
     #[inline]
     fn stamp_reactive_state(&self, state: &mut Self::State) {
-        state.stamp_capacitor_z_state(N042, N044, &self.c41);
-        state.stamp_capacitor_z_state(N049, N050, &self.c46);
+        state.stamp_capacitor_z_state(N041, N044, &self.c41);
+        state.stamp_capacitor_z_state_gnd(N043, &self.c42);
+        state.stamp_capacitor_z_state(N049, N050, &self.c47);
 
         state.stamp_inductor_z_state(N052, N053, &self.l60);
         state.stamp_inductor_z_state(N055, N056, &self.l61);
@@ -239,34 +247,18 @@ impl Mna for GraphEq {
 
     fn set_input(&self, state: &mut Self::State, input: f64) {
         state.set_input(0, input);
+        state.set_input(1, 12.0);
     }
 
-    fn stamp_non_linear(&self, _mna: &mut Self::State) {
-        // const VCC: f64 = 12.0;
-        // const VEE: f64 = -VCC;
-
-        // let nodes = [N046, N049];
-        // let devices = [&self.u1a, &self.u1b];
-
-        // for n in 0..2 {
-        //     let node = nodes[n];
-        //     let v = _mna.next_x[node];
-        //     let (i, g) = devices[n].calc_i_g(v, VCC, VEE);
-        //     let i_norton = i - g * v;
-
-        //     _mna.stamp_current_source_gnd(node, i_norton);
-        //     _mna.stamp_conductance_gnd(node, g);
-        // }
-        // _mna.stamp_opamp_vccs(N044, N046, N046, &self.u1a);
-        // _mna.stamp_opamp_vccs(N047, N048, N049, &self.u1b);
-    }
+    fn stamp_non_linear(&self, _mna: &mut Self::State) {}
 
     #[inline]
     fn process(&mut self, state: &mut Self::State) -> f64 {
         state.solve(self);
 
-        state.update_capacitor_z_state(N042, N044, &mut self.c41);
-        state.update_capacitor_z_state(N049, N050, &mut self.c46);
+        state.update_capacitor_z_state(N041, N044, &mut self.c41);
+        state.update_capacitor_z_state_gnd(N043, &mut self.c42);
+        state.update_capacitor_z_state(N049, N050, &mut self.c47);
 
         state.update_inductor_z_state(N052, N053, &mut self.l60);
         state.update_inductor_z_state(N055, N056, &mut self.l61);
@@ -288,8 +280,6 @@ impl Mna for GraphEq {
 mod peq2 {
     use super::*;
 
-    const NUM_SAMPLE: usize = 100;
-
     #[test]
     fn opamp() {
         let mut c: Circuit<GraphEq> = Circuit::new(48e3);
@@ -300,10 +290,14 @@ mod peq2 {
         c.model.set_6600_hz(DEFAULT_EQ6600);
         c.model.set_active(false);
 
-        for _ in 0..NUM_SAMPLE {
-            let out = c.process(1.0);
-            println!("output: {out}");
-        }
-        #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
+        c.process(100.0);
+        println!("N043: {} | N044: {} | N046: {}", c.state.x[N044], c.state.x[N042], c.state.x[N046]);
+
+        // const NUM_SAMPLE: usize = 100;
+        // for _ in 0..NUM_SAMPLE {
+        //     let out = c.process(1.0);
+        //     println!("output: {out}");
+        // }
+        // #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
     }
 }

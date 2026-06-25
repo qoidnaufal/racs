@@ -7,6 +7,16 @@ pub enum OpAmpKind {
     OPA2134,
 }
 
+impl OpAmpKind {
+    pub const fn params(self) -> &'static OpAmpParams {
+        match self {
+            OpAmpKind::TL072 => &TL072,
+            OpAmpKind::NE5532 => &NE5532,
+            OpAmpKind::OPA2134 => &OPA2134,
+        }
+    }
+}
+
 pub struct OpAmp {
     kind: OpAmpKind,
     max_delta: f64,

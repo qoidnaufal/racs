@@ -60,8 +60,8 @@ pub struct GraphEq {
     pub l64: Inductor,
     pub c64: Capacitor,
 
-    u1a: OpAmp,
-    u2a: OpAmp,
+    u1a: OpAmpKind,
+    u2a: OpAmpKind,
 
     pub active: bool,
 }
@@ -143,8 +143,8 @@ impl Mna for GraphEq {
             l64: Inductor::new(0.033, sample_rate),
             c64: Capacitor::new(0.033e-6, sample_rate),
 
-            u1a: OpAmp::tl072(sample_rate),
-            u2a: OpAmp::tl072(sample_rate),
+            u1a: OpAmpKind::TL072,
+            u2a: OpAmpKind::TL072,
 
             active: true,
         }
@@ -183,17 +183,14 @@ impl Mna for GraphEq {
         self.c62.update_sample_rate(new, old);
         self.c63.update_sample_rate(new, old);
         self.c64.update_sample_rate(new, old);
-
-        self.u1a.update_sample_rate(new);
-        self.u2a.update_sample_rate(new);
     }
 
     #[inline]
     fn stamp_linear(&self, state: &mut Self::State) {
         state.stamp_voltage_source_a_gnd(N042, 0);
 
-        state.stamp_opamp_vccs(N044, N046, N046, &self.u1a);
-        state.stamp_opamp_vccs(N047, N048, N049, &self.u2a);
+        state.stamp_opamp_vccs(N044, N046, N046, self.u1a);
+        state.stamp_opamp_vccs(N047, N048, N049, self.u2a);
 
         state.stamp_switch_ideal_gnd(N066, SWITCHES, 0, self.active);
 

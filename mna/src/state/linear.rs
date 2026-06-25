@@ -4,7 +4,7 @@ use math::vector::VecF;
 use math::vecf;
 
 use crate::components::linear::*;
-use crate::components::opamp::OpAmp;
+use crate::components::opamp::*;
 
 #[cfg(feature = "stats")]
 use crate::stats::*;
@@ -179,59 +179,12 @@ LinearState<NODES, ELEM, LEN> {
     // Op Amps
     // ================================================================
 
-    pub fn stamp_opamp_vcvs(
-        &mut self, 
-        n_p: usize, 
-        n_n: usize, 
-        n_o: usize, 
-        v_idx: usize, 
-        op_amp: &OpAmp,
-    ) {
-        let params = op_amp.params();
-        let idx = NODES + v_idx;
-
-        self.a[n_o * ELEM + idx] = 1.0;
-        self.a[idx * ELEM + n_o] = 1.0; 
-        self.a[idx * ELEM + n_p] = -params.a_ol;
-        self.a[idx * ELEM + n_n] = params.a_ol;
-    }
-
-    pub fn stamp_opamp_buffer_vcvs(
-        &mut self,
-        n_p: usize,
-        n_o: usize,
-        v_idx: usize,
-        op_amp: &OpAmp,
-    ) {
-        let params = op_amp.params();
-        let idx = NODES + v_idx;
-
-        self.a[n_o * ELEM + idx] = 1.0;
-        self.a[idx * ELEM + n_o] = 1.0; 
-        self.a[idx * ELEM + n_p] = -params.a_ol;
-    }
-
-    pub fn stamp_opamp_inverting_vcvs(
-        &mut self, 
-        n_n: usize, 
-        n_o: usize, 
-        v_idx: usize, 
-        op_amp: &OpAmp,
-    ) {
-        let params = op_amp.params();
-        let idx = NODES + v_idx;
-
-        self.a[n_o * ELEM + idx] = 1.0;
-        self.a[idx * ELEM + n_o] = 1.0; 
-        self.a[idx * ELEM + n_n] = params.a_ol;
-    }
-
     pub fn stamp_opamp_vccs(
         &mut self,
         n_p: usize,
         n_n: usize,
         n_o: usize,
-        op_amp: &OpAmp,
+        op_amp: OpAmpKind,
     ) {
         let params = op_amp.params();
         let g_out = params.r_out.recip();
@@ -253,7 +206,7 @@ LinearState<NODES, ELEM, LEN> {
         &mut self,
         n_n: usize,
         n_o: usize,
-        op_amp: &OpAmp,
+        op_amp: OpAmpKind,
     ) {
         let params = op_amp.params();
         let g_out = params.r_out.recip();
