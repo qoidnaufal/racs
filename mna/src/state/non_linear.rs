@@ -11,12 +11,12 @@ use crate::components::bjt::*;
 use crate::stats::*;
 
 pub struct NonLinearState<const NODES: usize, const ELEM: usize, const LEN: usize> {
-    pub(crate) a: LUMatrix<LEN, ELEM>,
+    pub(crate) a_nl: LUMatrix<LEN, ELEM>,
     pub x: VecF<ELEM>,
-    pub(crate) b: VecF<ELEM>,
+    pub(crate) b_nl: VecF<ELEM>,
 
-    pub a_linear: LUMatrix<LEN, ELEM>,
-    pub b_linear: VecF<ELEM>,
+    pub a: LUMatrix<LEN, ELEM>,
+    pub b: VecF<ELEM>,
     prev_x: VecF<ELEM>,
     pub next_x: VecF<ELEM>,
 
@@ -33,11 +33,11 @@ impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 NonLinearState<NODES, ELEM, LEN> {
     pub const fn new() -> Self {
         Self {
-            a: LUMatrix::INIT,
+            a_nl: LUMatrix::INIT,
             x: vecf!(),
+            b_nl: vecf!(),
+            a: LUMatrix::INIT,
             b: vecf!(),
-            a_linear: LUMatrix::INIT,
-            b_linear: vecf!(),
             prev_x: vecf!(),
             next_x: vecf!(),
             resistors: math::mat!(),
@@ -63,14 +63,14 @@ NonLinearState<NODES, ELEM, LEN> {
     // ================================================================
 
     pub fn stamp_vari_resistor(&mut self, n1: usize, n2: usize, pot: &VariResistor) {
-        self.a_linear[n1 * ELEM + n1] += pot.g;
-        self.a_linear[n1 * ELEM + n2] -= pot.g;
-        self.a_linear[n2 * ELEM + n1] -= pot.g;
-        self.a_linear[n2 * ELEM + n2] += pot.g;
+        self.a[n1 * ELEM + n1] += pot.g;
+        self.a[n1 * ELEM + n2] -= pot.g;
+        self.a[n2 * ELEM + n1] -= pot.g;
+        self.a[n2 * ELEM + n2] += pot.g;
     }
 
     pub fn stamp_vari_resistor_gnd(&mut self, node: usize, pot: &VariResistor) {
-        self.a_linear[node * ELEM + node] += pot.g;
+        self.a[node * ELEM + node] += pot.g;
     }
 
     pub fn stamp_potentiometer(
@@ -80,46 +80,46 @@ NonLinearState<NODES, ELEM, LEN> {
         n_bot: usize,
         pot: &Potentiometer
     ) {
-        self.a_linear[n_top * ELEM + n_top] += pot.g_top;
-        self.a_linear[n_top * ELEM + n_mid] -= pot.g_top;
-        self.a_linear[n_mid * ELEM + n_top] -= pot.g_top;
-        self.a_linear[n_mid * ELEM + n_mid] += pot.g_top;
+        self.a[n_top * ELEM + n_top] += pot.g_top;
+        self.a[n_top * ELEM + n_mid] -= pot.g_top;
+        self.a[n_mid * ELEM + n_top] -= pot.g_top;
+        self.a[n_mid * ELEM + n_mid] += pot.g_top;
 
-        self.a_linear[n_mid * ELEM + n_mid] += pot.g_bot;
-        self.a_linear[n_mid * ELEM + n_bot] -= pot.g_bot;
-        self.a_linear[n_bot * ELEM + n_mid] -= pot.g_bot;
-        self.a_linear[n_bot * ELEM + n_bot] += pot.g_bot;
+        self.a[n_mid * ELEM + n_mid] += pot.g_bot;
+        self.a[n_mid * ELEM + n_bot] -= pot.g_bot;
+        self.a[n_bot * ELEM + n_mid] -= pot.g_bot;
+        self.a[n_bot * ELEM + n_bot] += pot.g_bot;
     }
 
     pub fn stamp_potentiometer_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer) {
-        self.a_linear[n_top * ELEM + n_top] += pot.g_top;
-        self.a_linear[n_top * ELEM + n_mid] -= pot.g_top;
-        self.a_linear[n_mid * ELEM + n_top] -= pot.g_top;
-        self.a_linear[n_mid * ELEM + n_mid] += pot.g_top;
+        self.a[n_top * ELEM + n_top] += pot.g_top;
+        self.a[n_top * ELEM + n_mid] -= pot.g_top;
+        self.a[n_mid * ELEM + n_top] -= pot.g_top;
+        self.a[n_mid * ELEM + n_mid] += pot.g_top;
 
-        self.a_linear[n_mid * ELEM + n_mid] += pot.g_bot;
+        self.a[n_mid * ELEM + n_mid] += pot.g_bot;
     }
 
     pub fn stamp_capacitor(&mut self, n1: usize, n2: usize, c: &Capacitor) {
-        self.a_linear[n1 * ELEM + n1] += c.g;
-        self.a_linear[n1 * ELEM + n2] -= c.g;
-        self.a_linear[n2 * ELEM + n1] -= c.g;
-        self.a_linear[n2 * ELEM + n2] += c.g;
+        self.a[n1 * ELEM + n1] += c.g;
+        self.a[n1 * ELEM + n2] -= c.g;
+        self.a[n2 * ELEM + n1] -= c.g;
+        self.a[n2 * ELEM + n2] += c.g;
     }
 
     pub fn stamp_capacitor_gnd(&mut self, node: usize, c: &Capacitor) {
-        self.a_linear[node * ELEM + node] += c.g;
+        self.a[node * ELEM + node] += c.g;
     }
 
     pub fn stamp_inductor(&mut self, n1: usize, n2: usize, l: &Inductor) {
-        self.a_linear[n1 * ELEM + n1] += l.g;
-        self.a_linear[n1 * ELEM + n2] -= l.g;
-        self.a_linear[n2 * ELEM + n1] -= l.g;
-        self.a_linear[n2 * ELEM + n2] += l.g;
+        self.a[n1 * ELEM + n1] += l.g;
+        self.a[n1 * ELEM + n2] -= l.g;
+        self.a[n2 * ELEM + n1] -= l.g;
+        self.a[n2 * ELEM + n2] += l.g;
     }
 
     pub fn stamp_inductor_gnd(&mut self, node: usize, l: &Inductor) {
-        self.a_linear[node * ELEM + node] += l.g;
+        self.a[node * ELEM + node] += l.g;
     }
 
     // ================================================================
@@ -136,11 +136,11 @@ NonLinearState<NODES, ELEM, LEN> {
     ) {
         let p = closed as u8 as f64;
         let idx = NODES - total_switches + idx;
-        self.a_linear[n_1 * ELEM + idx] = 1.0;
-        self.a_linear[n_2 * ELEM + idx] = -1.0;
-        self.a_linear[idx * ELEM + n_1] = p;
-        self.a_linear[idx * ELEM + n_2] = -p;
-        self.a_linear[idx * ELEM + idx] = 1.0 - p;
+        self.a[n_1 * ELEM + idx] = 1.0;
+        self.a[n_2 * ELEM + idx] = -1.0;
+        self.a[idx * ELEM + n_1] = p;
+        self.a[idx * ELEM + n_2] = -p;
+        self.a[idx * ELEM + idx] = 1.0 - p;
     }
 
     pub fn stamp_switch_ideal_gnd(
@@ -152,9 +152,9 @@ NonLinearState<NODES, ELEM, LEN> {
     ) {
         let p = closed as u8 as f64;
         let idx = NODES - total_switches + idx;
-        self.a_linear[n_0 * ELEM + idx] = 1.0;
-        self.a_linear[idx * ELEM + n_0] = p;
-        self.a_linear[idx * ELEM + idx] = 1.0 - p;
+        self.a[n_0 * ELEM + idx] = 1.0;
+        self.a[idx * ELEM + n_0] = p;
+        self.a[idx * ELEM + idx] = 1.0 - p;
     }
 
     // ================================================================
@@ -163,21 +163,21 @@ NonLinearState<NODES, ELEM, LEN> {
 
     pub fn stamp_voltage_source_a(&mut self, n_p: usize, n_n: usize, v_idx: usize) {
         let idx = NODES + v_idx;
-        self.a_linear[n_p * ELEM + idx] += 1.0;
-        self.a_linear[n_n * ELEM + idx] -= 1.0;
-        self.a_linear[idx * ELEM + n_n] -= 1.0;
-        self.a_linear[idx * ELEM + n_p] += 1.0;
+        self.a[n_p * ELEM + idx] += 1.0;
+        self.a[n_n * ELEM + idx] -= 1.0;
+        self.a[idx * ELEM + n_n] -= 1.0;
+        self.a[idx * ELEM + n_p] += 1.0;
     }
 
     pub fn stamp_voltage_source_a_gnd(&mut self, node: usize, v_idx: usize) {
         let idx = NODES + v_idx;
-        self.a_linear[node * ELEM + idx] += 1.0;
-        self.a_linear[idx * ELEM + node] += 1.0;
+        self.a[node * ELEM + idx] += 1.0;
+        self.a[idx * ELEM + node] += 1.0;
     }
 
     #[inline]
     pub fn set_input(&mut self, v_idx: usize, voltage: f64) {
-        self.b_linear[NODES + v_idx] = voltage;
+        self.b[NODES + v_idx] = voltage;
     }
 
     // ================================================================
@@ -195,10 +195,10 @@ NonLinearState<NODES, ELEM, LEN> {
         let params = op_amp.params();
         let idx = NODES + v_idx;
 
-        self.a_linear[n_o * ELEM + idx] = 1.0;
-        self.a_linear[idx * ELEM + n_o] = 1.0; 
-        self.a_linear[idx * ELEM + n_p] = -params.a_ol;
-        self.a_linear[idx * ELEM + n_n] = params.a_ol;
+        self.a[n_o * ELEM + idx] = 1.0;
+        self.a[idx * ELEM + n_o] = 1.0; 
+        self.a[idx * ELEM + n_p] = -params.a_ol;
+        self.a[idx * ELEM + n_n] = params.a_ol;
     }
 
     pub fn stamp_opamp_vcvs_buffer(
@@ -211,9 +211,9 @@ NonLinearState<NODES, ELEM, LEN> {
         let params = op_amp.params();
         let idx = NODES + v_idx;
 
-        self.a_linear[n_o * ELEM + idx] = 1.0;
-        self.a_linear[idx * ELEM + n_o] = 1.0; 
-        self.a_linear[idx * ELEM + n_p] = -params.a_ol;
+        self.a[n_o * ELEM + idx] = 1.0;
+        self.a[idx * ELEM + n_o] = 1.0; 
+        self.a[idx * ELEM + n_p] = -params.a_ol;
     }
 
     pub fn stamp_opamp_vcvs_inverting(
@@ -226,9 +226,9 @@ NonLinearState<NODES, ELEM, LEN> {
         let params = op_amp.params();
         let idx = NODES + v_idx;
 
-        self.a_linear[n_o * ELEM + idx] = 1.0;
-        self.a_linear[idx * ELEM + n_o] = 1.0; 
-        self.a_linear[idx * ELEM + n_n] = params.a_ol;
+        self.a[n_o * ELEM + idx] = 1.0;
+        self.a[idx * ELEM + n_o] = 1.0; 
+        self.a[idx * ELEM + n_n] = params.a_ol;
     }
 
     pub fn stamp_opamp_vccs(
@@ -242,16 +242,16 @@ NonLinearState<NODES, ELEM, LEN> {
         let g_out = params.r_out.recip();
         let gm = params.a_ol * g_out;
 
-        self.a_linear[n_o * ELEM + n_p] += gm;
-        self.a_linear[n_o * ELEM + n_n] -= gm;
+        self.a[n_o * ELEM + n_p] += gm;
+        self.a[n_o * ELEM + n_n] -= gm;
 
-        self.a_linear[n_o * ELEM + n_o] += g_out;
+        self.a[n_o * ELEM + n_o] += g_out;
 
         let g_in = params.r_in.recip();
-        self.a_linear[n_p * ELEM + n_p] += g_in;
-        self.a_linear[n_p * ELEM + n_n] -= g_in;
-        self.a_linear[n_n * ELEM + n_p] -= g_in;
-        self.a_linear[n_n * ELEM + n_n] += g_in;
+        self.a[n_p * ELEM + n_p] += g_in;
+        self.a[n_p * ELEM + n_n] -= g_in;
+        self.a[n_n * ELEM + n_p] -= g_in;
+        self.a[n_n * ELEM + n_n] += g_in;
     }
 
     pub fn stamp_opamp_vccs_inverting(
@@ -265,9 +265,9 @@ NonLinearState<NODES, ELEM, LEN> {
         let gm = params.a_ol * g_out;
         let g_in = params.r_in.recip();
 
-        self.a_linear[n_o * ELEM + n_n] -= gm;
-        self.a_linear[n_o * ELEM + n_o] += g_out;
-        self.a_linear[n_n * ELEM + n_n] += g_in;
+        self.a[n_o * ELEM + n_n] -= gm;
+        self.a[n_o * ELEM + n_o] += g_out;
+        self.a[n_n * ELEM + n_n] += g_in;
     }
 
     // ================================================================
@@ -288,11 +288,11 @@ NonLinearState<NODES, ELEM, LEN> {
         let idx0_bot = NODES + idx0_bot;
         let idx1_top = NODES + idx1_top;
 
-        self.a_linear[n0_top * ELEM + idx0_top] += 1.0;
-        self.a_linear[n0_mid * ELEM + idx0_top] -= 1.0;
-        self.a_linear[n0_mid * ELEM + idx0_bot] -= 1.0;
-        self.a_linear[n0_bot * ELEM + idx0_bot] += 1.0;
-        self.a_linear[n1_top * ELEM + idx1_top] += 1.0;
+        self.a[n0_top * ELEM + idx0_top] += 1.0;
+        self.a[n0_mid * ELEM + idx0_top] -= 1.0;
+        self.a[n0_mid * ELEM + idx0_bot] -= 1.0;
+        self.a[n0_bot * ELEM + idx0_bot] += 1.0;
+        self.a[n1_top * ELEM + idx1_top] += 1.0;
     }
 
     // ================================================================
@@ -301,26 +301,26 @@ NonLinearState<NODES, ELEM, LEN> {
 
     #[inline]
     pub fn stamp_current_source(&mut self, n1: usize, n2: usize, i: f64) {
-        self.b[n1] -= i;
-        self.b[n2] += i;
+        self.b_nl[n1] -= i;
+        self.b_nl[n2] += i;
     }
 
     #[inline]
     pub fn stamp_current_source_gnd(&mut self, node: usize, i: f64) {
-        self.b[node] -= i;
+        self.b_nl[node] -= i;
     }
 
     #[inline]
     pub fn stamp_conductance(&mut self, n1: usize, n2: usize, g: f64) {
-        self.a[n1 * ELEM + n1] += g;
-        self.a[n1 * ELEM + n2] -= g;
-        self.a[n2 * ELEM + n1] -= g;
-        self.a[n2 * ELEM + n2] += g;
+        self.a_nl[n1 * ELEM + n1] += g;
+        self.a_nl[n1 * ELEM + n2] -= g;
+        self.a_nl[n2 * ELEM + n1] -= g;
+        self.a_nl[n2 * ELEM + n2] += g;
     }
 
     #[inline]
     pub fn stamp_conductance_gnd(&mut self, node: usize, g: f64) {
-        self.a[node * ELEM + node] += g;
+        self.a_nl[node * ELEM + node] += g;
     }
 
     #[inline]
@@ -331,10 +331,10 @@ NonLinearState<NODES, ELEM, LEN> {
         n_c: usize,
         g_m: f64,
     ) {
-        self.a[n_o * ELEM + n_i] += g_m;
-        self.a[n_o * ELEM + n_c] -= g_m;
-        self.a[n_c * ELEM + n_i] -= g_m;
-        self.a[n_c * ELEM + n_c] += g_m;
+        self.a_nl[n_o * ELEM + n_i] += g_m;
+        self.a_nl[n_o * ELEM + n_c] -= g_m;
+        self.a_nl[n_c * ELEM + n_i] -= g_m;
+        self.a_nl[n_c * ELEM + n_c] += g_m;
     }
 
     #[inline]
@@ -347,20 +347,20 @@ NonLinearState<NODES, ELEM, LEN> {
         g_plate: f64,
         g_m: f64,
     ) {
-        self.a[ng * ELEM + ng] += g_grid;
-        self.a[ng * ELEM + nk] -= g_grid;
-        self.a[nk * ELEM + ng] -= g_grid;
-        self.a[nk * ELEM + nk] += g_grid;
+        self.a_nl[ng * ELEM + ng] += g_grid;
+        self.a_nl[ng * ELEM + nk] -= g_grid;
+        self.a_nl[nk * ELEM + ng] -= g_grid;
+        self.a_nl[nk * ELEM + nk] += g_grid;
 
-        self.a[np * ELEM + np] += g_plate;
-        self.a[np * ELEM + nk] -= g_plate;
-        self.a[nk * ELEM + np] -= g_plate;
-        self.a[nk * ELEM + nk] += g_plate;
+        self.a_nl[np * ELEM + np] += g_plate;
+        self.a_nl[np * ELEM + nk] -= g_plate;
+        self.a_nl[nk * ELEM + np] -= g_plate;
+        self.a_nl[nk * ELEM + nk] += g_plate;
 
-        self.a[np * ELEM + ng] += g_m;
-        self.a[np * ELEM + nk] -= g_m;
-        self.a[nk * ELEM + ng] -= g_m;
-        self.a[nk * ELEM + nk] += g_m;
+        self.a_nl[np * ELEM + ng] += g_m;
+        self.a_nl[np * ELEM + nk] -= g_m;
+        self.a_nl[nk * ELEM + ng] -= g_m;
+        self.a_nl[nk * ELEM + nk] += g_m;
     }
 
     pub fn stamp_bjt_ebers_moll(
@@ -370,17 +370,17 @@ NonLinearState<NODES, ELEM, LEN> {
         ne: usize,
         state: &EbersMoll,
     ) {
-        self.a[nb * ELEM + nb] += state.g_pi + state.g_mu;
-        self.a[nb * ELEM + nc] -= state.g_mu;
-        self.a[nb * ELEM + ne] -= state.g_pi;
+        self.a_nl[nb * ELEM + nb] += state.g_pi + state.g_mu;
+        self.a_nl[nb * ELEM + nc] -= state.g_mu;
+        self.a_nl[nb * ELEM + ne] -= state.g_pi;
 
-        self.a[nc * ELEM + nb] += state.g_m + state.g_o;
-        self.a[nc * ELEM + nc] -= state.g_o;
-        self.a[nc * ELEM + ne] -= state.g_m;
+        self.a_nl[nc * ELEM + nb] += state.g_m + state.g_o;
+        self.a_nl[nc * ELEM + nc] -= state.g_o;
+        self.a_nl[nc * ELEM + ne] -= state.g_m;
 
-        self.a[ne * ELEM + nb] -= state.g_pi + state.g_mu + state.g_m + state.g_o;
-        self.a[ne * ELEM + nc] += state.g_mu + state.g_o;
-        self.a[ne * ELEM + ne] += state.g_pi + state.g_m;
+        self.a_nl[ne * ELEM + nb] -= state.g_pi + state.g_mu + state.g_m + state.g_o;
+        self.a_nl[ne * ELEM + nc] += state.g_mu + state.g_o;
+        self.a_nl[ne * ELEM + ne] += state.g_pi + state.g_m;
     }
 
     pub fn stamp_bjt_gummel_poon(
@@ -390,17 +390,17 @@ NonLinearState<NODES, ELEM, LEN> {
         ne: usize,
         state: &GummelPoon,
     ) {
-        self.a[nb * ELEM + nb] += state.g_mu + state.g_pi;
-        self.a[nb * ELEM + nc] -= state.g_mu;
-        self.a[nb * ELEM + ne] -= state.g_pi;
+        self.a_nl[nb * ELEM + nb] += state.g_mu + state.g_pi;
+        self.a_nl[nb * ELEM + nc] -= state.g_mu;
+        self.a_nl[nb * ELEM + ne] -= state.g_pi;
 
-        self.a[nc * ELEM + nb] += state.g_m - state.g_mu;
-        self.a[nc * ELEM + nc] += state.g_o + state.g_mu;
-        self.a[nc * ELEM + ne] -= state.g_o + state.g_m;
+        self.a_nl[nc * ELEM + nb] += state.g_m - state.g_mu;
+        self.a_nl[nc * ELEM + nc] += state.g_o + state.g_mu;
+        self.a_nl[nc * ELEM + ne] -= state.g_o + state.g_m;
 
-        self.a[ne * ELEM + nb] -= state.g_pi + state.g_m;
-        self.a[ne * ELEM + nc] -= state.g_o;
-        self.a[ne * ELEM + ne] += state.g_pi + state.g_o + state.g_m;
+        self.a_nl[ne * ELEM + nb] -= state.g_pi + state.g_m;
+        self.a_nl[ne * ELEM + nc] -= state.g_o;
+        self.a_nl[ne * ELEM + ne] += state.g_pi + state.g_o + state.g_m;
     }
 
     // ================================================================
@@ -409,24 +409,24 @@ NonLinearState<NODES, ELEM, LEN> {
 
     #[inline]
     pub fn stamp_capacitor_z_state(&mut self, n1: usize, n2: usize, c: &Capacitor) {
-        self.b_linear[n1] += c.z_state;
-        self.b_linear[n2] -= c.z_state;
+        self.b[n1] += c.z_state;
+        self.b[n2] -= c.z_state;
     }
 
     #[inline]
     pub fn stamp_capacitor_z_state_gnd(&mut self, node: usize, c: &Capacitor) {
-        self.b_linear[node] += c.z_state
+        self.b[node] += c.z_state
     }
 
     #[inline]
     pub fn stamp_inductor_z_state(&mut self, n1: usize, n2: usize, l: &Inductor) {
-        self.b_linear[n1] -= l.z_state;
-        self.b_linear[n2] += l.z_state;
+        self.b[n1] -= l.z_state;
+        self.b[n2] += l.z_state;
     }
 
     #[inline]
     pub fn stamp_inductor_z_state_gnd(&mut self, node: usize, l: &Inductor) {
-        self.b_linear[node] -= l.z_state;
+        self.b[node] -= l.z_state;
     }
 
     #[inline]

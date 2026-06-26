@@ -3,7 +3,7 @@ use mk2cp_lib::{
     stage1::Stage1,
     stage2::Stage2,
     stage3::Stage3,
-    post_eq_2::GraphEq,
+    post_eq::GraphEq,
 };
 
 use sampler::*;
@@ -145,7 +145,7 @@ fn run_audio_file(p: &mut Preamp) {
 
 fn main() {
     let sample_rate = 48e3;
-    let mode = OversamplingMode::None;
+    let mode = OversamplingMode::X2;
     let mut p = Preamp::new(sample_rate, mode);
     // p.post_eq.model.flat();
     // p.post_eq.model.set_active(false);

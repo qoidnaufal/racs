@@ -46,16 +46,16 @@ impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 NonLinearState<NODES, ELEM, LEN> {
     pub fn solve<T: Mna<State = Self>>(&mut self, circuit: &mut T, nl_start: usize) {
         if self.is_dirty {
-            self.a_linear.matrix = self.resistors;
+            self.a.matrix = self.resistors;
             circuit.stamp_linear(self);
 
-            if !self.a_linear.factorize_partial(nl_start) {
+            if !self.a.factorize_partial(nl_start) {
                 self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return;
             }
 
-            self.a.update_start(&self.a_linear, nl_start);
+            self.a_nl.update_start(&self.a, nl_start);
             self.is_dirty = false;
         }
 
@@ -64,17 +64,17 @@ NonLinearState<NODES, ELEM, LEN> {
         for _i in 0..MAX_ITER {
             #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
         
-            self.b = self.b_linear;
-            self.a.update_end(&self.a_linear, nl_start);
+            self.b_nl = self.b;
+            self.a_nl.update_end(&self.a, nl_start);
             circuit.stamp_non_linear(self);
 
-            if !self.a.factorize_remaining(nl_start) {
+            if !self.a_nl.factorize_remaining(nl_start) {
                 self.x = math::vecf!();
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return;
             }
 
-            self.a.solve_vec_into(&self.b, &mut self.next_x);
+            self.a_nl.solve_vec_into(&self.b_nl, &mut self.next_x);
 
             let converged = convergence_check(&self.x, &self.next_x);
             self.x = self.next_x;

@@ -49,7 +49,7 @@ for NonLinearState<NODES, ELEM, LEN> {
     }
 
     fn reset_rhs_vec(&mut self) {
-        self.b_linear = math::vecf!();
+        self.b = math::vecf!();
     }
 
     fn set_dirty(&mut self) {

@@ -41,8 +41,8 @@ pub struct Stage3 {
     pub v2b: TriodeModel,
 }
 
-const R_MASTER: f64 = 1e6;
-const R_LEAD_MASTER: f64 = 250e3;
+const R_MASTER: f64 = 100e3;
+const R_LEAD_MASTER: f64 = 100e3;
 
 impl Stage3 {
     pub fn set_master(&mut self, val: f64) {
@@ -71,12 +71,13 @@ impl Stage3 {
 }
 
 mna::build_capacitors!(
-    Capacitors, NonLinearState, a_linear, b_linear, NODES, ELEM, LEN, {
+    Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c26: 0.047e-6 => (N031, N033),
-        c31: 22e-6    => (N039, N040), // 22e-6 or 15e-6
-        c32: 0.47e-6  => (N039,),
+        c31: 0.47e-6  => (N039,),
+        c32: 22e-6    => (N039, N040), // 22e-6 or 15e-6
         c33: 500e-12  => (N043, N038),
         c34: 0.047e-6 => (N038, N041),
+        c35: 120e-12  => (N039, N037),
 
         v2a_cag: CAG  => (N031, N030),
         v2a_cak: CAK  => (N031, N032),
@@ -119,7 +120,7 @@ impl Mna for Stage3 {
                 r31: 68e3  => (N040,),
                 r32: 1e3   => (N039,),
                 r33: 120e3 => (N043, N038),
-                r34: 15e3  => (N041, N042), // 22e3 / 15e3
+                r34: 15e3  => (N041, N042), // voltage divider resistor 22e3 / 15e3
             }
         );
         state.set_resistors(RESISTORS);

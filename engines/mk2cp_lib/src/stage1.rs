@@ -96,7 +96,7 @@ impl Stage1 {
 }
 
 mna::build_capacitors!(
-    Capacitors, NonLinearState, a_linear, b_linear, NODES, ELEM, LEN, {
+    Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c2: 0.47e-6       => (N002,),
         c3: 22e-6         => (N002, N003),
         c4: 0.047e-6      => (N004, N009),

@@ -81,7 +81,7 @@ impl Stage2 {
 const R_GAIN: f64 = 1e6;
 
 mna::build_capacitors!(
-    Capacitors, NonLinearState, a_linear, b_linear, NODES, ELEM, LEN, {
+    Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c10: 0.047e-6 => (N014, N016),
         c11: 20e-12   => (N016, N030),
         c12: 47e-12   => (N030,),

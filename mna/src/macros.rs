@@ -37,7 +37,7 @@ macro_rules! build_resistor {
 
 #[macro_export]
 macro_rules! build_capacitors {
-    ($name:ident, $state:ident, $a:ident, $b:ident, $nodes:expr, $elem:expr, $len:expr, {
+    ($name:ident, $state:ident, $nodes:expr, $elem:expr, $len:expr, {
         $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
     }) => {
         const _: () = debug_assert!($elem >= $nodes);
@@ -65,11 +65,11 @@ macro_rules! build_capacitors {
             #[inline]
             fn stamp(&self, state: &mut $state<$nodes, $elem, $len>) {
                 $(
-                    state.$a[$n1 * $elem + $n1] += self.$field.0;
+                    state.a[$n1 * $elem + $n1] += self.$field.0;
                     $(
-                        state.$a[$n1 * $elem + $n2] -= self.$field.0;
-                        state.$a[$n2 * $elem + $n1] -= self.$field.0;
-                        state.$a[$n2 * $elem + $n2] += self.$field.0;
+                        state.a[$n1 * $elem + $n2] -= self.$field.0;
+                        state.a[$n2 * $elem + $n1] -= self.$field.0;
+                        state.a[$n2 * $elem + $n2] += self.$field.0;
                     )?
                 )*
             }
@@ -77,8 +77,8 @@ macro_rules! build_capacitors {
             #[inline]
             fn stamp_z_state(&self, state: &mut $state<$nodes, $elem, $len>) {
                 $(
-                    state.$b[$n1] += self.$field.1;
-                    $(state.$b[$n2] -= self.$field.1;)?
+                    state.b[$n1] += self.$field.1;
+                    $(state.b[$n2] -= self.$field.1;)?
                 )*
             }
 
@@ -92,7 +92,7 @@ macro_rules! build_capacitors {
 
 #[macro_export]
 macro_rules! build_inductors {
-    ($name:ident, $state:ident, $a:ident, $b:ident, $nodes:expr, $elem:expr, $len:expr, {
+    ($name:ident, $state:ident, $nodes:expr, $elem:expr, $len:expr, {
         $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
     }) => {
         const _: () = debug_assert!($elem >= $nodes);
@@ -120,11 +120,11 @@ macro_rules! build_inductors {
             #[inline]
             fn stamp(&self, state: &mut $state<$nodes, $elem, $len>) {
                 $(
-                    state.$a[$n1 * $elem + $n1] += self.$field.0;
+                    state.a[$n1 * $elem + $n1] += self.$field.0;
                     $(
-                        state.$a[$n1 * $elem + $n2] -= self.$field.0;
-                        state.$a[$n2 * $elem + $n1] -= self.$field.0;
-                        state.$a[$n2 * $elem + $n2] += self.$field.0;
+                        state.a[$n1 * $elem + $n2] -= self.$field.0;
+                        state.a[$n2 * $elem + $n1] -= self.$field.0;
+                        state.a[$n2 * $elem + $n2] += self.$field.0;
                     )?
                 )*
             }
@@ -132,8 +132,8 @@ macro_rules! build_inductors {
             #[inline]
             fn stamp_z_state(&self, state: &mut $state<$nodes, $elem, $len>) {
                 $(
-                    state.$b[$n1] -= self.$field.1;
-                    $(state.$b[$n2] += self.$field.1;)?
+                    state.b[$n1] -= self.$field.1;
+                    $(state.b[$n2] += self.$field.1;)?
                 )*
             }
 

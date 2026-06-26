@@ -8,11 +8,12 @@ pub enum OpAmpKind {
 }
 
 impl OpAmpKind {
-    pub const fn params(self) -> &'static OpAmpParams {
+    #[inline]
+    pub const fn params<'a>(self) -> &'a OpAmpParams {
         match self {
-            OpAmpKind::TL072 => &TL072,
-            OpAmpKind::NE5532 => &NE5532,
-            OpAmpKind::OPA2134 => &OPA2134,
+            Self::TL072 => &TL072,
+            Self::NE5532 => &NE5532,
+            Self::OPA2134 => &OPA2134,
         }
     }
 }
@@ -82,12 +83,8 @@ impl OpAmp {
         }
     }
 
-    pub const fn params(&self) -> &'static OpAmpParams {
-        match self.kind {
-            OpAmpKind::TL072 => &TL072,
-            OpAmpKind::NE5532 => &NE5532,
-            OpAmpKind::OPA2134 => &OPA2134,
-        }
+    pub const fn params<'a>(&'a self) -> &'a OpAmpParams {
+        self.kind.params()
     }
 
     pub fn update_sample_rate(&mut self, sample_rate: f64) {

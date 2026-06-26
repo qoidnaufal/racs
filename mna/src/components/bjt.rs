@@ -216,8 +216,8 @@ impl Params {
     fn gummel_poon(&self, v_b: f64, v_c: f64, v_e: f64) -> GummelPoon {
         let sign = self.polarity.sign();
 
-        let v_be = (v_b - v_e) * sign;
-        let v_ce = (v_c - v_e) * sign;
+        let v_be = ((v_b - v_e) * sign).max(0.8);
+        let v_ce = ((v_c - v_e) * sign).max(0.8);
         let v_bc = v_be - v_ce;
 
         let mut out = self.gummel_poon_inner(v_be, v_ce, v_bc);

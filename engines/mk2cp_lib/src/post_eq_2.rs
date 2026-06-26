@@ -104,9 +104,9 @@ pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
 mna::build_capacitors!(
-    Capacitors, LinearState, a, b, NODES, ELEM, LEN, {
+    Capacitors, LinearState, NODES, ELEM, LEN, {
         c41: 0.1e-6   => (N041, N044),
-        c42: 0.1e-6   => (N043,),
+        c42: 10e-6    => (N043,),
         c47: 0.22e-6  => (N049, N050),
 
         c60: 3.3e-6   => (N053, N066),
@@ -118,7 +118,7 @@ mna::build_capacitors!(
 );
 
 mna::build_inductors!(
-    Inductors, LinearState, a, b, NODES, ELEM, LEN, {
+    Inductors, LinearState, NODES, ELEM, LEN, {
         l60: 1.0   => (N052, N053),
         l61: 0.39  => (N055, N056),
         l62: 0.22  => (N058, N059),
@@ -152,9 +152,10 @@ impl Mna for GraphEq {
         state.set_resistors(
             mna::build_resistor!(
                 ELEM, NODES, {
-                    r41: 1e6    => (N044,),
-                    r42: 470e3  => (N043, N044),
-                    r43: 3.32e3 => (N042, N043),
+                    r41: 1e6    => (N044, N043),
+                    r42: 3.32e3 => (N042, N043),
+                    r43: 3.32e3 => (N043,),
+
                     r44: 3.32e3 => (N046, N047),
                     r45: 68e3   => (N066,),
                     r46: 3.32e3 => (N049, N048),
@@ -233,8 +234,9 @@ mod peq2 {
         c.model.set_6600_hz(DEFAULT_EQ6600);
         c.model.set_active(false);
 
+        c.process(0.0);
         c.process(100.0);
-        println!("N043: {} | N044: {} | N046: {}", c.state.x[N044], c.state.x[N042], c.state.x[N046]);
+        println!("N044: {} | N043: {} | N046: {}", c.state.x[N044], c.state.x[N043], c.state.x[N046]);
 
         // const NUM_SAMPLE: usize = 100;
         // for _ in 0..NUM_SAMPLE {
