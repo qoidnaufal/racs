@@ -245,17 +245,11 @@ fn calc_simd_2_inner(
         let vk_eff_0 = vdivq_f64(ln1p_k, c_vec);
         let vg_eff_0 = vdivq_f64(ln1p_g, cg_vec);
 
-        let vk_eff_arr = core::mem::transmute::<_, [f64; 2]>(vk_eff_0);
-        let vg_eff_arr = core::mem::transmute::<_, [f64; 2]>(vg_eff_0);
+        let vk_eff_arr = math::simd_neon::transmute2(vk_eff_0);
+        let vg_eff_arr = math::simd_neon::transmute2(vg_eff_0);
 
-        let vk_eff = [
-            (vk_eff_arr[0]).powf(param1.y),
-            (vk_eff_arr[1]).powf(param2.y)
-        ];
-        let vg_eff = [
-            (vg_eff_arr[0]).powf(param1.e),
-            (vg_eff_arr[1]).powf(param2.e)
-        ];
+        let vk_eff = [(vk_eff_arr[0]).powf(param1.y), (vk_eff_arr[1]).powf(param2.y)];
+        let vg_eff = [(vg_eff_arr[0]).powf(param1.e), (vg_eff_arr[1]).powf(param2.e)];
 
         let vk_eff_vec = vld1q_f64(vk_eff.as_ptr());
         let vg_eff_vec = vld1q_f64(vg_eff.as_ptr());
@@ -265,30 +259,28 @@ fn calc_simd_2_inner(
         let ip_vec = vsubq_f64(ik_vec, ig_vec);
 
         let gyc = vmulq_f64(vmulq_f64(g_vec, y_vec), c_vec);
-        let dik_vec = vmulq_f64(
-            vmulq_f64(gyc, vdivq_f64(vk_eff_vec, ln1p_k)),
-            sig_k
-        );
+        let dik_vec = vmulq_f64(vmulq_f64(gyc, vdivq_f64(vk_eff_vec, ln1p_k)), sig_k);
 
         let ggecg = vmulq_f64(vmulq_f64(gg_vec, e_vec), cg_vec);
 
-        let dig_vec = vmulq_f64(
-            vmulq_f64(ggecg, vdivq_f64(vg_eff_vec, ln1p_g)),
-            sig_g
-        );
+        let dig_vec = vmulq_f64(vmulq_f64(ggecg, vdivq_f64(vg_eff_vec, ln1p_g)), sig_g);
         let g_plate_vec = vmulq_f64(dik_vec, mu_recip_vec);
 
         let guard = vdupq_n_f64(1e-12);
         let dig_vec = vmaxq_f64(dig_vec, guard);
-        let g_plate_vec = vmaxq_f64(g_plate_vec, guard);
-        let g_m_vec = vsubq_f64(dik_vec, dig_vec);
+
+        let ig = math::simd_neon::transmute2(ig_vec);
+        let ip = math::simd_neon::transmute2(ip_vec);
+        let g_grid = math::simd_neon::transmute2(dig_vec);
+        let g_plate = math::simd_neon::transmute2(vmaxq_f64(g_plate_vec, guard));
+        let g_m = math::simd_neon::transmute2(vsubq_f64(dik_vec, dig_vec));
 
         TriodeSimdOutput {
-            ig: core::mem::transmute(ig_vec),
-            ip: core::mem::transmute(ip_vec),
-            g_grid: core::mem::transmute(dig_vec),
-            g_plate: core::mem::transmute(g_plate_vec),
-            g_m: core::mem::transmute(g_m_vec),
+            ig,
+            ip,
+            g_grid,
+            g_plate,
+            g_m,
         }
     }
 }
@@ -377,8 +369,8 @@ fn calc_simd_4_inner(
             vdivq_f64(ln1p_g.1, cg_vec.1),
         );
 
-        let vk_eff_arr = core::mem::transmute::<_, [f64; 4]>(vk_eff_0);
-        let vg_eff_arr = core::mem::transmute::<_, [f64; 4]>(vg_eff_0);
+        let vk_eff_arr = math::simd_neon::transmute4(vk_eff_0);
+        let vg_eff_arr = math::simd_neon::transmute4(vg_eff_0);
 
         let vk_eff = [
             (vk_eff_arr[0]).powf(param1.y),
@@ -432,6 +424,7 @@ fn calc_simd_4_inner(
         );
 
         let guard = vdupq_n_f64(1e-12);
+
         let dig_vec = float64x2x2_t(
             vmaxq_f64(vmulq_f64(dig_inner.0, sig_g.0), guard),
             vmaxq_f64(vmulq_f64(dig_inner.1, sig_g.1), guard),
@@ -446,11 +439,11 @@ fn calc_simd_4_inner(
         );
 
         TriodeSimdOutput {
-            ig: core::mem::transmute(ig_vec),
-            ip: core::mem::transmute(ip_vec),
-            g_grid: core::mem::transmute(dig_vec),
-            g_plate: core::mem::transmute(g_plate_vec),
-            g_m: core::mem::transmute(g_m_vec),
+            ig: math::simd_neon::transmute4(ig_vec),
+            ip: math::simd_neon::transmute4(ip_vec),
+            g_grid: math::simd_neon::transmute4(dig_vec),
+            g_plate: math::simd_neon::transmute4(g_plate_vec),
+            g_m: math::simd_neon::transmute4(g_m_vec),
         }
     }
 }
@@ -489,10 +482,10 @@ fn softplus_simd2(x: float64x2_t) -> float64x2_t {
         let mask_gt = vcgtq_f64(x, exp_limit);
         let mask_lt = vcltq_f64(x, neg_exp_limit);
 
-        let x_arr: [f64; 2] = core::mem::transmute(x);
-        let inner_softplus = [x_arr[0].exp().ln_1p(), x_arr[1].exp().ln_1p()];
-        let inner_softplus_vec = vld1q_f64(inner_softplus.as_ptr());
-        let lower_select = vbslq_f64(mask_lt, floor, inner_softplus_vec);
+        let e = math::simd_neon::simd_exp_remez(x);
+        let x_arr = math::simd_neon::transmute2(e);
+        let softplus = vld1q_f64([x_arr[0].ln_1p(), x_arr[1].ln_1p()].as_ptr());
+        let lower_select = vbslq_f64(mask_lt, floor, softplus);
         vbslq_f64(mask_gt, x, lower_select)
     }
 }
@@ -503,19 +496,15 @@ fn sigmoid_simd2(x: float64x2_t) -> float64x2_t {
     unsafe {
         let exp_limit = vdupq_n_f64(EXP_LIMIT);
         let neg_exp_limit = vdupq_n_f64(-EXP_LIMIT);
-        let ceil = vdupq_n_f64(1.0);
+        let one = vdupq_n_f64(1.0);
         let floor = vdupq_n_f64(1e-12);
 
         let mask_gt = vcgtq_f64(x, exp_limit);
         let mask_lt = vcltq_f64(x, neg_exp_limit);
 
-        let x_arr: [f64; 2] = core::mem::transmute(x);
-        let inner_sigmoid = [
-            { let e = x_arr[0].exp(); e / (1.0 + e) },
-            { let e = x_arr[1].exp(); e / (1.0 + e) }
-        ];
-        let inner_sigmoid_vec = vld1q_f64(inner_sigmoid.as_ptr());
-        let lower_select = vbslq_f64(mask_lt, floor, inner_sigmoid_vec);
-        vbslq_f64(mask_gt, ceil, lower_select)
+        let e = math::simd_neon::simd_exp_remez(x);
+        let sigmoid = vdivq_f64(e, vaddq_f64(one, e));
+        let lower_select = vbslq_f64(mask_lt, floor, sigmoid);
+        vbslq_f64(mask_gt, one, lower_select)
     }
 }

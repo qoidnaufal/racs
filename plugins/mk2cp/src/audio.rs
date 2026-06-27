@@ -15,7 +15,7 @@ use mk2cp_lib::{
     stage1::Stage1,
     stage2::Stage2,
     stage3::Stage3,
-    post_eq::GraphEq,
+    post_eq_2::GraphEq,
 };
 
 use crate::params::*;

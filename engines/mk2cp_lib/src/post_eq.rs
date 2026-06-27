@@ -36,26 +36,6 @@ const N049: usize = 24;
 const N050: usize = 25;
 const N052: usize = 26;
 
-// // --- Q1 internal nodes ---
-// const N100: usize = 27;
-// const N101: usize = 28;
-// const N102: usize = 29;
-
-// // --- Q2 internal nodes ---
-// const N200: usize = 30;
-// const N201: usize = 31;
-// const N202: usize = 32;
-
-// // --- Q3 internal nodes ---
-// const N300: usize = 33;
-// const N301: usize = 34;
-// const N302: usize = 35;
-
-// // --- Q4 internal nodes ---
-// const N400: usize = 36;
-// const N401: usize = 37;
-// const N042: usize = 38;
-
 const SWITCHES: usize = 1;
 const NODES: usize = 27 + SWITCHES;
 const VS: usize = 2;
@@ -81,7 +61,7 @@ pub struct GraphEq {
 }
 
 const R_POT: f64 = 50e3;
-const V_SUPPLY: f64 = 24.0;
+pub const V_SUPPLY: f64 = 24.0;
 
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
@@ -117,9 +97,9 @@ impl GraphEq {
 mna::build_capacitors!(
     Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c1: 0.1e-6    => (N043, N044),
-        c2: 10e-6     => (N051,),
-        c3: 10e-12    => (N049, N052),
-        c4: 10e-12    => (N048, N052),
+        c2: 3.3e-6    => (N051,),      // 3.3e-6 or 10e-6
+        c3: 47e-12    => (N049, N052), // 10e-12 or 47e-12
+        c4: 47e-12    => (N048, N052), // 10e-12 or 47e-12
         c5: 0.22e-6   => (N052, N053),
 
         c55: 3.3e-6   => (N056, N069),
@@ -160,9 +140,9 @@ impl Mna for GraphEq {
             pot22k: Potentiometer::new(R_POT, 0.5),
             pot66k: Potentiometer::new(R_POT, 0.5),
 
-            q1: Transistor::MPSA20,
-            q2: Transistor::MPSA20,
-            q3: Transistor::MPSA20,
+            q1: Transistor::QMPSA20,
+            q2: Transistor::QMPSA20,
+            q3: Transistor::QMPSA20,
             q4: Transistor::MPSA70,
             active: true,
         }
@@ -173,15 +153,15 @@ impl Mna for GraphEq {
             mna::build_resistor!(
                 ELEM, NODES, {
                     r1: 1e6     => (N044,),
-                    r2: 470e3   => (N044, N051),
-                    r3: 22e3    => (N050, N051),
+                    r2: 470e3   => (N051, N044),
+                    r3: 22e3    => (N050, N051), // 3.32e3 or 22e3
                     r4: 3.32e3  => (N045,),
                     r5: 3.32e3  => (N045, N046),
                     r6: 22e3    => (N047,),
                     r7: 3.32e3  => (N048, N052),
                     r8: 3.32e3  => (N052,),
-                    r9: 1e6     => (N053,),
-                    r10: 68e3   => (N069,),
+                    r9: 100e3   => (N053,),
+                    r_active: 68e3 => (N069,),
 
                     r55: 470.0  => (N054, N055),
                     r56: 470.0  => (N057, N058),
@@ -219,6 +199,50 @@ impl Mna for GraphEq {
         self.inductors.stamp_z_state(state);
     }
 
+    #[cfg(target_feature = "neon")]
+    fn stamp_non_linear(&self, state: &mut Self::State) {
+        let SimdGummelPoon {
+            i_be_eq,
+            i_bc_eq,
+            i_ce_eq,
+            g_mu,
+            g_pi,
+            g_o,
+            g_m,
+        } = SimdGummelPoon::<4>::calc4(
+            self.q1, self.q2, self.q3, self.q4,
+            [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
+            [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
+            [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
+        );
+
+        // nb, nc, ne
+        let nodes = [
+            N044, N050, N045,
+            N046, N049, N047,
+            N048, N050, N047,
+            N049, N052, N050,
+        ];
+
+        for i in 0..4 {
+            let nb = nodes[i * 3];
+            let nc = nodes[i * 3 + 1];
+            let ne = nodes[i * 3 + 2];
+
+            state.stamp_current_source(nb, nc, i_bc_eq[i]);
+            state.stamp_current_source(nb, ne, i_be_eq[i]);
+            state.stamp_current_source(nc, ne, i_ce_eq[i]);
+            state.stamp_bjt_gummel_poon(
+                nb, nc, ne,
+                g_mu[i],
+                g_pi[i],
+                g_o[i],
+                g_m[i],
+            );
+        }
+    }
+
+    #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, state: &mut Self::State) {
         // nb, nc, ne
         let nodes = [
@@ -240,7 +264,13 @@ impl Mna for GraphEq {
             state.stamp_current_source(nb, nc, output.i_bc_eq);
             state.stamp_current_source(nb, ne, output.i_be_eq);
             state.stamp_current_source(nc, ne, output.i_ce_eq);
-            state.stamp_bjt_gummel_poon(nb, nc, ne, &output);
+            state.stamp_bjt_gummel_poon(
+                nb, nc, ne,
+                output.g_mu,
+                output.g_pi,
+                output.g_o,
+                output.g_m
+            );
         }
     }
 

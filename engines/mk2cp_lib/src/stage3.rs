@@ -75,7 +75,7 @@ mna::build_capacitors!(
         c26: 0.047e-6 => (N031, N033),
         c31: 0.47e-6  => (N039,),
         c32: 22e-6    => (N039, N040), // 22e-6 or 15e-6
-        c33: 500e-12  => (N043, N038),
+        c33: 500e-12  => (N043, N038), // kinda important to provide stability for the graph-eq section
         c34: 0.047e-6 => (N038, N041),
         c35: 120e-12  => (N039, N037),
 
@@ -120,7 +120,7 @@ impl Mna for Stage3 {
                 r31: 68e3  => (N040,),
                 r32: 1e3   => (N039,),
                 r33: 120e3 => (N043, N038),
-                r34: 15e3  => (N041, N042), // voltage divider resistor 22e3 / 15e3
+                r34: 22e3  => (N041, N042), // voltage divider resistor 22e3 / 15e3
             }
         );
         state.set_resistors(RESISTORS);
