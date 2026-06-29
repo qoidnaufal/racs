@@ -5,8 +5,6 @@ use mna::components::opamp::*;
 use mna::components::linear::*;
 
 const N041: usize = 0;
-// const N042: usize = 1;
-// const N043: usize = 2;
 const N050: usize = 1;
 
 const N051: usize = 2;
@@ -111,7 +109,6 @@ pub const DEFAULT_EQ6600: f64 = 0.666;
 mna::build_capacitors!(
     Capacitors, LinearState, NODES, ELEM, LEN, {
         c41: 0.1e-6   => (N041, N044),
-        // c42: 10e-6    => (N043,),
         c47: 0.22e-6  => (N049, N050),
 
         c60: 3.3e-6   => (N053, N066),

@@ -244,6 +244,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
+    #[inline]
     pub fn mat_mul_into<const COL2: usize>(
         &self,
         rhs: &HeapMatrix<COL, COL2>,
@@ -292,6 +293,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
+    #[inline]
     /// res = self * rhs + c
     pub fn mat_mul_add_into<const COL2: usize>(
         &self,
@@ -301,55 +303,47 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
     ) {
         for i in 0..ROW {
             let i_col2 = i * COL2;
+            let i_col = i * COL;
             let mut j = 0;
 
             while j + 4 <= COL2 {
                 let mut acc = unsafe { vld1q_f64_x2(c.ptr(i_col2 + j)) };
-
                 for k in 0..COL {
                     unsafe {
-                        let a_vec = vdupq_n_f64(self[i * COL + k]);
+                        let a_vec = vdupq_n_f64(self[i_col + k]);
                         let b_vec = vld1q_f64_x2(rhs.ptr(k * COL2 + j));
                         acc.0 = vfmaq_f64(acc.0, a_vec, b_vec.0);
                         acc.1 = vfmaq_f64(acc.1, a_vec, b_vec.1);
                     }
                 }
-
-                unsafe {
-                    vst1q_f64_x2(res.ptr_mut(i_col2 + j), acc);
-                }
-
+                unsafe { vst1q_f64_x2(res.ptr_mut(i_col2 + j), acc) }
                 j += 4;
             }
 
             while j + 2 <= COL2 {
                 let mut acc = unsafe { vld1q_f64(c.ptr(i_col2 + j)) };
-
                 for k in 0..COL {
                     unsafe {
-                        let a_vec = vdupq_n_f64(self[i * COL + k]);
+                        let a_vec = vdupq_n_f64(self[i_col + k]);
                         let b_vec = vld1q_f64(rhs.ptr(k * COL2 + j));
                         acc = vfmaq_f64(acc, a_vec, b_vec);
                     }
                 }
-
-                unsafe {
-                    vst1q_f64(res.ptr_mut(i_col2 + j), acc);
-                }
-
+                unsafe { vst1q_f64(res.ptr_mut(i_col2 + j), acc) }
                 j += 2;
             }
 
             if j < COL2 {
-                let mut sum = c[i * COL2 + j];
+                let mut sum = c[i_col2 + j];
                 for k in 0..COL {
-                    sum += self[i * COL + k] * rhs[k * COL2 + j];
+                    sum += self[i_col + k] * rhs[k * COL2 + j];
                 }
                 res[i * COL2 + j] = sum;
             }
         }
     }
 
+    #[inline]
     /// res = self * rhs - c
     pub fn mat_mul_sub_into<const COL2: usize>(
         &self,
@@ -412,6 +406,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
+    #[inline]
     /// res = self - b * c
     pub fn sub_mat_mul_into<const COL2: usize>(
         &self,
@@ -457,6 +452,58 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                     sum -= b[i_col2 + k] * c[k * COL + j];
                 }
                 res[i_col + j] = sum;
+            }
+        }
+    }
+
+    #[inline]
+    /// res = I - self * b
+    pub fn identity_sub_mat_mul_into(
+        &self,
+        b: &HeapMatrix<COL, ROW>,
+        res: &mut HeapMatrix<ROW>
+    ) {
+        for i in 0..ROW {
+            let i_offset = i * COL;
+            let row_offset = i * ROW;
+            let mut j = 0;
+            let mut identity_row = [0f64; ROW];
+            identity_row[i] = 1.0;
+            let identity = identity_row.as_ptr();
+
+            while j + 4 <= ROW {
+                let mut acc = unsafe { vld1q_f64_x2(identity.add(j)) };
+                for k in 0..COL {
+                    unsafe {
+                        let a_vec = vdupq_n_f64(self[i_offset + k]);
+                        let b_vec = vld1q_f64_x2(b.ptr(k * ROW + j));
+                        acc.0 = vfmsq_f64(acc.0, a_vec, b_vec.0);
+                        acc.1 = vfmsq_f64(acc.1, a_vec, b_vec.1);
+                    }
+                }
+                unsafe { vst1q_f64_x2(res.ptr_mut(row_offset + j), acc) }
+                j += 4;
+            }
+
+            if j + 2 <= ROW {
+                let mut acc = unsafe { vld1q_f64(identity.add(j)) };
+                for k in 0..COL {
+                    unsafe {
+                        let a_vec = vdupq_n_f64(self[i_offset + k]);
+                        let b_vec = vld1q_f64(b.ptr(k * ROW + j));
+                        acc = vfmsq_f64(acc, a_vec, b_vec);
+                    }
+                }
+                unsafe { vst1q_f64(res.ptr_mut(row_offset + j), acc) }
+                j += 2;
+            }
+
+            if j < ROW {
+                let mut sum = unsafe { *identity.add(j) };
+                for k in 0..COL {
+                    sum -= self[i_offset + k] * b[k * ROW + j];
+                }
+                res[row_offset + j] = sum;
             }
         }
     }
@@ -1330,9 +1377,10 @@ impl<const N: usize> HeapVector<N> {
         res: &mut Self,
     ) {
         for i in 0..N {
+            let offset = i * COL;
             let mut acc = 0.0;
             for j in 0..COL {
-                acc += mat[j] * b[j];
+                acc += mat[offset + j] * b[j];
             }
             res[i] = self[i] - acc;
         }

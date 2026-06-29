@@ -120,38 +120,30 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
 }
 
 // =============================================================================
-// Square only
+// Solve
 // =============================================================================
 
 impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
-    pub fn square(src: &Matrix<LEN, N>) -> Option<Self> {
-        let mut this = Self { matrix: *src, perm: Perm::INIT };
-        this.factorize().then_some(this)
-    }
-
-    pub fn set_matrix(&mut self, src: &Matrix<LEN, N>) {
-        self.matrix = *src;
-    }
-
-    pub fn factorize_from(&mut self, src: &Matrix<LEN, N>) -> bool {
-        self.matrix = *src;
-        self.factorize()
-    }
-
-    pub fn factorize_partial_from(&mut self, src: &Matrix<LEN, N>, stop: usize) -> bool {
-        self.matrix = *src;
-        self.factorize_partial(stop)
-    }
-
+    #[inline]
     pub fn solve_vec(&self, b: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
         self.solve_vec_into(b, &mut x);
         x
     }
+
+    #[inline]
+    pub fn solve_mat<const LEN2: usize, const COL2: usize>(
+        &self,
+        b: &Matrix<LEN2, N, COL2>,
+    ) -> Matrix<LEN2, N, COL2> {
+        let mut res = Matrix::ZERO;
+        self.solve_mat_into(b, &mut res);
+        res
+    }
 }
 
 // =============================================================================
-// Square only: Neon
+// Solve Neon
 // =============================================================================
 
 #[cfg(target_feature = "neon")]
@@ -569,7 +561,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 }
 
 // =============================================================================
-// Square only: Non-Neon
+// Solve Non-Neon
 // =============================================================================
 
 #[cfg(not(target_feature = "neon"))]

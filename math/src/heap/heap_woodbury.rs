@@ -20,11 +20,7 @@ pub struct HeapWoodbury<const N: usize, const C: usize> {
     c_vau_v: HeapMatrix<C, N>,
 
     i_au_c_vau_v: HeapMatrix<N>,
-    identity: HeapMatrix<N>,
-
     tmp_x1: HeapVector<N>,
-
-    pub is_dirty: bool,
 }
 
 impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
@@ -39,13 +35,9 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
             c_vau: HeapLU::new(),
             v_au: HeapMatrix::zero(),
             c_vau_v: HeapMatrix::zero(),
+
             i_au_c_vau_v: HeapMatrix::zero(),
-
-            identity: HeapMatrix::identity(),
-
             tmp_x1: HeapVector::zero(),
-
-            is_dirty: true,
         }
     }
 
@@ -56,28 +48,22 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
         true
     }
 
-    pub fn update_c_inv(&mut self, val: f64, offset: usize) {
-        self.c_inv[offset * C + offset] = val;
-        self.is_dirty = true;
+    pub fn update_c_inv(&mut self, val: f64, idx: usize) {
+        self.c_inv[idx] = val;
     }
 
-    /// (C⁻¹ + VA⁻¹U)⁻¹
+    /// set I - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹V
     pub fn factorize_update(&mut self) -> bool {
         self.c_inv.mat_add_into(&self.v_au, &mut self.c_vau.matrix);
         if !self.c_vau.factorize() { return false }
 
         self.c_vau.solve_mat(&self.v, &mut self.c_vau_v);
-        self.identity.sub_mat_mul_into(&self.a_u, &self.c_vau_v, &mut self.i_au_c_vau_v);
-
-        self.is_dirty = false;
+        self.a_u.identity_sub_mat_mul_into(&self.c_vau_v, &mut self.i_au_c_vau_v);
         true
     }
 
     /// (A + UCV)⁻¹b = A⁻¹b - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹b
-    /// 
-    /// x0 = a * b
-    /// x1 = au * c_vau * v * x0
-    /// x0 - x1
+    ///              = (I - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹V) * A⁻¹b
     pub fn solve_vec_into(&mut self, b: &HeapVector<N>, x: &mut HeapVector<N>) {
         self.a_inv.solve_vec(b, &mut self.tmp_x1);
         self.i_au_c_vau_v.mat_vec_mul_into(&self.tmp_x1, x);
@@ -85,10 +71,6 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
 
     /// (A + UCV)⁻¹b = A⁻¹b - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹b
     ///              = (I - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹V) * A⁻¹b
-    /// 
-    /// x0 = a * b
-    /// x1 = au * c_vau * v * x0
-    /// x0 - x1
     pub fn solve_mat_into<const COL2: usize>(
         &self,
         b: &HeapMatrix<N, COL2>,
@@ -108,18 +90,12 @@ impl<const N: usize, const C: usize> core::ops::Index<usize> for HeapWoodbury<N,
     type Output = f64;
 
     fn index(&self, index: usize) -> &Self::Output {
-        unsafe {
-            &*self.a_inv.matrix.ptr(index)
-            // self.a_inv.matrix.data.get_unchecked(index)
-        }
+        unsafe { &*self.a_inv.matrix.ptr(index) }
     }
 }
 
 impl<const N: usize, const C: usize> core::ops::IndexMut<usize> for HeapWoodbury<N, C> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        unsafe {
-            &mut *self.a_inv.matrix.ptr_mut(index)
-            // self.a_inv.matrix.data.get_unchecked_mut(index)
-        }
+        unsafe { &mut *self.a_inv.matrix.ptr_mut(index) }
     }
 }

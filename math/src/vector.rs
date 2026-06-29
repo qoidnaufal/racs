@@ -62,7 +62,140 @@ impl<const N: usize> VecF<N> {
             .for_each(|(val, src)| *val = src * rhs);
         out
     }
+
+    #[inline]
+    /// res = self * scalar - rhs
+    pub fn scalar_mul_sub(&self, scalar: f64, rhs: &Self) -> Self {
+        let mut res = Self::ZERO;
+        self.scalar_mul_sub_into(scalar, rhs, &mut res);
+        res
+    }
 }
+
+// =============================================================================
+// Neon impl
+// =============================================================================
+
+#[cfg(target_feature = "neon")]
+use core::arch::aarch64::*;
+
+#[cfg(target_feature = "neon")]
+impl<const N: usize> VecF<N> {
+    #[inline]
+    /// res = self - mat * b
+    pub fn sub_mat_vec_mul_into<
+        const LEN: usize,
+        const COL: usize,
+    >(
+        &self,
+        mat: &crate::matrix::Matrix<LEN, N, COL>,
+        b: &VecF<COL>,
+        res: &mut Self,
+    ) {
+        for i in 0..N {
+            let offset = i * COL;
+            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
+            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+
+            let mut j = 0;
+            while j + 4 <= COL {
+                unsafe {
+                    let m_vec = vld1q_f64_x2(mat.ptr(offset + j));
+                    let b_vec = vld1q_f64_x2(b.ptr(j));
+                    acc0 = vfmaq_f64(acc0, m_vec.0, b_vec.0);
+                    acc1 = vfmaq_f64(acc1, m_vec.1, b_vec.1);
+                }
+                j += 4;
+            }
+            let mut acc = unsafe { vaddq_f64(acc0, acc1) };
+            if j + 2 <= COL {
+                unsafe {
+                    let m_vec = vld1q_f64(mat.ptr(offset + j));
+                    let b_vec = vld1q_f64(b.ptr(j));
+                    acc = vfmaq_f64(acc, m_vec, b_vec);
+                }
+                j += 2;
+            }
+            let mut dot = unsafe { vaddvq_f64(acc) };
+            if j < COL {
+                dot += mat[offset + j] * b[j];
+            }
+            res[i] = self[i] - dot;
+        }
+    }
+
+    #[inline]
+    /// res = self * scalar - rhs
+    pub fn scalar_mul_sub_into(&self, scalar: f64, rhs: &Self, res: &mut Self) {
+
+        let s_v = unsafe { vdupq_n_f64(scalar) };
+        let mut i = 0;
+        while i + 4 <= N {
+            unsafe {
+                let l_v = vld1q_f64_x2(self.ptr(i));
+                let r_v = vld1q_f64_x2(rhs.ptr(i));
+                vst1q_f64_x2(
+                    res.ptr_mut(i),
+                    float64x2x2_t(
+                        vfmaq_f64(vnegq_f64(r_v.0), l_v.0, s_v),
+                        vfmaq_f64(vnegq_f64(r_v.1), l_v.1, s_v),
+                    )
+                );
+            }
+            i += 4
+        }
+        while i + 2 <= N {
+            unsafe {
+                let l_v = vld1q_f64(self.data.as_ptr().add(i));
+                let r_v = vld1q_f64(rhs.data.as_ptr().add(i));
+                vst1q_f64(
+                    res.data.as_mut_ptr().add(i),
+                    vfmaq_f64(vnegq_f64(r_v), l_v, s_v),
+                );
+            }
+            i += 2
+        }
+        if i < N {
+            res[i] = self[i] * scalar - rhs[i]
+        }
+    }
+}
+
+#[cfg(not(target_feature = "neon"))]
+impl<const N: usize> VecF<N> {
+    #[inline]
+    /// res = self - mat * b
+    pub fn sub_mat_vec_mul_into<
+        const LEN: usize,
+        const COL: usize
+    >(
+        &self,
+        mat: &crate::matrix::Matrix<LEN, N, COL>,
+        b: &VecF<COL>,
+        res: &mut Self,
+    ) {
+        for i in 0..N {
+            let offset = i * COL;
+            let mut acc = 0.0;
+            for j in 0..COL {
+                acc += mat[offset + j] * b[j];
+            }
+            res[i] = self[i] - acc;
+        }
+    }
+
+    #[inline]
+    /// res = self * scalar - rhs
+    pub fn scalar_mul_sub_into(&self, scalar: f64, rhs: &Self, res: &mut Self) {
+        for i in 0..N {
+            res[i] = self[i] * scalar - rhs[i]
+        }
+    }
+}
+
+// =============================================================================
+// PartialEq
+// =============================================================================
 
 impl<const N: usize> PartialEq for VecF<N> {
     fn eq(&self, other: &Self) -> bool {
@@ -71,131 +204,7 @@ impl<const N: usize> PartialEq for VecF<N> {
 }
 
 // =============================================================================
-// Arithmetic
-// =============================================================================
-
-impl<const N: usize> core::ops::Mul<Self> for VecF<N> {
-    type Output = f64;
-
-    fn mul(self, rhs: Self) -> Self::Output {
-        self.iter().zip(&rhs).map(|(a, b)| a * b).sum()
-    }
-}
-
-impl<const N: usize> core::ops::Mul<VecF<N>> for &VecF<N> {
-    type Output = f64;
-
-    fn mul(self, rhs: VecF<N>) -> Self::Output {
-        self.iter().zip(&rhs).map(|(a, b)| a * b).sum()
-    }
-}
-
-impl<'a, const N: usize> core::ops::Mul<Self> for &VecF<N> {
-    type Output = f64;
-
-    fn mul(self, rhs: Self) -> Self::Output {
-        self.iter().zip(rhs).map(|(a, b)| a * b).sum()
-    }
-}
-
-impl<const N: usize> core::ops::Mul<[f64; N]> for VecF<N> {
-    type Output = f64;
-
-    fn mul(self, rhs: [f64; N]) -> Self::Output {
-        self.iter().zip(&rhs).map(|(a, b)| a * b).sum()
-    }
-}
-
-impl<const N: usize> core::ops::Add<Self> for VecF<N> {
-    type Output = Self;
-
-    fn add(mut self, rhs: Self) -> Self::Output {
-        self.iter_mut().zip(&rhs).for_each(|(a, b)| *a += b);
-        self
-    }
-}
-
-impl<const N: usize> core::ops::AddAssign<Self> for VecF<N> {
-    fn add_assign(&mut self, rhs: Self) {
-        self.iter_mut().zip(&rhs).for_each(|(a, b)| *a += b);
-    }
-}
-
-impl<const N: usize> core::ops::Add<&Self> for VecF<N> {
-    type Output = Self;
-
-    fn add(mut self, rhs: &Self) -> Self::Output {
-        self.iter_mut().zip(rhs)
-            .for_each(|(a, b)| *a += b);
-        self
-    }
-}
-
-impl<const N: usize> core::ops::AddAssign<&Self> for VecF<N> {
-    fn add_assign(&mut self, rhs: &Self) {
-        self.iter_mut().zip(rhs).for_each(|(a, b)| *a += b);
-    }
-}
-
-impl<const N: usize> core::ops::Sub<Self> for VecF<N> {
-    type Output = Self;
-
-    fn sub(mut self, rhs: Self) -> Self::Output {
-        self.iter_mut().zip(&rhs).for_each(|(a, b)| *a -= b);
-        self
-    }
-}
-
-impl<const N: usize> core::ops::Sub<VecF<N>> for &VecF<N> {
-    type Output = VecF<N>;
-
-    fn sub(self, rhs: VecF<N>) -> Self::Output {
-        let mut result = VecF::ZERO;
-        for i in 0..N {
-            result[i] = self[i] - rhs[i]
-        }
-        result
-    }
-}
-
-// =============================================================================
-// IntoIterator
-// =============================================================================
-
-impl<'a, const N: usize> IntoIterator for &'a VecF<N> {
-    type Item = &'a f64;
-    type IntoIter = Iter<'a, f64, N>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
-impl<'a, const N: usize> IntoIterator for &'a mut VecF<N> {
-    type Item = &'a mut f64;
-    type IntoIter = IterMut<'a, f64, N>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter_mut()
-    }
-}
-
-impl<const N: usize> FromIterator<f64> for VecF<N> {
-    fn from_iter<T: IntoIterator<Item = f64>>(iter: T) -> Self {
-        let mut this = Self::ZERO;
-        this.iter_mut().zip(iter).for_each(|(a, b)| *a = b);
-        this
-    }
-}
-
-impl<const N: usize> core::iter::Sum for VecF<N> {
-    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
-        iter.fold(Self::ZERO, |acc, v2| acc + v2)
-    }
-}
-
-// =============================================================================
-// Indexing
+// Index & IndexMut
 // =============================================================================
 
 impl<const N: usize> core::ops::Index<usize> for VecF<N> {
@@ -227,14 +236,32 @@ impl<const N: usize> core::ops::IndexMut<core::ops::Range<usize>> for VecF<N> {
 }
 
 // =============================================================================
-// Debug
+// IntoIterator
 // =============================================================================
 
-impl<const N: usize> core::fmt::Debug for VecF<N> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "[")?;
-        self.data.iter().try_for_each(|v| write!(f, " {:.2e} ", v))?;
-        write!(f, "]")
+impl<'a, const N: usize> IntoIterator for &'a VecF<N> {
+    type Item = &'a f64;
+    type IntoIter = Iter<'a, f64, N>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a, const N: usize> IntoIterator for &'a mut VecF<N> {
+    type Item = &'a mut f64;
+    type IntoIter = IterMut<'a, f64, N>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+
+impl<const N: usize> FromIterator<f64> for VecF<N> {
+    fn from_iter<T: IntoIterator<Item = f64>>(iter: T) -> Self {
+        let mut this = Self::ZERO;
+        this.iter_mut().zip(iter).for_each(|(a, b)| *a = b);
+        this
     }
 }
 
@@ -327,62 +354,13 @@ impl<'a, T, const N: usize> DoubleEndedIterator for IterMut<'a, T, N> {
 }
 
 // =============================================================================
-// Additional impl for Vector f64
+// Debug
 // =============================================================================
 
-impl<const N: usize> VecF<N> {
-    #[inline]
-    /// res = self * scalar - rhs
-    pub fn scalar_mul_sub(&self, scalar: f64, rhs: &Self) -> Self {
-        let mut res = Self::ZERO;
-        self.scalar_mul_sub_into(scalar, rhs, &mut res);
-        res
-    }
-
-    #[inline]
-    #[cfg(target_feature = "neon")]
-    /// res = self * scalar - rhs
-    pub fn scalar_mul_sub_into(&self, scalar: f64, rhs: &Self, res: &mut Self) {
-        use core::arch::aarch64::*;
-
-        let s_v = unsafe { vdupq_n_f64(scalar) };
-        let mut i = 0;
-        while i + 4 <= N {
-            unsafe {
-                let l_v = vld1q_f64_x2(self.ptr(i));
-                let r_v = vld1q_f64_x2(rhs.ptr(i));
-                vst1q_f64_x2(
-                    res.ptr_mut(i),
-                    float64x2x2_t(
-                        vfmaq_f64(vnegq_f64(r_v.0), l_v.0, s_v),
-                        vfmaq_f64(vnegq_f64(r_v.1), l_v.1, s_v),
-                    )
-                );
-            }
-            i += 4
-        }
-        while i + 2 <= N {
-            unsafe {
-                let l_v = vld1q_f64(self.data.as_ptr().add(i));
-                let r_v = vld1q_f64(rhs.data.as_ptr().add(i));
-                vst1q_f64(
-                    res.data.as_mut_ptr().add(i),
-                    vfmaq_f64(vnegq_f64(r_v), l_v, s_v),
-                );
-            }
-            i += 2
-        }
-        if i < N {
-            res[i] = self[i] * scalar - rhs[i]
-        }
-    }
-
-    #[inline]
-    #[cfg(not(target_feature = "neon"))]
-    /// res = self * scalar - rhs
-    pub fn scalar_mul_sub_into(&self, scalar: f64, rhs: &Self, res: &mut Self) {
-        for i in 0..N {
-            res[i] = self[i] * scalar - rhs[i]
-        }
+impl<const N: usize> core::fmt::Debug for VecF<N> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "[")?;
+        self.data.iter().try_for_each(|v| write!(f, " {:.2e} ", v))?;
+        write!(f, "]")
     }
 }
