@@ -1,5 +1,5 @@
-use math::vector::VecF;
-use math::vecf;
+// use math::vector::VecF;
+// use math::vecf;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::NonLinearState;
@@ -39,8 +39,8 @@ pub struct Stage2 {
     pub bright_lead: bool,
 
     // 0: rhythm, 1: lead
-    cached_x: [VecF<ELEM>; 2],
-    cache_index: Option<usize>,
+    // cached_x: [VecF<ELEM>; 2],
+    // cache_index: Option<usize>,
 
     pub v3b: TriodeModel,
     pub v4a: TriodeModel,
@@ -57,7 +57,7 @@ impl Stage2 {
 
     pub fn lead_channel(&mut self, active: bool) {
         if active != self.lead {
-            self.cache_index = Some(self.lead as usize);
+            // self.cache_index = Some(self.lead as usize);
             self.lead = active;
         }
     }
@@ -70,12 +70,12 @@ impl Stage2 {
         self.v4a = model
     }
 
-    fn swap_state_if_necessary(&mut self, mna: &mut NonLinearState<NODES, ELEM, LEN>) {
-        if let Some(idx) = self.cache_index.take() {
-            self.cached_x[idx] = mna.x;
-            mna.x = self.cached_x[1 - idx];
-        }
-    }
+    // fn swap_state_if_necessary(&mut self, mna: &mut NonLinearState<NODES, ELEM, LEN>) {
+    //     if let Some(idx) = self.cache_index.take() {
+    //         self.cached_x[idx] = mna.x;
+    //         mna.x = self.cached_x[1 - idx];
+    //     }
+    // }
 }
 
 const R_GAIN: f64 = 1e6;
@@ -116,8 +116,8 @@ impl Mna for Stage2 {
             lead: true,
             bright_lead: true,
 
-            cached_x: [vecf!(); 2],
-            cache_index: None,
+            // cached_x: [vecf!(); 2],
+            // cache_index: None,
 
             v3b: TriodeModel::Rsd1,
             v4a: TriodeModel::Rsd1,
@@ -246,7 +246,7 @@ impl Mna for Stage2 {
 
     #[inline]
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        self.swap_state_if_necessary(state);
+        // self.swap_state_if_necessary(state);
         state.solve(self, N019);
         self.capacitors.update_z_state(state);
 
@@ -256,7 +256,9 @@ impl Mna for Stage2 {
 
 #[cfg(test)]
 mod s2_standard {
-    use super::*;
+    use math::vector::VecF;
+    use mna::circuit::Circuit;
+    use super::Stage2;
     use crate::stage1::Stage1;
 
     const NUM_SAMPLE: usize = 200;

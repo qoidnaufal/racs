@@ -6,7 +6,7 @@ pub use linear::LinearState;
 
 use math::vector::VecF;
 
-mod sealed {
+pub(crate) mod sealed {
     pub trait Sealed {}
 }
 

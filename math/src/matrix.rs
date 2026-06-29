@@ -39,6 +39,16 @@ pub struct Matrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
 impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL> {
     pub const ZERO: Self = Self { data: [0.0; LEN] };
 
+    #[inline(always)]
+    pub fn ptr(&self, offset: usize) -> *const f64 {
+        unsafe { self.data.as_ptr().add(offset) }
+    }
+
+    #[inline(always)]
+    pub fn ptr_mut(&mut self, offset: usize) -> *mut f64 {
+        unsafe { self.data.as_mut_ptr().add(offset) }
+    }
+
     pub const fn split_at_mut(&mut self, mid: usize) -> (&mut [f64], &mut [f64]) {
         unsafe { self.data.split_at_mut_unchecked(mid) }
     }

@@ -52,16 +52,16 @@ pub struct GraphEq {
     pub pot22k: Potentiometer,
     pub pot66k: Potentiometer,
 
-    q1: Transistor,
-    q2: Transistor,
-    q3: Transistor,
-    q4: Transistor,
-
     pub active: bool,
 }
 
 const R_POT: f64 = 50e3;
-pub const V_SUPPLY: f64 = 24.0;
+
+pub const DEFAULT_EQ80: f64 = 0.75;
+pub const DEFAULT_EQ240: f64 = 0.7;
+pub const DEFAULT_EQ750: f64 = 0.208;
+pub const DEFAULT_EQ2200: f64 = 0.625;
+pub const DEFAULT_EQ6600: f64 = 0.666;
 
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
@@ -94,12 +94,29 @@ impl GraphEq {
     }
 }
 
+pub const V_SUPPLY: f64 = 24.0;
+
+/// nb, nc, ne
+const BJT_NODES: [usize; 12] = [
+    N044, N050, N045,
+    N046, N049, N047,
+    N048, N050, N047,
+    N049, N052, N050,
+];
+
+const DEVICES: [Transistor; 4] = [
+    Transistor::MPSA20,
+    Transistor::MPSA20,
+    Transistor::MPSA20,
+    Transistor::MPSA70,
+];
+
 mna::build_capacitors!(
     Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c1: 0.1e-6    => (N043, N044),
         c2: 3.3e-6    => (N051,),      // 3.3e-6 or 10e-6
-        c3: 47e-12    => (N049, N052), // 10e-12 or 47e-12
-        c4: 47e-12    => (N048, N052), // 10e-12 or 47e-12
+        c3: 10e-12    => (N049, N052), // 10e-12 or 47e-12
+        c4: 10e-12    => (N048, N052), // 10e-12 or 47e-12
         c5: 0.22e-6   => (N052, N053),
 
         c55: 3.3e-6   => (N056, N069),
@@ -120,11 +137,7 @@ mna::build_inductors!(
     }
 );
 
-pub const DEFAULT_EQ80: f64 = 0.75;
-pub const DEFAULT_EQ240: f64 = 0.7;
-pub const DEFAULT_EQ750: f64 = 0.208;
-pub const DEFAULT_EQ2200: f64 = 0.625;
-pub const DEFAULT_EQ6600: f64 = 0.666;
+const PARAMS: SimdParams<4> = SimdParams::new(DEVICES);
 
 impl Mna for GraphEq {
     type State = NonLinearState<NODES, ELEM, LEN>;
@@ -140,10 +153,6 @@ impl Mna for GraphEq {
             pot22k: Potentiometer::new(R_POT, 0.5),
             pot66k: Potentiometer::new(R_POT, 0.5),
 
-            q1: Transistor::QMPSA20,
-            q2: Transistor::QMPSA20,
-            q3: Transistor::QMPSA20,
-            q4: Transistor::MPSA70,
             active: true,
         }
     }
@@ -154,7 +163,7 @@ impl Mna for GraphEq {
                 ELEM, NODES, {
                     r1: 1e6     => (N044,),
                     r2: 470e3   => (N051, N044),
-                    r3: 22e3    => (N050, N051), // 3.32e3 or 22e3
+                    r3: 3.32e3  => (N050, N051), // 3.32e3 or 22e3
                     r4: 3.32e3  => (N045,),
                     r5: 3.32e3  => (N045, N046),
                     r6: 22e3    => (N047,),
@@ -210,24 +219,16 @@ impl Mna for GraphEq {
             g_o,
             g_m,
         } = SimdGummelPoon::<4>::calc4(
-            self.q1, self.q2, self.q3, self.q4,
+            &PARAMS,
             [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
             [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
             [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
         );
 
-        // nb, nc, ne
-        let nodes = [
-            N044, N050, N045,
-            N046, N049, N047,
-            N048, N050, N047,
-            N049, N052, N050,
-        ];
-
         for i in 0..4 {
-            let nb = nodes[i * 3];
-            let nc = nodes[i * 3 + 1];
-            let ne = nodes[i * 3 + 2];
+            let nb = BJT_NODES[i * 3];
+            let nc = BJT_NODES[i * 3 + 1];
+            let ne = BJT_NODES[i * 3 + 2];
 
             state.stamp_current_source(nb, nc, i_bc_eq[i]);
             state.stamp_current_source(nb, ne, i_be_eq[i]);
@@ -244,22 +245,12 @@ impl Mna for GraphEq {
 
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, state: &mut Self::State) {
-        // nb, nc, ne
-        let nodes = [
-            N044, N050, N045,
-            N046, N049, N047,
-            N048, N050, N047,
-            N049, N052, N050,
-        ];
-
-        let devices = [&self.q1, &self.q2, &self.q3, &self.q4];
-
         for i in 0..4 {
-            let nb = nodes[i * 3];
-            let nc = nodes[i * 3 + 1];
-            let ne = nodes[i * 3 + 2];
+            let nb = BJT_NODES[i * 3];
+            let nc = BJT_NODES[i * 3 + 1];
+            let ne = BJT_NODES[i * 3 + 2];
 
-            let output = devices[i].gummel_poon(state.next_x[nb], state.next_x[nc], state.next_x[ne]);
+            let output = DEVICES[i].gummel_poon(state.next_x[nb], state.next_x[nc], state.next_x[ne]);
 
             state.stamp_current_source(nb, nc, output.i_bc_eq);
             state.stamp_current_source(nb, ne, output.i_be_eq);
@@ -293,12 +284,13 @@ mod peq1 {
 
     const NUM_SAMPLE: usize = 200;
 
-    fn sine_wave(amplitude: f64) -> [f64; NUM_SAMPLE] {
-        core::array::from_fn(|n| {
-            let t = n as f64 / 48e3;
-            (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude
-        })
-    }
+    // fn sine_wave(amplitude: f64) -> Box<[f64]> {
+    //     (0..NUM_SAMPLE).map(|n| {
+    //         let t = n as f64 / 48e3;
+    //         (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude
+    //     })
+    //     .collect()
+    // }
 
     #[test]
     fn bjt() {
@@ -310,24 +302,39 @@ mod peq1 {
         c.model.set_6600_hz(DEFAULT_EQ6600);
         // c.model.set_active(false);
 
-        // let out = c.process(180.0);
-        // println!(
-        //     "output: {out:.2} | vb: {:.2} | vc: {:.2} | ve: {:.2}",
-        //     c.state.x[N044], c.state.x[N050], c.state.x[N045]
-        // );
-        // #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", 1.0);
-
-        for _ in 0..48000 { c.process(0.0); }
+        for _ in 0..100 { c.process(0.0); }
         #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        let input = sine_wave(50.0);
-        for i in 0..NUM_SAMPLE {
-            let out = c.process(input[i]);
+        // let input = sine_wave(60.0);
+        for _ in 0..NUM_SAMPLE {
+            let v_in = 0.0;
+            // let v_in = input[i];
+            let out = c.process(v_in);
             println!(
-                "output: {out:.2} | vb: {:.2} | vc: {:.2} | ve: {:.2}",
-                c.state.x[N044], c.state.x[N050], c.state.x[N045]
+                "input: {v_in:.2} | output: {out:.2} | ib: {:.2} | vb: {:.2} | vc: {:.2} | ve: {:.2}",
+                c.state.b_nl[N044], c.state.x[N044], c.state.x[N050], c.state.x[N045]
             );
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
     }
 }
+
+// // --- Q1 internal nodes ---
+// const N100: usize = 27;
+// const N101: usize = 28;
+// const N102: usize = 29;
+
+// // --- Q2 internal nodes ---
+// const N200: usize = 30;
+// const N201: usize = 31;
+// const N202: usize = 32;
+
+// // --- Q3 internal nodes ---
+// const N300: usize = 33;
+// const N301: usize = 34;
+// const N302: usize = 35;
+
+// // --- Q4 internal nodes ---
+// const N400: usize = 36;
+// const N401: usize = 37;
+// const N042: usize = 38;

@@ -119,16 +119,17 @@ impl OpAmp {
 }
 
 const G_CLAMP: f64 = 0.007;
-const K_KNEE: f64 = 0.5;
+const KNEE_9V: f64 = 0.5;
+// const KNEE_18V: f64 = 0.85;
 const LIMIT: f64 = 20.0;
 
 #[inline]
 fn calc_i_g_inner(v: f64, v_cc: f64, v_ee: f64) -> (f64, f64) {
-    let v1 = (v - v_cc) / K_KNEE;
-    let v2 = (v - v_ee) / K_KNEE;
+    let v1 = (v - v_cc) / KNEE_9V;
+    let v2 = (v - v_ee) / KNEE_9V;
 
-    let v_hi = K_KNEE * softplus(v1);
-    let v_lo = K_KNEE * softplus(-v2);
+    let v_hi = KNEE_9V * softplus(v1);
+    let v_lo = KNEE_9V * softplus(-v2);
     let i = (v_hi - v_lo) * G_CLAMP;
 
     let g_hi = 1.0 / (1.0 + (-v1).exp());

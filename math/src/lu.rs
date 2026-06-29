@@ -178,8 +178,10 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             if max_row != i {
                 let row_max_start = max_row * N;
-                let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
-                let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
+                let row_i = self.matrix.ptr_mut(i_offset);
+                let row_m = self.matrix.ptr_mut(row_max_start);
+                // let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
+                // let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
@@ -258,8 +260,8 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             if max_row != i {
                 let row_max_start = max_row * N;
-                let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
-                let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
+                let row_i = self.matrix.ptr_mut(i_offset);
+                let row_m = self.matrix.ptr_mut(row_max_start);
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
@@ -268,12 +270,10 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             for j in i1..N {
                 let (upper, lower) = self.matrix.split_at_mut(j * N);
-        
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-
                 let mut k = 0;
 
                 while k + 4 <= len {
@@ -289,7 +289,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                     k += 4;
                 }
 
-                while k + 2 <= len {
+                if k + 2 <= len {
                     unsafe {
                         let l_v = vld1q_f64(lower.as_ptr().add(i1 + k));
                         let u_v = vld1q_f64(upper.as_ptr().add(i1_offset + k));
@@ -333,8 +333,8 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             if max_row != i {
                 let row_max_start = max_row * N;
-                let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
-                let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
+                let row_i = self.matrix.ptr_mut(i_offset);
+                let row_m = self.matrix.ptr_mut(row_max_start);
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
@@ -343,19 +343,19 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             for j in i1..N {
                 let (upper, lower) = self.matrix.split_at_mut(j * N);
-        
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-
+                let lower = lower.as_mut_ptr();
+                let upper = upper.as_ptr();
                 let mut k = 0;
 
                 while k + 4 <= len {
                     unsafe {
-                        let l_v = vld1q_f64_x2(lower.as_ptr().add(i1 + k));
-                        let u_v = vld1q_f64_x2(upper.as_ptr().add(i1_offset + k));
-                        vst1q_f64_x2(lower.as_mut_ptr().add(i1 + k), float64x2x2_t(
+                        let l_v = vld1q_f64_x2(lower.add(i1 + k));
+                        let u_v = vld1q_f64_x2(upper.add(i1_offset + k));
+                        vst1q_f64_x2(lower.add(i1 + k), float64x2x2_t(
                             vfmaq_f64(l_v.0, factor_v, u_v.0),
                             vfmaq_f64(l_v.1, factor_v, u_v.1)
                         ));
@@ -364,20 +364,17 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                     k += 4;
                 }
 
-                while k + 2 <= len {
+                if k + 2 <= len {
                     unsafe {
-                        let l_v = vld1q_f64(lower.as_ptr().add(i1 + k));
-                        let u_v = vld1q_f64(upper.as_ptr().add(i1_offset + k));
-                        vst1q_f64(
-                            lower.as_mut_ptr().add(i1 + k),
-                            vfmaq_f64(l_v, factor_v, u_v)
-                        );
+                        let l_v = vld1q_f64(lower.add(i1 + k));
+                        let u_v = vld1q_f64(upper.add(i1_offset + k));
+                        vst1q_f64(lower.add(i1 + k), vfmaq_f64(l_v, factor_v, u_v));
                     }
                     k += 2;
                 }
 
                 if k < len {
-                    lower[i1 + k] -= factor * upper[i1_offset + k];
+                    unsafe { *lower.add(i1 + k) -= factor * *upper.add(i1_offset + k) }
                 }
             }
         }
@@ -390,16 +387,14 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         for i in 0..N {
             let offset = i * N;
             let mut acc = b[self.perm[i]];
-
-            let mut j = 0;
-
             let mut acc0 = unsafe { vdupq_n_f64(0.0) };
             let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+            let mut j = 0;
 
             while j + 4 <= i {
                 unsafe {
-                    let lu_v = vld1q_f64_x2(self.matrix.data.as_ptr().add(offset + j));
-                    let x_v = vld1q_f64_x2(x.data.as_ptr().add(j));
+                    let lu_v = vld1q_f64_x2(self.matrix.ptr(offset + j));
+                    let x_v = vld1q_f64_x2(x.ptr(j));
                     acc0 = vfmsq_f64(acc0, lu_v.0, x_v.0);
                     acc1 = vfmsq_f64(acc1, lu_v.1, x_v.1);
                 }
@@ -408,10 +403,12 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
 
-            while j + 2 <= i {
-                let lu_v = unsafe { vld1q_f64(self.matrix.data.as_ptr().add(offset + j)) };
-                let x_v = unsafe { vld1q_f64(x.data.as_ptr().add(j)) };
-                unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
+            if j + 2 <= i {
+                unsafe {
+                    let lu_v = vld1q_f64(self.matrix.ptr(offset + j));
+                    let x_v = vld1q_f64(x.ptr(j));
+                    acc_v = vfmsq_f64(acc_v, lu_v, x_v);
+                }
                 j += 2;
             }
 
@@ -427,16 +424,14 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
         for i in (0..N).rev() {
             let offset = i * N;
             let mut acc = x[i];
-
-            let mut j = i + 1;
-
             let mut acc0 = unsafe { vdupq_n_f64(0.0) };
             let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+            let mut j = i + 1;
 
             while j + 4 <= N {
                 unsafe {
-                    let lu_v = vld1q_f64_x2(self.matrix.data.as_ptr().add(offset + j));
-                    let x_v = vld1q_f64_x2(x.data.as_ptr().add(j));
+                    let lu_v = vld1q_f64_x2(self.matrix.ptr(offset + j));
+                    let x_v = vld1q_f64_x2(x.ptr(j));
                     acc0 = vfmsq_f64(acc0, lu_v.0, x_v.0);
                     acc1 = vfmsq_f64(acc1, lu_v.1, x_v.1);
                 }
@@ -445,10 +440,12 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
             let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
 
-            while j + 2 <= N {
-                let lu_v = unsafe { vld1q_f64(self.matrix.data.as_ptr().add(offset + j)) };
-                let x_v = unsafe { vld1q_f64(x.data.as_ptr().add(j)) };
-                unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
+            if j + 2 <= N {
+                unsafe {
+                    let lu_v = vld1q_f64(self.matrix.ptr(offset + j));
+                    let x_v = vld1q_f64(x.ptr(j));
+                    acc_v = vfmsq_f64(acc_v, lu_v, x_v);
+                }
                 j += 2;
             }
 
@@ -485,9 +482,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 let l_v = unsafe { vdupq_n_f64(-l_ij) };
                 while c + 4 <= COL2 {
                     unsafe {
-                        let xi_v = vld1q_f64_x2(x.data.as_ptr().add(x_i_off + c));
-                        let xj_v = vld1q_f64_x2(x.data.as_ptr().add(x_j_off + c));
-                        vst1q_f64_x2(x.data.as_mut_ptr().add(x_i_off + c), float64x2x2_t(
+                        let xi_v = vld1q_f64_x2(x.ptr(x_i_off + c));
+                        let xj_v = vld1q_f64_x2(x.ptr(x_j_off + c));
+                        vst1q_f64_x2(x.ptr_mut(x_i_off + c), float64x2x2_t(
                             vfmaq_f64(xi_v.0, l_v, xj_v.0),
                             vfmaq_f64(xi_v.1, l_v, xj_v.1),
                         ));
@@ -496,10 +493,10 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
                 while c + 2 <= COL2 {
                     unsafe {
-                        let xi_v = vld1q_f64(x.data.as_ptr().add(x_i_off + c));
-                        let xj_v = vld1q_f64(x.data.as_ptr().add(x_j_off + c));
+                        let xi_v = vld1q_f64(x.ptr(x_i_off + c));
+                        let xj_v = vld1q_f64(x.ptr(x_j_off + c));
                         let res = vfmaq_f64(xi_v, l_v, xj_v);
-                        vst1q_f64(x.data.as_mut_ptr().add(x_i_off + c), res);
+                        vst1q_f64(x.ptr_mut(x_i_off + c), res);
                     }
                     c += 2;
                 }
@@ -521,9 +518,9 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 let u_v = unsafe { vdupq_n_f64(-u_ij) };
                 while c + 4 <= COL2 {
                     unsafe {
-                        let xi_v = vld1q_f64_x2(x.data.as_ptr().add(x_i_off + c));
-                        let xj_v = vld1q_f64_x2(x.data.as_ptr().add(x_j_off + c));
-                        vst1q_f64_x2(x.data.as_mut_ptr().add(x_i_off + c), float64x2x2_t(
+                        let xi_v = vld1q_f64_x2(x.ptr(x_i_off + c));
+                        let xj_v = vld1q_f64_x2(x.ptr(x_j_off + c));
+                        vst1q_f64_x2(x.ptr_mut(x_i_off + c), float64x2x2_t(
                             vfmaq_f64(xi_v.0, u_v, xj_v.0),
                             vfmaq_f64(xi_v.1, u_v, xj_v.1),
                         ));
@@ -532,10 +529,10 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
                 while c + 2 <= COL2 {
                     unsafe {
-                        let xi_v = vld1q_f64(x.data.as_ptr().add(x_i_off + c));
-                        let xj_v = vld1q_f64(x.data.as_ptr().add(x_j_off + c));
+                        let xi_v = vld1q_f64(x.ptr(x_i_off + c));
+                        let xj_v = vld1q_f64(x.ptr(x_j_off + c));
                         let res = vfmaq_f64(xi_v, u_v, xj_v);
-                        vst1q_f64(x.data.as_mut_ptr().add(x_i_off + c), res);
+                        vst1q_f64(x.ptr_mut(x_i_off + c), res);
                     }
                     c += 2;
                 }
@@ -549,8 +546,8 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             let inv_v = unsafe { vdupq_n_f64(u_ii_inv) };
             while c + 4 <= COL2 {
                 unsafe {
-                    let xi_v = vld1q_f64_x2(x.data.as_ptr().add(x_i_off + c));
-                    vst1q_f64_x2(x.data.as_mut_ptr().add(x_i_off + c), float64x2x2_t(
+                    let xi_v = vld1q_f64_x2(x.ptr(x_i_off + c));
+                    vst1q_f64_x2(x.ptr_mut(x_i_off + c), float64x2x2_t(
                         vmulq_f64(xi_v.0, inv_v),
                         vmulq_f64(xi_v.1, inv_v),
                     ));
@@ -559,8 +556,8 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
             }
             while c + 2 <= COL2 {
                 unsafe {
-                    let xi_v = vld1q_f64(x.data.as_ptr().add(x_i_off + c));
-                    vst1q_f64(x.data.as_mut_ptr().add(x_i_off + c), vmulq_f64(xi_v, inv_v));
+                    let xi_v = vld1q_f64(x.ptr(x_i_off + c));
+                    vst1q_f64(x.ptr_mut(x_i_off + c), vmulq_f64(xi_v, inv_v));
                 }
                 c += 2;
             }

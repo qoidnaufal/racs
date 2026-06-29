@@ -13,7 +13,7 @@ use crate::stats::*;
 pub struct NonLinearState<const NODES: usize, const ELEM: usize, const LEN: usize> {
     pub(crate) a_nl: LUMatrix<LEN, ELEM>,
     pub x: VecF<ELEM>,
-    pub(crate) b_nl: VecF<ELEM>,
+    pub b_nl: VecF<ELEM>,
 
     pub a: LUMatrix<LEN, ELEM>,
     pub b: VecF<ELEM>,

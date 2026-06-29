@@ -85,11 +85,10 @@ struct Preamp<'a> {
 }
 
 impl<'a> Preamp<'a> {
-    fn new(sr: f64, shared: &'a Mk2cpSharedParams) -> Self {
+    fn new(base_sample_rate: f64, shared: &'a Mk2cpSharedParams) -> Self {
         let mode: OversamplingMode = shared.params.oversampling.load().into();
         let params = AudioParams::from_shared_params(&shared.params);
-        let base_sample_rate = sr;
-        let sample_rate = sr * mode.factor();
+        let sample_rate = base_sample_rate * mode.factor();
 
         Self {
             stage1: Circuit::new(sample_rate),
@@ -554,15 +553,15 @@ impl<'a> PluginAudioProcessor<'a, Mk2cpSharedParams, Mk2cpMainThread<'a>> for Mk
                         },
                         (ChannelPair::InPlace(io), ChannelPair::InputOutput(i, o))
                         | (ChannelPair::InputOutput(i, o), ChannelPair::InPlace(io)) => {
-                            let i0 = &i[bounds];
-                            let io = &mut io[bounds];
-                            let o0 = &mut o[bounds];
+                            let i_0 = &i[bounds];
+                            let i_o = &mut io[bounds];
+                            let o_0 = &mut o[bounds];
 
-                            for i in 0..i0.len() {
-                                let mono_in = (i0[i] + io[i]) * 0.5;
+                            for n in 0..i_0.len() {
+                                let mono_in = (i_0[n] + i_o[n]) * 0.5;
                                 let processed = self.preamp.process(mono_in);
-                                io[i] = processed;
-                                o0[i] = processed;
+                                i_o[n] = processed;
+                                o_0[n] = processed;
                             }
                         }
                         (ChannelPair::OutputOnly(o0), ChannelPair::InputOutput(i0, o1))

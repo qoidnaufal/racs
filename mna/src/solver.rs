@@ -33,12 +33,12 @@ LinearState<NODES, ELEM, LEN> {
 }
 
 // ================================================================
-// Solve non-linear
+// Solve non-linear with proper convergence check
 // ================================================================
 
 const MAX_ITER: usize = 10;
-const RELATIVE_TOLERANCE: f64 = 1e-4;
-const ABSOLUTE_TOLERANCE: f64 = 1e-6;
+const ABS_TOL: f64 = 1e-6;
+const REL_TOL: f64 = 1e-3;
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 NonLinearState<NODES, ELEM, LEN> {
@@ -73,9 +73,9 @@ NonLinearState<NODES, ELEM, LEN> {
             }
 
             self.a_nl.solve_vec_into(&self.b_nl, &mut self.next_x);
-
             let converged = convergence_check(&self.x, &self.next_x);
             self.x = self.next_x;
+
             if converged {
                 #[cfg(feature = "stats")] self.stats.converged();
                 return;
@@ -84,7 +84,82 @@ NonLinearState<NODES, ELEM, LEN> {
 
         #[cfg(feature = "stats")] self.stats.diverged();
     }
+}
 
+#[inline(always)]
+#[cfg(not(target_feature = "neon"))]
+pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
+    let mut delta_norm: f64 = 0.0;
+    let mut v_norm: f64 = 0.0;
+
+    for i in 0..ELEM {
+        let n = next[i];
+        let d = n - prev[i];
+        delta_norm = delta_norm.max(d.abs());
+        v_norm = v_norm.max(n.abs());
+    }
+
+    delta_norm < ABS_TOL + REL_TOL * v_norm
+}
+
+#[inline(always)]
+#[cfg(target_feature = "neon")]
+pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
+    let mut dv0 = unsafe { vdupq_n_f64(0.0) };
+    let mut dv1 = unsafe { vdupq_n_f64(0.0) };
+    let mut nv0 = unsafe { vdupq_n_f64(0.0) };
+    let mut nv1 = unsafe { vdupq_n_f64(0.0) };
+
+    let mut j = 0;
+    while j + 4 <= ELEM {
+        unsafe {
+            let prev_v = vld1q_f64_x2(prev.ptr(j));
+            let next_v = vld1q_f64_x2(next.ptr(j));
+
+            dv0 = vmaxq_f64(dv0, vabdq_f64(next_v.0, prev_v.0));
+            dv1 = vmaxq_f64(dv1, vabdq_f64(next_v.1, prev_v.1));
+            nv0 = vmaxq_f64(nv0, vabsq_f64(next_v.0));
+            nv1 = vmaxq_f64(nv1, vabsq_f64(next_v.1));
+        }
+        j += 4;
+    }
+
+    let mut dv = unsafe { vmaxq_f64(dv0, dv1) };
+    let mut nv = unsafe { vmaxq_f64(nv0, nv1) };
+
+    if j + 2 <= ELEM {
+        unsafe {
+            let prev_v = vld1q_f64(prev.ptr(j));
+            let next_v = vld1q_f64(next.ptr(j));
+            dv = vmaxq_f64(dv, vabdq_f64(next_v, prev_v));
+            nv = vmaxq_f64(nv, vabsq_f64(next_v));
+        }
+        j += 2;
+    }
+
+    let mut delta_norm = unsafe { vmaxvq_f64(dv) };
+    let mut v_norm = unsafe { vmaxvq_f64(nv) };
+
+    if j < ELEM {
+        let n = next[j];
+        let d = n - prev[j];
+        delta_norm = delta_norm.max(d.abs());
+        v_norm = v_norm.max(n.abs());
+    }
+
+    delta_norm < ABS_TOL + REL_TOL * v_norm
+}
+
+// ================================================================
+// Solve non-linear
+// ================================================================
+
+const MAX_ITER_2: usize = 10;
+const RELATIVE_TOLERANCE: f64 = 1e-4;
+const ABSOLUTE_TOLERANCE: f64 = 1e-6;
+
+impl<const NODES: usize, const ELEM: usize, const LEN: usize>
+NonLinearState<NODES, ELEM, LEN> {
     pub fn solve2<T: Mna<State = Self>>(&mut self, circuit: &mut T, nl_start: usize) {
         if self.is_dirty {
             self.a.matrix = self.resistors;
@@ -102,7 +177,7 @@ NonLinearState<NODES, ELEM, LEN> {
 
         self.interpolate_next_x();
 
-        for _i in 0..MAX_ITER {
+        for _i in 0..MAX_ITER_2 {
             #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
         
             self.b_nl = self.b;
@@ -131,7 +206,7 @@ NonLinearState<NODES, ELEM, LEN> {
 
 #[inline(always)]
 #[cfg(not(target_feature = "neon"))]
-fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
+fn convergence_check2<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
     let mut delta_norm_sq = 0.0;
     let mut next_norm_sq = 0.0;
 
@@ -149,7 +224,7 @@ fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) ->
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
-fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
+fn convergence_check2<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
     let mut dv0 = unsafe { vdupq_n_f64(0.0) };
     let mut dv1 = unsafe { vdupq_n_f64(0.0) };
     let mut nv0 = unsafe { vdupq_n_f64(0.0) };
@@ -158,8 +233,8 @@ fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) ->
     let mut j = 0;
     while j + 4 <= ELEM {
         unsafe {
-            let prev_v = vld1q_f64_x2(prev.data.as_ptr().add(j));
-            let next_v = vld1q_f64_x2(next.data.as_ptr().add(j));
+            let prev_v = vld1q_f64_x2(prev.ptr(j));
+            let next_v = vld1q_f64_x2(next.ptr(j));
             let dx_v = float64x2x2_t(
                 vsubq_f64(next_v.0, prev_v.0),
                 vsubq_f64(next_v.1, prev_v.1),
@@ -178,8 +253,8 @@ fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) ->
 
     while j + 2 <= ELEM {
         unsafe {
-            let prev_v = vld1q_f64(prev.data.as_ptr().add(j));
-            let next_v = vld1q_f64(next.data.as_ptr().add(j));
+            let prev_v = vld1q_f64(prev.ptr(j));
+            let next_v = vld1q_f64(next.ptr(j));
             let dx_v = vsubq_f64(next_v, prev_v);
 
             dv = vfmaq_f64(dv, dx_v, dx_v);
@@ -199,55 +274,4 @@ fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) ->
     }
 
     delta_norm_sq < next_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE
-}
-
-const ABS_TOL2: f64 = 1e-2;
-
-#[inline(always)]
-#[cfg(not(target_feature = "neon"))]
-pub fn convergence_check2<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
-    let max = next
-        .iter()
-        .zip(prev)
-        .fold(0f64, |acc, (nx, px)| acc.max(nx.max(*px)));
-    max < ABS_TOL2
-}
-
-#[inline(always)]
-#[cfg(target_feature = "neon")]
-pub fn convergence_check2<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
-    let mut dv0 = unsafe { vdupq_n_f64(0.0) };
-    let mut dv1 = unsafe { vdupq_n_f64(0.0) };
-
-    let mut j = 0;
-    while j + 4 <= ELEM {
-        unsafe {
-            let prev_v = vld1q_f64_x2(prev.data.as_ptr().add(j));
-            let next_v = vld1q_f64_x2(next.data.as_ptr().add(j));
-
-            dv0 = vmaxq_f64(dv0, vabdq_f64(next_v.0, prev_v.0));
-            dv1 = vmaxq_f64(dv1, vabdq_f64(next_v.1, prev_v.1));
-        }
-        j += 4;
-    }
-
-    let mut dv = unsafe { vmaxq_f64(dv0, dv1) };
-
-    while j + 2 <= ELEM {
-        unsafe {
-            let prev_v = vld1q_f64(prev.data.as_ptr().add(j));
-            let next_v = vld1q_f64(next.data.as_ptr().add(j));
-            dv = vmaxq_f64(dv, vabdq_f64(next_v, prev_v));
-        }
-        j += 2;
-    }
-
-    let mut delta_norm = unsafe { vmaxvq_f64(dv) };
-
-    if j < ELEM {
-        let d = next[j] - prev[j];
-        delta_norm = delta_norm.max(d.abs());
-    }
-
-    delta_norm < ABS_TOL2
 }

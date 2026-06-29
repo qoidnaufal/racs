@@ -44,14 +44,14 @@ pub struct HeapSchur<const M: usize, const N: usize> {
 impl<const M: usize, const N: usize> HeapSchur<M, N> {
     pub fn compute_schur(&mut self) -> bool {
         self.a.solve_mat(&self.b, &mut self.a_inv_b);
-        self.c.sub_mat_mul_into(&self.a_inv_b, &self.d, &mut self.s.matrix);
+        self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
         self.s.factorize()
     }
 
     pub fn solve(&mut self) {
         self.a.solve_vec(&self.p, &mut self.a_inv_p);
-        self.c.sub_mat_vec_mul_into(&self.a_inv_p, &self.q, &mut self.q_ca_inv_p);
+        self.q.sub_mat_vec_mul_into(&self.c, &self.a_inv_p, &mut self.q_ca_inv_p);
         self.s.solve_vec(&self.q_ca_inv_p, &mut self.y);
-        self.a_inv_b.sub_mat_vec_mul_into(&self.y, &self.a_inv_p, &mut self.x);
+        self.a_inv_p.sub_mat_vec_mul_into(&self.a_inv_b, &self.y, &mut self.x);
     }
 }

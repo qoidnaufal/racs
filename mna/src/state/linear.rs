@@ -178,11 +178,12 @@ LinearState<NODES, ELEM, LEN> {
     ) {
         let params = op_amp.params();
         let idx = NODES + v_idx;
+        let idx_offset = idx * ELEM;
 
-        self.a[n_o * ELEM + idx] = 1.0;
-        self.a[idx * ELEM + n_o] = 1.0; 
-        self.a[idx * ELEM + n_p] = -params.a_ol;
-        self.a[idx * ELEM + n_n] = params.a_ol;
+        self.a[n_o * ELEM + idx] = -1.0;
+        self.a[idx_offset + n_o] = -1.0;
+        self.a[idx_offset + n_p] = params.a_ol;
+        self.a[idx_offset + n_n] = -params.a_ol;
     }
 
     pub fn stamp_opamp_vccs(
@@ -195,17 +196,19 @@ LinearState<NODES, ELEM, LEN> {
         let params = op_amp.params();
         let g_out = params.r_out.recip();
         let gm = params.a_ol * g_out;
-
-        self.a[n_o * ELEM + n_p] += gm;
-        self.a[n_o * ELEM + n_n] -= gm;
-
-        self.a[n_o * ELEM + n_o] += g_out;
-
         let g_in = params.r_in.recip();
-        self.a[n_p * ELEM + n_p] += g_in;
-        self.a[n_p * ELEM + n_n] -= g_in;
-        self.a[n_n * ELEM + n_p] -= g_in;
-        self.a[n_n * ELEM + n_n] += g_in;
+
+        let n_o_offset = n_o * ELEM;
+        self.a[n_o_offset + n_p] += gm;
+        self.a[n_o_offset + n_n] -= gm;
+        self.a[n_o_offset + n_o] += g_out;
+
+        let n_p_offset = n_p * ELEM;
+        let n_n_offset = n_n * ELEM;
+        self.a[n_p_offset + n_p] += g_in;
+        self.a[n_p_offset + n_n] -= g_in;
+        self.a[n_n_offset + n_p] -= g_in;
+        self.a[n_n_offset + n_n] += g_in;
     }
 
     pub fn stamp_opamp_vccs_inverting(

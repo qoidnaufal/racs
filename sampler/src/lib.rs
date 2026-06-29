@@ -72,12 +72,8 @@ pub enum OversamplingMode {
 }
 
 impl OversamplingMode {
-    pub const fn factor(&self) -> f64 {
-        match self {
-            OversamplingMode::None => 1.0,
-            OversamplingMode::X2 => 2.0,
-            OversamplingMode::X4 => 4.0,
-        }
+    pub const fn factor(self) -> f64 {
+        self as u8 as f64
     }
 }
 
@@ -99,11 +95,7 @@ impl From<u8> for OversamplingMode {
 
 impl From<OversamplingMode> for f32 {
     fn from(value: OversamplingMode) -> Self {
-        match value {
-            OversamplingMode::None => 1.0,
-            OversamplingMode::X2 => 2.0,
-            OversamplingMode::X4 => 4.0,
-        }
+        value as u8 as f32
     }
 }
 

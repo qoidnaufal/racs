@@ -13,6 +13,16 @@ impl<const N: usize> Default for VecF<N> {
 impl<const N: usize> VecF<N> {
     pub const ZERO: Self = Self { data: [0f64; N] };
 
+    #[inline(always)]
+    pub fn ptr(&self, offset: usize) -> *const f64 {
+        unsafe { self.data.as_ptr().add(offset) }
+    }
+
+    #[inline(always)]
+    pub fn ptr_mut(&mut self, offset: usize) -> *mut f64 {
+        unsafe { self.data.as_mut_ptr().add(offset) }
+    }
+
     pub const fn swap(&mut self, a: usize, b: usize) {
         self.data.swap(a, b)
     }
@@ -339,10 +349,10 @@ impl<const N: usize> VecF<N> {
         let mut i = 0;
         while i + 4 <= N {
             unsafe {
-                let l_v = vld1q_f64_x2(self.data.as_ptr().add(i));
-                let r_v = vld1q_f64_x2(rhs.data.as_ptr().add(i));
+                let l_v = vld1q_f64_x2(self.ptr(i));
+                let r_v = vld1q_f64_x2(rhs.ptr(i));
                 vst1q_f64_x2(
-                    res.data.as_mut_ptr().add(i),
+                    res.ptr_mut(i),
                     float64x2x2_t(
                         vfmaq_f64(vnegq_f64(r_v.0), l_v.0, s_v),
                         vfmaq_f64(vnegq_f64(r_v.1), l_v.1, s_v),

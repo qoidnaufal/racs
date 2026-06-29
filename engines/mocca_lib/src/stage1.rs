@@ -392,7 +392,7 @@ impl Mna for Stage1 {
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
         self.swap_state_if_necessary(state);
-        state.solve(self, N009);
+        state.solve2(self, N009);
 
         state.update_capacitor_z_state_gnd(N011, &mut self.c2);
         state.update_capacitor_z_state(N011, N007, &mut self.c3);

@@ -355,7 +355,7 @@ impl Mna for Stage2 {
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
         self.swap_state_if_necessary(state);
-        state.solve(self, N024);
+        state.solve2(self, N024);
 
         // ================================================================
         // Rhythm path
