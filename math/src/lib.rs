@@ -4,6 +4,7 @@ pub mod vector;
 pub mod macros;
 pub mod lu;
 pub mod woodbury;
+mod traits;
 
 pub const fn fast_exp_f32(x: f32) -> f32 {
     let i = (12102203.0 * x + 1064866805.0) as i32;

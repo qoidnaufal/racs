@@ -1,9 +1,9 @@
 #[cfg(target_feature = "neon")]
 use std::arch::aarch64::*;
 use math::heap::heap_matrix::HeapMatrix;
-use math::heap::heap_matrix::HeapVector;
 use math::heap::heap_lu::HeapLU;
 use math::heap::heap_woodbury::HeapWoodbury;
+use math::vector::VecF;
 
 use crate::state::MnaState;
 
@@ -40,21 +40,19 @@ pub struct MnaState2<
     a_inv_b: HeapMatrix<NODES, EXTRA>,
     schur: HeapLU<EXTRA>,
 
-    x: HeapVector<NODES>,
-    y: HeapVector<EXTRA>,
-    p: HeapVector<NODES>,
-    p_nl: HeapVector<NODES>,
-    q: HeapVector<EXTRA>,
+    x: VecF<NODES>,
+    y: VecF<EXTRA>,
+    p: VecF<NODES>,
+    p_nl: VecF<NODES>,
+    q: VecF<EXTRA>,
 
-    prev_x: HeapVector<NODES>,
-    next_x: HeapVector<NODES>,
-    prev_y: HeapVector<EXTRA>,
-    next_y: HeapVector<EXTRA>,
+    prev_x: VecF<NODES>,
+    next_x: VecF<NODES>,
+    prev_y: VecF<EXTRA>,
+    next_y: VecF<EXTRA>,
 
-    tmp_x1: HeapMatrix<NODES, EXTRA>,
-
-    a_inv_p: HeapVector<NODES>,
-    q_ca_inv_p: HeapVector<EXTRA>,
+    a_inv_p: VecF<NODES>,
+    q_ca_inv_p: VecF<EXTRA>,
 
     resistors: HeapMatrix<NODES>,
 
@@ -117,21 +115,19 @@ impl<
             a_inv_b: HeapMatrix::zero(),
             schur: HeapLU::new(),
 
-            x: HeapVector::zero(),
-            y: HeapVector::zero(),
-            p: HeapVector::zero(),
-            p_nl: HeapVector::zero(),
-            q: HeapVector::zero(),
+            x: VecF::zero(),
+            y: VecF::zero(),
+            p: VecF::zero(),
+            p_nl: VecF::zero(),
+            q: VecF::zero(),
 
-            prev_x: HeapVector::zero(),
-            next_x: HeapVector::zero(),
-            prev_y: HeapVector::zero(),
-            next_y: HeapVector::zero(),
+            prev_x: VecF::zero(),
+            next_x: VecF::zero(),
+            prev_y: VecF::zero(),
+            next_y: VecF::zero(),
 
-            tmp_x1: HeapMatrix::zero(),
-
-            a_inv_p: HeapVector::zero(),
-            q_ca_inv_p: HeapVector::zero(),
+            a_inv_p: VecF::zero(),
+            q_ca_inv_p: VecF::zero(),
 
             resistors: HeapMatrix::zero(),
 
@@ -153,8 +149,8 @@ impl<
     fn interpolate_unknowns(&mut self) {
         self.x.scalar_mul_sub_into(2.0, &self.prev_x, &mut self.next_x);
         self.y.scalar_mul_sub_into(2.0, &self.prev_y, &mut self.next_y);
-        self.prev_x.copy_data(&self.x);
-        self.prev_y.copy_data(&self.y);
+        self.prev_x = self.x;
+        self.prev_y = self.y;
     }
 
     /// # Schur
@@ -166,8 +162,9 @@ impl<
     /// # Synchronization with A⁻¹
     /// If A⁻¹ is a [`HeapWoodbury`], you have to recompute schur everytime
     /// there's an update to the woodbury matrix.
-    fn compute_schur(&mut self) -> bool {
-        self.a.solve_mat_into(&self.b, &mut self.a_inv_b, &mut self.tmp_x1);
+    #[inline]
+    pub fn compute_schur<const NUM_NL_EXTRA: usize, const NODES_EXTRA: usize>(&mut self) -> bool {
+        self.a.solve_mat_into::<NUM_NL_EXTRA, NODES_EXTRA, _, _, _>(&self.b, &mut self.a_inv_b);
         self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.schur.matrix);
         self.schur.factorize()
     }
@@ -196,7 +193,7 @@ impl<
     pub fn solve_unknown(&mut self) {
         self.a.solve_vec_into(&self.p_nl, &mut self.a_inv_p);
         self.q.sub_mat_vec_mul_into(&self.c, &self.a_inv_p, &mut self.q_ca_inv_p);
-        self.schur.solve_vec(&self.q_ca_inv_p, &mut self.y);
+        self.schur.solve_vec_into(&self.q_ca_inv_p, &mut self.y);
         self.a_inv_p.sub_mat_vec_mul_into(&self.a_inv_b, &self.y, &mut self.x);
     }
 
@@ -378,7 +375,7 @@ impl<
         for _ in 0..MAX_ITER {
             self.nr_solver.set_rhs(&self.p_nl);
             model.stamp_non_linear(self);
-            self.nr_solver.a_nl.mat_mul_into(&self.nr_solver.b_nl, &mut self.nr_solver.x_nl);
+            self.nr_solver.a_nl.mat_vec_mul_into(&self.nr_solver.b_nl, &mut self.nr_solver.x_nl);
             if convergence_check(&self.nr_solver.x_nl, &self.nr_solver.prev_x) {
                 break
             }
@@ -424,11 +421,11 @@ pub struct NewtonRaphson<const NUM_NL: usize> {
     /// jacobian matrix
     pub a_nl: HeapMatrix<NUM_NL>,
     /// unknown vector
-    pub x_nl: HeapVector<NUM_NL>,
+    pub x_nl: VecF<NUM_NL>,
     /// n_l current
-    pub b_nl: HeapVector<NUM_NL>,
+    pub b_nl: VecF<NUM_NL>,
 
-    pub prev_x: HeapVector<NUM_NL>,
+    pub prev_x: VecF<NUM_NL>,
     pub nodes: [usize; NUM_NL],
 }
 
@@ -436,20 +433,20 @@ impl<const NUM_NL: usize> NewtonRaphson<NUM_NL> {
     pub fn init() -> Self {
         Self {
             a_nl: HeapMatrix::zero(),
-            x_nl: HeapVector::zero(),
-            b_nl: HeapVector::zero(),
-            prev_x: HeapVector::zero(),
+            x_nl: VecF::zero(),
+            b_nl: VecF::zero(),
+            prev_x: VecF::zero(),
             nodes: [0; NUM_NL],
         }
     }
 
-    pub fn set_prev_x<const N: usize>(&mut self, x: &HeapVector<N>) {
+    pub fn set_prev_x<const N: usize>(&mut self, x: &VecF<N>) {
         for i in 0..NUM_NL {
             self.prev_x[i] = x[self.nodes[i]]
         }
     }
 
-    pub fn set_rhs<const N: usize>(&mut self, b_nl: &HeapVector<N>) {
+    pub fn set_rhs<const N: usize>(&mut self, b_nl: &VecF<N>) {
         for i in 0..NUM_NL {
             self.b_nl[i] = b_nl[self.nodes[i]]
         }
@@ -465,7 +462,7 @@ const REL_TOL: f64 = 1e-3;
 
 #[inline]
 #[cfg(target_feature = "neon")]
-fn convergence_check<const N: usize>(new: &HeapVector<N>, old: &HeapVector<N>) -> bool {
+fn convergence_check<const N: usize>(new: &VecF<N>, old: &VecF<N>) -> bool {
     let mut d_acc0 = unsafe { vdupq_n_f64(0.0) };
     let mut d_acc1 = unsafe { vdupq_n_f64(0.0) };
     let mut n_acc0 = unsafe { vdupq_n_f64(0.0) };
@@ -514,7 +511,7 @@ fn convergence_check<const N: usize>(new: &HeapVector<N>, old: &HeapVector<N>) -
 
 #[inline]
 #[cfg(not(target_feature = "neon"))]
-fn convergence_check<const N: usize>(new: &HeapVector<N>, old: &HeapVector<N>) -> bool {
+fn convergence_check<const N: usize>(new: &VecF<N>, old: &VecF<N>) -> bool {
     let mut delta_norm: f64 = 0.0;
     let mut v_norm: f64 = 0.0;
 
@@ -542,7 +539,7 @@ pub struct ConstantStateBuilder<
     resistors: &'a mut HeapMatrix<NODES>,
     b: &'a mut HeapMatrix<NODES, EXTRA>,
     c: &'a mut HeapMatrix<EXTRA, NODES>,
-    q: &'a mut HeapVector<EXTRA>,
+    q: &'a mut VecF<EXTRA>,
     v_nl: &'a mut HeapMatrix<NUM_NL, NODES>,
     u_nl: &'a mut HeapMatrix<NODES, NUM_NL>,
 

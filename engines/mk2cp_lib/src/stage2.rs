@@ -6,8 +6,6 @@ use mna::state::NonLinearState;
 use mna::components::triode::*;
 use mna::components::linear::*;
 
-use crate::VC;
-
 const N014: usize = 0;
 const N016: usize = 1;
 const N017: usize = 2;
@@ -175,7 +173,7 @@ impl Mna for Stage2 {
 
     fn set_input(&self, state: &mut Self::State, input: f64) {
         state.set_input(0, input);
-        state.set_input(1, VC);
+        state.set_input(1, crate::VC);
     }
 
     #[inline]

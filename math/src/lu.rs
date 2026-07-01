@@ -2,6 +2,7 @@
 use core::arch::aarch64::*;
 use crate::matrix::Matrix;
 use crate::vector::VecF;
+use crate::traits::Container;
 
 // =============================================================================
 // LU decomposition
@@ -132,12 +133,15 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline]
-    pub fn solve_mat<const LEN2: usize, const COL2: usize>(
+    pub fn solve_mat<const LEN2: usize, const COL2: usize, B>(
         &self,
-        b: &Matrix<LEN2, N, COL2>,
-    ) -> Matrix<LEN2, N, COL2> {
+        b: &B,
+    ) -> Matrix<LEN2, N, COL2>
+    where
+        B: Container<N, COL2>,
+    {
         let mut res = Matrix::ZERO;
-        self.solve_mat_into(b, &mut res);
+        self.solve_mat_into::<COL2, _, _>(b, &mut res);
         res
     }
 }
@@ -452,11 +456,15 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    pub fn solve_mat_into<const LEN2: usize, const COL2: usize>(
+    pub fn solve_mat_into<const COL2: usize, B, X>(
         &self,
-        b: &Matrix<LEN2, N, COL2>,
-        x: &mut Matrix<LEN2, N, COL2>
-    ) {
+        b: &B,
+        x: &mut X,
+    )
+    where
+        B: Container<N, COL2>,
+        X: Container<N, COL2>,
+    {
         for i in 0..N {
             let i_offset = i * N;
             let x_i_off = i * COL2;
@@ -483,7 +491,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                     }
                     c += 4;
                 }
-                while c + 2 <= COL2 {
+                if c + 2 <= COL2 {
                     unsafe {
                         let xi_v = vld1q_f64(x.ptr(x_i_off + c));
                         let xj_v = vld1q_f64(x.ptr(x_j_off + c));
@@ -519,7 +527,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                     }
                     c += 4;
                 }
-                while c + 2 <= COL2 {
+                if c + 2 <= COL2 {
                     unsafe {
                         let xi_v = vld1q_f64(x.ptr(x_i_off + c));
                         let xj_v = vld1q_f64(x.ptr(x_j_off + c));
@@ -546,7 +554,7 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 }
                 c += 4;
             }
-            while c + 2 <= COL2 {
+            if c + 2 <= COL2 {
                 unsafe {
                     let xi_v = vld1q_f64(x.ptr(x_i_off + c));
                     vst1q_f64(x.ptr_mut(x_i_off + c), vmulq_f64(xi_v, inv_v));
@@ -716,11 +724,15 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     }
 
     #[inline(always)]
-    pub fn solve_mat_into<const LEN2: usize, const COL2: usize>(
+    pub fn solve_mat_into<const COL2: usize, B, X>(
         &self,
-        b: &Matrix<LEN2, N, COL2>,
-        x: &mut Matrix<LEN2, N, COL2>
-    ) {
+        b: &B,
+        x: &mut X,
+    )
+    where
+        B: Container<N, COL2>,
+        X: Container<N, COL2>,
+    {
         for i in 0..N {
             let i_offset = i * N;
             let x_i_off = i * COL2;

@@ -1,6 +1,7 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 use crate::vector::VecF;
+use crate::traits::Container;
 
 // =============================================================================
 // Matrix
@@ -30,6 +31,19 @@ use crate::vector::VecF;
 pub struct Matrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
     /// Row-major storage.
     pub data: [f64; LEN],
+}
+
+impl<const LEN: usize, const ROW: usize, const COL: usize>
+Container<ROW, COL> for Matrix<LEN, ROW, COL> {
+    #[inline(always)]
+    fn ptr(&self, offset: usize) -> *const f64 {
+        unsafe { self.data.as_ptr().add(offset) }
+    }
+
+    #[inline(always)]
+    fn ptr_mut(&mut self, offset: usize) -> *mut f64 {
+        unsafe { self.data.as_mut_ptr().add(offset) }
+    }
 }
 
 // =============================================================================
@@ -123,11 +137,15 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 #[cfg(target_feature = "neon")]
 impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL> {
     #[inline(always)]
-    pub fn mat_mul_into<const LEN2: usize, const LEN3: usize, const COL2: usize>(
+    pub fn mat_mul_into<const COL2: usize, RHS, DST>(
         &self,
-        rhs: &Matrix<LEN2, COL, COL2>,
-        res: &mut Matrix<LEN3, ROW, COL2>
-    ) {
+        rhs: &RHS,
+        res: &mut DST
+    )
+    where
+        RHS: Container<COL, COL2>,
+        DST: Container<ROW, COL2>,
+    {
         for i in 0..ROW {
             let i_offset = i * COL;
             let i_offset2 = i * COL2;
@@ -173,16 +191,17 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 
     #[inline(always)]
     /// res = self + b * c
-    pub fn add_mat_mul_into<
-        const LEN2: usize,
-        const LEN3: usize,
-        const COL2: usize,
-    >(
+    pub fn add_mat_mul_into<const COL2: usize, B, C, DST>(
         &self,
-        b: &Matrix<LEN2, ROW, COL2>,
-        c: &Matrix<LEN3, COL2, COL>,
-        res: &mut Self,
-    ) {
+        b: &B,
+        c: &C,
+        res: &mut DST
+    )
+    where
+        B: Container<ROW, COL2>,
+        C: Container<COL2, COL>,
+        DST: Container<ROW, COL>,
+    {
         for i in 0..ROW {
             let i_offset = i * COL;
             let i_offset2 = i * COL2;
@@ -224,16 +243,17 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 
     #[inline(always)]
     /// res = self - b * c
-    pub fn sub_mat_mul_into<
-        const LEN2: usize,
-        const LEN3: usize,
-        const COL2: usize,
-    >(
+    pub fn sub_mat_mul_into<const COL2: usize, B, C, DST>(
         &self,
-        b: &Matrix<LEN2, ROW, COL2>,
-        c: &Matrix<LEN3, COL2, COL>,
-        res: &mut Self,
-    ) {
+        b: &B,
+        c: &C,
+        res: &mut DST
+    )
+    where
+        B: Container<ROW, COL2>,
+        C: Container<COL2, COL>,
+        DST: Container<ROW, COL>,
+    {
         for i in 0..ROW {
             let i_offset = i * COL;
             let i_offset2 = i * COL2;
@@ -275,11 +295,15 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 
     #[inline(always)]
     /// res = I - self * b
-    pub fn identity_sub_mat_mul_into<const LEN2: usize>(
+    pub fn identity_sub_mat_mul_into<const LEN2: usize, B, DST>(
         &self,
-        b: &Matrix<LEN, COL, ROW>,
-        res: &mut Matrix<LEN2, ROW>
-    ) {
+        b: &B,
+        dst: &mut DST
+    )
+    where
+        B: Container<COL, ROW>,
+        DST: Container<ROW, ROW>,
+    {
         for i in 0..ROW {
             let i_offset = i * COL;
             let row_offset = i * ROW;
@@ -298,7 +322,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
                         acc.1 = vfmsq_f64(acc.1, a_vec, b_vec.1);
                     }
                 }
-                unsafe { vst1q_f64_x2(res.ptr_mut(row_offset + j), acc) }
+                unsafe { vst1q_f64_x2(dst.ptr_mut(row_offset + j), acc) }
                 j += 4;
             }
 
@@ -311,7 +335,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
                         acc = vfmsq_f64(acc, a_vec, b_vec);
                     }
                 }
-                unsafe { vst1q_f64(res.ptr_mut(row_offset + j), acc) }
+                unsafe { vst1q_f64(dst.ptr_mut(row_offset + j), acc) }
                 j += 2;
             }
 
@@ -320,7 +344,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
                 for k in 0..COL {
                     sum -= self[i_offset + k] * b[k * ROW + j];
                 }
-                res[row_offset + j] = sum;
+                dst[row_offset + j] = sum;
             }
         }
     }
@@ -366,7 +390,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn mat_add_into(&self, rhs: &Self, res: &mut Self) {
+    pub fn mat_add_into<C>(&self, rhs: &C, res: &mut C)
+    where
+        C: Container<ROW, COL>,
+    {
         for row in 0..ROW {
             let offset = row * COL;
 
@@ -382,7 +409,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
                 }
                 col += 4;
             }
-            while col + 2 <= COL {
+            if col + 2 <= COL {
                 unsafe {
                     let lhs_vec = vld1q_f64(self.ptr(offset + col));
                     let rhs_vec = vld1q_f64(rhs.ptr(offset + col));
@@ -397,7 +424,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn mat_sub_into(&self, rhs: &Self, res: &mut Self) {
+    pub fn mat_sub_into<C>(&self, rhs: &C, res: &mut C)
+    where
+        C: Container<ROW, COL>
+    {
         for row in 0..ROW {
             let offset = row * COL;
             let mut col = 0;
@@ -434,15 +464,15 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 #[cfg(not(target_feature = "neon"))]
 impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL> {
     #[inline(always)]
-    pub fn mat_mul_into<
-        const LEN2: usize,
-        const LEN3: usize,
-        const COL2: usize,
-    >(
+    pub fn mat_mul_into<const COL2: usize, RHS, DST>(
         &self,
-        rhs: &Matrix<LEN2, COL, COL2>,
-        result: &mut Matrix<LEN3, ROW, COL2>,
-    ) {
+        rhs: &RHS,
+        res: &mut DST
+    )
+    where
+        RHS: Container<COL, COL2>,
+        DST: Container<ROW, COL2>,
+    {
         *result = Matrix::ZERO;
         for i in 0..ROW {
             for k in 0..COL {
@@ -457,16 +487,17 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 
     #[inline(always)]
     /// res = self + b * c
-    pub fn add_mat_mul_into<
-        const LEN2: usize,
-        const LEN3: usize,
-        const COL2: usize,
-    >(
+    pub fn add_mat_mul_into<const COL2: usize, B, C, DST>(
         &self,
-        b: &Matrix<LEN2, ROW, COL2>,
-        c: &Matrix<LEN3, COL2, COL>,
-        res: &mut Self,
-    ) {
+        b: &B,
+        c: &C,
+        res: &mut DST
+    )
+    where
+        B: Container<ROW, COL2>,
+        C: Container<COL2, COL>,
+        DST: Container<ROW, COL>,
+    {
         for i in 0..ROW {
             let i_offset = i * COL;
             let i_offset2 = i * COL2;
@@ -482,16 +513,17 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
 
     #[inline(always)]
     /// res = self - b * c
-    pub fn sub_mat_mul_into<
-        const LEN2: usize,
-        const LEN3: usize,
-        const COL2: usize,
-    >(
+    pub fn sub_mat_mul_into<const COL2: usize, B, C, DST>(
         &self,
-        b: &Matrix<LEN2, ROW, COL2>,
-        c: &Matrix<LEN3, COL2, COL>,
-        res: &mut Self,
-    ) {
+        b: &B,
+        c: &C,
+        res: &mut DST
+    )
+    where
+        B: Container<ROW, COL2>,
+        C: Container<COL2, COL>,
+        DST: Container<ROW, COL>,
+    {
         for i in 0..ROW {
             let i_offset = i * COL;
             let i_offset2 = i * COL2;
@@ -501,6 +533,31 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
                     acc -= b[i_offset2 + k] * c[k * COL + j];
                 }
                 res[i_offset + j] = acc;
+            }
+        }
+    }
+
+    #[inline(always)]
+    /// res = I - self * b
+    pub fn identity_sub_mat_mul_into<const LEN2: usize, B, DST>(
+        &self,
+        b: &B,
+        dst: &mut DST
+    )
+    where
+        B: Container<COL, ROW>,
+        DST: Container<ROW, ROW>,
+    {
+        for i in 0..ROW {
+            let i_offset = i * COL;
+            let mut identity = [0f64; ROW];
+            identity[i] = 1.0;
+            for j in 0..ROW {
+                let mut sum = identity[j];
+                for k in 0..COL {
+                    sum -= self[i_offset + k] * b[k * ROW + j];
+                }
+                dst[i * ROW + j] = sum;
             }
         }
     }
@@ -518,7 +575,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn mat_add_into(&self, rhs: &Self, res: &mut Self) {
+    pub fn mat_add_into<C>(&self, rhs: &C, res: &mut C)
+    where
+        C: Container<ROW, COL>,
+    {
         for row in 0..ROW {
             let offset = row * COL;
             for col in 0..COL {
@@ -528,7 +588,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn mat_sub_into(&self, rhs: &Self, res: &mut Self) {
+    pub fn mat_sub_into<C>(&self, rhs: &C, res: &mut C)
+    where
+        C: Container<ROW, COL>
+    {
         let mut result = Self::ZERO;
         for row in 0..ROW {
             let offset = row * COL;

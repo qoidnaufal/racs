@@ -98,13 +98,13 @@ impl Stage1 {
 mna::build_capacitors!(
     Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c2: 0.47e-6       => (N002,),
-        c3: 22e-6         => (N002, N003),
+        c3: 15e-6         => (N002, N003), // 15µ or 22µ
         c4: 0.047e-6      => (N004, N009),
         c5: 0.1e-6        => (N004, N008),
         c6: 250e-12       => (N001, N006),
         c7: 750e-12       => (N001, N005),
-        c9: 22e-6         => (N015,),
-        c_bright: 180e-12 => (N011, N013),
+        c9: 15e-6         => (N015,),      // 15µ or 22µ
+        c_bright: 100e-12 => (N011, N013),
 
         v1a_cag: CAG      => (N001, N000),
         v1a_cak: CAK      => (N001, N002),

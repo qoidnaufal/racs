@@ -94,7 +94,7 @@ impl GraphEq {
     }
 }
 
-pub const V_SUPPLY: f64 = 24.0;
+pub const V_SUPPLY: f64 = -42.0;
 
 /// nb, nc, ne
 const BJT_NODES: [usize; 12] = [
@@ -105,19 +105,19 @@ const BJT_NODES: [usize; 12] = [
 ];
 
 const DEVICES: [Transistor; 4] = [
-    Transistor::MPSA20,
-    Transistor::MPSA20,
-    Transistor::MPSA20,
+    Transistor::MPSA63,
     Transistor::MPSA70,
+    Transistor::MPSA70,
+    Transistor::MPSA20,
 ];
 
 mna::build_capacitors!(
     Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c1: 0.1e-6    => (N043, N044),
-        c2: 3.3e-6    => (N051,),      // 3.3e-6 or 10e-6
+        c2: 10e-6     => (N051,),      // 3.3e-6 or 10e-6
         c3: 10e-12    => (N049, N052), // 10e-12 or 47e-12
         c4: 10e-12    => (N048, N052), // 10e-12 or 47e-12
-        c5: 0.22e-6   => (N052, N053),
+        c5: 10e-6     => (N052, N053),
 
         c55: 3.3e-6   => (N056, N069),
         c56: 0.47e-6  => (N059, N069),
@@ -161,22 +161,23 @@ impl Mna for GraphEq {
         state.set_resistors(
             mna::build_resistor!(
                 ELEM, NODES, {
-                    r1: 1e6     => (N044,),
-                    r2: 470e3   => (N051, N044),
-                    r3: 3.32e3  => (N050, N051), // 3.32e3 or 22e3
-                    r4: 3.32e3  => (N045,),
-                    r5: 3.32e3  => (N045, N046),
-                    r6: 22e3    => (N047,),
-                    r7: 3.32e3  => (N048, N052),
-                    r8: 3.32e3  => (N052,),
-                    r9: 100e3   => (N053,),
+                    r1: 1e6        => (N043,),
+                    r2: 470e3      => (N044,),
+                    r3: 470e3      => (N044, N051),
+                    r4: 3.3e3      => (N050, N051), // 3.32e3 or 22e3
+                    r5: 3.3e3      => (N045,),
+                    r6: 3.3e3      => (N045, N046),
+                    r7: 22e3       => (N047,),
+                    r8: 3.3e3      => (N048, N052),
+                    r9: 3.3e3      => (N052,),
+                    r10: 10e3      => (N053,),
                     r_active: 68e3 => (N069,),
 
-                    r55: 470.0  => (N054, N055),
-                    r56: 470.0  => (N057, N058),
-                    r57: 470.0  => (N060, N061),
-                    r58: 1e3    => (N063, N064),
-                    r59: 1e3    => (N066, N067),
+                    r55: 470.0     => (N054, N055),
+                    r56: 470.0     => (N057, N058),
+                    r57: 470.0     => (N060, N061),
+                    r58: 1e3       => (N063, N064),
+                    r59: 1e3       => (N066, N067),
                 }
             )
         );
@@ -280,17 +281,18 @@ impl Mna for GraphEq {
 
 #[cfg(test)]
 mod peq1 {
+    #![allow(unused)]
     use super::*;
 
-    const NUM_SAMPLE: usize = 200;
+    const NUM_SAMPLE: usize = 400;
 
-    // fn sine_wave(amplitude: f64) -> Box<[f64]> {
-    //     (0..NUM_SAMPLE).map(|n| {
-    //         let t = n as f64 / 48e3;
-    //         (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude
-    //     })
-    //     .collect()
-    // }
+    fn sine_wave(amplitude: f64) -> Box<[f64]> {
+        (0..NUM_SAMPLE).map(|n| {
+            let t = n as f64 / 48e3;
+            (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude
+        })
+        .collect()
+    }
 
     #[test]
     fn bjt() {
@@ -302,11 +304,11 @@ mod peq1 {
         c.model.set_6600_hz(DEFAULT_EQ6600);
         // c.model.set_active(false);
 
-        for _ in 0..100 { c.process(0.0); }
-        #[cfg(feature = "stats")] c.state.stats.reset_stats();
+        // for _ in 0..NUM_SAMPLE { c.process(0.0); }
+        // #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        // let input = sine_wave(60.0);
-        for _ in 0..NUM_SAMPLE {
+        // let input = sine_wave(189.38);
+        for i in 0..NUM_SAMPLE {
             let v_in = 0.0;
             // let v_in = input[i];
             let out = c.process(v_in);

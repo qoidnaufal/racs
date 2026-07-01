@@ -174,16 +174,13 @@ LinearState<NODES, ELEM, LEN> {
         n_n: usize, 
         n_o: usize, 
         v_idx: usize, 
-        op_amp: OpAmpKind,
     ) {
-        let params = op_amp.params();
         let idx = NODES + v_idx;
         let idx_offset = idx * ELEM;
 
-        self.a[n_o * ELEM + idx] = -1.0;
-        self.a[idx_offset + n_o] = -1.0;
-        self.a[idx_offset + n_p] = params.a_ol;
-        self.a[idx_offset + n_n] = -params.a_ol;
+        self.a[n_o * ELEM + idx] = 1.0;
+        self.a[idx_offset + n_p] = 1.0;
+        self.a[idx_offset + n_n] = -1.0;
     }
 
     pub fn stamp_opamp_vccs(

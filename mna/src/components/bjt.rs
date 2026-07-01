@@ -129,7 +129,7 @@ pub struct Params {
     vt_ne: f64,
 }
 
-/// MPSA63 PNP
+/// MPSA63 PNP Darlington
 /// + IS=600E-15 NF=1 BF=255 VAF=98.6 IKF=.24 ISE=14.8P NE=2
 /// + BR=4 NR=1 VAR=40 IKR=.36 RE=.8 RB=3.2 RC=.32 XTB=1.5
 /// + CJE=132P VJE=.74 MJE=.45 CJC=6.96P VJC=1.1 MJC=.24 TF=60.3N TR=2.6U

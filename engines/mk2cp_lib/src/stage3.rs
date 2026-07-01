@@ -42,7 +42,7 @@ pub struct Stage3 {
 }
 
 const R_MASTER: f64 = 100e3;
-const R_LEAD_MASTER: f64 = 100e3;
+const R_LEAD_MASTER: f64 = 250e3;
 
 impl Stage3 {
     pub fn set_master(&mut self, val: f64) {
@@ -74,10 +74,10 @@ mna::build_capacitors!(
     Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c26: 0.047e-6 => (N031, N033),
         c31: 0.47e-6  => (N039,),
-        c32: 22e-6    => (N039, N040), // 22e-6 or 15e-6
-        c33: 500e-12  => (N043, N038), // kinda important to provide stability for the graph-eq section
-        c34: 0.047e-6 => (N038, N041),
-        c35: 120e-12  => (N039, N037),
+        c32: 15e-6    => (N039, N040), // 22e-6 or 15e-6
+        c33: 0.047e-6 => (N038, N041),
+        // c34: 500e-12  => (N043, N038), // kinda important to provide stability for the graph-eq section
+        // c35: 120e-12  => (N039, N037),
 
         v2a_cag: CAG  => (N031, N030),
         v2a_cak: CAK  => (N031, N032),
@@ -114,11 +114,11 @@ impl Mna for Stage3 {
                 r25: 100e3 => (N043, N031),
                 r26: 47e3  => (N033, N034),
                 r27: 150e3 => (N034, N036),
-                r28: 2.2e3 => (N036, N037),
+                r28: 3.3e3 => (N036, N037), // 2.2k or 3.3k
                 r29: 4.7e3 => (N036,),
                 r30: 47e3  => (N037,),
-                r31: 68e3  => (N040,),
-                r32: 1e3   => (N039,),
+                r31: 15e3  => (N040,),      // 68k or 15k
+                r32: 1.5e3 => (N039,),      // 1k or 1.5k
                 r33: 120e3 => (N043, N038),
                 r34: 22e3  => (N041, N042), // voltage divider resistor 22e3 / 15e3
             }

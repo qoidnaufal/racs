@@ -1,3 +1,5 @@
+use crate::traits::Container;
+
 #[repr(align(32))]
 #[derive(Clone, Copy)]
 pub struct VecF<const N: usize> {
@@ -13,6 +15,15 @@ impl<const N: usize> Default for VecF<N> {
 impl<const N: usize> VecF<N> {
     pub const ZERO: Self = Self { data: [0f64; N] };
 
+    pub const fn zero() -> Self {
+        Self::ZERO
+    }
+
+    #[inline(always)]
+    pub fn reset(&mut self) {
+        *self = Self::ZERO
+    }
+
     #[inline(always)]
     pub fn ptr(&self, offset: usize) -> *const f64 {
         unsafe { self.data.as_ptr().add(offset) }
@@ -23,6 +34,7 @@ impl<const N: usize> VecF<N> {
         unsafe { self.data.as_mut_ptr().add(offset) }
     }
 
+    #[inline(always)]
     pub const fn swap(&mut self, a: usize, b: usize) {
         self.data.swap(a, b)
     }
@@ -31,20 +43,12 @@ impl<const N: usize> VecF<N> {
         self.data.map(f)
     }
 
-    pub fn iter(&self) -> Iter<'_, f64, N> {
-        Iter {
-            data: self.data.as_ptr(),
-            count: 0,
-            marker: core::marker::PhantomData,
-        }
+    pub fn iter(&self) -> core::slice::Iter<'_, f64> {
+        self.data.iter()
     }
 
-    pub fn iter_mut(&mut self) -> IterMut<'_, f64, N> {
-        IterMut {
-            data: self.data.as_mut_ptr(),
-            count: 0,
-            marker: core::marker::PhantomData,
-        }
+    pub fn iter_mut(&mut self) -> core::slice::IterMut<'_, f64> {
+        self.data.iter_mut()
     }
 
     pub fn chunks_exact(&self, size: usize) -> core::slice::ChunksExact<'_, f64> {
@@ -83,15 +87,15 @@ use core::arch::aarch64::*;
 impl<const N: usize> VecF<N> {
     #[inline]
     /// res = self - mat * b
-    pub fn sub_mat_vec_mul_into<
-        const LEN: usize,
-        const COL: usize,
-    >(
+    pub fn sub_mat_vec_mul_into<const COL: usize, MAT>(
         &self,
-        mat: &crate::matrix::Matrix<LEN, N, COL>,
+        mat: &MAT,
         b: &VecF<COL>,
         res: &mut Self,
-    ) {
+    )
+    where
+        MAT: Container<N, COL>
+    {
         for i in 0..N {
             let offset = i * COL;
             let mut acc0 = unsafe { vdupq_n_f64(0.0) };
@@ -159,21 +163,51 @@ impl<const N: usize> VecF<N> {
             res[i] = self[i] * scalar - rhs[i]
         }
     }
+
+    #[inline]
+    pub fn vec_cross_mul(&self, rhs: &Self, res: &mut Self) {
+        let mut i = 0;
+        while i + 4 <= N {
+            unsafe {
+                let l_vec = vld1q_f64_x2(self.ptr(i));
+                let r_vec = vld1q_f64_x2(rhs.ptr(i));
+                vst1q_f64_x2(
+                    res.ptr_mut(i),
+                    float64x2x2_t(
+                        vmulq_f64(l_vec.0, r_vec.0),
+                        vmulq_f64(l_vec.1, r_vec.1),
+                    )
+                );
+            }
+            i += 4;
+        }
+        if i + 2 <= N {
+            unsafe {
+                let l_vec = vld1q_f64(self.ptr(i));
+                let r_vec = vld1q_f64(rhs.ptr(i));
+                vst1q_f64(res.ptr_mut(i), vmulq_f64(l_vec, r_vec));
+            }
+            i += 2;
+        }
+        if i < N {
+            res[i] = self[i] * rhs[i];
+        }
+    }
 }
 
 #[cfg(not(target_feature = "neon"))]
 impl<const N: usize> VecF<N> {
     #[inline]
     /// res = self - mat * b
-    pub fn sub_mat_vec_mul_into<
-        const LEN: usize,
-        const COL: usize
-    >(
+    pub fn sub_mat_vec_mul_into<const COL: usize, MAT>(
         &self,
-        mat: &crate::matrix::Matrix<LEN, N, COL>,
+        mat: &MAT,
         b: &VecF<COL>,
         res: &mut Self,
-    ) {
+    )
+    where
+        MAT: Container<N, COL>
+    {
         for i in 0..N {
             let offset = i * COL;
             let mut acc = 0.0;
@@ -189,6 +223,13 @@ impl<const N: usize> VecF<N> {
     pub fn scalar_mul_sub_into(&self, scalar: f64, rhs: &Self, res: &mut Self) {
         for i in 0..N {
             res[i] = self[i] * scalar - rhs[i]
+        }
+    }
+
+    #[inline]
+    pub fn vec_cross_mul(&self, rhs: &Self, res: &mut Self) {
+        for i in 0..N {
+            res[i] = self[i] * rhs[i];
         }
     }
 }
@@ -241,7 +282,7 @@ impl<const N: usize> core::ops::IndexMut<core::ops::Range<usize>> for VecF<N> {
 
 impl<'a, const N: usize> IntoIterator for &'a VecF<N> {
     type Item = &'a f64;
-    type IntoIter = Iter<'a, f64, N>;
+    type IntoIter = core::slice::Iter<'a, f64>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
@@ -250,7 +291,7 @@ impl<'a, const N: usize> IntoIterator for &'a VecF<N> {
 
 impl<'a, const N: usize> IntoIterator for &'a mut VecF<N> {
     type Item = &'a mut f64;
-    type IntoIter = IterMut<'a, f64, N>;
+    type IntoIter = core::slice::IterMut<'a, f64>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter_mut()
@@ -262,94 +303,6 @@ impl<const N: usize> FromIterator<f64> for VecF<N> {
         let mut this = Self::ZERO;
         this.iter_mut().zip(iter).for_each(|(a, b)| *a = b);
         this
-    }
-}
-
-// =============================================================================
-// Iter
-// =============================================================================
-
-pub struct Iter<'a, T, const N: usize> {
-    data: *const T,
-    count: usize,
-    marker: core::marker::PhantomData<&'a T>,
-}
-
-impl<'a, T, const N: usize> Iterator for Iter<'a, T, N> {
-    type Item = &'a T;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.count == N { return None }
-        unsafe {
-            let out = self.data.add(self.count);
-            self.count += 1;
-            Some(&*out)
-        }
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (N - self.count, Some(N - self.count))
-    }
-}
-
-impl<'a, T, const N: usize> ExactSizeIterator for Iter<'a, T, N> {
-    fn len(&self) -> usize {
-        N - self.count
-    }
-}
-
-impl<'a, T, const N: usize> DoubleEndedIterator for Iter<'a, T, N> {
-    fn next_back(&mut self) -> Option<Self::Item> {
-        if self.count == N { return None }
-        unsafe {
-            let idx = N - self.count;
-            self.count += 1;
-            Some(&*self.data.add(idx))
-        }
-    }
-}
-
-// =============================================================================
-// IterMut
-// =============================================================================
-
-pub struct IterMut<'a, T, const N: usize> {
-    data: *mut T,
-    count: usize,
-    marker: core::marker::PhantomData<&'a mut T>,
-}
-
-impl<'a, T, const N: usize> Iterator for IterMut<'a, T, N> {
-    type Item = &'a mut T;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.count == N { return None }
-        unsafe {
-            let out = self.data.add(self.count);
-            self.count += 1;
-            Some(&mut *out)
-        }
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (N - self.count, Some(N - self.count))
-    }
-}
-
-impl<'a, T, const N: usize> ExactSizeIterator for IterMut<'a, T, N> {
-    fn len(&self) -> usize {
-        N - self.count
-    }
-}
-
-impl<'a, T, const N: usize> DoubleEndedIterator for IterMut<'a, T, N> {
-    fn next_back(&mut self) -> Option<Self::Item> {
-        if self.count == N { return None }
-        unsafe {
-            let idx = N - self.count;
-            self.count += 1;
-            Some(&mut *self.data.add(idx))
-        }
     }
 }
 

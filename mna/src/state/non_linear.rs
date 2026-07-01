@@ -4,7 +4,7 @@ use math::vector::VecF;
 use math::vecf;
 
 use crate::components::linear::*;
-use crate::components::opamp::OpAmp;
+use crate::components::opamp::*;
 use crate::components::bjt::*;
 
 #[cfg(feature = "stats")]
@@ -189,31 +189,46 @@ NonLinearState<NODES, ELEM, LEN> {
         n_p: usize, 
         n_n: usize, 
         n_o: usize, 
-        v_idx: usize, 
-        op_amp: &OpAmp,
-    ) {
-        let params = op_amp.params();
-        let idx = NODES + v_idx;
-
-        self.a[n_o * ELEM + idx] = 1.0;
-        self.a[idx * ELEM + n_o] = 1.0; 
-        self.a[idx * ELEM + n_p] = -params.a_ol;
-        self.a[idx * ELEM + n_n] = params.a_ol;
-    }
-
-    pub fn stamp_opamp_vcvs_buffer(
-        &mut self,
-        n_p: usize,
-        n_o: usize,
         v_idx: usize,
         op_amp: &OpAmp,
     ) {
         let params = op_amp.params();
+
+        self.a[n_o * ELEM + n_o] += params.r_out.recip();
+
+        let n_p_offset = n_p * ELEM;
+        let n_n_offset = n_n * ELEM;
+        let g_in = params.r_in.recip();
+
+        self.a[n_p_offset + n_p] += g_in;
+        self.a[n_p_offset + n_n] -= g_in;
+        self.a[n_n_offset + n_p] -= g_in;
+        self.a[n_n_offset + n_n] += g_in;
+
         let idx = NODES + v_idx;
+        let idx_offset = idx * ELEM;
 
         self.a[n_o * ELEM + idx] = 1.0;
-        self.a[idx * ELEM + n_o] = 1.0; 
-        self.a[idx * ELEM + n_p] = -params.a_ol;
+        self.a[idx_offset + n_p] = 1.0;
+        self.a[idx_offset + n_n] = -1.0;
+    }
+
+    pub fn stamp_opamp_nl_state(
+        &mut self, 
+        n_p: usize, 
+        n_n: usize, 
+        n_o: usize, 
+        v_idx: usize,
+        state: &OpAmpState,
+    ) {
+        let idx = NODES + v_idx;
+        let idx_offset = idx * ELEM;
+
+        self.b_nl[idx] += state.v_eq;
+
+        self.a_nl[idx_offset + n_o] = -1.0; 
+        self.a_nl[idx_offset + n_p] = state.g;
+        self.a_nl[idx_offset + n_n] = -state.g;
     }
 
     pub fn stamp_opamp_vcvs_inverting(

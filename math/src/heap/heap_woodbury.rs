@@ -1,5 +1,7 @@
+use crate::matrix::Matrix;
+use crate::vector::VecF;
+use crate::traits::Container;
 use super::heap_matrix::HeapMatrix;
-use super::heap_matrix::HeapVector;
 use super::heap_lu::HeapLU;
 
 // =============================================================================
@@ -8,22 +10,18 @@ use super::heap_lu::HeapLU;
 // =============================================================================
 
 #[derive(Debug)]
-pub struct HeapWoodbury<const N: usize, const C: usize> {
-    pub a_inv: HeapLU<N>,
-    pub u: HeapMatrix<N, C>,
-    pub v: HeapMatrix<C, N>,
-    pub c_inv: HeapMatrix<C>,
+pub struct HeapWoodbury<const NUM_A: usize, const NUM_C: usize> {
+    pub a_inv: HeapLU<NUM_A>,
+    pub u: HeapMatrix<NUM_A, NUM_C>,
+    pub v: HeapMatrix<NUM_C, NUM_A>,
+    pub c_inv: HeapMatrix<NUM_C>,
 
-    a_u: HeapMatrix<N, C>,
-    c_vau: HeapLU<C>,
-    v_au: HeapMatrix<C>,
-    c_vau_v: HeapMatrix<C, N>,
-
-    i_au_c_vau_v: HeapMatrix<N>,
-    tmp_x1: HeapVector<N>,
+    a_u: HeapMatrix<NUM_A, NUM_C>,
+    c_vau: HeapLU<NUM_C>,
+    v_au: HeapMatrix<NUM_C>,
 }
 
-impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
+impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
     pub fn new() -> Self {
         Self {
             a_inv: HeapLU::new(),
@@ -34,16 +32,24 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
             a_u: HeapMatrix::zero(),
             c_vau: HeapLU::new(),
             v_au: HeapMatrix::zero(),
-            c_vau_v: HeapMatrix::zero(),
-
-            i_au_c_vau_v: HeapMatrix::zero(),
-            tmp_x1: HeapVector::zero(),
         }
     }
 
+    /// In most cases, this will be called once at the initialization.
+    /// Make sure [`a`](Self::a) is already set, otherwise this won't work.
+    pub fn prepare<U, V>(&mut self, u: &U, v: &V)
+    where
+        U: Container<NUM_A, NUM_C>,
+        V: Container<NUM_C, NUM_A>,
+    {
+        self.u.copy_from_container(u);
+        self.v.copy_from_container(v);
+    }
+
+    #[inline]
     pub fn initialize(&mut self) -> bool {
         if !self.a_inv.factorize() { return false }
-        self.a_inv.solve_mat(&self.u, &mut self.a_u);
+        self.a_inv.solve_mat_into(&self.u, &mut self.a_u);
         self.v.mat_mul_into(&self.a_u, &mut self.v_au);
         true
     }
@@ -52,33 +58,47 @@ impl<const N: usize, const C: usize> HeapWoodbury<N, C> {
         self.c_inv[idx] = val;
     }
 
-    /// set I - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹V
-    pub fn factorize_update(&mut self) -> bool {
+    #[inline]
+    pub fn solve_vec_into(
+        &mut self,
+        b: &VecF<NUM_A>,
+        res: &mut VecF<NUM_A>,
+    ) -> bool
+    {
         self.c_inv.mat_add_into(&self.v_au, &mut self.c_vau.matrix);
         if !self.c_vau.factorize() { return false }
-
-        self.c_vau.solve_mat(&self.v, &mut self.c_vau_v);
-        self.a_u.identity_sub_mat_mul_into(&self.c_vau_v, &mut self.i_au_c_vau_v);
+        let x0 = self.a_inv.solve_vec(b);
+        let mut v_x0 = VecF::ZERO;
+        self.v.mat_vec_mul_into(&x0, &mut v_x0);
+        let x1 = self.c_vau.solve_vec(&v_x0);
+        x0.sub_mat_vec_mul_into(&self.a_u, &x1, res);
         true
     }
 
-    /// (A + UCV)⁻¹b = A⁻¹b - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹b
-    ///              = (I - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹V) * A⁻¹b
-    pub fn solve_vec_into(&mut self, b: &HeapVector<N>, x: &mut HeapVector<N>) {
-        self.a_inv.solve_vec(b, &mut self.tmp_x1);
-        self.i_au_c_vau_v.mat_vec_mul_into(&self.tmp_x1, x);
-    }
-
-    /// (A + UCV)⁻¹b = A⁻¹b - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹b
-    ///              = (I - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹V) * A⁻¹b
-    pub fn solve_mat_into<const COL2: usize>(
-        &self,
-        b: &HeapMatrix<N, COL2>,
-        x: &mut HeapMatrix<N, COL2>,
-        tmp_x1: &mut HeapMatrix<N, COL2>,
-    ) {
-        self.a_inv.solve_mat(b, tmp_x1);
-        self.i_au_c_vau_v.mat_mul_into(tmp_x1, x);
+    #[inline]
+    pub fn solve_mat_into<
+        const NUM_C_X_COL2: usize,
+        const NUM_A_X_COL2: usize,
+        const COL2: usize,
+        B,
+        DST,
+    >(
+        &mut self,
+        b: &B,
+        res: &mut DST,
+    ) -> bool
+    where
+        B: Container<NUM_A, COL2>,
+        DST: Container<NUM_A, COL2>,
+    {
+        self.c_inv.mat_add_into(&self.v_au, &mut self.c_vau.matrix);
+        if !self.c_vau.factorize() { return false }
+        let y: Matrix<NUM_A_X_COL2, NUM_A, COL2> = self.a_inv.solve_mat(b);
+        let mut vy: Matrix<NUM_C_X_COL2, NUM_C, COL2> = Matrix::ZERO;
+        self.v.mat_mul_into(&y, &mut vy);
+        let x = self.c_vau.solve_mat::<NUM_C_X_COL2, _, _>(&vy);
+        y.sub_mat_mul_into(&self.a_u, &x, res);
+        true
     }
 }
 

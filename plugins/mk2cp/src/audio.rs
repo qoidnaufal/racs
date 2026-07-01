@@ -456,6 +456,8 @@ impl<'a> Preamp<'a> {
 
     fn process(&mut self, input: f32) -> f32 {
         const SCALE: f64 = 1.0 / mk2cp_lib::VC;
+        // const SCALE: f64 = 1.0 / 67.59;
+
         self.sampler.process(input as f64, |v_in| {
             let s1_out = self.stage1.process(v_in);
             let s2_out = self.stage2.process(s1_out);

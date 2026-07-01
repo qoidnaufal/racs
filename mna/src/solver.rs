@@ -36,7 +36,7 @@ LinearState<NODES, ELEM, LEN> {
 // Solve non-linear with proper convergence check
 // ================================================================
 
-const MAX_ITER: usize = 10;
+const MAX_ITER: usize = 30;
 const ABS_TOL: f64 = 1e-6;
 const REL_TOL: f64 = 1e-3;
 
@@ -83,6 +83,7 @@ NonLinearState<NODES, ELEM, LEN> {
         }
 
         #[cfg(feature = "stats")] self.stats.diverged();
+        // println!("diverged: {:?}", &self.b_nl[nl_start..ELEM]);
     }
 }
 
@@ -90,16 +91,16 @@ NonLinearState<NODES, ELEM, LEN> {
 #[cfg(not(target_feature = "neon"))]
 pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
     let mut delta_norm: f64 = 0.0;
-    let mut v_norm: f64 = 0.0;
+    let mut prev_norm: f64 = 0.0;
 
     for i in 0..ELEM {
-        let n = next[i];
-        let d = n - prev[i];
+        let p = prev[i];
+        let d = next[i] - p;
         delta_norm = delta_norm.max(d.abs());
-        v_norm = v_norm.max(n.abs());
+        prev_norm = prev_norm.max(p.abs());
     }
 
-    delta_norm < ABS_TOL + REL_TOL * v_norm
+    delta_norm < ABS_TOL + REL_TOL * prev_norm
 }
 
 #[inline(always)]
@@ -107,8 +108,8 @@ pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>
 pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
     let mut dv0 = unsafe { vdupq_n_f64(0.0) };
     let mut dv1 = unsafe { vdupq_n_f64(0.0) };
-    let mut nv0 = unsafe { vdupq_n_f64(0.0) };
-    let mut nv1 = unsafe { vdupq_n_f64(0.0) };
+    let mut pv0 = unsafe { vdupq_n_f64(0.0) };
+    let mut pv1 = unsafe { vdupq_n_f64(0.0) };
 
     let mut j = 0;
     while j + 4 <= ELEM {
@@ -118,36 +119,36 @@ pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>
 
             dv0 = vmaxq_f64(dv0, vabdq_f64(next_v.0, prev_v.0));
             dv1 = vmaxq_f64(dv1, vabdq_f64(next_v.1, prev_v.1));
-            nv0 = vmaxq_f64(nv0, vabsq_f64(next_v.0));
-            nv1 = vmaxq_f64(nv1, vabsq_f64(next_v.1));
+            pv0 = vmaxq_f64(pv0, vabsq_f64(prev_v.0));
+            pv1 = vmaxq_f64(pv1, vabsq_f64(prev_v.1));
         }
         j += 4;
     }
 
     let mut dv = unsafe { vmaxq_f64(dv0, dv1) };
-    let mut nv = unsafe { vmaxq_f64(nv0, nv1) };
+    let mut pv = unsafe { vmaxq_f64(pv0, pv1) };
 
     if j + 2 <= ELEM {
         unsafe {
             let prev_v = vld1q_f64(prev.ptr(j));
             let next_v = vld1q_f64(next.ptr(j));
             dv = vmaxq_f64(dv, vabdq_f64(next_v, prev_v));
-            nv = vmaxq_f64(nv, vabsq_f64(next_v));
+            pv = vmaxq_f64(pv, vabsq_f64(prev_v));
         }
         j += 2;
     }
 
     let mut delta_norm = unsafe { vmaxvq_f64(dv) };
-    let mut v_norm = unsafe { vmaxvq_f64(nv) };
+    let mut prev_norm = unsafe { vmaxvq_f64(pv) };
 
     if j < ELEM {
-        let n = next[j];
-        let d = n - prev[j];
+        let p = prev[j];
+        let d = p - next[j];
         delta_norm = delta_norm.max(d.abs());
-        v_norm = v_norm.max(n.abs());
+        prev_norm = prev_norm.max(p.abs());
     }
 
-    delta_norm < ABS_TOL + REL_TOL * v_norm
+    delta_norm < ABS_TOL + REL_TOL * prev_norm
 }
 
 // ================================================================
