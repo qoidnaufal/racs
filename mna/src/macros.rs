@@ -1,22 +1,6 @@
 #[macro_export]
 macro_rules! build_resistor {
     (
-        $nodes:expr, {
-            $($field:ident: $val:expr => ($n1:ident, $($n2:ident)?)),* $(,)?
-        }
-    ) => {{
-        $(const _: () = debug_assert!($n1 < $nodes);)*
-        $($(const _: () = debug_assert!($n2 < $nodes);)?)*
-        let mut m = Matrix::ZERO;
-        $(
-            m.data[$n1 * $nodes + $n1] += ($val as f64).recip();
-            $(m.data[$n1 * $nodes + $n2] -= ($val as f64).recip();)?
-            $(m.data[$n2 * $nodes + $n1] -= ($val as f64).recip();)?
-            $(m.data[$n2 * $nodes + $n2] += ($val as f64).recip();)?
-        )*
-        m
-    }};
-    (
         $elem:expr, $nodes:expr, {
             $($field:ident: $val:expr => ($n1:ident, $($n2:ident)?)),* $(,)?
         }
@@ -33,6 +17,37 @@ macro_rules! build_resistor {
         )*
         m
     }};
+    (struct $name:ident, $state:ident, $nodes:expr, $elem:expr, $len:expr, {
+        $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
+    }) => {
+        const _: () = debug_assert!($elem >= $nodes);
+        $(const _: () = debug_assert!($n1 < $nodes);)*
+        $($(const _: () = debug_assert!($n2 < $nodes);)?)*
+
+        struct $name {
+            $($field: f64,)*
+        }
+
+        impl $name {
+            fn new() -> Self {
+                Self {
+                    $($field: 1.0 / $val,)*
+                }
+            }
+
+            #[inline]
+            fn stamp(&self, state: &mut $state<$nodes, $elem, $len>) {
+                $(
+                    state.a[$n1 * $elem + $n1] += self.$field;
+                    $(
+                        state.a[$n1 * $elem + $n2] -= self.$field;
+                        state.a[$n2 * $elem + $n1] -= self.$field;
+                        state.a[$n2 * $elem + $n2] += self.$field;
+                    )?
+                )*
+            }
+        }
+    };
 }
 
 #[macro_export]

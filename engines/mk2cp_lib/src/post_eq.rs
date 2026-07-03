@@ -1,3 +1,5 @@
+use core::cell::Cell;
+
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::NonLinearState;
@@ -51,6 +53,9 @@ pub struct GraphEq {
     pub pot750: Potentiometer,
     pub pot22k: Potentiometer,
     pub pot66k: Potentiometer,
+
+    v_be_prev: Cell<[f64; 4]>,
+    v_bc_prev: Cell<[f64; 4]>,
 
     pub active: bool,
 }
@@ -114,9 +119,9 @@ const DEVICES: [Transistor; 4] = [
 mna::build_capacitors!(
     Capacitors, NonLinearState, NODES, ELEM, LEN, {
         c1: 0.1e-6    => (N043, N044),
-        c2: 10e-6     => (N051,),      // 3.3e-6 or 10e-6
-        c3: 10e-12    => (N049, N052), // 10e-12 or 47e-12
-        c4: 10e-12    => (N048, N052), // 10e-12 or 47e-12
+        c2: 10e-6     => (N051,),
+        c3: 10e-12    => (N049, N052),
+        c4: 10e-12    => (N048, N052),
         c5: 10e-6     => (N052, N053),
 
         c55: 3.3e-6   => (N056, N069),
@@ -153,6 +158,9 @@ impl Mna for GraphEq {
             pot22k: Potentiometer::new(R_POT, 0.5),
             pot66k: Potentiometer::new(R_POT, 0.5),
 
+            v_be_prev: Cell::new([0f64; 4]),
+            v_bc_prev: Cell::new([0f64; 4]),
+
             active: true,
         }
     }
@@ -161,23 +169,24 @@ impl Mna for GraphEq {
         state.set_resistors(
             mna::build_resistor!(
                 ELEM, NODES, {
-                    r1: 1e6        => (N043,),
-                    r2: 470e3      => (N044,),
-                    r3: 470e3      => (N044, N051),
-                    r4: 3.3e3      => (N050, N051), // 3.32e3 or 22e3
-                    r5: 3.3e3      => (N045,),
-                    r6: 3.3e3      => (N045, N046),
-                    r7: 22e3       => (N047,),
-                    r8: 3.3e3      => (N048, N052),
-                    r9: 3.3e3      => (N052,),
-                    r10: 10e3      => (N053,),
-                    r_active: 68e3 => (N069,),
+                    // r1: 1e6         => (N044,),
+                    r1: 1e6         => (N043,),
+                    r2: 470e3       => (N044,),
+                    r3: 470e3       => (N044, N051),
+                    r4: 3.3e3       => (N050, N051),
+                    r5: 3.3e3       => (N045,),
+                    r6: 3.3e3       => (N045, N046),
+                    r7: 22e3        => (N047,),
+                    r8: 3.3e3       => (N048, N052),
+                    r9: 3.3e3       => (N052,),
+                    r_output: 100e3 => (N053,),
+                    r_active: 68e3  => (N069,),
 
-                    r55: 470.0     => (N054, N055),
-                    r56: 470.0     => (N057, N058),
-                    r57: 470.0     => (N060, N061),
-                    r58: 1e3       => (N063, N064),
-                    r59: 1e3       => (N066, N067),
+                    r55: 470.0      => (N054, N055),
+                    r56: 470.0      => (N057, N058),
+                    r57: 470.0      => (N060, N061),
+                    r58: 1e3        => (N063, N064),
+                    r59: 1e3        => (N066, N067),
                 }
             )
         );
@@ -219,12 +228,19 @@ impl Mna for GraphEq {
             g_pi,
             g_o,
             g_m,
+            v_be,
+            v_bc,
         } = SimdGummelPoon::<4>::calc4(
             &PARAMS,
             [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
             [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
             [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
+            self.v_be_prev.get(),
+            self.v_bc_prev.get(),
         );
+
+        self.v_be_prev.set(v_be);
+        self.v_bc_prev.set(v_bc);
 
         for i in 0..4 {
             let nb = BJT_NODES[i * 3];
@@ -246,12 +262,24 @@ impl Mna for GraphEq {
 
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, state: &mut Self::State) {
+        let mut v_be_prev = self.v_be_prev.get();
+        let mut v_bc_prev = self.v_bc_prev.get();
+
         for i in 0..4 {
             let nb = BJT_NODES[i * 3];
             let nc = BJT_NODES[i * 3 + 1];
             let ne = BJT_NODES[i * 3 + 2];
 
-            let output = DEVICES[i].gummel_poon(state.next_x[nb], state.next_x[nc], state.next_x[ne]);
+            let output = DEVICES[i].gummel_poon(
+                state.next_x[nb],
+                state.next_x[nc],
+                state.next_x[ne],
+                v_be_prev[i],
+                v_bc_prev[i],
+            );
+
+            v_be_prev[i] = output.v_be;
+            v_bc_prev[i] = output.v_bc;
 
             state.stamp_current_source(nb, nc, output.i_bc_eq);
             state.stamp_current_source(nb, ne, output.i_be_eq);
@@ -261,9 +289,12 @@ impl Mna for GraphEq {
                 output.g_mu,
                 output.g_pi,
                 output.g_o,
-                output.g_m
+                output.g_m,
             );
         }
+
+        self.v_be_prev.set(v_be_prev);
+        self.v_bc_prev.set(v_bc_prev);
     }
 
     fn set_input(&self, state: &mut Self::State, input: f64) {
@@ -272,6 +303,7 @@ impl Mna for GraphEq {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
+        // N044 here is to tell the solver where non linear nodes start
         state.solve(self, N044);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
@@ -313,8 +345,10 @@ mod peq1 {
             // let v_in = input[i];
             let out = c.process(v_in);
             println!(
-                "input: {v_in:.2} | output: {out:.2} | ib: {:.2} | vb: {:.2} | vc: {:.2} | ve: {:.2}",
-                c.state.b_nl[N044], c.state.x[N044], c.state.x[N050], c.state.x[N045]
+                "input: {v_in:.2e} | output: {out:.2e} | ib: {:.2e} | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e} | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}",
+                c.state.b_nl[N044],
+                c.state.x[N044], c.state.x[N050], c.state.x[N045],
+                c.state.x[N046], c.state.x[N049], c.state.x[N047],
             );
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);

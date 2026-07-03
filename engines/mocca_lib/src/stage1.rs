@@ -3,7 +3,7 @@ use math::vector::*;
 use math::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::NonLinearState;
-use mna::components::triode::{TriodeModel, TriodeSimdOutput};
+use mna::components::triode::*;
 use mna::components::linear::*;
 
 use crate::VE;
@@ -59,6 +59,7 @@ pub struct Stage1 {
 
     pub v1a: TriodeModel,
     pub v1b: TriodeModel,
+    triode_params: TriodeParams<2>,
 }
 
 const R_GAIN: f64 = 1e6;
@@ -204,6 +205,7 @@ impl Mna for Stage1 {
 
             v1a: TriodeModel::Rsd1,
             v1b: TriodeModel::Rsd1,
+            triode_params: TriodeParams::new_x2(TriodeModel::Rsd1, TriodeModel::Rsd1),
         }
     }
 
@@ -318,44 +320,31 @@ impl Mna for Stage1 {
 
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, state: &mut Self::State) {
-        let v_p_1a = state.next_x[N009];
-        let v_g_1a = state.next_x[N010];
-        let v_k_1a = state.next_x[N011];
-
-        let v_p_1b = state.next_x[N012];
-        let v_g_1b = state.next_x[N013];
-        let v_k_1b = state.next_x[N014];
-
         let TriodeSimdOutput {
-            ig,
-            ip,
+            ig_eq,
+            ip_eq,
             g_grid,
             g_plate,
             g_m,
         } = TriodeSimdOutput::calc_simd_2(
-            self.v1a,
-            self.v1b,
-            [v_p_1a - v_k_1a, v_p_1b - v_k_1b],
-            [v_g_1a - v_k_1a, v_g_1b - v_k_1b]
+            &self.triode_params,
+            [state.next_x[N009], state.next_x[N012]],
+            [state.next_x[N010], state.next_x[N013]],
+            [state.next_x[N011], state.next_x[N014]]
         );
 
-        let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
-        let i_g_1a = ig[0] - g_grid[0] * (v_g_1a - v_k_1a);
-        let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
-        let i_g_1b = ig[1] - g_grid[1] * (v_g_1b - v_k_1b);
+        // let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
+        // let i_g_1a = ig[0] - g_grid[0] * (v_g_1a - v_k_1a);
+        // let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
+        // let i_g_1b = ig[1] - g_grid[1] * (v_g_1b - v_k_1b);
 
-        state.stamp_current_source(N009, N011, i_p_1a);
-        state.stamp_current_source(N010, N011, i_g_1a);
-        state.stamp_current_source(N012, N014, i_p_1b);
-        state.stamp_current_source(N013, N014, i_g_1b);
+        state.stamp_current_source(N009, N011, ip_eq[0]);
+        state.stamp_current_source(N010, N011, ig_eq[0]);
+        state.stamp_current_source(N012, N014, ip_eq[1]);
+        state.stamp_current_source(N013, N014, ig_eq[1]);
 
-        state.stamp_conductance(N009, N011, g_plate[0]);
-        state.stamp_conductance(N010, N011, g_grid[0]);
-        state.stamp_transconductance(N009, N010, N011, g_m[0]);
-
-        state.stamp_conductance(N012, N014, g_plate[1]);
-        state.stamp_conductance(N013, N014, g_grid[1]);
-        state.stamp_transconductance(N012, N013, N014, g_m[1]);
+        state.stamp_triode_conductance(N010, N009, N011, g_grid[0], g_plate[0], g_m[0]);
+        state.stamp_triode_conductance(N013, N012, N014, g_grid[1], g_plate[1], g_m[1]);
     }
 
     #[cfg(not(target_feature = "neon"))]

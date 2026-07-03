@@ -1,6 +1,8 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 
+const EXP_LIMIT: f64 = 80.0;
+
 // ==========================================================================
 // TriodeModel
 // ==========================================================================
@@ -154,19 +156,17 @@ pub struct TriodeOutput {
 impl Params {
     fn calc(&self, v_p: f64, v_g: f64) -> TriodeOutput {
         let vk_eff_arg = self.c * (v_p / self.mu + v_g);
-        let ln1p_exp_k = softplus(vk_eff_arg);
-        let vk_eff = (ln1p_exp_k / self.c).powf(self.y);
-
         let vg_eff_arg = self.cg * v_g;
-        let ln1p_exp_g = softplus(vg_eff_arg);
+
+        let (ln1p_exp_k, sigma_k) = math::softplus_sigmoid(vk_eff_arg, EXP_LIMIT);
+        let (ln1p_exp_g, sigma_g) = math::softplus_sigmoid(vg_eff_arg, EXP_LIMIT);
+
+        let vk_eff = (ln1p_exp_k / self.c).powf(self.y);
         let vg_eff = (ln1p_exp_g / self.cg).powf(self.e);
 
         let ik = self.g * vk_eff;
         let ig = self.gg * vg_eff + self.ig0;
         let ip = ik - ig;
-
-        let sigma_k = sigmoid(vk_eff_arg);
-        let sigma_g = sigmoid(vg_eff_arg);
 
         let dik_dvk = self.g * self.y * self.c * (vk_eff / ln1p_exp_k) * sigma_k;
         let dig_dvg = self.gg * self.e * self.cg * (vg_eff / ln1p_exp_g) * sigma_g;
@@ -180,12 +180,150 @@ impl Params {
 }
 
 // ==========================================================================
-// Calc
+// Simd Params
+// ==========================================================================
+
+pub struct TriodeParams<const N: usize> {
+    /// cathode perveance
+    g: [f64; N],
+    /// amplification factor
+    mu: [f64; N],
+    /// cathode exponent (γ)
+    y: [f64; N],
+    /// cathode adaptation factor
+    c: [f64; N],
+    /// grid perveance
+    gg: [f64; N],
+    /// grid exponent (ξ)
+    e: [f64; N],
+    /// grid adaptation factor
+    cg: [f64; N],
+    /// grid offset current
+    ig0: [f64; N],
+}
+
+#[cfg(target_feature = "neon")]
+struct NeonParamsx2 {
+    g: float64x2_t,
+    mu: float64x2_t,
+    y: float64x2_t,
+    c: float64x2_t,
+    gg: float64x2_t,
+    e: float64x2_t,
+    cg: float64x2_t,
+    ig0: float64x2_t,
+}
+
+#[cfg(target_feature = "neon")]
+struct NeonParamsx4 {
+    g: float64x2x2_t,
+    mu: float64x2x2_t,
+    y: float64x2x2_t,
+    c: float64x2x2_t,
+    gg: float64x2x2_t,
+    e: float64x2x2_t,
+    cg: float64x2x2_t,
+    ig0: float64x2x2_t,
+}
+
+impl<const N: usize> TriodeParams<N> {
+    pub fn update(&mut self, model: TriodeModel, idx: usize) {
+        let param = model.params();
+        self.g[idx] = param.g;
+        self.mu[idx] = param.mu;
+        self.y[idx] = param.y;
+        self.c[idx] = param.c;
+        self.gg[idx] = param.gg;
+        self.e[idx] = param.e;
+        self.cg[idx] = param.cg;
+        self.ig0[idx] = param.ig0;
+    }
+}
+
+impl TriodeParams<2> {
+    pub const fn new_x2(model1: TriodeModel, model2: TriodeModel) -> Self {
+        let param1 = model1.params();
+        let param2 = model2.params();
+
+        Self {
+            g: [param1.g, param2.g],
+            mu: [param1.mu, param2.mu],
+            y: [param1.y, param2.y],
+            c: [param1.c, param2.c],
+            gg: [param1.gg, param2.gg],
+            e: [param1.e, param2.e],
+            cg: [param1.cg, param2.cg],
+            ig0: [param1.ig0, param2.ig0],
+        }
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    fn as_neon_params_x2(&self) -> NeonParamsx2 {
+        unsafe {
+            NeonParamsx2 {
+                g: vld1q_f64(self.g.as_ptr()),
+                mu: vld1q_f64(self.mu.as_ptr()),
+                y: vld1q_f64(self.y.as_ptr()),
+                c: vld1q_f64(self.c.as_ptr()),
+                gg: vld1q_f64(self.gg.as_ptr()),
+                e: vld1q_f64(self.e.as_ptr()),
+                cg: vld1q_f64(self.cg.as_ptr()),
+                ig0: vld1q_f64(self.ig0.as_ptr()),
+            }
+        }
+    }
+}
+
+impl TriodeParams<4> {
+    pub const fn new_x4(
+        model1: TriodeModel,
+        model2: TriodeModel,
+        model3: TriodeModel,
+        model4: TriodeModel,
+    ) -> Self {
+        let param1 = model1.params();
+        let param2 = model2.params();
+        let param3 = model3.params();
+        let param4 = model4.params();
+
+        Self {
+            g: [param1.g, param2.g, param3.g, param4.g],
+            mu: [param1.mu, param2.mu, param3.mu, param4.mu],
+            y: [param1.y, param2.y, param3.y, param4.y],
+            c: [param1.c, param2.c, param3.c, param4.c],
+            gg: [param1.gg, param2.gg, param3.gg, param4.gg],
+            e: [param1.e, param2.e, param3.e, param4.e],
+            cg: [param1.cg, param2.cg, param3.cg, param4.cg],
+            ig0: [param1.ig0, param2.ig0, param3.ig0, param4.ig0],
+        }
+    }
+
+    #[inline]
+    #[cfg(target_feature = "neon")]
+    fn as_neon_params_x4(&self) -> NeonParamsx4 {
+        unsafe {
+            NeonParamsx4 {
+                g: vld1q_f64_x2(self.g.as_ptr()),
+                mu: vld1q_f64_x2(self.mu.as_ptr()),
+                y: vld1q_f64_x2(self.y.as_ptr()),
+                c: vld1q_f64_x2(self.c.as_ptr()),
+                gg: vld1q_f64_x2(self.gg.as_ptr()),
+                e: vld1q_f64_x2(self.e.as_ptr()),
+                cg: vld1q_f64_x2(self.cg.as_ptr()),
+                ig0: vld1q_f64_x2(self.ig0.as_ptr()),
+            }
+        }
+    }
+}
+
+// ==========================================================================
+// Simd Calc
 // ==========================================================================
 
 pub struct TriodeSimdOutput<const N: usize> {
-    pub ig: [f64; N],
-    pub ip: [f64; N],
+    pub ig_eq: [f64; N],
+    pub ip_eq: [f64; N],
     /// Grid conductance (dIg / dVgk)
     pub g_grid: [f64; N],
     /// Plate conductance (dIp / dVpk)
@@ -195,92 +333,77 @@ pub struct TriodeSimdOutput<const N: usize> {
 }
 
 impl TriodeSimdOutput<2> {
+    #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn calc_simd_2(
-        model1: TriodeModel,
-        model2: TriodeModel,
+        params: &TriodeParams<2>,
         v_p: [f64; 2],
-        v_g: [f64; 2]
+        v_g: [f64; 2],
+        v_k: [f64; 2],
     ) -> Self {
-        let param1 = model1.params();
-        let param2 = model2.params();
-
-        calc_simd_2_inner(param1, param2, v_p, v_g)
+        unsafe {
+            let v_p = vld1q_f64(v_p.as_ptr());
+            let v_g = vld1q_f64(v_g.as_ptr());
+            let v_k = vld1q_f64(v_k.as_ptr());
+            calc_simd_2_inner(
+                params.as_neon_params_x2(),
+                vsubq_f64(v_p, v_k),
+                vsubq_f64(v_g, v_k),
+            )
+        }
     }
 }
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
 fn calc_simd_2_inner(
-    param1: &Params,
-    param2: &Params,
-    v_p: [f64; 2],
-    v_g: [f64; 2],
+    params: NeonParamsx2,
+    v_pk: float64x2_t,
+    v_gk: float64x2_t,
 ) -> TriodeSimdOutput<2> {
-    let c_arr = [param1.c, param2.c];
-    let cg_arr = [param1.cg, param2.cg];
-
     unsafe {
-        let mu_recip_vec = vld1q_f64([1.0 / param1.mu, 1.0 / param2.mu].as_ptr());
-        let g_vec = vld1q_f64([param1.g, param2.g].as_ptr());
-        let y_vec = vld1q_f64([param1.y, param2.y].as_ptr());
-        let c_vec = vld1q_f64(c_arr.as_ptr());
-        let gg_vec = vld1q_f64([param1.gg, param2.gg].as_ptr());
-        let e_vec = vld1q_f64([param1.e, param2.e].as_ptr());
-        let cg_vec = vld1q_f64(cg_arr.as_ptr());
-        let ig0_vec = vld1q_f64([param1.ig0, param2.ig0].as_ptr());
-
-        let v_p_vec = vld1q_f64(v_p.as_ptr());
-        let v_g_vec = vld1q_f64(v_g.as_ptr());
-
-        let vp_mu = vmulq_f64(v_p_vec, mu_recip_vec);
-        let vk_eff_arg = vmulq_f64(c_vec, vaddq_f64(vp_mu, v_g_vec));
-        let vg_eff_arg = vmulq_f64(cg_vec, v_g_vec);
-
-        let ln1p_k = softplus_simd2(vk_eff_arg);
-        let ln1p_g = softplus_simd2(vg_eff_arg);
-        let sig_k = sigmoid_simd2(vk_eff_arg);
-        let sig_g = sigmoid_simd2(vg_eff_arg);
-
-        let vk_eff_0 = vdivq_f64(ln1p_k, c_vec);
-        let vg_eff_0 = vdivq_f64(ln1p_g, cg_vec);
-
-        let vk_eff_arr = math::simd_neon::transmute2(vk_eff_0);
-        let vg_eff_arr = math::simd_neon::transmute2(vg_eff_0);
-
-        let vk_eff = [(vk_eff_arr[0]).powf(param1.y), (vk_eff_arr[1]).powf(param2.y)];
-        let vg_eff = [(vg_eff_arr[0]).powf(param1.e), (vg_eff_arr[1]).powf(param2.e)];
-
-        let vk_eff_vec = vld1q_f64(vk_eff.as_ptr());
-        let vg_eff_vec = vld1q_f64(vg_eff.as_ptr());
-
-        let ik_vec = vmulq_f64(g_vec, vk_eff_vec);
-        let ig_vec = vfmaq_f64(ig0_vec, gg_vec, vg_eff_vec);
-        let ip_vec = vsubq_f64(ik_vec, ig_vec);
-
-        let gyc = vmulq_f64(vmulq_f64(g_vec, y_vec), c_vec);
-        let dik_vec = vmulq_f64(vmulq_f64(gyc, vdivq_f64(vk_eff_vec, ln1p_k)), sig_k);
-
-        let ggecg = vmulq_f64(vmulq_f64(gg_vec, e_vec), cg_vec);
-
-        let dig_vec = vmulq_f64(vmulq_f64(ggecg, vdivq_f64(vg_eff_vec, ln1p_g)), sig_g);
-        let g_plate_vec = vmulq_f64(dik_vec, mu_recip_vec);
-
         let guard = vdupq_n_f64(1e-12);
-        let dig_vec = vmaxq_f64(dig_vec, guard);
 
-        let ig = math::simd_neon::transmute2(ig_vec);
-        let ip = math::simd_neon::transmute2(ip_vec);
-        let g_grid = math::simd_neon::transmute2(dig_vec);
-        let g_plate = math::simd_neon::transmute2(vmaxq_f64(g_plate_vec, guard));
-        let g_m = math::simd_neon::transmute2(vsubq_f64(dik_vec, dig_vec));
+        let vp_mu = vdivq_f64(v_pk, params.mu);
+        let vpk_eff_arg = vmulq_f64(params.c, vaddq_f64(vp_mu, v_gk));
+        let vgk_eff_arg = vmulq_f64(params.cg, v_gk);
+
+        let (ln1p_k, sig_k) = math::simd::simd_softplus_sigmoid_x2(vpk_eff_arg, guard, EXP_LIMIT);
+        let (ln1p_g, sig_g) = math::simd::simd_softplus_sigmoid_x2(vgk_eff_arg, guard, EXP_LIMIT);
+
+        let vk_eff = {
+            let vk_eff = math::simd::transmute2(vdivq_f64(ln1p_k, params.c));
+            let y = math::simd::transmute2(params.y);
+            vld1q_f64([vk_eff[0].powf(y[0]), vk_eff[1].powf(y[1])].as_ptr())
+        };
+
+        let vg_eff = {
+            let vg_eff = math::simd::transmute2(vdivq_f64(ln1p_g, params.cg));
+            let e = math::simd::transmute2(params.e);
+            vld1q_f64([vg_eff[0].powf(e[0]), vg_eff[1].powf(e[1])].as_ptr())
+        };
+
+        let ik = vmulq_f64(params.g, vk_eff);
+        let ig = vfmaq_f64(params.ig0, params.gg, vg_eff);
+        let ip = vsubq_f64(ik, ig);
+
+        let gyc = vmulq_f64(vmulq_f64(params.g, params.y), params.c);
+        let dik_dvk = vmulq_f64(vmulq_f64(gyc, vdivq_f64(vk_eff, ln1p_k)), sig_k);
+
+        let ggecg = vmulq_f64(vmulq_f64(params.gg, params.e), params.cg);
+        let dig_dvg = vmaxq_f64(guard, vmulq_f64(vmulq_f64(ggecg, vdivq_f64(vg_eff, ln1p_g)), sig_g));
+        let g_plate = vmaxq_f64(vdivq_f64(dik_dvk, params.mu), guard);
+        let g_m = vsubq_f64(dik_dvk, dig_dvg);
+
+        let ig_eq = vfmsq_f64(ig, dig_dvg, v_gk);
+        let ip_eq = vsubq_f64(vfmsq_f64(ip, g_plate, v_pk), vmulq_f64(g_m, v_gk));
 
         TriodeSimdOutput {
-            ig,
-            ip,
-            g_grid,
-            g_plate,
-            g_m,
+            ig_eq: math::simd::transmute2(ig_eq),
+            ip_eq: math::simd::transmute2(ip_eq),
+            g_grid: math::simd::transmute2(dig_dvg),
+            g_plate: math::simd::transmute2(g_plate),
+            g_m: math::simd::transmute2(g_m),
         }
     }
 }
@@ -288,223 +411,91 @@ fn calc_simd_2_inner(
 impl TriodeSimdOutput<4> {
     #[cfg(target_feature = "neon")]
     pub fn calc_simd_4(
-        model1: TriodeModel,
-        model2: TriodeModel,
-        model3: TriodeModel,
-        model4: TriodeModel,
+        params: TriodeParams<4>,
         v_p: [f64; 4],
         v_g: [f64; 4]
     ) -> Self {
-        let param1 = model1.params();
-        let param2 = model2.params();
-        let param3 = model3.params();
-        let param4 = model4.params();
-
-        calc_simd_4_inner(param1, param2, param3, param4, v_p, v_g)
+        unsafe {
+            calc_simd_4_inner(
+                params.as_neon_params_x4(),
+                vld1q_f64_x2(v_p.as_ptr()),
+                vld1q_f64_x2(v_g.as_ptr()),
+            )
+        }
     }
 }
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
 fn calc_simd_4_inner(
-    param1: &Params, param2: &Params,
-    param3: &Params, param4: &Params,
-    v_p: [f64; 4], v_g: [f64; 4]
+    params: NeonParamsx4,
+    v_p: float64x2x2_t,
+    v_g: float64x2x2_t,
 ) -> TriodeSimdOutput<4> {
-    let c_arr = [param1.c, param2.c, param3.c, param4.c];
-    let cg_arr = [param1.cg, param2.cg, param3.cg, param4.cg];
-
     unsafe {
-        let mu_recip_vec = vld1q_f64_x2([
-            1.0 / param1.mu, 1.0 / param2.mu,
-            1.0 / param3.mu, 1.0 / param4.mu,
-        ].as_ptr());
-        let g_vec = vld1q_f64_x2([param1.g, param2.g, param3.g, param4.g].as_ptr());
-        let y_vec = vld1q_f64_x2([param1.y, param2.y, param3.y, param4.y].as_ptr());
-        let c_vec = vld1q_f64_x2(c_arr.as_ptr());
-        let gg_vec = vld1q_f64_x2([param1.gg, param2.gg, param3.gg, param4.gg].as_ptr());
-        let e_vec = vld1q_f64_x2([param1.e, param2.e, param3.e, param4.e].as_ptr());
-        let cg_vec = vld1q_f64_x2(cg_arr.as_ptr());
-        let ig0_vec = vld1q_f64_x2([param1.ig0, param2.ig0, param3.ig0, param4.ig0].as_ptr());
-
-        let v_p_vec = vld1q_f64_x2(v_p.as_ptr());
-        let v_g_vec = vld1q_f64_x2(v_g.as_ptr());
-
-        let vp_mu = float64x2x2_t(
-            vmulq_f64(v_p_vec.0, mu_recip_vec.0),
-            vmulq_f64(v_p_vec.1, mu_recip_vec.1),
-        );
-        let vk_eff_arg = float64x2x2_t(
-            vmulq_f64(c_vec.0, vaddq_f64(vp_mu.0, v_g_vec.0)),
-            vmulq_f64(c_vec.1, vaddq_f64(vp_mu.1, v_g_vec.1)),
-        );
-        let vg_eff_arg = float64x2x2_t(
-            vmulq_f64(cg_vec.0, v_g_vec.0),
-            vmulq_f64(cg_vec.1, v_g_vec.1),
-        );
-
-        let ln1p_k = float64x2x2_t(
-            softplus_simd2(vk_eff_arg.0),
-            softplus_simd2(vk_eff_arg.1),
-        );
-        let ln1p_g = float64x2x2_t(
-            softplus_simd2(vg_eff_arg.0),
-            softplus_simd2(vg_eff_arg.1),
-        );
-        let sig_k = float64x2x2_t(
-            sigmoid_simd2(vk_eff_arg.0),
-            sigmoid_simd2(vk_eff_arg.0),
-        );
-        let sig_g = float64x2x2_t(
-            sigmoid_simd2(vg_eff_arg.0),
-            sigmoid_simd2(vg_eff_arg.1),
-        );
-
-        let vk_eff_0 = float64x2x2_t(
-            vdivq_f64(ln1p_k.0, c_vec.0),
-            vdivq_f64(ln1p_k.1, c_vec.1),
-        );
-        let vg_eff_0 = float64x2x2_t(
-            vdivq_f64(ln1p_g.0, cg_vec.0),
-            vdivq_f64(ln1p_g.1, cg_vec.1),
-        );
-
-        let vk_eff_arr = math::simd_neon::transmute4(vk_eff_0);
-        let vg_eff_arr = math::simd_neon::transmute4(vg_eff_0);
-
-        let vk_eff = [
-            (vk_eff_arr[0]).powf(param1.y),
-            (vk_eff_arr[1]).powf(param2.y),
-            (vk_eff_arr[2]).powf(param3.y),
-            (vk_eff_arr[3]).powf(param4.y),
-        ];
-        let vg_eff = [
-            (vg_eff_arr[0]).powf(param1.e),
-            (vg_eff_arr[1]).powf(param2.e),
-            (vg_eff_arr[2]).powf(param3.e),
-            (vg_eff_arr[3]).powf(param4.e),
-        ];
-
-        let vk_eff_vec = vld1q_f64_x2(vk_eff.as_ptr());
-        let vg_eff_vec = vld1q_f64_x2(vg_eff.as_ptr());
-
-        let ik_vec = float64x2x2_t(
-            vmulq_f64(g_vec.0, vk_eff_vec.0),
-            vmulq_f64(g_vec.1, vk_eff_vec.1),
-        );
-        let ig_vec = float64x2x2_t(
-            vfmaq_f64(ig0_vec.0, gg_vec.0, vg_eff_vec.0),
-            vfmaq_f64(ig0_vec.1, gg_vec.1, vg_eff_vec.1),
-        );
-        let ip_vec = float64x2x2_t(
-            vsubq_f64(ik_vec.0, ig_vec.0),
-            vsubq_f64(ik_vec.1, ig_vec.1),
-        );
-
-        let gyc = float64x2x2_t(
-            vmulq_f64(vmulq_f64(g_vec.0, y_vec.0), c_vec.0),
-            vmulq_f64(vmulq_f64(g_vec.1, y_vec.1), c_vec.1),
-        );
-        let dik_inner = float64x2x2_t(
-            vmulq_f64(gyc.0, vdivq_f64(vk_eff_vec.0, ln1p_k.0)),
-            vmulq_f64(gyc.1, vdivq_f64(vk_eff_vec.1, ln1p_k.1)),
-        );
-        let dik_vec = float64x2x2_t(
-            vmulq_f64(dik_inner.0, sig_k.0),
-            vmulq_f64(dik_inner.1, sig_k.1),
-        );
-
-        let ggecg = float64x2x2_t(
-            vmulq_f64(vmulq_f64(gg_vec.0, e_vec.0), cg_vec.0),
-            vmulq_f64(vmulq_f64(gg_vec.1, e_vec.1), cg_vec.1),
-        );
-        let dig_inner = float64x2x2_t(
-            vmulq_f64(ggecg.0, vdivq_f64(vg_eff_vec.0, ln1p_g.0)),
-            vmulq_f64(ggecg.1, vdivq_f64(vg_eff_vec.1, ln1p_g.1)),
-        );
-
         let guard = vdupq_n_f64(1e-12);
 
-        let dig_vec = float64x2x2_t(
-            vmaxq_f64(vmulq_f64(dig_inner.0, sig_g.0), guard),
-            vmaxq_f64(vmulq_f64(dig_inner.1, sig_g.1), guard),
+        let vp_mu = math::simd::vdivq_f64x4(v_p, params.mu);
+        let vk_eff_arg = math::simd::vmulq_f64x4(params.c, math::simd::vaddq_f64x4(vp_mu, v_g));
+        let vg_eff_arg = math::simd::vmulq_f64x4(params.cg, v_g);
+
+        let (ln1p_k, sig_k) = math::simd::simd_softplus_sigmoid_x4(vk_eff_arg, guard, EXP_LIMIT);
+        let (ln1p_g, sig_g) = math::simd::simd_softplus_sigmoid_x4(vg_eff_arg, guard, EXP_LIMIT);
+
+        let vk_eff = {
+            let vk_eff_0 = math::simd::vdivq_f64x4(ln1p_k, params.c);
+            let vk_eff = math::simd::transmute4(vk_eff_0);
+            let y = math::simd::transmute4(params.y);
+            vld1q_f64_x2([
+                vk_eff[0].powf(y[0]),
+                vk_eff[1].powf(y[1]),
+                vk_eff[2].powf(y[2]),
+                vk_eff[3].powf(y[3])
+            ].as_ptr())
+        };
+
+        let vg_eff = {
+            let vg_eff_0 = math::simd::vdivq_f64x4(ln1p_g, params.cg);
+            let vg_eff = math::simd::transmute4(vg_eff_0);
+            let e = math::simd::transmute4(params.e);
+            vld1q_f64_x2([
+                vg_eff[0].powf(e[0]),
+                vg_eff[1].powf(e[1]),
+                vg_eff[2].powf(e[2]),
+                vg_eff[3].powf(e[3]),
+            ].as_ptr())
+        };
+
+        let ik = math::simd::vmulq_f64x4(params.g, vk_eff);
+        let ig = math::simd::vfmaq_f64x4(params.ig0, params.gg, vg_eff);
+        let ip = math::simd::vsubq_f64x4(ik, ig);
+
+        let gyc = math::simd::vmulq_f64x4(math::simd::vmulq_f64x4(params.g, params.y), params.c);
+        let dik_dvk = math::simd::vmulq_f64x4(
+            math::simd::vmulq_f64x4(gyc, math::simd::vdivq_f64x4(vk_eff, ln1p_k)),
+            sig_k
         );
-        let g_plate_vec = float64x2x2_t(
-            vmaxq_f64(vmulq_f64(dik_vec.0, mu_recip_vec.0), guard),
-            vmaxq_f64(vmulq_f64(dik_vec.1, mu_recip_vec.1), guard),
+
+        let ggecg = math::simd::vmulq_f64x4(
+            math::simd::vmulq_f64x4(params.gg, params.e),
+            params.cg
         );
-        let g_m_vec = float64x2x2_t(
-            vsubq_f64(dik_vec.0, dig_vec.0),
-            vsubq_f64(dik_vec.0, dig_vec.1),
+        let dig_dvg = math::simd::vmaxq_f64x4x2(
+            math::simd::vmulq_f64x4(
+                math::simd::vmulq_f64x4(ggecg, math::simd::vdivq_f64x4(vg_eff, ln1p_g)),
+                sig_g
+            ),
+            guard
         );
+        let g_plate = math::simd::vmaxq_f64x4x2(math::simd::vdivq_f64x4(dik_dvk, params.mu), guard);
+        let g_m = math::simd::vsubq_f64x4(dik_dvk, dig_dvg);
 
         TriodeSimdOutput {
-            ig: math::simd_neon::transmute4(ig_vec),
-            ip: math::simd_neon::transmute4(ip_vec),
-            g_grid: math::simd_neon::transmute4(dig_vec),
-            g_plate: math::simd_neon::transmute4(g_plate_vec),
-            g_m: math::simd_neon::transmute4(g_m_vec),
+            ig_eq: math::simd::transmute4(ig),
+            ip_eq: math::simd::transmute4(ip),
+            g_grid: math::simd::transmute4(dig_dvg),
+            g_plate: math::simd::transmute4(g_plate),
+            g_m: math::simd::transmute4(g_m),
         }
-    }
-}
-
-const EXP_LIMIT: f64 = 80.0;
-
-fn softplus(x: f64) -> f64 {
-    if x > EXP_LIMIT {
-        x
-    } else if x < -EXP_LIMIT {
-        1e-12
-    } else {
-        x.exp().ln_1p()
-    }
-}
-
-fn sigmoid(x: f64) -> f64 {
-    if x > EXP_LIMIT {
-        1.0
-    } else if x < -EXP_LIMIT {
-        1e-12
-    } else {
-        let e = x.exp();
-        e / (1.0 + e)
-    }
-}
-
-#[inline]
-#[cfg(target_feature = "neon")]
-fn softplus_simd2(x: float64x2_t) -> float64x2_t {
-    unsafe {
-        let exp_limit = vdupq_n_f64(EXP_LIMIT);
-        let neg_exp_limit = vdupq_n_f64(-EXP_LIMIT);
-        let floor = vdupq_n_f64(1e-12);
-
-        let mask_gt = vcgtq_f64(x, exp_limit);
-        let mask_lt = vcltq_f64(x, neg_exp_limit);
-
-        let e = math::simd_neon::simd_exp_remez(x);
-        let x_arr = math::simd_neon::transmute2(e);
-        let softplus = vld1q_f64([x_arr[0].ln_1p(), x_arr[1].ln_1p()].as_ptr());
-        let lower_select = vbslq_f64(mask_lt, floor, softplus);
-        vbslq_f64(mask_gt, x, lower_select)
-    }
-}
-
-#[inline]
-#[cfg(target_feature = "neon")]
-fn sigmoid_simd2(x: float64x2_t) -> float64x2_t {
-    unsafe {
-        let exp_limit = vdupq_n_f64(EXP_LIMIT);
-        let neg_exp_limit = vdupq_n_f64(-EXP_LIMIT);
-        let one = vdupq_n_f64(1.0);
-        let floor = vdupq_n_f64(1e-12);
-
-        let mask_gt = vcgtq_f64(x, exp_limit);
-        let mask_lt = vcltq_f64(x, neg_exp_limit);
-
-        let e = math::simd_neon::simd_exp_remez(x);
-        let sigmoid = vdivq_f64(e, vaddq_f64(one, e));
-        let lower_select = vbslq_f64(mask_lt, floor, sigmoid);
-        vbslq_f64(mask_gt, one, lower_select)
     }
 }

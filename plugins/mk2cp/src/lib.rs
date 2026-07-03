@@ -14,6 +14,7 @@ mod atomic;
 mod audio;
 mod main_thread;
 mod params;
+mod preset;
 
 mod editor;
 mod knob;
@@ -21,6 +22,8 @@ mod knob;
 use crate::params::{GUIParams, Mk2cpSharedParams, SharedParams};
 use crate::audio::*;
 use crate::main_thread::Mk2cpMainThread;
+
+pub(crate) const IDENTIFIER: &'static str = "com.qnaa.mk2cp";
 
 pub struct Mk2cp;
 
@@ -42,7 +45,7 @@ impl Plugin for Mk2cp {
 
 impl DefaultPluginFactory for Mk2cp {
     fn get_descriptor() -> PluginDescriptor {
-        PluginDescriptor::new("com.qnaa.mk2cp", "mk2cp")
+        PluginDescriptor::new(IDENTIFIER, "mk2cp")
             .with_vendor("qnaa")
             .with_version("0.1.0")
             .with_description("Mark iic+ preamp plugin")

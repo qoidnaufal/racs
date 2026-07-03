@@ -48,11 +48,11 @@ impl Preamp {
     }
 
     fn warm_up(&mut self) {
-        self.sampler.process(0.0, |_| {
-            self.stage1.process(0.0);
-            self.stage2.process(0.0);
-            self.stage3.process(0.0);
-            self.post_eq.process(0.0)
+        self.sampler.process(0.0, |input| {
+            let out1 = self.stage1.process(input);
+            let out2 = self.stage2.process(out1);
+            let out3 = self.stage3.process(out2);
+            self.post_eq.process(out3)
         });
     }
 

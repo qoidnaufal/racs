@@ -83,7 +83,6 @@ NonLinearState<NODES, ELEM, LEN> {
         }
 
         #[cfg(feature = "stats")] self.stats.diverged();
-        // println!("diverged: {:?}", &self.b_nl[nl_start..ELEM]);
     }
 }
 

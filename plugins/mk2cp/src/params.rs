@@ -93,7 +93,7 @@ pub const DEFAULT_LEAD_MASTER: f64 = 0.50;
 
 pub const DEFAULT_BASS_SHIFT: bool = false;
 pub const DEFAULT_TREBLE_SHIFT: bool = true;
-pub const DEFAULT_RHYTHM_BRIGHT: bool = false;
+pub const DEFAULT_RHYTHM_BRIGHT: bool = true;
 pub const DEFAULT_LEAD_BRIGHT: bool = true;
 pub const DEFAULT_DEEP: bool = true;
 
@@ -274,7 +274,7 @@ impl Mk2cpSharedParams {
 
 impl PluginShared<'_> for Mk2cpSharedParams {}
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct GUIParams {
     pub volume1: f32,
     pub treble: f32,

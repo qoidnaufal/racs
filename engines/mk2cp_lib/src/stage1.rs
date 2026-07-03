@@ -43,6 +43,7 @@ pub struct Stage1 {
 
     pub v1a: TriodeModel,
     pub v1b: TriodeModel,
+    triode_params: TriodeParams<2>,
 }
 
 const R_VOL1: f64 = 1e6;
@@ -87,11 +88,13 @@ impl Stage1 {
     }
 
     pub fn set_v1a(&mut self, model: TriodeModel) {
-        self.v1a = model
+        self.v1a = model;
+        self.triode_params.update(model, 0);
     }
 
     pub fn set_v1b(&mut self, model: TriodeModel) {
-        self.v1b = model
+        self.v1b = model;
+        self.triode_params.update(model, 1);
     }
 }
 
@@ -104,7 +107,7 @@ mna::build_capacitors!(
         c6: 250e-12       => (N001, N006),
         c7: 750e-12       => (N001, N005),
         c9: 15e-6         => (N015,),      // 15µ or 22µ
-        c_bright: 100e-12 => (N011, N013),
+        c_bright: 180e-12 => (N011, N013),
 
         v1a_cag: CAG      => (N001, N000),
         v1a_cak: CAK      => (N001, N002),
@@ -120,6 +123,9 @@ impl Mna for Stage1 {
     type State = NonLinearState<NODES, ELEM, LEN>;
 
     fn new(sample_rate: f64) -> Self {
+        let model = TriodeModel::Rsd1;
+        let triode_params = TriodeParams::new_x2(model, model);
+
         Self {
             capacitors: Capacitors::new(sample_rate),
             vol: Potentiometer::new(R_VOL1, 0.75),
@@ -131,8 +137,9 @@ impl Mna for Stage1 {
             treble_shift: true,
             bright: false,
 
-            v1a: TriodeModel::Rsd1,
-            v1b: TriodeModel::Rsd1,
+            v1a: model,
+            v1b: model,
+            triode_params,
         }
     }
 
@@ -186,36 +193,28 @@ impl Mna for Stage1 {
     #[inline]
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, state: &mut Self::State) {
-        let v_g_1a = state.next_x[N000];
-        let v_p_1a = state.next_x[N001];
-        let v_k_1a = state.next_x[N002];
-
-        let v_g_1b = state.next_x[N013];
-        let v_p_1b = state.next_x[N014];
-        let v_k_1b = state.next_x[N015];
-
         let TriodeSimdOutput {
-            ig,
-            ip,
+            ig_eq,
+            ip_eq,
             g_grid,
             g_plate,
             g_m,
         } = TriodeSimdOutput::calc_simd_2(
-            self.v1a,
-            self.v1b,
-            [v_p_1a - v_k_1a, v_p_1b - v_k_1b],
-            [v_g_1a - v_k_1a, v_g_1b - v_k_1b]
+            &self.triode_params,
+            [state.next_x[N001], state.next_x[N014]],
+            [state.next_x[N000], state.next_x[N013]],
+            [state.next_x[N002], state.next_x[N015]],
         );
 
-        let i_g_1a = ig[0] - g_grid[0] * (v_g_1a - v_k_1a);
-        let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
-        let i_g_1b = ig[1] - g_grid[1] * (v_g_1b - v_k_1b);
-        let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
+        // let i_g_1a = ig[0] - g_grid[0] * (v_g_1a - v_k_1a);
+        // let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
+        // let i_g_1b = ig[1] - g_grid[1] * (v_g_1b - v_k_1b);
+        // let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
 
-        state.stamp_current_source(N000, N002, i_g_1a);
-        state.stamp_current_source(N001, N002, i_p_1a);
-        state.stamp_current_source(N013, N015, i_g_1b);
-        state.stamp_current_source(N014, N015, i_p_1b);
+        state.stamp_current_source(N000, N002, ig_eq[0]);
+        state.stamp_current_source(N001, N002, ip_eq[0]);
+        state.stamp_current_source(N013, N015, ig_eq[1]);
+        state.stamp_current_source(N014, N015, ip_eq[1]);
 
         state.stamp_triode_conductance(N000, N001, N002, g_grid[0], g_plate[0], g_m[0]);
         state.stamp_triode_conductance(N013, N014, N015, g_grid[1], g_plate[1], g_m[1]);
