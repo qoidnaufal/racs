@@ -372,14 +372,14 @@ fn calc_simd_2_inner(
         let (ln1p_g, sig_g) = math::simd::simd_softplus_sigmoid_x2(vgk_eff_arg, guard, EXP_LIMIT);
 
         let vk_eff = {
-            let vk_eff = math::simd::transmute2(vdivq_f64(ln1p_k, params.c));
-            let y = math::simd::transmute2(params.y);
+            let vk_eff = math::simd::transmute_f64x2(vdivq_f64(ln1p_k, params.c));
+            let y = math::simd::transmute_f64x2(params.y);
             vld1q_f64([vk_eff[0].powf(y[0]), vk_eff[1].powf(y[1])].as_ptr())
         };
 
         let vg_eff = {
-            let vg_eff = math::simd::transmute2(vdivq_f64(ln1p_g, params.cg));
-            let e = math::simd::transmute2(params.e);
+            let vg_eff = math::simd::transmute_f64x2(vdivq_f64(ln1p_g, params.cg));
+            let e = math::simd::transmute_f64x2(params.e);
             vld1q_f64([vg_eff[0].powf(e[0]), vg_eff[1].powf(e[1])].as_ptr())
         };
 
@@ -399,11 +399,11 @@ fn calc_simd_2_inner(
         let ip_eq = vsubq_f64(vfmsq_f64(ip, g_plate, v_pk), vmulq_f64(g_m, v_gk));
 
         TriodeSimdOutput {
-            ig_eq: math::simd::transmute2(ig_eq),
-            ip_eq: math::simd::transmute2(ip_eq),
-            g_grid: math::simd::transmute2(dig_dvg),
-            g_plate: math::simd::transmute2(g_plate),
-            g_m: math::simd::transmute2(g_m),
+            ig_eq: math::simd::transmute_f64x2(ig_eq),
+            ip_eq: math::simd::transmute_f64x2(ip_eq),
+            g_grid: math::simd::transmute_f64x2(dig_dvg),
+            g_plate: math::simd::transmute_f64x2(g_plate),
+            g_m: math::simd::transmute_f64x2(g_m),
         }
     }
 }
@@ -444,8 +444,8 @@ fn calc_simd_4_inner(
 
         let vk_eff = {
             let vk_eff_0 = math::simd::vdivq_f64x4(ln1p_k, params.c);
-            let vk_eff = math::simd::transmute4(vk_eff_0);
-            let y = math::simd::transmute4(params.y);
+            let vk_eff = math::simd::transmute_f64x4(vk_eff_0);
+            let y = math::simd::transmute_f64x4(params.y);
             vld1q_f64_x2([
                 vk_eff[0].powf(y[0]),
                 vk_eff[1].powf(y[1]),
@@ -456,8 +456,8 @@ fn calc_simd_4_inner(
 
         let vg_eff = {
             let vg_eff_0 = math::simd::vdivq_f64x4(ln1p_g, params.cg);
-            let vg_eff = math::simd::transmute4(vg_eff_0);
-            let e = math::simd::transmute4(params.e);
+            let vg_eff = math::simd::transmute_f64x4(vg_eff_0);
+            let e = math::simd::transmute_f64x4(params.e);
             vld1q_f64_x2([
                 vg_eff[0].powf(e[0]),
                 vg_eff[1].powf(e[1]),
@@ -491,11 +491,11 @@ fn calc_simd_4_inner(
         let g_m = math::simd::vsubq_f64x4(dik_dvk, dig_dvg);
 
         TriodeSimdOutput {
-            ig_eq: math::simd::transmute4(ig),
-            ip_eq: math::simd::transmute4(ip),
-            g_grid: math::simd::transmute4(dig_dvg),
-            g_plate: math::simd::transmute4(g_plate),
-            g_m: math::simd::transmute4(g_m),
+            ig_eq: math::simd::transmute_f64x4(ig),
+            ip_eq: math::simd::transmute_f64x4(ip),
+            g_grid: math::simd::transmute_f64x4(dig_dvg),
+            g_plate: math::simd::transmute_f64x4(g_plate),
+            g_m: math::simd::transmute_f64x4(g_m),
         }
     }
 }

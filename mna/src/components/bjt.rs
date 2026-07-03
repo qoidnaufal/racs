@@ -680,15 +680,15 @@ impl SimdGummelPoon<4> {
                 g_o_raw
             );
 
-            let i_be_eq = math::simd::transmute4(
+            let i_be_eq = math::simd::transmute_f64x4(
                 math::simd::vmulq_f64x4(math::simd::vfmsq_f64x4(i_be, g_pi, v_be), params.sign)
             );
 
-            let i_bc_eq = math::simd::transmute4(
+            let i_bc_eq = math::simd::transmute_f64x4(
                 math::simd::vmulq_f64x4(math::simd::vfmsq_f64x4(i_bc, g_mu, v_bc), params.sign)
             );
 
-            let i_ce_eq = math::simd::transmute4(
+            let i_ce_eq = math::simd::transmute_f64x4(
                 math::simd::vmulq_f64x4(
                     math::simd::vfmsq_f64x4(
                         math::simd::vfmsq_f64x4(i_t, g_m, v_be),
@@ -699,10 +699,10 @@ impl SimdGummelPoon<4> {
                 )
             );
 
-            let g_mu = math::simd::transmute4(g_mu);
-            let g_pi = math::simd::transmute4(g_pi);
-            let g_o = math::simd::transmute4(g_o);
-            let g_m = math::simd::transmute4(g_m);
+            let g_mu = math::simd::transmute_f64x4(g_mu);
+            let g_pi = math::simd::transmute_f64x4(g_pi);
+            let g_o = math::simd::transmute_f64x4(g_o);
+            let g_m = math::simd::transmute_f64x4(g_m);
 
             SimdGummelPoon {
                 i_be_eq,
@@ -712,8 +712,8 @@ impl SimdGummelPoon<4> {
                 g_pi,
                 g_o,
                 g_m,
-                v_be: math::simd::transmute4(v_be),
-                v_bc: math::simd::transmute4(v_bc),
+                v_be: math::simd::transmute_f64x4(v_be),
+                v_bc: math::simd::transmute_f64x4(v_bc),
             }
         }
     }

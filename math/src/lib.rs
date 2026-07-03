@@ -66,6 +66,11 @@ pub mod simd {
     }
 
     #[inline(always)]
+    pub fn vmulq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
+        unsafe { float64x2x2_t(vmulq_f64(a.0, b), vmulq_f64(a.1, b)) }
+    }
+
+    #[inline(always)]
     pub fn vdivq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vdivq_f64(a.0, b.0), vdivq_f64(a.1, b.1)) }
     }
@@ -96,6 +101,11 @@ pub mod simd {
     }
 
     #[inline(always)]
+    pub fn vaddq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
+        unsafe { float64x2x2_t(vaddq_f64(a.0, b), vaddq_f64(a.1, b)) }
+    }
+
+    #[inline(always)]
     pub fn vsubq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vsubq_f64(a.0, b.0), vsubq_f64(a.1, b.1)) }
     }
@@ -121,19 +131,62 @@ pub mod simd {
     }
 
     #[inline(always)]
-    pub fn transmute2(simd_vec: float64x2_t) -> [f64; 2] {
+    pub fn vabdq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
+        unsafe { float64x2x2_t(vabdq_f64(a.0, b.0), vabdq_f64(a.1, b.1)) }
+    }
+
+    #[inline(always)]
+    pub fn vabsq_f64x4(x: float64x2x2_t) -> float64x2x2_t {
+        unsafe { float64x2x2_t(vabsq_f64(x.0), vabsq_f64(x.1)) }
+    }
+
+    #[inline(always)]
+    pub fn vcltq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> uint64x2x2_t {
+        unsafe { uint64x2x2_t(vcltq_f64(a.0, b.0), vcltq_f64(a.1, b.1)) }
+    }
+
+    #[inline(always)]
+    pub fn vcgtq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> uint64x2x2_t {
+        unsafe { uint64x2x2_t(vcgtq_f64(a.0, b.0), vcgtq_f64(a.1, b.1)) }
+    }
+
+    #[inline(always)]
+    pub fn vandq_u64x4(a: uint64x2x2_t, b: uint64x2x2_t) -> uint64x2x2_t {
+        unsafe { uint64x2x2_t(vandq_u64(a.0, b.0), vandq_u64(a.1, b.1)) }
+    }
+
+    #[inline(always)]
+    pub fn transmute_f64x2(x: float64x2_t) -> [f64; 2] {
         unsafe {
             let mut arr = [0f64; 2];
-            vst1q_f64(arr.as_mut_ptr(), simd_vec);
+            vst1q_f64(arr.as_mut_ptr(), x);
             arr
         }
     }
 
     #[inline(always)]
-    pub fn transmute4(simd_vec: float64x2x2_t) -> [f64; 4] {
+    pub fn transmute_f64x4(x: float64x2x2_t) -> [f64; 4] {
         unsafe {
             let mut arr = [0f64; 4];
-            vst1q_f64_x2(arr.as_mut_ptr(), simd_vec);
+            vst1q_f64_x2(arr.as_mut_ptr(), x);
+            arr
+        }
+    }
+
+    #[inline(always)]
+    pub fn transmute_u64x2(x: uint64x2_t) -> [u64; 2] {
+        unsafe {
+            let mut arr = [0u64; 2];
+            vst1q_u64(arr.as_mut_ptr(), x);
+            arr
+        }
+    }
+
+    #[inline(always)]
+    pub fn transmute_u64x4(x: uint64x2x2_t) -> [u64; 4] {
+        unsafe {
+            let mut arr = [0u64; 4];
+            vst1q_u64_x2(arr.as_mut_ptr(), x);
             arr
         }
     }

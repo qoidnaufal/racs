@@ -169,16 +169,16 @@ impl Mna for GraphEq {
         state.set_resistors(
             mna::build_resistor!(
                 ELEM, NODES, {
-                    // r1: 1e6         => (N044,),
-                    r1: 1e6         => (N043,),
-                    r2: 470e3       => (N044,),
-                    r3: 470e3       => (N044, N051),
-                    r4: 3.3e3       => (N050, N051),
-                    r5: 3.3e3       => (N045,),
-                    r6: 3.3e3       => (N045, N046),
-                    r7: 22e3        => (N047,),
-                    r8: 3.3e3       => (N048, N052),
-                    r9: 3.3e3       => (N052,),
+                    // r0: 1e6         => (N043,),
+                    // r1: 470e3       => (N044,),
+                    r1: 1e6         => (N044,),
+                    r2: 470e3       => (N044, N051),
+                    r3: 3.3e3       => (N050, N051),
+                    r4: 3.3e3       => (N045,),
+                    r5: 3.3e3       => (N045, N046),
+                    r6: 22e3        => (N047,),
+                    r7: 3.3e3       => (N048, N052),
+                    r8: 3.3e3       => (N052,),
                     r_output: 100e3 => (N053,),
                     r_active: 68e3  => (N069,),
 
@@ -336,19 +336,20 @@ mod peq1 {
         c.model.set_6600_hz(DEFAULT_EQ6600);
         // c.model.set_active(false);
 
-        // for _ in 0..NUM_SAMPLE { c.process(0.0); }
-        // #[cfg(feature = "stats")] c.state.stats.reset_stats();
+        for _ in 0..NUM_SAMPLE { c.process(0.0); }
+        #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        // let input = sine_wave(189.38);
+        let input = sine_wave(100.0);
         for i in 0..NUM_SAMPLE {
-            let v_in = 0.0;
-            // let v_in = input[i];
+            // let v_in = 0.0;
+            let v_in = input[i];
             let out = c.process(v_in);
             println!(
-                "input: {v_in:.2e} | output: {out:.2e} | ib: {:.2e} | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e} | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}",
-                c.state.b_nl[N044],
+                "input: {v_in:.2e} | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e} | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e} | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e} | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
                 c.state.x[N044], c.state.x[N050], c.state.x[N045],
                 c.state.x[N046], c.state.x[N049], c.state.x[N047],
+                c.state.x[N048], c.state.x[N050], c.state.x[N047],
+                c.state.x[N049], c.state.x[N052], c.state.x[N050],
             );
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
