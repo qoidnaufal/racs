@@ -225,20 +225,15 @@ impl Mna for Stage3 {
             g_m,
         } = TriodeSimdOutput::calc_simd_2(
             &self.triode_params,
-            [state.next_x[N040], state.next_x[N043]],
             [state.next_x[N041], state.next_x[N044]],
+            [state.next_x[N040], state.next_x[N043]],
             [state.next_x[N042], state.next_x[N045]],
         );
 
-        // let i_p3a_lin = ip[0] - g_plate[0] * (vp_3a - vk_3a) - g_m[0] * (vg_3a - vk_3a);
-        // let i_g3a_lin = ig[0] - g_grid[0] * (vg_3a - vk_3a);
-        // let i_p3b_lin = ip[1] - g_plate[1] * (vp_3b - vk_3b) - g_m[1] * (vg_3b - vk_3b);
-        // let i_g3b_lin = ig[1] - g_grid[1] * (vg_3b - vk_3b);
-
-        state.stamp_current_source(N040, N042, ip_eq[0]);
         state.stamp_current_source(N041, N042, ig_eq[0]);
-        state.stamp_current_source(N043, N045, ip_eq[1]);
+        state.stamp_current_source(N040, N042, ip_eq[0]);
         state.stamp_current_source(N044, N045, ig_eq[1]);
+        state.stamp_current_source(N043, N045, ip_eq[1]);
 
         state.stamp_triode_conductance(N041, N040, N042, g_grid[0], g_plate[0], g_m[0]);
         state.stamp_triode_conductance(N044, N043, N045, g_grid[1], g_plate[1], g_m[1]);
@@ -246,26 +241,26 @@ impl Mna for Stage3 {
 
     #[cfg(not(target_feature = "neon"))]
     fn stamp_non_linear(&self, state: &mut Self::State) {
-        let vp_3a = state.next_x[N040];
         let vg_3a = state.next_x[N041];
+        let vp_3a = state.next_x[N040];
         let vk_3a = state.next_x[N042];
 
-        let vp_3b = state.next_x[N043];
         let vg_3b = state.next_x[N044];
+        let vp_3b = state.next_x[N043];
         let vk_3b = state.next_x[N045];
 
-        let s3a = self.v3a.calc(vp_3a - vk_3a, vg_3a - vk_3a);
-        let s3b = self.v3b.calc(vp_3b - vk_3b, vg_3b - vk_3b);
+        let s3a = self.v3a.calc(vg_3a - vk_3a, vp_3a - vk_3a);
+        let s3b = self.v3b.calc(vg_3b - vk_3b, vp_3b - vk_3b);
 
-        let i_p3a_lin = s3a.ip - s3a.g_plate * (vp_3a - vk_3a) - s3a.g_m * (vg_3a - vk_3a);
         let i_g3a_lin = s3a.ig - s3a.g_grid * (vg_3a - vk_3a);
-        let i_p3b_lin = s3b.ip - s3b.g_plate * (vp_3b - vk_3b) - s3b.g_m * (vg_3b - vk_3b);
+        let i_p3a_lin = s3a.ip - s3a.g_plate * (vp_3a - vk_3a) - s3a.g_m * (vg_3a - vk_3a);
         let i_g3b_lin = s3b.ig - s3b.g_grid * (vg_3b - vk_3b);
+        let i_p3b_lin = s3b.ip - s3b.g_plate * (vp_3b - vk_3b) - s3b.g_m * (vg_3b - vk_3b);
 
-        state.stamp_current_source(N040, N042, i_p3a_lin);
         state.stamp_current_source(N041, N042, i_g3a_lin);
-        state.stamp_current_source(N043, N045, i_p3b_lin);
+        state.stamp_current_source(N040, N042, i_p3a_lin);
         state.stamp_current_source(N044, N045, i_g3b_lin);
+        state.stamp_current_source(N043, N045, i_p3b_lin);
 
         state.stamp_triode_conductance(N041, N040, N042, s3a.g_grid, s3a.g_plate, s3a.g_m);
         state.stamp_triode_conductance(N044, N043, N045, s3b.g_grid, s3b.g_plate, s3b.g_m);

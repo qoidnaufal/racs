@@ -76,8 +76,8 @@ pub mod simd {
     }
 
     #[inline(always)]
-    pub fn vrecpeq_f64x4(one: float64x2_t, x: float64x2x2_t) -> float64x2x2_t {
-        unsafe { float64x2x2_t(vdivq_f64(one, x.0), vdivq_f64(one, x.1)) }
+    pub fn vdivq_f64x2x4(a: float64x2_t, b: float64x2x2_t) -> float64x2x2_t {
+        unsafe { float64x2x2_t(vdivq_f64(a, b.0), vdivq_f64(a, b.1)) }
     }
 
     #[inline(always)]
@@ -138,6 +138,11 @@ pub mod simd {
     #[inline(always)]
     pub fn vabsq_f64x4(x: float64x2x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vabsq_f64(x.0), vabsq_f64(x.1)) }
+    }
+
+    #[inline(always)]
+    pub fn vnegq_f64x4(x: float64x2x2_t) -> float64x2x2_t {
+        unsafe { float64x2x2_t(vnegq_f64(x.0), vnegq_f64(x.1)) }
     }
 
     #[inline(always)]
@@ -267,7 +272,7 @@ pub mod simd {
 
     /// 6 degree polynomial
     #[inline(always)]
-    pub fn simd_exp_x2_maclaurin(mut x: float64x2_t) -> float64x2_t {
+    pub fn simd_fast_exp_x2(mut x: float64x2_t) -> float64x2_t {
         unsafe {
             let HiLo { exp_hi, exp_lo, log2e, ln2_hi, ln2_lo } = hi_lo();
 
@@ -325,7 +330,6 @@ pub mod simd {
         unsafe {
             let LnConstants { ln2_hi, ln2_lo, sqrt2 } = ln_constants();
 
-            // 1. Identify Edge Cases
             let zero = vdupq_n_f64(0.0);
             let inf = vdupq_n_f64(f64::INFINITY);
             
@@ -333,7 +337,7 @@ pub mod simd {
             let is_zero = vceqq_f64(x, zero);
             let is_inf = vceqq_f64(x, inf);
 
-            // 2. Extract Exponent and Mantissa using bit manipulation
+            // Extract Exponent and Mantissa using bit manipulation
             let x_u = vreinterpretq_u64_f64(x);
             
             // Extract integer exponent: e = (x_bits >> 52) - 1023
@@ -348,7 +352,6 @@ pub mod simd {
             let m_u = vorrq_u64(vandq_u64(x_u, mantissa_mask), exp_bias);
             let mut m = vreinterpretq_f64_u64(m_u);
 
-            // 3. Range Reduction
             // Map m from [1.0, 2.0) to [sqrt(2)/2, sqrt(2)) to speed up convergence.
             let mask_gt_sqrt2 = vcgtq_f64(m, sqrt2);
 
@@ -360,12 +363,12 @@ pub mod simd {
             let e_adj = vsubq_s64(e_int, vreinterpretq_s64_u64(mask_gt_sqrt2));
             let e_float = vcvtq_f64_s64(e_adj);
 
-            // 4. Compute Substitution: s = (m - 1) / (m + 1)
+            // Compute Substitution: s = (m - 1) / (m + 1)
             let one = vdupq_n_f64(1.0);
             let s = vdivq_f64(vsubq_f64(m, one), vaddq_f64(m, one));
             let z = vmulq_f64(s, s); // z = s^2
 
-            // 5. Polynomial Evaluation (Horner's Method)
+            // Polynomial Evaluation (Horner's Method)
             // Taylor series coefficients for ln((1+s)/(1-s))
             let c1 = vdupq_n_f64(0.6666666666666666); // 2/3
             let c2 = vdupq_n_f64(0.4000000000000000); // 2/5
@@ -390,13 +393,12 @@ pub mod simd {
             let mut ln_m = vmulq_f64(s, vdupq_n_f64(2.0));
             ln_m = vfmaq_f64(ln_m, vmulq_f64(s, z), r);
 
-            // 6. Final Reconstruction
             // ln(x) = e * ln(2) + ln(m)
             let mut res = vmulq_f64(e_float, ln2_hi);
             res = vfmaq_f64(res, e_float, ln2_lo);
             res = vaddq_f64(res, ln_m);
 
-            // 7. Apply Edge Cases Masks
+            // Apply Edge Cases Masks
             let nan = vdupq_n_f64(f64::NAN);
             let neg_inf = vdupq_n_f64(f64::NEG_INFINITY);
 
@@ -408,71 +410,22 @@ pub mod simd {
         }
     }
 
-    /// xʸ = e^(y·ln|x|), sign-corrected for negative x with integer y.
-    /// - x < 0 with non-integer y  -> NaN (matches real-valued pow convention)
-    /// - x < 0 with integer y      -> sign-corrected magnitude
-    /// - y == 0 or x == 1          -> 1.0 (covers 0·∞ edge cases in y·ln(x))
-    #[inline(always)]
-    pub fn simd_powf_x2(x: float64x2_t, y: float64x2_t) -> float64x2_t {
-        unsafe {
-            let zero = vdupq_n_f64(0.0);
-            let one = vdupq_n_f64(1.0);
-
-            let abs_x = vabsq_f64(x);
-            let ln_ax = simd_ln_x2(abs_x);
-            let y_ln_ax = vmulq_f64(y, ln_ax);
-            let res_mag = simd_exp_x2(y_ln_ax);
-
-            let is_neg_x = vcltq_f64(x, zero);
-
-            // round y to nearest int64 (ties away from zero), same convention
-            // already used in simd_exp_x2's range reduction
-            let y_i = vcvtaq_s64_f64(y);
-            let y_rounded_f = vcvtq_f64_s64(y_i);
-            let is_y_integer = vceqq_f64(y, y_rounded_f);
-            // bit0 set => odd, works for negatives too (two's complement)
-            let is_y_odd = vtstq_s64(y_i, vdupq_n_s64(1));
-
-            let sign_flip = vandq_u64(vandq_u64(is_neg_x, is_y_integer), is_y_odd);
-            // neg base, non-integer exponent
-            let undefined = vbicq_u64(is_neg_x, is_y_integer);
-
-            let mut res = vbslq_f64(sign_flip, vnegq_f64(res_mag), res_mag);
-            res = vbslq_f64(undefined, vdupq_n_f64(f64::NAN), res);
-
-            let is_y_zero = vceqq_f64(y, zero);
-            let is_x_one = vceqq_f64(x, one);
-            let force_one = vorrq_u64(is_y_zero, is_x_one);
-            res = vbslq_f64(force_one, one, res);
-
-            res
-        }
-    }
-
     #[inline(always)]
     pub fn simd_ln1p_x2(x: float64x2_t) -> float64x2_t {
         unsafe {
             let one = vdupq_n_f64(1.0);
-            // u = 1 + x, may lose precision
             let u = vaddq_f64(one, x);
             let ln_u = simd_ln_x2(u);
-            // correction: ln1p(x) = ln(u) * x / (u - 1), valid since (u-1) recovers
-            // the *actually representable* part of x that survived rounding
             let u_m1 = vsubq_f64(u, one);
-            // u==1 exactly -> x rounded away
             let is_degenerate = vceqq_f64(u_m1, vdupq_n_f64(0.0));
             let ratio = vdivq_f64(vmulq_f64(ln_u, x), u_m1);
-            // ln(1+x)≈x when x is that small anyway
             vbslq_f64(is_degenerate, x, ratio)
         }
     }
 
     #[inline(always)]
     pub fn simd_ln1p_x4(x: float64x2x2_t) -> float64x2x2_t {
-        float64x2x2_t(
-            simd_ln1p_x2(x.0),
-            simd_ln1p_x2(x.1),
-        )
+        float64x2x2_t(simd_ln1p_x2(x.0), simd_ln1p_x2(x.1))
     }
 
     #[inline(always)]

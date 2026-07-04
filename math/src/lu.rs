@@ -382,7 +382,6 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     pub fn solve_vec_into(&self, b: &VecF<N>, x: &mut VecF<N>) {
         for i in 0..N {
             let offset = i * N;
-            let mut acc = b[self.perm[i]];
             let mut acc0 = unsafe { vdupq_n_f64(0.0) };
             let mut acc1 = unsafe { vdupq_n_f64(0.0) };
             let mut j = 0;
@@ -408,18 +407,13 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 j += 2;
             }
 
-            unsafe { acc += vaddvq_f64(acc_v) }
-
-            if j < i {
-                acc -= self.matrix[offset + j] * x[j];
-            }
-
+            let mut acc = b[self.perm[i]] + unsafe { vaddvq_f64(acc_v) };
+            if j < i { acc -= self.matrix[offset + j] * x[j] }
             x[i] = acc;
         }
 
         for i in (0..N).rev() {
             let offset = i * N;
-            let mut acc = x[i];
             let mut acc0 = unsafe { vdupq_n_f64(0.0) };
             let mut acc1 = unsafe { vdupq_n_f64(0.0) };
             let mut j = i + 1;
@@ -445,12 +439,8 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 j += 2;
             }
 
-            unsafe { acc += vaddvq_f64(acc_v) }
-
-            if j < N {
-                acc -= self.matrix[offset + j] * x[j];
-            }
-
+            let mut acc = x[i] + unsafe { vaddvq_f64(acc_v) };
+            if j < N { acc -= self.matrix[offset + j] * x[j] }
             x[i] = acc * self.matrix[offset + i].recip();
         }
     }

@@ -5,7 +5,6 @@ use math::vecf;
 
 use crate::components::linear::*;
 use crate::components::opamp::*;
-use crate::components::bjt::*;
 
 #[cfg(feature = "stats")]
 use crate::stats::*;
@@ -383,19 +382,26 @@ NonLinearState<NODES, ELEM, LEN> {
         nb: usize,
         nc: usize,
         ne: usize,
-        state: &EbersMoll,
+        g_m: f64,
+        g_o: f64,
+        g_pi: f64,
+        g_mu: f64,
+        g_mr: f64,
     ) {
-        self.a_nl[nb * ELEM + nb] += state.g_pi + state.g_mu;
-        self.a_nl[nb * ELEM + nc] -= state.g_mu;
-        self.a_nl[nb * ELEM + ne] -= state.g_pi;
+        let nb_offset = nb * ELEM;
+        self.a_nl[nb_offset + nb] += g_pi + g_mu;
+        self.a_nl[nb_offset + nc] -= g_mu;
+        self.a_nl[nb_offset + ne] -= g_pi;
 
-        self.a_nl[nc * ELEM + nb] += state.g_m + state.g_o;
-        self.a_nl[nc * ELEM + nc] -= state.g_o;
-        self.a_nl[nc * ELEM + ne] -= state.g_m;
+        let nc_offset = nc * ELEM;
+        self.a_nl[nc_offset + nb] += g_m + g_mr;
+        self.a_nl[nc_offset + nc] += g_o - g_mr;
+        self.a_nl[nc_offset + ne] -= g_m + g_o;
 
-        self.a_nl[ne * ELEM + nb] -= state.g_pi + state.g_mu + state.g_m + state.g_o;
-        self.a_nl[ne * ELEM + nc] += state.g_mu + state.g_o;
-        self.a_nl[ne * ELEM + ne] += state.g_pi + state.g_m;
+        let ne_offset = ne * ELEM;
+        self.a_nl[ne_offset + nb] -= g_pi + g_mu + g_m + g_mr;
+        self.a_nl[ne_offset + nc] += g_mu - g_o + g_mr;
+        self.a_nl[ne_offset + ne] += g_pi + g_m + g_o;
     }
 
     pub fn stamp_bjt_gummel_poon(

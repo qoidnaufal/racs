@@ -97,9 +97,88 @@ impl GraphEq {
     pub fn set_6600_hz(&mut self, val: f64) {
         self.pot66k.update(R_POT, val);
     }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    pub fn gummel_poon(&self, state: &mut <Self as Mna>::State) {
+        let SimdGummelPoon {
+            i_be_eq,
+            i_ce_eq,
+            g_mu,
+            g_pi,
+            g_o,
+            g_m,
+            v_be,
+            v_bc,
+        } = SimdGummelPoon::<4>::calc4(
+            &PARAMS,
+            [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
+            [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
+            [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
+            self.v_be_prev.get(),
+            self.v_bc_prev.get(),
+        );
+
+        self.v_be_prev.set(v_be);
+        self.v_bc_prev.set(v_bc);
+
+        for i in 0..4 {
+            let nb = BJT_NODES[i * 3];
+            let nc = BJT_NODES[i * 3 + 1];
+            let ne = BJT_NODES[i * 3 + 2];
+
+            state.stamp_current_source(nb, ne, i_be_eq[i]);
+            // state.stamp_current_source(nb, nc, i_bc_eq[i]);
+            state.stamp_current_source(nc, ne, i_ce_eq[i]);
+            state.stamp_bjt_gummel_poon(nb, nc, ne, g_mu[i], g_pi[i], g_o[i], g_m[i]);
+        }
+    }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    pub fn ebers_moll(&self, state: &mut <Self as Mna>::State) {
+        let SimdEbersMoll {
+            ic_eq,
+            ib_eq,
+            g_m,
+            g_o,
+            g_pi,
+            g_mu,
+            g_mr,
+            v_be,
+            v_bc,
+        } = SimdEbersMoll::<4>::calc4(
+            &PARAMS,
+            [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
+            [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
+            [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
+            self.v_be_prev.get(),
+            self.v_bc_prev.get(),
+        );
+
+        self.v_be_prev.set(v_be);
+        self.v_bc_prev.set(v_bc);
+
+        for i in 0..4 {
+            let nb = BJT_NODES[i * 3];
+            let nc = BJT_NODES[i * 3 + 1];
+            let ne = BJT_NODES[i * 3 + 2];
+
+            state.stamp_current_source(nb, ne, ib_eq[i]);
+            state.stamp_current_source(nc, ne, ic_eq[i]);
+            state.stamp_bjt_ebers_moll(
+                nb, nc, ne,
+                g_m[i],
+                g_o[i],
+                g_pi[i],
+                g_mu[i],
+                g_mr[i]
+            );
+        }
+    }
 }
 
-pub const V_SUPPLY: f64 = -42.0;
+pub const V_SUPPLY: f64 = -crate::VC;
 
 /// nb, nc, ne
 const BJT_NODES: [usize; 12] = [
@@ -169,8 +248,6 @@ impl Mna for GraphEq {
         state.set_resistors(
             mna::build_resistor!(
                 ELEM, NODES, {
-                    // r0: 1e6         => (N043,),
-                    // r1: 470e3       => (N044,),
                     r1: 1e6         => (N044,),
                     r2: 470e3       => (N044, N051),
                     r3: 3.3e3       => (N050, N051),
@@ -179,7 +256,7 @@ impl Mna for GraphEq {
                     r6: 22e3        => (N047,),
                     r7: 3.3e3       => (N048, N052),
                     r8: 3.3e3       => (N052,),
-                    r_output: 100e3 => (N053,),
+                    r_output: 10e3  => (N053,),
                     r_active: 68e3  => (N069,),
 
                     r55: 470.0      => (N054, N055),
@@ -220,44 +297,8 @@ impl Mna for GraphEq {
 
     #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, state: &mut Self::State) {
-        let SimdGummelPoon {
-            i_be_eq,
-            i_bc_eq,
-            i_ce_eq,
-            g_mu,
-            g_pi,
-            g_o,
-            g_m,
-            v_be,
-            v_bc,
-        } = SimdGummelPoon::<4>::calc4(
-            &PARAMS,
-            [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
-            [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
-            [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
-            self.v_be_prev.get(),
-            self.v_bc_prev.get(),
-        );
-
-        self.v_be_prev.set(v_be);
-        self.v_bc_prev.set(v_bc);
-
-        for i in 0..4 {
-            let nb = BJT_NODES[i * 3];
-            let nc = BJT_NODES[i * 3 + 1];
-            let ne = BJT_NODES[i * 3 + 2];
-
-            state.stamp_current_source(nb, nc, i_bc_eq[i]);
-            state.stamp_current_source(nb, ne, i_be_eq[i]);
-            state.stamp_current_source(nc, ne, i_ce_eq[i]);
-            state.stamp_bjt_gummel_poon(
-                nb, nc, ne,
-                g_mu[i],
-                g_pi[i],
-                g_o[i],
-                g_m[i],
-            );
-        }
+        self.ebers_moll(state);
+        // self.gummel_poon(state);
     }
 
     #[cfg(not(target_feature = "neon"))]
@@ -270,7 +311,7 @@ impl Mna for GraphEq {
             let nc = BJT_NODES[i * 3 + 1];
             let ne = BJT_NODES[i * 3 + 2];
 
-            let output = DEVICES[i].gummel_poon(
+            let output = DEVICES[i].ebers_moll(
                 state.next_x[nb],
                 state.next_x[nc],
                 state.next_x[ne],
@@ -281,15 +322,15 @@ impl Mna for GraphEq {
             v_be_prev[i] = output.v_be;
             v_bc_prev[i] = output.v_bc;
 
-            state.stamp_current_source(nb, nc, output.i_bc_eq);
-            state.stamp_current_source(nb, ne, output.i_be_eq);
-            state.stamp_current_source(nc, ne, output.i_ce_eq);
-            state.stamp_bjt_gummel_poon(
+            state.stamp_current_source(nb, ne, output.ib_eq);
+            state.stamp_current_source(nc, ne, output.ic_eq);
+            state.stamp_bjt_ebers_moll(
                 nb, nc, ne,
-                output.g_mu,
-                output.g_pi,
-                output.g_o,
                 output.g_m,
+                output.g_o,
+                output.g_pi,
+                output.g_mu,
+                output.g_mr
             );
         }
 
@@ -336,16 +377,20 @@ mod peq1 {
         c.model.set_6600_hz(DEFAULT_EQ6600);
         // c.model.set_active(false);
 
-        for _ in 0..NUM_SAMPLE { c.process(0.0); }
+        for _ in 0..48000 { c.process(0.0); }
         #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        let input = sine_wave(100.0);
+        let input = sine_wave(50.0);
         for i in 0..NUM_SAMPLE {
             // let v_in = 0.0;
             let v_in = input[i];
             let out = c.process(v_in);
             println!(
-                "input: {v_in:.2e} | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e} | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e} | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e} | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
+                "input: {v_in:.2e} | output: {out:.2e}
+                | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e}
+                | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}
+                | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e}
+                | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
                 c.state.x[N044], c.state.x[N050], c.state.x[N045],
                 c.state.x[N046], c.state.x[N049], c.state.x[N047],
                 c.state.x[N048], c.state.x[N050], c.state.x[N047],

@@ -14,7 +14,7 @@ mod atomic;
 mod audio;
 mod main_thread;
 mod params;
-mod preset;
+// mod preset;
 
 mod editor;
 mod knob;

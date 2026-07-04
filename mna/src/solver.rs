@@ -36,7 +36,7 @@ LinearState<NODES, ELEM, LEN> {
 // Solve non-linear with proper convergence check
 // ================================================================
 
-const MAX_ITER: usize = 30;
+const MAX_ITER: usize = 10;
 const ABS_TOL: f64 = 1e-6;
 const REL_TOL: f64 = 1e-3;
 
@@ -149,55 +149,6 @@ pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>
 
     delta_norm < ABS_TOL + REL_TOL * prev_norm
 }
-
-// #[inline(always)]
-// #[cfg(target_feature = "neon")]
-// pub fn convergence_check3<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
-//     let abs_tol = unsafe { vdupq_n_f64(ABS_TOL) };
-//     let rel_tol = unsafe { vdupq_n_f64(REL_TOL) };
-
-//     let mut bv0 = unsafe { vdupq_n_u64(1) };
-//     let mut bv1 = unsafe { vdupq_n_u64(1) };
-
-//     let mut j = 0;
-//     while j + 4 <= ELEM {
-//         unsafe {
-//             let prev_v = vld1q_f64_x2(prev.ptr(j));
-//             let next_v = vld1q_f64_x2(next.ptr(j));
-
-//             let dv = math::simd::vabdq_f64x4(next_v, prev_v);
-//             let pv = math::simd::vmulq_f64x4x2(prev_v, rel_tol);
-//             let cv = math::simd::vaddq_f64x4x2(pv, abs_tol);
-//             bv0 = vandq_u64(bv0, vcltq_f64(dv.0, cv.0));
-//             bv1 = vandq_u64(bv1, vcltq_f64(dv.1, cv.1));
-//         }
-//         j += 4;
-//     }
-
-//     let mut bv = unsafe { vandq_u64(bv0, bv1) };
-
-//     if j + 2 <= ELEM {
-//         unsafe {
-//             let prev_v = vld1q_f64(prev.ptr(j));
-//             let next_v = vld1q_f64(next.ptr(j));
-//             let dv = vabdq_f64(next_v, prev_v);
-//             let pv = vmulq_f64(prev_v, rel_tol);
-//             let cv = vaddq_f64(pv, abs_tol);
-//             bv = vandq_u64(bv, vcltq_f64(dv, cv));
-//         }
-//         j += 2;
-//     }
-
-//     let mut converged = math::simd::transmute_u64x2(bv).iter().all(|v| *v == 1);
-
-//     if j < ELEM {
-//         let p = prev[j];
-//         let d = p - next[j];
-//         converged &= d.abs() < ABS_TOL + REL_TOL * p.abs();
-//     }
-
-//     converged
-// }
 
 // ================================================================
 // Solve non-linear

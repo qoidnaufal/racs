@@ -1,43 +1,37 @@
 use math::matrix::Matrix;
 use mna::circuit::*;
-use mna::state::NonLinearState;
-use mna::components::opamp::*;
+use mna::state::LinearState;
+// use mna::components::opamp::*;
 use mna::components::linear::*;
 
 const N041: usize = 0;
-const N042: usize = 1;
-const N050: usize = 2;
+const N050: usize = 1;
 
-const N051: usize = 3;
-const N052: usize = 4;
-const N053: usize = 5;
+const N051: usize = 2;
+const N052: usize = 3;
+const N053: usize = 4;
+const N054: usize = 5;
+const N055: usize = 6;
+const N056: usize = 7;
+const N057: usize = 8;
+const N058: usize = 9;
+const N059: usize = 10;
+const N060: usize = 11;
+const N061: usize = 12;
+const N062: usize = 13;
+const N063: usize = 14;
+const N064: usize = 15;
+const N065: usize = 16;
+const N066: usize = 17;
 
-const N054: usize = 6;
-const N055: usize = 7;
-const N056: usize = 8;
-
-const N057: usize = 9;
-const N058: usize = 10;
-const N059: usize = 11;
-
-const N060: usize = 12;
-const N061: usize = 13;
-const N062: usize = 14;
-
-const N063: usize = 15;
-const N064: usize = 16;
-const N065: usize = 17;
-
-const N066: usize = 18;
-
-const N044: usize = 19;
-const N046: usize = 20;
-const N047: usize = 21;
-const N048: usize = 22;
-const N049: usize = 23;
+const N044: usize = 18;
+const N046: usize = 19;
+const N047: usize = 20;
+const N048: usize = 21;
+const N049: usize = 22;
 
 const SWITCHES: usize = 1;
-const NODES: usize = 24 + SWITCHES;
+const NODES: usize = 23 + SWITCHES;
 const VS: usize = 3;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
@@ -52,8 +46,8 @@ pub struct GraphEq {
     pub pot2200: Potentiometer,
     pub pot6600: Potentiometer,
 
-    u1a: OpAmp,
-    u1b: OpAmp,
+    // u1a: OpAmpKind,
+    // u1b: OpAmpKind,
 
     pub active: bool,
 }
@@ -108,8 +102,8 @@ pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
 mna::build_capacitors!(
-    Capacitors, NonLinearState, NODES, ELEM, LEN, {
-        c41: 0.1e-6   => (N041, N042),
+    Capacitors, LinearState, NODES, ELEM, LEN, {
+        c41: 0.1e-6   => (N041, N044),
         c47: 10e-6    => (N049, N050),
 
         c60: 3.3e-6   => (N053, N066),
@@ -121,7 +115,7 @@ mna::build_capacitors!(
 );
 
 mna::build_inductors!(
-    Inductors, NonLinearState, NODES, ELEM, LEN, {
+    Inductors, LinearState, NODES, ELEM, LEN, {
         l60: 1.0   => (N052, N053),
         l61: 0.39  => (N055, N056),
         l62: 0.22  => (N058, N059),
@@ -131,7 +125,7 @@ mna::build_inductors!(
 );
 
 impl Mna for GraphEq {
-    type State = NonLinearState<NODES, ELEM, LEN>;
+    type State = LinearState<NODES, ELEM, LEN>;
 
     fn new(sample_rate: f64) -> Self {
         Self {
@@ -144,8 +138,8 @@ impl Mna for GraphEq {
             pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
             pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
 
-            u1a: OpAmp::tl072(sample_rate, 30.0, -30.0),
-            u1b: OpAmp::tl072(sample_rate, 30.0, -30.0),
+            // u1a: OpAmpKind::TL072,
+            // u1b: OpAmpKind::TL072,
 
             active: true,
         }
@@ -155,12 +149,12 @@ impl Mna for GraphEq {
         state.set_resistors(
             mna::build_resistor!(
                 ELEM, NODES, {
-                    r41: 470e3       => (N042, N044),
-                    r42: 1e6         => (N044,),
-                    r44: 3.32e3      => (N046, N047),
-                    r46: 3.32e3      => (N049, N048),
-                    r47: 10e3         => (N050,),
-                    r_active: 68e3   => (N066,),
+                    r41: 1e6    => (N044,),
+
+                    r44: 3.32e3 => (N046, N047),
+                    r45: 68e3   => (N066,),
+                    r46: 3.32e3 => (N049, N048),
+                    r47: 1e6    => (N050,),
 
                     r60: 470.0  => (N051, N052),
                     r61: 470.0  => (N054, N055),
@@ -181,8 +175,8 @@ impl Mna for GraphEq {
     fn stamp_linear(&self, state: &mut Self::State) {
         state.stamp_voltage_source_a_gnd(N041, 0);
 
-        state.stamp_opamp_vcvs(N044, N046, N046, 1, &self.u1a);
-        state.stamp_opamp_vcvs(N047, N048, N049, 2, &self.u1b);
+        state.stamp_opamp_vcvs_pure(N044, N046, N046, 1);
+        state.stamp_opamp_vcvs_pure(N047, N048, N049, 2);
 
         state.stamp_switch_ideal_gnd(N066, SWITCHES, 0, self.active);
 
@@ -204,28 +198,13 @@ impl Mna for GraphEq {
 
     fn set_input(&self, state: &mut Self::State, input: f64) {
         state.set_input(0, input);
-        // state.set_input(1, 24.0);
     }
 
-    fn stamp_non_linear(&self, state: &mut Self::State) {
-        let v_p_1a = state.x[N044];
-        let v_n_1a = state.x[N046];
-
-        let op_state_1a = OpAmpState::calc(&self.u1a, v_p_1a, v_n_1a);
-        state.stamp_opamp_nl_state(N044, N046, N046, 1, &op_state_1a);
-
-        let v_p_1b = state.x[N047];
-        let v_n_1b = state.x[N048];
-
-        let op_state_1b = OpAmpState::calc(&self.u1b, v_p_1b, v_n_1b);
-        state.stamp_opamp_nl_state(N047, N048, N049, 2, &op_state_1b);
-    }
+    fn stamp_non_linear(&self, _state: &mut Self::State) {}
 
     #[inline]
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        state.solve(self, N044);
-        // self.u1a.slew_limit(&mut state.x[N046]);
-        // self.u1a.slew_limit(&mut state.x[N049]);
+        state.solve(self);
 
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);

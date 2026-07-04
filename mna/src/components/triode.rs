@@ -61,11 +61,11 @@ impl TriodeModel {
         }
     }
 
-    pub fn calc(self, v_p: f64, v_g: f64) -> TriodeOutput {
+    pub fn calc(self, v_g: f64, v_p: f64) -> TriodeOutput {
         match self {
-            Self::Rsd1 => RSD1.calc(v_p, v_g),
-            Self::Rsd2 => RSD2.calc(v_p, v_g),
-            Self::Ehx => EHX.calc(v_p, v_g),
+            Self::Rsd1 => RSD1.calc(v_g, v_p),
+            Self::Rsd2 => RSD2.calc(v_g, v_p),
+            Self::Ehx => EHX.calc(v_g, v_p),
         }
     }
 }
@@ -154,7 +154,8 @@ pub struct TriodeOutput {
 }
 
 impl Params {
-    fn calc(&self, v_p: f64, v_g: f64) -> TriodeOutput {
+    #[inline]
+    fn calc(&self, v_g: f64, v_p: f64) -> TriodeOutput {
         let vk_eff_arg = self.c * (v_p / self.mu + v_g);
         let vg_eff_arg = self.cg * v_g;
 
@@ -337,8 +338,8 @@ impl TriodeSimdOutput<2> {
     #[cfg(target_feature = "neon")]
     pub fn calc_simd_2(
         params: &TriodeParams<2>,
-        v_p: [f64; 2],
         v_g: [f64; 2],
+        v_p: [f64; 2],
         v_k: [f64; 2],
     ) -> Self {
         unsafe {
@@ -347,8 +348,8 @@ impl TriodeSimdOutput<2> {
             let v_k = vld1q_f64(v_k.as_ptr());
             calc_simd_2_inner(
                 params.as_neon_params_x2(),
-                vsubq_f64(v_p, v_k),
                 vsubq_f64(v_g, v_k),
+                vsubq_f64(v_p, v_k),
             )
         }
     }
@@ -358,8 +359,8 @@ impl TriodeSimdOutput<2> {
 #[cfg(target_feature = "neon")]
 fn calc_simd_2_inner(
     params: NeonParamsx2,
-    v_pk: float64x2_t,
     v_gk: float64x2_t,
+    v_pk: float64x2_t,
 ) -> TriodeSimdOutput<2> {
     unsafe {
         let guard = vdupq_n_f64(1e-12);
@@ -412,14 +413,14 @@ impl TriodeSimdOutput<4> {
     #[cfg(target_feature = "neon")]
     pub fn calc_simd_4(
         params: TriodeParams<4>,
+        v_g: [f64; 4],
         v_p: [f64; 4],
-        v_g: [f64; 4]
     ) -> Self {
         unsafe {
             calc_simd_4_inner(
                 params.as_neon_params_x4(),
-                vld1q_f64_x2(v_p.as_ptr()),
                 vld1q_f64_x2(v_g.as_ptr()),
+                vld1q_f64_x2(v_p.as_ptr()),
             )
         }
     }
@@ -429,8 +430,8 @@ impl TriodeSimdOutput<4> {
 #[cfg(target_feature = "neon")]
 fn calc_simd_4_inner(
     params: NeonParamsx4,
-    v_p: float64x2x2_t,
     v_g: float64x2x2_t,
+    v_p: float64x2x2_t,
 ) -> TriodeSimdOutput<4> {
     unsafe {
         let guard = vdupq_n_f64(1e-12);

@@ -168,12 +168,12 @@ LinearState<NODES, ELEM, LEN> {
     // Op Amps
     // ================================================================
 
-    pub fn stamp_opamp_vcvs(
-        &mut self, 
-        n_p: usize, 
-        n_n: usize, 
-        n_o: usize, 
-        v_idx: usize, 
+    pub fn stamp_opamp_vcvs_pure(
+        &mut self,
+        n_p: usize,
+        n_n: usize,
+        n_o: usize,
+        v_idx: usize,
     ) {
         let idx = NODES + v_idx;
         let idx_offset = idx * ELEM;
@@ -181,6 +181,34 @@ LinearState<NODES, ELEM, LEN> {
         self.a[n_o * ELEM + idx] = 1.0;
         self.a[idx_offset + n_p] = 1.0;
         self.a[idx_offset + n_n] = -1.0;
+    }
+
+    pub fn stamp_opamp_vcvs(
+        &mut self,
+        n_p: usize,
+        n_n: usize,
+        n_o: usize,
+        v_idx: usize,
+        op_amp: OpAmpKind,
+    ) {
+        let params = op_amp.params();
+        let idx = NODES + v_idx;
+        let idx_offset = idx * ELEM;
+
+        self.a[n_o * ELEM + idx] = 1.0;
+        self.a[idx_offset + n_p] = 1.0;
+        self.a[idx_offset + n_n] = -1.0;
+
+        self.a[n_o * ELEM + n_o] += params.r_out.recip();
+
+        let g_in = params.r_in.recip();
+        let n_p_offset = n_p * ELEM;
+        let n_n_offset = n_n * ELEM;
+
+        self.a[n_p_offset + n_p] += g_in;
+        self.a[n_p_offset + n_n] -= g_in;
+        self.a[n_n_offset + n_p] -= g_in;
+        self.a[n_n_offset + n_n] += g_in;
     }
 
     pub fn stamp_opamp_vccs(

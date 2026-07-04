@@ -328,18 +328,13 @@ impl Mna for Stage1 {
             g_m,
         } = TriodeSimdOutput::calc_simd_2(
             &self.triode_params,
-            [state.next_x[N009], state.next_x[N012]],
             [state.next_x[N010], state.next_x[N013]],
+            [state.next_x[N009], state.next_x[N012]],
             [state.next_x[N011], state.next_x[N014]]
         );
 
-        // let i_p_1a = ip[0] - g_plate[0] * (v_p_1a - v_k_1a) - g_m[0] * (v_g_1a - v_k_1a);
-        // let i_g_1a = ig[0] - g_grid[0] * (v_g_1a - v_k_1a);
-        // let i_p_1b = ip[1] - g_plate[1] * (v_p_1b - v_k_1b) - g_m[1] * (v_g_1b - v_k_1b);
-        // let i_g_1b = ig[1] - g_grid[1] * (v_g_1b - v_k_1b);
-
-        state.stamp_current_source(N009, N011, ip_eq[0]);
         state.stamp_current_source(N010, N011, ig_eq[0]);
+        state.stamp_current_source(N009, N011, ip_eq[0]);
         state.stamp_current_source(N012, N014, ip_eq[1]);
         state.stamp_current_source(N013, N014, ig_eq[1]);
 
@@ -357,26 +352,21 @@ impl Mna for Stage1 {
         let v_g_1b = state.next_x[N013];
         let v_k_1b = state.next_x[N014];
 
-        let state_1a = self.v1a.calc(v_p_1a - v_k_1a, v_g_1a - v_k_1a);
-        let state_1b = self.v1b.calc(v_p_1b - v_k_1b, v_g_1b - v_k_1b);
+        let state_1a = self.v1a.calc(v_g_1a - v_k_1a, v_p_1a - v_k_1a);
+        let state_1b = self.v1b.calc(v_g_1b - v_k_1b, v_p_1b - v_k_1b);
 
-        let i_p_1a = state_1a.ip - state_1a.g_plate * (v_p_1a - v_k_1a) - state_1a.g_m * (v_g_1a - v_k_1a);
         let i_g_1a = state_1a.ig - state_1a.g_grid * (v_g_1a - v_k_1a);
-        let i_p_1b = state_1b.ip - state_1b.g_plate * (v_p_1b - v_k_1b) - state_1b.g_m * (v_g_1b - v_k_1b);
+        let i_p_1a = state_1a.ip - state_1a.g_plate * (v_p_1a - v_k_1a) - state_1a.g_m * (v_g_1a - v_k_1a);
         let i_g_1b = state_1b.ig - state_1b.g_grid * (v_g_1b - v_k_1b);
+        let i_p_1b = state_1b.ip - state_1b.g_plate * (v_p_1b - v_k_1b) - state_1b.g_m * (v_g_1b - v_k_1b);
 
-        state.stamp_current_source(N009, N011, i_p_1a);
         state.stamp_current_source(N010, N011, i_g_1a);
-        state.stamp_current_source(N012, N014, i_p_1b);
+        state.stamp_current_source(N009, N011, i_p_1a);
         state.stamp_current_source(N013, N014, i_g_1b);
+        state.stamp_current_source(N012, N014, i_p_1b);
 
-        state.stamp_conductance(N009, N011, state_1a.g_plate);
-        state.stamp_conductance(N010, N011, state_1a.g_grid);
-        state.stamp_transconductance(N009, N010, N011, state_1a.g_m);
-
-        state.stamp_conductance(N012, N014, state_1b.g_plate);
-        state.stamp_conductance(N013, N014, state_1b.g_grid);
-        state.stamp_transconductance(N012, N013, N014, state_1b.g_m);
+        state.stamp_triode_conductance(N010, N009, N011, state_1a.g_grid, state_1a.g_plate, state_1a.g_m);
+        state.stamp_triode_conductance(N013, N012, N014, state_1b.g_grid, state_1b.g_plate, state_1b.g_m);
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
