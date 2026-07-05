@@ -135,15 +135,10 @@ impl Stage1 {
         let state_1a = self.v1a.calc(v_g_1a - v_k_1a, v_p_1a - v_k_1a);
         let state_1b = self.v1b.calc(v_g_1b - v_k_1b, v_p_1b - v_k_1b);
 
-        let i_g_1a = state_1a.ig - state_1a.g_grid * (v_g_1a - v_k_1a);
-        let i_p_1a = state_1a.ip - state_1a.g_plate * (v_p_1a - v_k_1a) - state_1a.g_m * (v_g_1a - v_k_1a);
-        let i_g_1b = state_1b.ig - state_1b.g_grid * (v_g_1b - v_k_1b);
-        let i_p_1b = state_1b.ip - state_1b.g_plate * (v_p_1b - v_k_1b) - state_1b.g_m * (v_g_1b - v_k_1b);
-
-        state.stamp_current_source(N000, N002, i_g_1a);
-        state.stamp_current_source(N001, N002, i_p_1a);
-        state.stamp_current_source(N013, N015, i_g_1b);
-        state.stamp_current_source(N014, N015, i_p_1b);
+        state.stamp_current_source(N000, N002, state_1a.ig_eq);
+        state.stamp_current_source(N001, N002, state_1a.ip_eq);
+        state.stamp_current_source(N013, N015, state_1b.ig_eq);
+        state.stamp_current_source(N014, N015, state_1b.ip_eq);
 
         state.stamp_triode_conductance(N000, N001, N002, state_1a.g_grid, state_1a.g_plate, state_1a.g_m);
         state.stamp_triode_conductance(N013, N014, N015, state_1b.g_grid, state_1b.g_plate, state_1b.g_m);
@@ -180,9 +175,9 @@ impl Mna for Stage1 {
 
         Self {
             capacitors: Capacitors::new(sample_rate),
-            vol: Potentiometer::new(R_VOL1, 0.75),
-            treble: Potentiometer::new(R_TREBLE, 0.8),
-            bass: VariResistor::new(R_BASS, 0.25),
+            vol: Potentiometer::new(R_VOL1, 0.65),
+            treble: Potentiometer::new(R_TREBLE, 0.76),
+            bass: VariResistor::new(R_BASS, 0.201),
             mid: VariResistor::new(R_MIDDLE, 0.33),
 
             bass_shift: false,
@@ -255,7 +250,7 @@ impl Mna for Stage1 {
     fn process(&mut self, state: &mut Self::State) -> f64 {
         state.solve(self, N000);
         self.capacitors.update_z_state(state);
-        state.x[N014]
+        state.x[N014] // use N013 if paired with stage2b
     }
 }
 

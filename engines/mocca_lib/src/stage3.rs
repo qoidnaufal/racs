@@ -32,25 +32,11 @@ const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;
 
 pub struct Stage3 {
+    capacitors: Capacitors,
     pub rhythm1_master: VariResistor,
     pub rhythm2_master: VariResistor,
     pub lead_master: VariResistor,
     pub master: VariResistor,
-
-    pub c26: Capacitor,
-    pub c30: Capacitor,
-    pub c31: Capacitor,
-    pub c33: Capacitor,
-    pub c34: Capacitor,
-
-    pub v3a_cag: Capacitor,
-    pub v3a_cak: Capacitor,
-    pub v3a_cgk: Capacitor,
-
-    pub v3b_cag: Capacitor,
-    pub v3b_cak: Capacitor,
-    pub v3b_cgk: Capacitor,
-
     pub channel: Channel,
 
     pub v3a: TriodeModel,
@@ -96,32 +82,83 @@ impl Stage3 {
         self.v3b = model;
         self.triode_params.update(model, 1);
     }
+
+    #[inline(always)]
+    #[cfg(target_feature = "neon")]
+    pub fn stamp_nl_neon(&self, state: &mut <Self as Mna>::State) {
+        let TriodeSimdOutput {
+            ig_eq,
+            ip_eq,
+            g_grid,
+            g_plate,
+            g_m,
+        } = TriodeSimdOutput::calc_simd_2(
+            &self.triode_params,
+            [state.next_x[N041], state.next_x[N044]],
+            [state.next_x[N040], state.next_x[N043]],
+            [state.next_x[N042], state.next_x[N045]],
+        );
+
+        state.stamp_current_source(N041, N042, ig_eq[0]);
+        state.stamp_current_source(N040, N042, ip_eq[0]);
+        state.stamp_current_source(N044, N045, ig_eq[1]);
+        state.stamp_current_source(N043, N045, ip_eq[1]);
+
+        state.stamp_triode_conductance(N041, N040, N042, g_grid[0], g_plate[0], g_m[0]);
+        state.stamp_triode_conductance(N044, N043, N045, g_grid[1], g_plate[1], g_m[1]);
+    }
+
+    #[inline(always)]
+    pub fn stamp_nl(&self, state: &mut <Self as Mna>::State) {
+        let vg_3a = state.next_x[N041];
+        let vp_3a = state.next_x[N040];
+        let vk_3a = state.next_x[N042];
+
+        let vg_3b = state.next_x[N044];
+        let vp_3b = state.next_x[N043];
+        let vk_3b = state.next_x[N045];
+
+        let s3a = self.v3a.calc(vg_3a - vk_3a, vp_3a - vk_3a);
+        let s3b = self.v3b.calc(vg_3b - vk_3b, vp_3b - vk_3b);
+
+        state.stamp_current_source(N041, N042, s3a.ig_eq);
+        state.stamp_current_source(N040, N042, s3a.ip_eq);
+        state.stamp_current_source(N044, N045, s3b.ig_eq);
+        state.stamp_current_source(N043, N045, s3b.ip_eq);
+
+        state.stamp_triode_conductance(N041, N040, N042, s3a.g_grid, s3a.g_plate, s3a.g_m);
+        state.stamp_triode_conductance(N044, N043, N045, s3b.g_grid, s3b.g_plate, s3b.g_m);
+    }
 }
+
+mna::build_capacitors!(
+    Capacitors, NonLinearState, NODES, ELEM, LEN, {
+        c26: 0.047e-6 => (N040, N031),
+        c30: 120e-12  => (N045, N044),
+        c31: 15e-6    => (N045,),
+        c33: 0.047e-6 => (N043, N037),
+        c34: 15e-6    => (N042, N039),
+
+        v3a_cag: CAG  => (N040, N041),
+        v3a_cak: CAK  => (N040, N042),
+        v3a_cgk: CGK  => (N041, N042),
+
+        v3b_cag: CAG  => (N043, N044),
+        v3b_cak: CAK  => (N043, N045),
+        v3b_cgk: CGK  => (N044, N045),
+    }
+);
 
 impl Mna for Stage3 {
     type State = NonLinearState<NODES, ELEM, LEN>;
 
     fn new(sample_rate: f64) -> Self {
         Self {
+            capacitors: Capacitors::new(sample_rate),
             rhythm1_master: VariResistor::new(R_RHYTHM1_MASTER, 0.5),
             rhythm2_master: VariResistor::new(R_RHYTHM2_MASTER, 0.5),
             lead_master: VariResistor::new(R_LEAD_MASTER, 0.5),
             master: VariResistor::new(R_MASTER, 0.5),
-
-            c26: Capacitor::new(0.047e-6, sample_rate),
-            c30: Capacitor::new(120e-12, sample_rate),
-            c31: Capacitor::new(15e-6, sample_rate),
-            c33: Capacitor::new(0.047e-6, sample_rate),
-            c34: Capacitor::new(15e-6, sample_rate),
-
-            v3a_cag: Capacitor::cag_triode(sample_rate),
-            v3a_cak: Capacitor::cak_triode(sample_rate),
-            v3a_cgk: Capacitor::cgk_triode(sample_rate),
-
-            v3b_cag: Capacitor::cag_triode(sample_rate),
-            v3b_cak: Capacitor::cak_triode(sample_rate),
-            v3b_cgk: Capacitor::cgk_triode(sample_rate),
-
             channel: Channel::Lead,
 
             v3a: TriodeModel::Rsd1,
@@ -150,19 +187,7 @@ impl Mna for Stage3 {
     }
 
     fn update_sample_rate(&mut self, new: f64, old: f64) {
-        self.c26.update_sample_rate(new, old);
-        self.c30.update_sample_rate(new, old);
-        self.c31.update_sample_rate(new, old);
-        self.c33.update_sample_rate(new, old);
-        self.c34.update_sample_rate(new, old);
-
-        self.v3a_cag.update_sample_rate(new, old);
-        self.v3a_cak.update_sample_rate(new, old);
-        self.v3a_cgk.update_sample_rate(new, old);
-
-        self.v3b_cag.update_sample_rate(new, old);
-        self.v3b_cak.update_sample_rate(new, old);
-        self.v3b_cgk.update_sample_rate(new, old);
+        self.capacitors.update_sample_rate(new, old);
     }
 
     fn stamp_linear(&self, state: &mut Self::State) {
@@ -179,35 +204,11 @@ impl Mna for Stage3 {
         state.stamp_vari_resistor(N035, N036, &self.rhythm1_master);
         state.stamp_vari_resistor_gnd(N038, &self.master);
 
-        state.stamp_capacitor(N040, N031, &self.c26);
-        state.stamp_capacitor(N045, N044, &self.c30);
-        state.stamp_capacitor_gnd(N045, &self.c31);
-        state.stamp_capacitor(N043, N037, &self.c33);
-        state.stamp_capacitor(N042, N039, &self.c34);
-
-        state.stamp_capacitor(N040, N041, &self.v3a_cag);
-        state.stamp_capacitor(N040, N042, &self.v3a_cak);
-        state.stamp_capacitor(N041, N042, &self.v3a_cgk);
-
-        state.stamp_capacitor(N043, N044, &self.v3b_cag);
-        state.stamp_capacitor(N043, N045, &self.v3b_cak);
-        state.stamp_capacitor(N044, N045, &self.v3b_cgk);
+        self.capacitors.stamp(state);
     }
 
     fn stamp_reactive_state(&self, state: &mut Self::State) {
-        state.stamp_capacitor_z_state(N040, N031, &self.c26);
-        state.stamp_capacitor_z_state(N045, N044, &self.c30);
-        state.stamp_capacitor_z_state_gnd(N045, &self.c31);
-        state.stamp_capacitor_z_state(N043, N037, &self.c33);
-        state.stamp_capacitor_z_state(N042, N039, &self.c34);
-
-        state.stamp_capacitor_z_state(N040, N041, &self.v3a_cag);
-        state.stamp_capacitor_z_state(N040, N042, &self.v3a_cak);
-        state.stamp_capacitor_z_state(N041, N042, &self.v3a_cgk);
-
-        state.stamp_capacitor_z_state(N043, N044, &self.v3b_cag);
-        state.stamp_capacitor_z_state(N043, N045, &self.v3b_cak);
-        state.stamp_capacitor_z_state(N044, N045, &self.v3b_cgk);
+        self.capacitors.stamp_z_state(state);
     }
 
     fn set_input(&self, state: &mut Self::State, input: f64) {
@@ -215,74 +216,17 @@ impl Mna for Stage3 {
         state.set_input(1, VC);
     }
 
-    #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, state: &mut Self::State) {
-        let TriodeSimdOutput {
-            ig_eq,
-            ip_eq,
-            g_grid,
-            g_plate,
-            g_m,
-        } = TriodeSimdOutput::calc_simd_2(
-            &self.triode_params,
-            [state.next_x[N041], state.next_x[N044]],
-            [state.next_x[N040], state.next_x[N043]],
-            [state.next_x[N042], state.next_x[N045]],
-        );
+        #[cfg(target_feature = "neon")]
+        self.stamp_nl_neon(state);
 
-        state.stamp_current_source(N041, N042, ig_eq[0]);
-        state.stamp_current_source(N040, N042, ip_eq[0]);
-        state.stamp_current_source(N044, N045, ig_eq[1]);
-        state.stamp_current_source(N043, N045, ip_eq[1]);
-
-        state.stamp_triode_conductance(N041, N040, N042, g_grid[0], g_plate[0], g_m[0]);
-        state.stamp_triode_conductance(N044, N043, N045, g_grid[1], g_plate[1], g_m[1]);
-    }
-
-    #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear(&self, state: &mut Self::State) {
-        let vg_3a = state.next_x[N041];
-        let vp_3a = state.next_x[N040];
-        let vk_3a = state.next_x[N042];
-
-        let vg_3b = state.next_x[N044];
-        let vp_3b = state.next_x[N043];
-        let vk_3b = state.next_x[N045];
-
-        let s3a = self.v3a.calc(vg_3a - vk_3a, vp_3a - vk_3a);
-        let s3b = self.v3b.calc(vg_3b - vk_3b, vp_3b - vk_3b);
-
-        let i_g3a_lin = s3a.ig - s3a.g_grid * (vg_3a - vk_3a);
-        let i_p3a_lin = s3a.ip - s3a.g_plate * (vp_3a - vk_3a) - s3a.g_m * (vg_3a - vk_3a);
-        let i_g3b_lin = s3b.ig - s3b.g_grid * (vg_3b - vk_3b);
-        let i_p3b_lin = s3b.ip - s3b.g_plate * (vp_3b - vk_3b) - s3b.g_m * (vg_3b - vk_3b);
-
-        state.stamp_current_source(N041, N042, i_g3a_lin);
-        state.stamp_current_source(N040, N042, i_p3a_lin);
-        state.stamp_current_source(N044, N045, i_g3b_lin);
-        state.stamp_current_source(N043, N045, i_p3b_lin);
-
-        state.stamp_triode_conductance(N041, N040, N042, s3a.g_grid, s3a.g_plate, s3a.g_m);
-        state.stamp_triode_conductance(N044, N043, N045, s3b.g_grid, s3b.g_plate, s3b.g_m);
+        #[cfg(not(target_feature = "neon"))]
+        self.stamp_nl(state);
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
         state.solve2(self, N040);
-
-        state.update_capacitor_z_state(N040, N031, &mut self.c26);
-        state.update_capacitor_z_state(N045, N044, &mut self.c30);
-        state.update_capacitor_z_state_gnd(N045, &mut self.c31);
-        state.update_capacitor_z_state(N043, N037, &mut self.c33);
-        state.update_capacitor_z_state(N042, N039, &mut self.c34);
-
-        state.update_capacitor_z_state(N040, N041, &mut self.v3a_cag);
-        state.update_capacitor_z_state(N040, N042, &mut self.v3a_cak);
-        state.update_capacitor_z_state(N041, N042, &mut self.v3a_cgk);
-
-        state.update_capacitor_z_state(N043, N044, &mut self.v3b_cag);
-        state.update_capacitor_z_state(N043, N045, &mut self.v3b_cak);
-        state.update_capacitor_z_state(N044, N045, &mut self.v3b_cgk);
-
+        self.capacitors.update_z_state(state);
         state.x[N038]
     }
 }

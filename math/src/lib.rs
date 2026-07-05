@@ -66,6 +66,11 @@ pub mod simd {
     }
 
     #[inline(always)]
+    pub fn vmulq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
+        unsafe { float64x2x3_t(vmulq_f64(a.0, b.0), vmulq_f64(a.1, b.1), vmulq_f64(a.2, b.2)) }
+    }
+
+    #[inline(always)]
     pub fn vmulq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vmulq_f64(a.0, b), vmulq_f64(a.1, b)) }
     }
@@ -73,6 +78,11 @@ pub mod simd {
     #[inline(always)]
     pub fn vdivq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vdivq_f64(a.0, b.0), vdivq_f64(a.1, b.1)) }
+    }
+
+    #[inline(always)]
+    pub fn vdivq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
+        unsafe { float64x2x3_t(vdivq_f64(a.0, b.0), vdivq_f64(a.1, b.1), vdivq_f64(a.2, b.2)) }
     }
 
     #[inline(always)]
@@ -91,13 +101,28 @@ pub mod simd {
     }
 
     #[inline(always)]
+    pub fn vfmaq_f64x6(a: float64x2x3_t, b: float64x2x3_t, c: float64x2x3_t) -> float64x2x3_t {
+        unsafe { float64x2x3_t(vfmaq_f64(a.0, b.0, c.0), vfmaq_f64(a.1, b.1, c.1), vfmaq_f64(a.2, b.2, c.2)) }
+    }
+
+    #[inline(always)]
     pub fn vfmsq_f64x4(a: float64x2x2_t, b: float64x2x2_t, c: float64x2x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vfmsq_f64(a.0, b.0, c.0), vfmsq_f64(a.1, b.1, c.1)) }
     }
 
     #[inline(always)]
+    pub fn vfmsq_f64x6(a: float64x2x3_t, b: float64x2x3_t, c: float64x2x3_t) -> float64x2x3_t {
+        unsafe { float64x2x3_t(vfmsq_f64(a.0, b.0, c.0), vfmsq_f64(a.1, b.1, c.1), vfmsq_f64(a.2, b.2, c.2)) }
+    }
+
+    #[inline(always)]
     pub fn vaddq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vaddq_f64(a.0, b.0), vaddq_f64(a.1, b.1)) }
+    }
+
+    #[inline(always)]
+    pub fn vaddq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
+        unsafe { float64x2x3_t(vaddq_f64(a.0, b.0), vaddq_f64(a.1, b.1), vaddq_f64(a.2, b.2)) }
     }
 
     #[inline(always)]
@@ -111,18 +136,28 @@ pub mod simd {
     }
 
     #[inline(always)]
+    pub fn vsubq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
+        unsafe { float64x2x3_t(vsubq_f64(a.0, b.0), vsubq_f64(a.1, b.1), vsubq_f64(a.2, b.2)) }
+    }
+
+    #[inline(always)]
     pub fn vmaxq_f64x4x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vmaxq_f64(a.0, b.0), vmaxq_f64(a.1, b.1)) }
     }
 
     #[inline(always)]
-    pub fn vminq_f64x4x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
-        unsafe { float64x2x2_t(vminq_f64(a.0, b.0), vminq_f64(a.1, b.1)) }
+    pub fn vmaxq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
+        unsafe { float64x2x3_t(vmaxq_f64(a.0, b), vmaxq_f64(a.1, b), vmaxq_f64(a.2, b)) }
     }
 
     #[inline(always)]
     pub fn vmaxq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
         unsafe { float64x2x2_t(vmaxq_f64(a.0, b), vmaxq_f64(a.1, b)) }
+    }
+
+    #[inline(always)]
+    pub fn vminq_f64x4x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
+        unsafe { float64x2x2_t(vminq_f64(a.0, b.0), vminq_f64(a.1, b.1)) }
     }
 
     #[inline(always)]
@@ -174,6 +209,15 @@ pub mod simd {
         unsafe {
             let mut arr = [0f64; 4];
             vst1q_f64_x2(arr.as_mut_ptr(), x);
+            arr
+        }
+    }
+
+    #[inline(always)]
+    pub fn transmute_f64x6(x: float64x2x3_t) -> [f64; 6] {
+        unsafe {
+            let mut arr = [0f64; 6];
+            vst1q_f64_x3(arr.as_mut_ptr(), x);
             arr
         }
     }
@@ -503,5 +547,17 @@ pub mod simd {
         let (softplus0, sigmoid0) = simd_softplus_sigmoid_x2(x.0, floor, limit);
         let (softplus1, sigmoid1) = simd_softplus_sigmoid_x2(x.1, floor, limit);
         (float64x2x2_t(softplus0, softplus1), float64x2x2_t(sigmoid0, sigmoid1))
+    }
+
+    #[inline(always)]
+    pub fn simd_softplus_sigmoid_x6(
+        x: float64x2x3_t,
+        floor: float64x2_t,
+        limit: f64,
+    ) -> (float64x2x3_t, float64x2x3_t) {
+        let (softplus0, sigmoid0) = simd_softplus_sigmoid_x2(x.0, floor, limit);
+        let (softplus1, sigmoid1) = simd_softplus_sigmoid_x2(x.1, floor, limit);
+        let (softplus2, sigmoid2) = simd_softplus_sigmoid_x2(x.2, floor, limit);
+        (float64x2x3_t(softplus0, softplus1, softplus2), float64x2x3_t(sigmoid0, sigmoid1, sigmoid2))
     }
 }
