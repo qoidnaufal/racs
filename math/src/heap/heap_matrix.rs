@@ -28,7 +28,11 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
-    pub const fn request_size() -> usize {
+    pub const fn len(&self) -> usize {
+        ROW * COL
+    }
+
+    pub const fn data_size() -> usize {
         ROW * COL * core::mem::size_of::<f64>()
     }
 
@@ -84,6 +88,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
     }
 
     pub fn copy_from_slice(&mut self, src: &[f64]) {
+        debug_assert_eq!(src.len(), ROW * COL);
         self.data.copy_from_slice(src);
     }
 

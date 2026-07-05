@@ -390,9 +390,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn mat_add_into<C>(&self, rhs: &C, res: &mut C)
+    pub fn mat_add_into<C, DST>(&self, rhs: &C, res: &mut DST)
     where
         C: Container<ROW, COL>,
+        DST: Container<ROW, COL>,
     {
         for row in 0..ROW {
             let offset = row * COL;
@@ -424,9 +425,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn mat_sub_into<C>(&self, rhs: &C, res: &mut C)
+    pub fn mat_sub_into<C, DST>(&self, rhs: &C, res: &mut DST)
     where
-        C: Container<ROW, COL>
+        C: Container<ROW, COL>,
+        DST: Container<ROW, COL>,
     {
         for row in 0..ROW {
             let offset = row * COL;
@@ -575,9 +577,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn mat_add_into<C>(&self, rhs: &C, res: &mut C)
+    pub fn mat_add_into<C, DST>(&self, rhs: &C, res: &mut DST)
     where
         C: Container<ROW, COL>,
+        DST: Container<ROW, COL>,
     {
         for row in 0..ROW {
             let offset = row * COL;
@@ -588,9 +591,10 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 
     #[inline(always)]
-    pub fn mat_sub_into<C>(&self, rhs: &C, res: &mut C)
+    pub fn mat_sub_into<C, DST>(&self, rhs: &C, res: &mut DST)
     where
-        C: Container<ROW, COL>
+        C: Container<ROW, COL>,
+        DST: Container<ROW, COL>,
     {
         let mut result = Self::ZERO;
         for row in 0..ROW {

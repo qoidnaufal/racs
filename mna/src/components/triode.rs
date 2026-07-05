@@ -454,17 +454,18 @@ fn calc_simd_2_inner(
         let dik_dvk = vmulq_f64(vmulq_f64(gyc, vdivq_f64(vk_eff, ln1p_k)), sig_k);
 
         let ggecg = vmulq_f64(vmulq_f64(params.gg, params.e), params.cg);
-        let dig_dvg = vmaxq_f64(guard, vmulq_f64(vmulq_f64(ggecg, vdivq_f64(vg_eff, ln1p_g)), sig_g));
+        let dig_dvg_raw = vmulq_f64(vmulq_f64(ggecg, vdivq_f64(vg_eff, ln1p_g)), sig_g);
+        let dig_dvg_clamped = vmaxq_f64(guard, dig_dvg_raw);
         let g_plate = vmaxq_f64(vdivq_f64(dik_dvk, params.mu), guard);
-        let g_m = vsubq_f64(dik_dvk, dig_dvg);
+        let g_m = vsubq_f64(dik_dvk, dig_dvg_raw);
 
-        let ig_eq = vfmsq_f64(ig, dig_dvg, v_gk);
+        let ig_eq = vfmsq_f64(ig, dig_dvg_clamped, v_gk);
         let ip_eq = vsubq_f64(vfmsq_f64(ip, g_plate, v_pk), vmulq_f64(g_m, v_gk));
 
         TriodeSimdOutput {
             ig_eq: math::simd::transmute_f64x2(ig_eq),
             ip_eq: math::simd::transmute_f64x2(ip_eq),
-            g_grid: math::simd::transmute_f64x2(dig_dvg),
+            g_grid: math::simd::transmute_f64x2(dig_dvg_clamped),
             g_plate: math::simd::transmute_f64x2(g_plate),
             g_m: math::simd::transmute_f64x2(g_m),
         }
@@ -542,17 +543,15 @@ fn calc_simd_4_inner(
             math::simd::vmulq_f64x4(params.gg, params.e),
             params.cg
         );
-        let dig_dvg = math::simd::vmaxq_f64x4x2(
-            math::simd::vmulq_f64x4(
-                math::simd::vmulq_f64x4(ggecg, math::simd::vdivq_f64x4(vg_eff, ln1p_g)),
-                sig_g
-            ),
-            guard
+        let dig_dvg_raw =  math::simd::vmulq_f64x4(
+            math::simd::vmulq_f64x4(ggecg, math::simd::vdivq_f64x4(vg_eff, ln1p_g)),
+            sig_g
         );
+        let dig_dvg_clamped = math::simd::vmaxq_f64x4x2(dig_dvg_raw, guard);
         let g_plate = math::simd::vmaxq_f64x4x2(math::simd::vdivq_f64x4(dik_dvk, params.mu), guard);
-        let g_m = math::simd::vsubq_f64x4(dik_dvk, dig_dvg);
+        let g_m = math::simd::vsubq_f64x4(dik_dvk, dig_dvg_raw);
 
-        let ig_eq = math::simd::vfmsq_f64x4(ig, dig_dvg, v_gk);
+        let ig_eq = math::simd::vfmsq_f64x4(ig, dig_dvg_clamped, v_gk);
         let ip_eq = math::simd::vsubq_f64x4(
             math::simd::vfmsq_f64x4(ip, g_plate, v_pk),
             math::simd::vmulq_f64x4(g_m, v_gk)
@@ -561,7 +560,7 @@ fn calc_simd_4_inner(
         TriodeSimdOutput {
             ig_eq: math::simd::transmute_f64x4(ig_eq),
             ip_eq: math::simd::transmute_f64x4(ip_eq),
-            g_grid: math::simd::transmute_f64x4(dig_dvg),
+            g_grid: math::simd::transmute_f64x4(dig_dvg_clamped),
             g_plate: math::simd::transmute_f64x4(g_plate),
             g_m: math::simd::transmute_f64x4(g_m),
         }
@@ -630,21 +629,16 @@ fn calc_simd_6_inner(
             sig_k
         );
 
-        let ggecg = math::simd::vmulq_f64x6(
-            math::simd::vmulq_f64x6(params.gg, params.e),
-            params.cg
+        let ggecg = math::simd::vmulq_f64x6(math::simd::vmulq_f64x6(params.gg, params.e), params.cg);
+        let dig_dvg_raw = math::simd::vmulq_f64x6(
+            math::simd::vmulq_f64x6(ggecg, math::simd::vdivq_f64x6(vg_eff, ln1p_g)),
+            sig_g
         );
-        let dig_dvg = math::simd::vmaxq_f64x6x2(
-            math::simd::vmulq_f64x6(
-                math::simd::vmulq_f64x6(ggecg, math::simd::vdivq_f64x6(vg_eff, ln1p_g)),
-                sig_g
-            ),
-            guard
-        );
+        let dig_dvg_clamped = math::simd::vmaxq_f64x6x2(dig_dvg_raw, guard);
         let g_plate = math::simd::vmaxq_f64x6x2(math::simd::vdivq_f64x6(dik_dvk, params.mu), guard);
-        let g_m = math::simd::vsubq_f64x6(dik_dvk, dig_dvg);
+        let g_m = math::simd::vsubq_f64x6(dik_dvk, dig_dvg_raw);
 
-        let ig_eq = math::simd::vfmsq_f64x6(ig, dig_dvg, v_gk);
+        let ig_eq = math::simd::vfmsq_f64x6(ig, dig_dvg_clamped, v_gk);
         let ip_eq = math::simd::vsubq_f64x6(
             math::simd::vfmsq_f64x6(ip, g_plate, v_pk),
             math::simd::vmulq_f64x6(g_m, v_gk)
@@ -653,7 +647,7 @@ fn calc_simd_6_inner(
         TriodeSimdOutput {
             ig_eq: math::simd::transmute_f64x6(ig_eq),
             ip_eq: math::simd::transmute_f64x6(ip_eq),
-            g_grid: math::simd::transmute_f64x6(dig_dvg),
+            g_grid: math::simd::transmute_f64x6(dig_dvg_clamped),
             g_plate: math::simd::transmute_f64x6(g_plate),
             g_m: math::simd::transmute_f64x6(g_m),
         }

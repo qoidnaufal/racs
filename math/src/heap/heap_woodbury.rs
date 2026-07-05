@@ -1,4 +1,3 @@
-use crate::matrix::Matrix;
 use crate::vector::VecF;
 use crate::traits::Container;
 use super::heap_matrix::HeapMatrix;
@@ -17,8 +16,8 @@ pub struct HeapWoodbury<const NUM_A: usize, const NUM_C: usize> {
     pub c_inv: HeapMatrix<NUM_C>,
 
     a_u: HeapMatrix<NUM_A, NUM_C>,
-    c_vau: HeapLU<NUM_C>,
     v_au: HeapMatrix<NUM_C>,
+    c_vau: HeapLU<NUM_C>,
 }
 
 impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
@@ -30,14 +29,14 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
             c_inv: HeapMatrix::zero(),
 
             a_u: HeapMatrix::zero(),
-            c_vau: HeapLU::new(),
             v_au: HeapMatrix::zero(),
+            c_vau: HeapLU::new(),
         }
     }
 
     /// In most cases, this will be called once at the initialization.
-    /// Make sure [`a`](Self::a) is already set, otherwise this won't work.
-    pub fn prepare<U, V>(&mut self, u: &U, v: &V)
+    /// Make sure [`a_inv`](Self::a_inv) is already set, otherwise this won't work.
+    pub fn prepare_uv<U, V>(&mut self, u: &U, v: &V)
     where
         U: Container<NUM_A, NUM_C>,
         V: Container<NUM_C, NUM_A>,
@@ -54,8 +53,14 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
         true
     }
 
-    pub fn update_c_inv(&mut self, val: f64, idx: usize) {
-        self.c_inv[idx] = val;
+    pub fn update<C: Container<NUM_C, NUM_C>>(&mut self, c_inv: &C) {
+        self.c_inv.copy_from_container(c_inv);
+    }
+
+    #[inline]
+    pub fn factorize_update(&mut self) -> bool {
+        self.c_inv.mat_add_into(&self.v_au, &mut self.c_vau.matrix);
+        self.c_vau.factorize()
     }
 
     #[inline]
@@ -63,42 +68,33 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
         &mut self,
         b: &VecF<NUM_A>,
         res: &mut VecF<NUM_A>,
-    ) -> bool
-    {
-        self.c_inv.mat_add_into(&self.v_au, &mut self.c_vau.matrix);
-        if !self.c_vau.factorize() { return false }
+    ) {
         let x0 = self.a_inv.solve_vec(b);
         let mut v_x0 = VecF::ZERO;
         self.v.mat_vec_mul_into(&x0, &mut v_x0);
         let x1 = self.c_vau.solve_vec(&v_x0);
         x0.sub_mat_vec_mul_into(&self.a_u, &x1, res);
-        true
     }
 
     #[inline]
-    pub fn solve_mat_into<
-        const NUM_C_X_COL2: usize,
-        const NUM_A_X_COL2: usize,
-        const COL2: usize,
-        B,
-        DST,
-    >(
+    pub fn solve_mat_into<const COL2: usize, B, TMP1, TMP2, DST>(
         &mut self,
         b: &B,
+        tmp_ab: &mut HeapMatrix<NUM_A, COL2>,
+        tmp_c1: &mut TMP1,
+        tmp_c2: &mut TMP2,
         res: &mut DST,
-    ) -> bool
+    )
     where
         B: Container<NUM_A, COL2>,
+        TMP1: Container<NUM_C, COL2>,
+        TMP2: Container<NUM_C, COL2>,
         DST: Container<NUM_A, COL2>,
     {
-        self.c_inv.mat_add_into(&self.v_au, &mut self.c_vau.matrix);
-        if !self.c_vau.factorize() { return false }
-        let y: Matrix<NUM_A_X_COL2, NUM_A, COL2> = self.a_inv.solve_mat(b);
-        let mut vy: Matrix<NUM_C_X_COL2, NUM_C, COL2> = Matrix::ZERO;
-        self.v.mat_mul_into(&y, &mut vy);
-        let x = self.c_vau.solve_mat::<NUM_C_X_COL2, _, _>(&vy);
-        y.sub_mat_mul_into(&self.a_u, &x, res);
-        true
+        self.a_inv.solve_mat_into(b, tmp_ab);
+        self.v.mat_mul_into(tmp_ab, tmp_c1);
+        self.c_vau.solve_mat_into(tmp_c1, tmp_c2);
+        tmp_ab.sub_mat_mul_into(&self.a_u, tmp_c2, res);
     }
 }
 
@@ -110,12 +106,12 @@ impl<const N: usize, const C: usize> core::ops::Index<usize> for HeapWoodbury<N,
     type Output = f64;
 
     fn index(&self, index: usize) -> &Self::Output {
-        unsafe { &*self.a_inv.matrix.ptr(index) }
+        unsafe { self.a_inv.matrix.data.get_unchecked(index) }
     }
 }
 
 impl<const N: usize, const C: usize> core::ops::IndexMut<usize> for HeapWoodbury<N, C> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        unsafe { &mut *self.a_inv.matrix.ptr_mut(index) }
+        unsafe { self.a_inv.matrix.data.get_unchecked_mut(index) }
     }
 }

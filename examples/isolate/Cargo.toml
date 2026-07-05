@@ -6,6 +6,7 @@ description.workspace = true
 
 [dependencies]
 wav = { path = "../../wav" }
+mna = { path = "../../mna" }
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }
 sampler = { path = "../../sampler" }
 

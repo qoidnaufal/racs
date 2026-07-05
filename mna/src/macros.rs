@@ -8,7 +8,7 @@ macro_rules! build_resistor {
         const _: () = debug_assert!($elem >= $nodes);
         $(const _: () = debug_assert!($n1 < $nodes);)*
         $($(const _: () = debug_assert!($n2 < $nodes);)?)*
-        let mut m = Matrix::ZERO;
+        let mut m = Matrix::<{ $elem * $elem }, $elem, $elem>::ZERO;
         $(
             m.data[$n1 * $elem + $n1] += ($val as f64).recip();
             $(m.data[$n1 * $elem + $n2] -= ($val as f64).recip();)?
@@ -98,7 +98,61 @@ macro_rules! build_capacitors {
             }
 
             #[inline]
-            fn update_z_state(&mut self, state: &mut $state<$nodes, $elem, $len>) {
+            fn update_z_state(&mut self, state: &$state<$nodes, $elem, $len>) {
+                $(self.$field.1 = 2.0 * self.$field.0 * (state.x[$n1] $(- state.x[$n2])?) - self.$field.1;)*
+            }
+        }
+    };
+}
+
+#[macro_export]
+macro_rules! build_capacitors2 {
+    ($name:ident, $state:ident, $nodes:expr, $extra:expr, $switches:expr, $num_nl:expr, {
+        $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
+    }) => {
+        $(const _: () = debug_assert!($n1 < $nodes);)*
+        $($(const _: () = debug_assert!($n2 < $nodes);)?)*
+
+        struct $name {
+            $($field: (f64, f64),)*
+        }
+
+        impl $name {
+            fn new(sample_rate: f64) -> Self {
+                Self {
+                    $($field: (
+                        2.0 * $val * sample_rate,
+                        0.0
+                    ),)*
+                }
+            }
+
+            fn update_sample_rate(&mut self, new: f64, old: f64) {
+                $(self.$field.0 *= new/old;)*
+            }
+
+            #[inline]
+            fn stamp(&self, state: &mut $state<$nodes, $extra, $switches, $num_nl>) {
+                $(
+                    state.a[$n1 * $nodes + $n1] += self.$field.0;
+                    $(
+                        state.a[$n1 * $nodes + $n2] -= self.$field.0;
+                        state.a[$n2 * $nodes + $n1] -= self.$field.0;
+                        state.a[$n2 * $nodes + $n2] += self.$field.0;
+                    )?
+                )*
+            }
+
+            #[inline]
+            fn stamp_z_state(&self, state: &mut $state<$nodes, $extra, $switches, $num_nl>) {
+                $(
+                    state.p[$n1] += self.$field.1;
+                    $(state.p[$n2] -= self.$field.1;)?
+                )*
+            }
+
+            #[inline]
+            fn update_z_state(&mut self, state: &$state<$nodes, $extra, $switches, $num_nl>) {
                 $(self.$field.1 = 2.0 * self.$field.0 * (state.x[$n1] $(- state.x[$n2])?) - self.$field.1;)*
             }
         }
@@ -153,7 +207,7 @@ macro_rules! build_inductors {
             }
 
             #[inline]
-            fn update_z_state(&mut self, state: &mut $state<$nodes, $elem, $len>) {
+            fn update_z_state(&mut self, state: &$state<$nodes, $elem, $len>) {
                 $(self.$field.1 += 2.0 * self.$field.0 * (state.x[$n1] $(- state.x[$n2])?);)*
             }
         }
