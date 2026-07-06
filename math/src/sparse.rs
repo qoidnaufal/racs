@@ -21,9 +21,7 @@ impl<const ROW: usize, const COL: usize> core::fmt::Debug for CscMatrix<ROW, COL
 impl<const ROW: usize, const COL: usize> CscMatrix<ROW, COL> {
     pub fn new(stamps: &[(usize, Option<usize>, f64)]) -> Self {
         let mut acc = StampAccumulator::new();
-        for &stamp in stamps {
-            acc.add_stamp(stamp);
-        }
+        for &stamp in stamps { acc.add_stamp(stamp) }
         acc.to_csc()
     }
 

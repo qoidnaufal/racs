@@ -79,24 +79,31 @@ NonLinearState<NODES, ELEM, LEN> {
         n_bot: usize,
         pot: &Potentiometer
     ) {
-        self.a[n_top * ELEM + n_top] += pot.g_top;
-        self.a[n_top * ELEM + n_mid] -= pot.g_top;
-        self.a[n_mid * ELEM + n_top] -= pot.g_top;
-        self.a[n_mid * ELEM + n_mid] += pot.g_top;
+        let n_top_offset = n_top * ELEM;
+        let n_mid_offset = n_mid * ELEM;
+        let n_bot_offset = n_bot * ELEM;
 
-        self.a[n_mid * ELEM + n_mid] += pot.g_bot;
-        self.a[n_mid * ELEM + n_bot] -= pot.g_bot;
-        self.a[n_bot * ELEM + n_mid] -= pot.g_bot;
-        self.a[n_bot * ELEM + n_bot] += pot.g_bot;
+        self.a[n_top_offset + n_top] += pot.g_top;
+        self.a[n_top_offset + n_mid] -= pot.g_top;
+        self.a[n_mid_offset + n_top] -= pot.g_top;
+        self.a[n_mid_offset + n_mid] += pot.g_top;
+
+        self.a[n_mid_offset + n_mid] += pot.g_bot;
+        self.a[n_mid_offset + n_bot] -= pot.g_bot;
+        self.a[n_bot_offset + n_mid] -= pot.g_bot;
+        self.a[n_bot_offset + n_bot] += pot.g_bot;
     }
 
     pub fn stamp_potentiometer_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer) {
-        self.a[n_top * ELEM + n_top] += pot.g_top;
-        self.a[n_top * ELEM + n_mid] -= pot.g_top;
-        self.a[n_mid * ELEM + n_top] -= pot.g_top;
-        self.a[n_mid * ELEM + n_mid] += pot.g_top;
+        let n_top_offset = n_top * ELEM;
+        let n_mid_offset = n_mid * ELEM;
 
-        self.a[n_mid * ELEM + n_mid] += pot.g_bot;
+        self.a[n_top_offset + n_top] += pot.g_top;
+        self.a[n_top_offset + n_mid] -= pot.g_top;
+        self.a[n_mid_offset + n_top] -= pot.g_top;
+        self.a[n_mid_offset + n_mid] += pot.g_top;
+
+        self.a[n_mid_offset + n_mid] += pot.g_bot;
     }
 
     pub fn stamp_capacitor(&mut self, n1: usize, n2: usize, c: &Capacitor) {

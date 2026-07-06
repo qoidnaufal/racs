@@ -142,11 +142,12 @@ macro_rules! build_capacitors {
 
 #[macro_export]
 macro_rules! build_capacitors2 {
-    ($name:ident, $state:ident, $nodes:expr, $extra:expr, $switches:expr, $num_nl:expr, {
+    ($name:ident, $state:ident, $elem:expr, $nodes:expr, $switches:expr, $num_nl:expr, {
         $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
     }) => {
-        $(const _: () = debug_assert!($n1 < $nodes);)*
-        $($(const _: () = debug_assert!($n2 < $nodes);)?)*
+        const _: () = debug_assert!($elem >= $nodes);
+        $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
+        $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
 
         struct $name {
             $($field: (f64, f64),)*
@@ -167,28 +168,28 @@ macro_rules! build_capacitors2 {
             }
 
             #[inline]
-            fn stamp(&self, state: &mut $state<$nodes, $extra, $switches, $num_nl>) {
+            fn stamp(&self, state: &mut $state<$elem, $nodes, $switches, $num_nl>) {
                 $(
-                    state.a[$n1 * $nodes + $n1] += self.$field.0;
+                    state.a[$n1 * $elem + $n1] += self.$field.0;
                     $(
-                        state.a[$n1 * $nodes + $n2] -= self.$field.0;
-                        state.a[$n2 * $nodes + $n1] -= self.$field.0;
-                        state.a[$n2 * $nodes + $n2] += self.$field.0;
+                        state.a[$n1 * $elem + $n2] -= self.$field.0;
+                        state.a[$n2 * $elem + $n1] -= self.$field.0;
+                        state.a[$n2 * $elem + $n2] += self.$field.0;
                     )?
                 )*
             }
 
             #[inline]
-            fn stamp_z_state(&self, state: &mut $state<$nodes, $extra, $switches, $num_nl>) {
+            fn stamp_z_state(&self, state: &mut $state<$elem, $nodes, $switches, $num_nl>) {
                 $(
-                    state.p[$n1] += self.$field.1;
-                    $(state.p[$n2] -= self.$field.1;)?
+                    state.b[$n1 as usize] += self.$field.1;
+                    $(state.b[$n2 as usize] -= self.$field.1;)?
                 )*
             }
 
             #[inline]
-            fn update_z_state(&mut self, state: &$state<$nodes, $extra, $switches, $num_nl>) {
-                $(self.$field.1 = 2.0 * self.$field.0 * (state.x[$n1] $(- state.x[$n2])?) - self.$field.1;)*
+            fn update_z_state(&mut self, state: &$state<$elem, $nodes, $switches, $num_nl>) {
+                $(self.$field.1 = 2.0 * self.$field.0 * (state.x[$n1 as usize] $(- state.x[$n2 as usize])?) - self.$field.1;)*
             }
         }
     };
