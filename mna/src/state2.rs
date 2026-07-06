@@ -173,12 +173,9 @@ impl<
     pub fn solve_unknown(&mut self) {
         let mut a_inv_p = math::vecf!();
         let mut q_ca_inv_p = math::vecf!();
-        // let mut p_by = math::vecf!();
         self.a.solve_vec_into(&self.p_nl, &mut a_inv_p);
         self.q.sub_mat_vec_mul_into(&self.c, &a_inv_p, &mut q_ca_inv_p);
         self.schur.solve_vec_into(&q_ca_inv_p, &mut self.next_y);
-        // self.p_nl.sub_mat_vec_mul_into(&self.b, &self.y, &mut p_by);
-        // self.a.solve_vec_into(&p_by, &mut self.next_x);
         a_inv_p.sub_mat_vec_mul_into(&self.a_inv_b, &self.next_y, &mut self.next_x);
     }
 

@@ -1,19 +1,17 @@
 use mna::circuit::Circuit;
 use mk2cp_lib::{
-    // stage1::Stage1,
-    // stage2b::Stage2,
-    // stage3::Stage3,
-    preamp::Preamp,
+    stage1::Stage1,
+    stage2::Stage2,
+    stage3::Stage3,
     post_eq_3::GraphEq,
 };
 
 use sampler::*;
 
 pub struct Mk2cp {
-    preamp: Circuit<Preamp>,
-    // stage1: Circuit<Stage1>,
-    // stage2: Circuit<Stage2>,
-    // stage3: Circuit<Stage3>,
+    stage1: Circuit<Stage1>,
+    stage2: Circuit<Stage2>,
+    stage3: Circuit<Stage3>,
     post_eq: Circuit<GraphEq>,
     sampler: Sampler,
 }
@@ -23,10 +21,9 @@ impl Mk2cp {
         let sample_rate = sample_rate * mode.factor();
 
         Self {
-            preamp: Circuit::new(sample_rate),
-            // stage1: Circuit::new(sample_rate),
-            // stage2: Circuit::new(sample_rate),
-            // stage3: Circuit::new(sample_rate),
+            stage1: Circuit::new(sample_rate),
+            stage2: Circuit::new(sample_rate),
+            stage3: Circuit::new(sample_rate),
             post_eq: Circuit::new(sample_rate),
             sampler: Sampler::new(mode)
         }
@@ -34,25 +31,15 @@ impl Mk2cp {
 
     fn process(&mut self, input: f64, min_max: &mut [f64]) -> f64 {
         self.sampler.process(input, |v_in| {
-            // let v_in = self.stage1.process(v_in);
-            // if v_in < min_max[0] { min_max[0] = v_in }
-            // if v_in > min_max[1] { min_max[1] = v_in }
+            let out_1 = self.stage1.process(v_in);
+            if out_1 < min_max[0] { min_max[0] = out_1 }
+            if out_1 > min_max[1] { min_max[1] = out_1 }
 
-            // let v_in = self.stage2.process(v_in);
-            // if v_in < min_max[2] { min_max[2] = v_in }
-            // if v_in > min_max[3] { min_max[3] = v_in }
+            let out_2 = self.stage2.process(out_1);
+            if out_2 < min_max[2] { min_max[2] = out_2 }
+            if out_2 > min_max[3] { min_max[3] = out_2 }
 
-            // let v_in = self.stage3.process(v_in);
-            // if v_in < min_max[4] { min_max[4] = v_in }
-            // if v_in > min_max[5] { min_max[5] = v_in }
-
-            let preamp_out = self.preamp.process(v_in);
-            let s1_out = self.preamp.state.x[27];
-            let s2_out = self.preamp.state.x[35];
-            if s1_out < min_max[0] { min_max[0] = s1_out }
-            if s1_out > min_max[1] { min_max[1] = s1_out }
-            if s2_out < min_max[2] { min_max[2] = s2_out }
-            if s2_out > min_max[3] { min_max[3] = s2_out }
+            let preamp_out = self.stage3.process(out_2);
             if preamp_out < min_max[4] { min_max[4] = preamp_out }
             if preamp_out > min_max[5] { min_max[5] = preamp_out }
 
@@ -62,20 +49,18 @@ impl Mk2cp {
 
     fn warm_up(&mut self) {
         self.sampler.process(0.0, |input| {
-            let preamp_out = self.preamp.process(input);
-            // let out1 = self.stage1.process(input);
-            // let out2 = self.stage2.process(out1);
-            // let out3 = self.stage3.process(out2);
+            let out1 = self.stage1.process(input);
+            let out2 = self.stage2.process(out1);
+            let preamp_out = self.stage3.process(out2);
             self.post_eq.process(preamp_out)
         });
     }
 
     #[cfg(feature = "stats")]
     pub fn reset_stats(&mut self) {
-        self.preamp.state.stats.reset_stats();
-        // self.stage1.state.stats.reset_stats();
-        // self.stage2.state.stats.reset_stats();
-        // self.stage3.state.stats.reset_stats();
+        self.stage1.state.stats.reset_stats();
+        self.stage2.state.stats.reset_stats();
+        self.stage3.state.stats.reset_stats();
         self.post_eq.state.stats.reset_stats();
     }
 
@@ -83,10 +68,9 @@ impl Mk2cp {
     pub fn print_stats(&self, num_samples: usize) {
         let factor = self.sampler.mode.factor();
         let num_samples = num_samples as f64 * factor;
-        self.preamp.state.stats.print_stats("preamp", num_samples);
-        // self.stage1.state.stats.print_stats("stage1", num_samples);
-        // self.stage2.state.stats.print_stats("stage2", num_samples);
-        // self.stage3.state.stats.print_stats("stage3", num_samples);
+        self.stage1.state.stats.print_stats("stage1", num_samples);
+        self.stage2.state.stats.print_stats("stage2", num_samples);
+        self.stage3.state.stats.print_stats("stage3", num_samples);
         self.post_eq.state.stats.print_stats("post-eq", num_samples);
     }
 }

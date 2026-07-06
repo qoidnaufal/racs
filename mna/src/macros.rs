@@ -1,4 +1,39 @@
 #[macro_export]
+macro_rules! build_nodes {
+    ($($node:ident),* $(,)?) => {
+        #[derive(Clone, Copy)]
+        enum Nodes {
+            $($node,)*
+        }
+        use Nodes::*;
+
+        impl core::ops::Mul<usize> for Nodes {
+            type Output = usize;
+
+            fn mul(self, rhs: usize) -> Self::Output {
+                self as usize * rhs
+            }
+        }
+
+        impl core::ops::Add<usize> for Nodes {
+            type Output = usize;
+
+            fn add(self, rhs: usize) -> Self::Output {
+                self as usize + rhs
+            }
+        }
+
+        impl core::ops::Add<Nodes> for usize {
+            type Output = Self;
+
+            fn add(self, rhs: Nodes) -> Self::Output {
+                self + rhs as usize
+            }
+        }
+    };
+}
+
+#[macro_export]
 macro_rules! build_resistor {
     (
         $elem:expr, $nodes:expr, {
@@ -6,8 +41,8 @@ macro_rules! build_resistor {
         }
     ) => {{
         const _: () = debug_assert!($elem >= $nodes);
-        $(const _: () = debug_assert!($n1 < $nodes);)*
-        $($(const _: () = debug_assert!($n2 < $nodes);)?)*
+        $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
+        $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
         let mut m = Matrix::<{ $elem * $elem }, $elem, $elem>::ZERO;
         $(
             m.data[$n1 * $elem + $n1] += ($val as f64).recip();
@@ -56,8 +91,8 @@ macro_rules! build_capacitors {
         $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
     }) => {
         const _: () = debug_assert!($elem >= $nodes);
-        $(const _: () = debug_assert!($n1 < $nodes);)*
-        $($(const _: () = debug_assert!($n2 < $nodes);)?)*
+        $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
+        $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
 
         struct $name {
             $($field: (f64, f64),)*
@@ -92,14 +127,14 @@ macro_rules! build_capacitors {
             #[inline]
             fn stamp_z_state(&self, state: &mut $state<$nodes, $elem, $len>) {
                 $(
-                    state.b[$n1] += self.$field.1;
-                    $(state.b[$n2] -= self.$field.1;)?
+                    state.b[$n1 as usize] += self.$field.1;
+                    $(state.b[$n2 as usize] -= self.$field.1;)?
                 )*
             }
 
             #[inline]
             fn update_z_state(&mut self, state: &$state<$nodes, $elem, $len>) {
-                $(self.$field.1 = 2.0 * self.$field.0 * (state.x[$n1] $(- state.x[$n2])?) - self.$field.1;)*
+                $(self.$field.1 = 2.0 * self.$field.0 * (state.x[$n1 as usize] $(- state.x[$n2 as usize])?) - self.$field.1;)*
             }
         }
     };

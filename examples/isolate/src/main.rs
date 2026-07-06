@@ -1,14 +1,13 @@
-use mna::state2::Circuit2;
 use mna::circuit::Circuit;
 use mk2cp_lib::{
-    preamp::version2::Preamp,
-    post_eq_3::GraphEq,
+    preamp::Preamp,
+    post_eq_2::GraphEq,
 };
 
 use sampler::*;
 
 pub struct Mk2cp {
-    preamp: Circuit2<Preamp>,
+    preamp: Circuit<Preamp>,
     post_eq: Circuit<GraphEq>,
     sampler: Sampler,
 }
@@ -18,7 +17,7 @@ impl Mk2cp {
         let sample_rate = sample_rate * mode.factor();
 
         Self {
-            preamp: Circuit2::new(sample_rate),
+            preamp: Circuit::new(sample_rate),
             post_eq: Circuit::new(sample_rate),
             sampler: Sampler::new(mode)
         }
@@ -68,7 +67,7 @@ fn run_audio_file(p: &mut Mk2cp) {
         .ancestors()
         .nth(2)
         .unwrap();
-    let input_path = root.join("assets/input5.wav");
+    let input_path = root.join("assets/input7.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }
