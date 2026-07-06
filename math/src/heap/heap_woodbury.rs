@@ -75,27 +75,6 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
         let x1 = self.c_vau.solve_vec(&v_x0);
         x0.sub_mat_vec_mul_into(&self.a_u, &x1, res);
     }
-
-    #[inline]
-    pub fn solve_mat_into<const COL2: usize, B, TMP1, TMP2, DST>(
-        &mut self,
-        b: &B,
-        tmp_ab: &mut HeapMatrix<NUM_A, COL2>,
-        tmp_c1: &mut TMP1,
-        tmp_c2: &mut TMP2,
-        res: &mut DST,
-    )
-    where
-        B: Container<NUM_A, COL2>,
-        TMP1: Container<NUM_C, COL2>,
-        TMP2: Container<NUM_C, COL2>,
-        DST: Container<NUM_A, COL2>,
-    {
-        self.a_inv.solve_mat_into(b, tmp_ab);
-        self.v.mat_mul_into(tmp_ab, tmp_c1);
-        self.c_vau.solve_mat_into(tmp_c1, tmp_c2);
-        tmp_ab.sub_mat_mul_into(&self.a_u, tmp_c2, res);
-    }
 }
 
 // =============================================================================

@@ -7,6 +7,7 @@ pub mod post_eq_2;
 pub mod post_eq_3;
 
 pub mod preamp;
+pub mod preamp2;
 pub mod power_amp;
 
 pub const VA: f64 = 448.0;

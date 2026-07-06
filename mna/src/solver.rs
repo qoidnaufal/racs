@@ -5,6 +5,7 @@ use math::vector::VecF;
 
 use crate::circuit::Mna;
 use crate::state::{LinearState, NonLinearState};
+use crate::state2::{NonLinearState2, MnaCircuit};
 
 // ================================================================
 // Solve linear
@@ -33,12 +34,10 @@ LinearState<NODES, ELEM, LEN> {
 }
 
 // ================================================================
-// Solve non-linear with proper convergence check
+// Solve Non Linear State
 // ================================================================
 
 const MAX_ITER: usize = 10;
-const ABS_TOL: f64 = 1e-6;
-const REL_TOL: f64 = 1e-3;
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 NonLinearState<NODES, ELEM, LEN> {
@@ -85,6 +84,65 @@ NonLinearState<NODES, ELEM, LEN> {
         #[cfg(feature = "stats")] self.stats.diverged();
     }
 }
+
+// ================================================================
+// Non Linear State 2
+// ================================================================
+
+impl<
+    const ELEM: usize,
+    const NODES: usize,
+    const SWITCHES: usize,
+    const NUM_NL: usize,
+> NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
+    /// Newton-raphson solver
+    pub fn solve<T: MnaCircuit<State = Self>>(&mut self, model: &T) {
+        if self.is_dirty {
+            self.a.a_inv.matrix.copy_data(&self.resistors);
+            model.stamp_linear_state(self);
+
+            if !self.a.initialize() {
+                self.reset();
+                #[cfg(feature = "stats")] self.stats.failed1();
+                return;
+            }
+            self.is_dirty = false;
+        }
+
+        self.interpolate_unknowns();
+
+        for _i in 0..MAX_ITER {
+            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
+
+            self.b_nl = self.b;
+            model.stamp_non_linear(self);
+
+            if !self.a.factorize_update() {
+                self.reset();
+                #[cfg(feature = "stats")] self.stats.failed2();
+                return;
+            }
+
+            self.a.solve_vec_into(&self.b_nl, &mut self.next_x);
+            let converged = convergence_check(&self.x, &self.next_x);
+            self.x = self.next_x;
+
+            if converged {
+                #[cfg(feature = "stats")] self.stats.converged();
+                return;
+            }
+        }
+
+        #[cfg(feature = "stats")] self.stats.diverged();
+    }
+}
+
+// ================================================================
+// Convergence check
+// ================================================================
+
+const ABS_TOL: f64 = 1e-6;
+const REL_TOL: f64 = 1e-3;
 
 #[inline(always)]
 #[cfg(not(target_feature = "neon"))]
@@ -148,130 +206,4 @@ pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>
     }
 
     delta_norm < ABS_TOL + REL_TOL * prev_norm
-}
-
-// ================================================================
-// Solve non-linear
-// ================================================================
-
-const MAX_ITER_2: usize = 10;
-const RELATIVE_TOLERANCE: f64 = 1e-4;
-const ABSOLUTE_TOLERANCE: f64 = 1e-6;
-
-impl<const NODES: usize, const ELEM: usize, const LEN: usize>
-NonLinearState<NODES, ELEM, LEN> {
-    pub fn solve2<T: Mna<State = Self>>(&mut self, circuit: &mut T, nl_start: usize) {
-        if self.is_dirty {
-            self.a.matrix = self.resistors;
-            circuit.stamp_linear(self);
-
-            if !self.a.factorize_partial(nl_start) {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed1();
-                return;
-            }
-
-            self.a_nl.update_start(&self.a, nl_start);
-            self.is_dirty = false;
-        }
-
-        self.interpolate_next_x();
-
-        for _i in 0..MAX_ITER_2 {
-            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
-        
-            self.b_nl = self.b;
-            self.a_nl.update_end(&self.a, nl_start);
-            circuit.stamp_non_linear(self);
-
-            if !self.a_nl.factorize_remaining(nl_start) {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed2();
-                return;
-            }
-
-            self.a_nl.solve_vec_into(&self.b_nl, &mut self.next_x);
-
-            let converged = convergence_check2(&self.x, &self.next_x);
-            self.x = self.next_x;
-            if converged {
-                #[cfg(feature = "stats")] self.stats.converged();
-                return;
-            }
-        }
-
-        #[cfg(feature = "stats")] self.stats.diverged();
-    }
-}
-
-#[inline(always)]
-#[cfg(not(target_feature = "neon"))]
-fn convergence_check2<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
-    let mut delta_norm_sq = 0.0;
-    let mut next_norm_sq = 0.0;
-
-    next
-        .iter()
-        .zip(prev)
-        .for_each(|(nx, px)| {
-            let d = nx - px;
-            delta_norm_sq += d * d;
-            next_norm_sq += nx * nx;
-        });
-
-    delta_norm_sq < next_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE
-}
-
-#[inline(always)]
-#[cfg(target_feature = "neon")]
-fn convergence_check2<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
-    let mut dv0 = unsafe { vdupq_n_f64(0.0) };
-    let mut dv1 = unsafe { vdupq_n_f64(0.0) };
-    let mut nv0 = unsafe { vdupq_n_f64(0.0) };
-    let mut nv1 = unsafe { vdupq_n_f64(0.0) };
-
-    let mut j = 0;
-    while j + 4 <= ELEM {
-        unsafe {
-            let prev_v = vld1q_f64_x2(prev.ptr(j));
-            let next_v = vld1q_f64_x2(next.ptr(j));
-            let dx_v = float64x2x2_t(
-                vsubq_f64(next_v.0, prev_v.0),
-                vsubq_f64(next_v.1, prev_v.1),
-            );
-
-            dv0 = vfmaq_f64(dv0, dx_v.0, dx_v.0);
-            dv1 = vfmaq_f64(dv1, dx_v.1, dx_v.1);
-            nv0 = vfmaq_f64(nv0, next_v.0, next_v.0);
-            nv1 = vfmaq_f64(nv1, next_v.1, next_v.1);
-        }
-        j += 4;
-    }
-
-    let mut dv = unsafe { vaddq_f64(dv0, dv1) };
-    let mut nv = unsafe { vaddq_f64(nv0, nv1) };
-
-    while j + 2 <= ELEM {
-        unsafe {
-            let prev_v = vld1q_f64(prev.ptr(j));
-            let next_v = vld1q_f64(next.ptr(j));
-            let dx_v = vsubq_f64(next_v, prev_v);
-
-            dv = vfmaq_f64(dv, dx_v, dx_v);
-            nv = vfmaq_f64(nv, next_v, next_v);
-        }
-        j += 2;
-    }
-
-    let mut delta_norm_sq = unsafe { vaddvq_f64(dv) };
-    let mut next_norm_sq = unsafe { vaddvq_f64(nv) };
-
-    if j < ELEM {
-        let nx = next[j];
-        let d = nx - prev[j];
-        delta_norm_sq = d.mul_add(d, delta_norm_sq);
-        next_norm_sq = nx.mul_add(nx, next_norm_sq);
-    }
-
-    delta_norm_sq < next_norm_sq * RELATIVE_TOLERANCE || delta_norm_sq < ABSOLUTE_TOLERANCE
 }

@@ -1,7 +1,7 @@
 use mna::state2::Circuit2;
 use mna::circuit::Circuit;
 use mk2cp_lib::{
-    preamp::version2::Preamp,
+    preamp2::Preamp,
     post_eq_2::GraphEq,
 };
 
@@ -29,6 +29,7 @@ impl Mk2cp {
             let preamp_out = self.preamp.process(v_in);
             let s1_out = self.preamp.state.x[27];
             let s2_out = self.preamp.state.x[35];
+
             if s1_out < min_max[0] { min_max[0] = s1_out }
             if s1_out > min_max[1] { min_max[1] = s1_out }
             if s2_out < min_max[2] { min_max[2] = s2_out }

@@ -10,12 +10,10 @@ use clack_plugin::utils::Cookie;
 
 use mna::components::triode::TriodeModel;
 use mna::circuit::Circuit;
+use mna::state2::Circuit2;
 use sampler::*;
 use mk2cp_lib::{
-    // stage1::Stage1,
-    // stage2::Stage2,
-    // stage3::Stage3,
-    preamp::Preamp,
+    preamp2::Preamp,
     post_eq_2::GraphEq,
 };
 
@@ -73,10 +71,7 @@ macro_rules! send_event {
 }
 
 struct Mk2cpPreamp<'a> {
-    // stage1: Circuit<Stage1>,
-    // stage2: Circuit<Stage2>,
-    // stage3: Circuit<Stage3>,
-    preamp: Circuit<Preamp>,
+    preamp: Circuit2<Preamp>,
     post_eq: Circuit<GraphEq>,
     sampler: Sampler,
     params: AudioParams,
@@ -93,10 +88,7 @@ impl<'a> Mk2cpPreamp<'a> {
         let sample_rate = base_sample_rate * mode.factor();
 
         Self {
-            // stage1: Circuit::new(sample_rate),
-            // stage2: Circuit::new(sample_rate),
-            // stage3: Circuit::new(sample_rate),
-            preamp: Circuit::new(sample_rate),
+            preamp: Circuit2::new(sample_rate),
             post_eq: Circuit::new(sample_rate),
             sampler: Sampler::new(mode),
             params,
@@ -119,15 +111,9 @@ impl<'a> Mk2cpPreamp<'a> {
             let old = self.sample_rate;
             self.sample_rate = new;
 
-            // self.stage1.set_sample_rate(new, old);
-            // self.stage2.set_sample_rate(new, old);
-            // self.stage3.set_sample_rate(new, old);
             self.preamp.set_sample_rate(new, old);
             self.post_eq.set_sample_rate(new, old);
 
-            // self.stage1.set_dirty();
-            // self.stage2.set_dirty();
-            // self.stage3.set_dirty();
             self.preamp.set_dirty();
             self.post_eq.set_dirty();
 
@@ -136,13 +122,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn lead_channel(&mut self, active: bool) {
-        // if active != self.stage2.model.lead {
-        //     self.stage2.model.lead_channel(active);
-        //     self.stage3.model.lead_channel(active);
-        //     self.stage2.set_dirty();
-        //     self.stage3.set_dirty();
-        //     self.push_dirty_params(DirtyParams::Lead);
-        // }
         if active != self.preamp.model.lead {
             self.preamp.model.lead_channel(active);
             self.preamp.set_dirty();
@@ -161,8 +140,6 @@ impl<'a> Mk2cpPreamp<'a> {
     fn set_volume1(&mut self, val: f32) {
         if val != self.params.volume1 {
             self.params.volume1 = val;
-            // self.stage1.model.set_volume1(val as f64);
-            // self.stage1.set_dirty();
             self.preamp.model.set_volume1(val as f64);
             self.preamp.set_dirty();
             self.push_dirty_params(DirtyParams::Volume1);
@@ -172,8 +149,6 @@ impl<'a> Mk2cpPreamp<'a> {
     fn set_treble(&mut self, val: f32) {
         if val != self.params.treble {
             self.params.treble = val;
-            // self.stage1.model.set_treble(val as f64);
-            // self.stage1.set_dirty();
             self.preamp.model.set_treble(val as f64);
             self.preamp.set_dirty();
             self.push_dirty_params(DirtyParams::Treble);
@@ -183,8 +158,6 @@ impl<'a> Mk2cpPreamp<'a> {
     fn set_bass(&mut self, val: f32) {
         if val != self.params.bass {
             self.params.bass = val;
-            // self.stage1.model.set_bass(val as f64);
-            // self.stage1.set_dirty();
             self.preamp.model.set_bass(val as f64);
             self.preamp.set_dirty();
             self.push_dirty_params(DirtyParams::Bass);
@@ -194,8 +167,6 @@ impl<'a> Mk2cpPreamp<'a> {
     fn set_middle(&mut self, val: f32) {
         if val != self.params.middle {
             self.params.middle = val;
-            // self.stage1.model.set_middle(val as f64);
-            // self.stage1.set_dirty();
             self.preamp.model.set_middle(val as f64);
             self.preamp.set_dirty();
             self.push_dirty_params(DirtyParams::Middle);
@@ -205,8 +176,6 @@ impl<'a> Mk2cpPreamp<'a> {
     fn set_master(&mut self, val: f32) {
         if val != self.params.master {
             self.params.master = val;
-            // self.stage3.model.set_master(val as f64);
-            // self.stage3.set_dirty();
             self.preamp.model.set_master(val as f64);
             self.preamp.set_dirty();
             self.push_dirty_params(DirtyParams::Master1);
@@ -216,8 +185,6 @@ impl<'a> Mk2cpPreamp<'a> {
     fn set_lead_drive(&mut self, val: f32) {
         if val != self.params.lead_drive {
             self.params.lead_drive = val;
-            // self.stage2.model.set_lead_drive(val as f64);
-            // self.stage2.set_dirty();
             self.preamp.model.set_lead_drive(val as f64);
             self.preamp.set_dirty();
             self.push_dirty_params(DirtyParams::LeadDrive);
@@ -227,8 +194,6 @@ impl<'a> Mk2cpPreamp<'a> {
     fn set_lead_master(&mut self, val: f32) {
         if val != self.params.lead_master {
             self.params.lead_master = val;
-            // self.stage3.model.set_lead_master(val as f64);
-            // self.stage3.set_dirty();
             self.preamp.model.set_lead_master(val as f64);
             self.preamp.set_dirty();
             self.push_dirty_params(DirtyParams::LeadMaster);
@@ -236,11 +201,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn bass_shift(&mut self, active: bool) {
-        // if active != self.stage1.model.bass_shift {
-        //     self.stage1.model.bass_shift(active);
-        //     self.stage1.set_dirty();
-        //     self.push_dirty_params(DirtyParams::BassShift);
-        // }
         if active != self.preamp.model.bass_shift {
             self.preamp.model.bass_shift(active);
             self.preamp.set_dirty();
@@ -249,11 +209,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn treble_shift(&mut self, active: bool) {
-        // if active != self.stage1.model.treble_shift {
-        //     self.stage1.model.treble_shift(active);
-        //     self.stage1.set_dirty();
-        //     self.push_dirty_params(DirtyParams::TrebleShift);
-        // }
         if active != self.preamp.model.treble_shift {
             self.preamp.model.treble_shift(active);
             self.preamp.set_dirty();
@@ -262,11 +217,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn rhythm_bright(&mut self, active: bool) {
-        // if active != self.stage1.model.bright {
-        //     self.stage1.model.rhythm_bright(active);
-        //     self.stage1.set_dirty();
-        //     self.push_dirty_params(DirtyParams::RhythmBright);
-        // }
         if active != self.preamp.model.bright {
             self.preamp.model.rhythm_bright(active);
             self.preamp.set_dirty();
@@ -275,11 +225,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn lead_bright(&mut self, active: bool) {
-        // if active != self.stage2.model.bright_lead {
-        //     self.stage2.model.lead_bright(active);
-        //     self.stage2.set_dirty();
-        //     self.push_dirty_params(DirtyParams::LeadBright);
-        // }
         if active != self.preamp.model.bright_lead {
             self.preamp.model.lead_bright(active);
             self.preamp.set_dirty();
@@ -288,11 +233,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn deep(&mut self, active: bool) {
-        // if active != self.stage3.model.deep {
-        //     self.stage3.model.deep(active);
-        //     self.stage3.set_dirty();
-        //     self.push_dirty_params(DirtyParams::Deep);
-        // }
         if active != self.preamp.model.deep {
             self.preamp.model.deep(active);
             self.preamp.set_dirty();
@@ -346,10 +286,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn set_v1a(&mut self, val: TriodeModel) {
-        // if self.stage1.model.v1a != val {
-        //     self.stage1.model.v1a = val;
-        //     self.push_dirty_params(DirtyParams::TubeSwapV1A);
-        // }
         if self.preamp.model.v1a != val {
             self.preamp.model.v1a = val;
             self.push_dirty_params(DirtyParams::TubeSwapV1A);
@@ -357,10 +293,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn set_v1b(&mut self, val: TriodeModel) {
-        // if self.stage1.model.v1b != val {
-        //     self.stage1.model.v1b = val;
-        //     self.push_dirty_params(DirtyParams::TubeSwapV1B);
-        // }
         if self.preamp.model.v1b != val {
             self.preamp.model.v1b = val;
             self.push_dirty_params(DirtyParams::TubeSwapV1B);
@@ -368,10 +300,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn set_v3b(&mut self, val: TriodeModel) {
-        // if self.stage2.model.v3b != val {
-        //     self.stage2.model.v3b = val;
-        //     self.push_dirty_params(DirtyParams::TubeSwapV3B);
-        // }
         if self.preamp.model.v3b != val {
             self.preamp.model.v3b = val;
             self.push_dirty_params(DirtyParams::TubeSwapV3B);
@@ -379,10 +307,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn set_v4a(&mut self, val: TriodeModel) {
-        // if self.stage2.model.v4a != val {
-        //     self.stage2.model.v4a = val;
-        //     self.push_dirty_params(DirtyParams::TubeSwapV4A);
-        // }
         if self.preamp.model.v4a != val {
             self.preamp.model.v4a = val;
             self.push_dirty_params(DirtyParams::TubeSwapV4A);
@@ -390,10 +314,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn set_v2a(&mut self, val: TriodeModel) {
-        // if self.stage3.model.v2a != val {
-        //     self.stage3.model.v2a = val;
-        //     self.push_dirty_params(DirtyParams::TubeSwapV2A);
-        // }
         if self.preamp.model.v2a != val {
             self.preamp.model.v2a = val;
             self.push_dirty_params(DirtyParams::TubeSwapV2A);
@@ -401,10 +321,6 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn set_v2b(&mut self, val: TriodeModel) {
-        // if self.stage3.model.v2b != val {
-        //     self.stage3.model.v2b = val;
-        //     self.push_dirty_params(DirtyParams::TubeSwapV2B);
-        // }
         if self.preamp.model.v2b != val {
             self.preamp.model.v2b = val;
             self.push_dirty_params(DirtyParams::TubeSwapV2B);
@@ -503,13 +419,6 @@ impl<'a> Mk2cpPreamp<'a> {
                 6 => send_event!(output, LEAD_DRIVE_ID, self.params.lead_drive),
                 7 => send_event!(output, LEAD_MASTER_ID, self.params.lead_master),
 
-                // 8 => send_event!(output, BASS_SHIFT_ID, self.stage1.model.bass_shift as u8),
-                // 9 => send_event!(output, TREBLE_SHIFT_ID, self.stage1.model.treble_shift as u8),
-                // 10 => send_event!(output, RHYTHM_BRIGHT_ID, self.stage1.model.bright as u8),
-                // 11 => send_event!(output, LEAD_BRIGHT_ID, self.stage2.model.bright_lead as u8),
-                // 12 => send_event!(output, DEEP_ID, self.stage3.model.deep as u8),
-                // 13 => send_event!(output, LEAD_ID, self.stage2.model.lead as u8),
-
                 8 => send_event!(output, BASS_SHIFT_ID, self.preamp.model.bass_shift as u8),
                 9 => send_event!(output, TREBLE_SHIFT_ID, self.preamp.model.treble_shift as u8),
                 10 => send_event!(output, RHYTHM_BRIGHT_ID, self.preamp.model.bright as u8),
@@ -524,13 +433,6 @@ impl<'a> Mk2cpPreamp<'a> {
                 18 => send_event!(output, POST_EQ2200_ID, self.params.post_eq_2200),
                 19 => send_event!(output, POST_EQ6600_ID, self.params.post_eq_6600),
                 20 => send_event!(output, OVERSAMPLING_ID, self.sampler.mode as u8),
-
-                // 21 => send_event!(output, TUBE_SWAP_V1A, self.stage1.model.v1a as u8),
-                // 22 => send_event!(output, TUBE_SWAP_V1B, self.stage1.model.v1b as u8),
-                // 23 => send_event!(output, TUBE_SWAP_V3B, self.stage2.model.v3b as u8),
-                // 24 => send_event!(output, TUBE_SWAP_V4A, self.stage2.model.v4a as u8),
-                // 25 => send_event!(output, TUBE_SWAP_V2A, self.stage3.model.v2a as u8),
-                // 26 => send_event!(output, TUBE_SWAP_V2B, self.stage3.model.v2b as u8),
 
                 21 => send_event!(output, TUBE_SWAP_V1A, self.preamp.model.v1a as u8),
                 22 => send_event!(output, TUBE_SWAP_V1B, self.preamp.model.v1b as u8),
@@ -548,9 +450,6 @@ impl<'a> Mk2cpPreamp<'a> {
         const SCALE: f64 = 1.0 / mk2cp_lib::VC;
 
         self.sampler.process(input as f64, |v_in| {
-            // let s1_out = self.stage1.process(v_in);
-            // let s2_out = self.stage2.process(s1_out);
-            // let s3_out = self.stage3.process(s2_out);
             let preamp_out = self.preamp.process(v_in);
             self.post_eq.process(preamp_out) * SCALE
         }) as f32
