@@ -303,7 +303,7 @@ fn simdx2_calc_i_g(
 
         let v_minus_limit = vsubq_f64(v, limit);
         let v_clamped = vminq_f64(v, limit);
-        let e = math::simd::simd_exp_x2(vdivq_f64(v_clamped, n_vt));
+        let e = math::simd::exp_x2(vdivq_f64(v_clamped, n_vt));
 
         let i = vmulq_f64(i_s, vsubq_f64(e, vdupq_n_f64(1.0)));
         let g = vdivq_f64(vmulq_f64(i_s, e), n_vt);
@@ -347,12 +347,12 @@ fn simd_pnjlim_x2(
         // branch A (v_old > 0): v_old + n_vt * ln(1 + diff/n_vt), else v_crit if arg <= 0
         let arg = vaddq_f64(one, vdivq_f64(diff, n_vt));
         let arg_positive = vcgtq_f64(arg, zero);
-        let log_arg = math::simd::simd_ln_x2(vmaxq_f64(arg, vdupq_n_f64(1e-300)));
+        let log_arg = math::simd::ln_x2(vmaxq_f64(arg, vdupq_n_f64(1e-300)));
         let branch_a = vbslq_f64(arg_positive, vfmaq_f64(v_old, n_vt, log_arg), v_crit);
 
         // branch B (v_old <= 0): n_vt * ln(v_new / n_vt)   (safe: v_new > v_crit > 0 here)
         let ratio = vdivq_f64(v_new, n_vt);
-        let branch_b = vmulq_f64(n_vt, math::simd::simd_ln_x2(ratio));
+        let branch_b = vmulq_f64(n_vt, math::simd::ln_x2(ratio));
 
         let v_old_positive = vcgtq_f64(v_old, zero);
         let limited = vbslq_f64(v_old_positive, branch_a, branch_b);
@@ -920,7 +920,7 @@ impl SimdEbersMoll<4> {
             let i_b = math::simd::vfmaq_f64x4(i_bf_1, i_r, bf1_rec);
             let i_c = math::simd::vsubq_f64x4(i_bf_2, i_r);
 
-            let g_o = math::simd::vdivq_f64x4(i_bf_2, params.va_f); // safe: all bjt used have va_f > 0
+            let g_o = math::simd::vdivq_f64x4(i_bf_2, params.va_f); // safe: all bjts in use have va_f > 0
             let g_pi = math::simd::vmulq_f64x4(g_be, bf1_rec);
             let g_m = math::simd::vmulq_f64x4(params.beta_f, g_pi);
             let g_mu = math::simd::vmulq_f64x4(g_bc, bf1_rec);

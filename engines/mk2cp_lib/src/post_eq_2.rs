@@ -154,7 +154,7 @@ impl Mna for GraphEq {
                     r44: 3.32e3 => (N046, N047),
                     r45: 68e3   => (N066,),
                     r46: 3.32e3 => (N049, N048),
-                    r47: 1e6    => (N050,),
+                    r47: 100e3  => (N050,),
 
                     r60: 470.0  => (N051, N052),
                     r61: 470.0  => (N054, N055),
@@ -198,7 +198,6 @@ impl Mna for GraphEq {
 
     fn set_input(&self, state: &mut Self::State, input: f64) {
         state.set_input(0, input);
-        // state.set_input(1, 24.0);
     }
 
     fn stamp_non_linear(&self, _state: &mut Self::State) {}

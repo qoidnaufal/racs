@@ -202,15 +202,10 @@ fn hi_lo() -> HiLo {
     }
 }
 
-#[inline(always)]
-pub fn simd_exp_x4(x: float64x2x2_t) -> float64x2x2_t {
-    float64x2x2_t(simd_exp_x2(x.0), simd_exp_x2(x.1))
-}
-
 /// 11 degree polynomial
 /// Max Error is ~5.7e-15
 #[inline(always)]
-pub fn simd_exp_x2(mut x: float64x2_t) -> float64x2_t {
+pub fn exp_x2(mut x: float64x2_t) -> float64x2_t {
     unsafe {
         let HiLo { exp_hi, exp_lo, log2e, ln2_hi, ln2_lo } = hi_lo();
 
@@ -252,6 +247,11 @@ pub fn simd_exp_x2(mut x: float64x2_t) -> float64x2_t {
         let pow2n = vshlq_n_s64(vaddq_s64(n, vdupq_n_s64(1023)), 52);
         vmulq_f64(y, vreinterpretq_f64_s64(pow2n))
     }
+}
+
+#[inline(always)]
+pub fn exp_x4(x: float64x2x2_t) -> float64x2x2_t {
+    float64x2x2_t(exp_x2(x.0), exp_x2(x.1))
 }
 
 /// 6 degree polynomial
@@ -310,7 +310,7 @@ fn ln_constants() -> LnConstants {
 }
 
 #[inline(always)]
-pub fn simd_ln_x2(x: float64x2_t) -> float64x2_t {
+pub fn ln_x2(x: float64x2_t) -> float64x2_t {
     unsafe {
         let LnConstants { ln2_hi, ln2_lo, sqrt2 } = ln_constants();
 
@@ -395,11 +395,11 @@ pub fn simd_ln_x2(x: float64x2_t) -> float64x2_t {
 }
 
 #[inline(always)]
-pub fn simd_ln1p_x2(x: float64x2_t) -> float64x2_t {
+pub fn ln1p_x2(x: float64x2_t) -> float64x2_t {
     unsafe {
         let one = vdupq_n_f64(1.0);
         let u = vaddq_f64(one, x);
-        let ln_u = simd_ln_x2(u);
+        let ln_u = ln_x2(u);
         let u_m1 = vsubq_f64(u, one);
         let is_degenerate = vceqq_f64(u_m1, vdupq_n_f64(0.0));
         let ratio = vdivq_f64(vmulq_f64(ln_u, x), u_m1);
@@ -408,12 +408,12 @@ pub fn simd_ln1p_x2(x: float64x2_t) -> float64x2_t {
 }
 
 #[inline(always)]
-pub fn simd_ln1p_x4(x: float64x2x2_t) -> float64x2x2_t {
-    float64x2x2_t(simd_ln1p_x2(x.0), simd_ln1p_x2(x.1))
+pub fn ln1p_x4(x: float64x2x2_t) -> float64x2x2_t {
+    float64x2x2_t(ln1p_x2(x.0), ln1p_x2(x.1))
 }
 
 #[inline(always)]
-pub fn softplus_simd2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
+pub fn softplus_x2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
     unsafe {
         let exp_limit = vdupq_n_f64(limit);
         let neg_exp_limit = vdupq_n_f64(-limit);
@@ -422,15 +422,15 @@ pub fn softplus_simd2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
         let mask_gt = vcgtq_f64(x, exp_limit);
         let mask_lt = vcltq_f64(x, neg_exp_limit);
 
-        let e = simd_exp_x2(x);
-        let softplus = simd_ln1p_x2(e);
+        let e = exp_x2(x);
+        let softplus = ln1p_x2(e);
         let lower_select = vbslq_f64(mask_lt, floor, softplus);
         vbslq_f64(mask_gt, x, lower_select)
     }
 }
 
 #[inline(always)]
-pub fn sigmoid_simd2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
+pub fn sigmoid_x2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
     unsafe {
         let exp_limit = vdupq_n_f64(limit);
         let neg_exp_limit = vdupq_n_f64(-limit);
@@ -440,7 +440,7 @@ pub fn sigmoid_simd2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
         let mask_gt = vcgtq_f64(x, exp_limit);
         let mask_lt = vcltq_f64(x, neg_exp_limit);
 
-        let e = simd_exp_x2(x);
+        let e = exp_x2(x);
         let sigmoid = vdivq_f64(e, vaddq_f64(one, e));
         let lower_select = vbslq_f64(mask_lt, floor, sigmoid);
         vbslq_f64(mask_gt, one, lower_select)
@@ -448,7 +448,7 @@ pub fn sigmoid_simd2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
 }
 
 #[inline(always)]
-pub fn simd_softplus_sigmoid_x2(
+pub fn softplus_sigmoid_x2(
     x: float64x2_t,
     floor: float64x2_t,
     limit: f64,
@@ -460,10 +460,10 @@ pub fn simd_softplus_sigmoid_x2(
 
         let mask_hi = vcgtq_f64(x, exp_limit);
         let mask_lo = vcltq_f64(x, neg_exp_limit);
-        let e = simd_exp_x2(x);
+        let e = exp_x2(x);
 
         let softplus = {
-            let softplus = simd_ln1p_x2(e);
+            let softplus = ln1p_x2(e);
             let select_lo = vbslq_f64(mask_lo, floor, softplus);
             vbslq_f64(mask_hi, x, select_lo)
         };
@@ -479,38 +479,38 @@ pub fn simd_softplus_sigmoid_x2(
 }
 
 #[inline(always)]
-pub fn simd_softplus_sigmoid_x4(
+pub fn softplus_sigmoid_x4(
     x: float64x2x2_t,
     floor: float64x2_t,
     limit: f64,
 ) -> (float64x2x2_t, float64x2x2_t) {
-    let (softplus0, sigmoid0) = simd_softplus_sigmoid_x2(x.0, floor, limit);
-    let (softplus1, sigmoid1) = simd_softplus_sigmoid_x2(x.1, floor, limit);
+    let (softplus0, sigmoid0) = softplus_sigmoid_x2(x.0, floor, limit);
+    let (softplus1, sigmoid1) = softplus_sigmoid_x2(x.1, floor, limit);
     (float64x2x2_t(softplus0, softplus1), float64x2x2_t(sigmoid0, sigmoid1))
 }
 
 #[inline(always)]
-pub fn simd_softplus_sigmoid_x6(
+pub fn softplus_sigmoid_x6(
     x: float64x2x3_t,
     floor: float64x2_t,
     limit: f64,
 ) -> (float64x2x3_t, float64x2x3_t) {
-    let (softplus0, sigmoid0) = simd_softplus_sigmoid_x2(x.0, floor, limit);
-    let (softplus1, sigmoid1) = simd_softplus_sigmoid_x2(x.1, floor, limit);
-    let (softplus2, sigmoid2) = simd_softplus_sigmoid_x2(x.2, floor, limit);
+    let (softplus0, sigmoid0) = softplus_sigmoid_x2(x.0, floor, limit);
+    let (softplus1, sigmoid1) = softplus_sigmoid_x2(x.1, floor, limit);
+    let (softplus2, sigmoid2) = softplus_sigmoid_x2(x.2, floor, limit);
     (float64x2x3_t(softplus0, softplus1, softplus2), float64x2x3_t(sigmoid0, sigmoid1, sigmoid2))
 }
 
 #[inline(always)]
-pub fn simd_powf_x2(x: float64x2_t, y: float64x2_t) -> float64x2_t {
+pub fn powf_x2(x: float64x2_t, y: float64x2_t) -> float64x2_t {
     unsafe {
         let zero = vdupq_n_f64(0.0);
         let one = vdupq_n_f64(1.0);
 
         let abs_x = vabsq_f64(x);
-        let ln_ax = simd_ln_x2(abs_x);
+        let ln_ax = ln_x2(abs_x);
         let y_ln_ax = vmulq_f64(y, ln_ax);
-        let res_mag = simd_exp_x2(y_ln_ax);
+        let res_mag = exp_x2(y_ln_ax);
 
         let is_neg_x = vcltq_f64(x, zero);
 
@@ -535,11 +535,11 @@ pub fn simd_powf_x2(x: float64x2_t, y: float64x2_t) -> float64x2_t {
 }
 
 #[inline(always)]
-pub fn simd_powf_x4(x: float64x2x2_t, y: float64x2x2_t) -> float64x2x2_t {
-    float64x2x2_t(simd_powf_x2(x.0, y.0), simd_powf_x2(x.1, y.1))
+pub fn powf_x4(x: float64x2x2_t, y: float64x2x2_t) -> float64x2x2_t {
+    float64x2x2_t(powf_x2(x.0, y.0), powf_x2(x.1, y.1))
 }
 
 #[inline(always)]
-pub fn simd_powf_x6(x: float64x2x3_t, y: float64x2x3_t) -> float64x2x3_t {
-    float64x2x3_t(simd_powf_x2(x.0, y.0), simd_powf_x2(x.1, y.1), simd_powf_x2(x.2, y.2))
+pub fn powf_x6(x: float64x2x3_t, y: float64x2x3_t) -> float64x2x3_t {
+    float64x2x3_t(powf_x2(x.0, y.0), powf_x2(x.1, y.1), powf_x2(x.2, y.2))
 }

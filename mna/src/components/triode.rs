@@ -431,20 +431,17 @@ fn calc_simd_2_inner(
         let vpk_eff_arg = vmulq_f64(params.c, vaddq_f64(vp_mu, v_gk));
         let vgk_eff_arg = vmulq_f64(params.cg, v_gk);
 
-        let (ln1p_k, sig_k) = math::simd::simd_softplus_sigmoid_x2(vpk_eff_arg, guard, EXP_LIMIT);
-        let (ln1p_g, sig_g) = math::simd::simd_softplus_sigmoid_x2(vgk_eff_arg, guard, EXP_LIMIT);
+        let (ln1p_k, sig_k) = math::simd::softplus_sigmoid_x2(vpk_eff_arg, guard, EXP_LIMIT);
+        let (ln1p_g, sig_g) = math::simd::softplus_sigmoid_x2(vgk_eff_arg, guard, EXP_LIMIT);
 
-        let vk_eff = {
-            let vk_eff = math::simd::transmute_f64x2(vdivq_f64(ln1p_k, params.c));
-            let y = math::simd::transmute_f64x2(params.y);
-            vld1q_f64([vk_eff[0].powf(y[0]), vk_eff[1].powf(y[1])].as_ptr())
-        };
-
-        let vg_eff = {
-            let vg_eff = math::simd::transmute_f64x2(vdivq_f64(ln1p_g, params.cg));
-            let e = math::simd::transmute_f64x2(params.e);
-            vld1q_f64([vg_eff[0].powf(e[0]), vg_eff[1].powf(e[1])].as_ptr())
-        };
+        let vk_eff = math::simd::powf_x2(
+            vdivq_f64(ln1p_k, params.c),
+            params.y
+        );
+        let vg_eff = math::simd::powf_x2(
+            vdivq_f64(ln1p_g, params.cg),
+            params.e
+        );
 
         let ik = vmulq_f64(params.g, vk_eff);
         let ig = vfmaq_f64(params.ig0, params.gg, vg_eff);
@@ -472,10 +469,10 @@ fn calc_simd_2_inner(
     }
 }
 
-#[inline(always)]
-fn array_powf<const N: usize>(a: [f64; N], b: [f64; N]) -> [f64; N] {
-    core::array::from_fn(|i| a[i].powf(b[i]))
-}
+// #[inline(always)]
+// fn array_powf<const N: usize>(a: [f64; N], b: [f64; N]) -> [f64; N] {
+//     core::array::from_fn(|i| a[i].powf(b[i]))
+// }
 
 impl TriodeSimdOutput<4> {
     #[cfg(target_feature = "neon")]
@@ -512,21 +509,23 @@ fn calc_simd_4_inner(
         let vk_eff_arg = math::simd::vmulq_f64x4(params.c, math::simd::vaddq_f64x4(vp_mu, v_gk));
         let vg_eff_arg = math::simd::vmulq_f64x4(params.cg, v_gk);
 
-        let (ln1p_k, sig_k) = math::simd::simd_softplus_sigmoid_x4(vk_eff_arg, guard, EXP_LIMIT);
-        let (ln1p_g, sig_g) = math::simd::simd_softplus_sigmoid_x4(vg_eff_arg, guard, EXP_LIMIT);
+        let (ln1p_k, sig_k) = math::simd::softplus_sigmoid_x4(vk_eff_arg, guard, EXP_LIMIT);
+        let (ln1p_g, sig_g) = math::simd::softplus_sigmoid_x4(vg_eff_arg, guard, EXP_LIMIT);
 
         let vk_eff = {
             let vk_eff_0 = math::simd::vdivq_f64x4(ln1p_k, params.c);
-            let vk_eff = math::simd::transmute_f64x4(vk_eff_0);
-            let y = math::simd::transmute_f64x4(params.y);
-            vld1q_f64_x2(array_powf::<4>(vk_eff, y).as_ptr())
+            math::simd::powf_x4(vk_eff_0, params.y)
+            // let vk_eff = math::simd::transmute_f64x4(vk_eff_0);
+            // let y = math::simd::transmute_f64x4(params.y);
+            // vld1q_f64_x2(array_powf::<4>(vk_eff, y).as_ptr())
         };
 
         let vg_eff = {
             let vg_eff_0 = math::simd::vdivq_f64x4(ln1p_g, params.cg);
-            let vg_eff = math::simd::transmute_f64x4(vg_eff_0);
-            let e = math::simd::transmute_f64x4(params.e);
-            vld1q_f64_x2(array_powf::<4>(vg_eff, e).as_ptr())
+            math::simd::powf_x4(vg_eff_0, params.e)
+            // let vg_eff = math::simd::transmute_f64x4(vg_eff_0);
+            // let e = math::simd::transmute_f64x4(params.e);
+            // vld1q_f64_x2(array_powf::<4>(vg_eff, e).as_ptr())
         };
 
         let ik = math::simd::vmulq_f64x4(params.g, vk_eff);
@@ -602,23 +601,17 @@ fn calc_simd_6_inner(
         let vk_eff_arg = math::simd::vmulq_f64x6(params.c, math::simd::vaddq_f64x6(vp_mu, v_gk));
         let vg_eff_arg = math::simd::vmulq_f64x6(params.cg, v_gk);
 
-        let (ln1p_k, sig_k) = math::simd::simd_softplus_sigmoid_x6(vk_eff_arg, guard, EXP_LIMIT);
-        let (ln1p_g, sig_g) = math::simd::simd_softplus_sigmoid_x6(vg_eff_arg, guard, EXP_LIMIT);
+        let (ln1p_k, sig_k) = math::simd::softplus_sigmoid_x6(vk_eff_arg, guard, EXP_LIMIT);
+        let (ln1p_g, sig_g) = math::simd::softplus_sigmoid_x6(vg_eff_arg, guard, EXP_LIMIT);
 
         let vk_eff = {
             let vk_eff_0 = math::simd::vdivq_f64x6(ln1p_k, params.c);
-            math::simd::simd_powf_x6(vk_eff_0, params.y)
-            // let vk_eff = math::simd::transmute_f64x6(vk_eff_0);
-            // let y = math::simd::transmute_f64x6(params.y);
-            // vld1q_f64_x3(array_powf::<6>(vk_eff, y).as_ptr())
+            math::simd::powf_x6(vk_eff_0, params.y)
         };
 
         let vg_eff = {
             let vg_eff_0 = math::simd::vdivq_f64x6(ln1p_g, params.cg);
-            math::simd::simd_powf_x6(vg_eff_0, params.e)
-            // let vg_eff = math::simd::transmute_f64x6(vg_eff_0);
-            // let e = math::simd::transmute_f64x6(params.e);
-            // vld1q_f64_x3(array_powf::<6>(vg_eff, e).as_ptr())
+            math::simd::powf_x6(vg_eff_0, params.e)
         };
 
         let ik = math::simd::vmulq_f64x6(params.g, vk_eff);
