@@ -4,7 +4,7 @@ use mk2cp_lib::{
     // stage2b::Stage2,
     // stage3::Stage3,
     preamp::Preamp,
-    post_eq_3::GraphEq,
+    post_eq_2::GraphEq,
 };
 
 use sampler::*;

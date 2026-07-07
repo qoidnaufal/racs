@@ -5,7 +5,7 @@ use math::vector::VecF;
 
 use crate::circuit::Mna;
 use crate::state::{LinearState, NonLinearState};
-use crate::state2::{NonLinearState2, MnaCircuit};
+use crate::state2::{NonLinearState2, LinearState2, MnaCircuit};
 
 // ================================================================
 // Solve linear
@@ -13,21 +13,22 @@ use crate::state2::{NonLinearState2, MnaCircuit};
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 LinearState<NODES, ELEM, LEN> {
-    pub fn solve<T: Mna<State = Self>>(&mut self, circuit: &T) {
-        if self.is_dirty {
-            self.a.matrix = self.resistors;
-            circuit.stamp_linear(self);
-
-            if !self.a.factorize() {
-                self.x = math::vecf!();
-                #[cfg(feature = "stats")] self.stats.failed1();
-                return;
-            }
-
-            self.is_dirty = false;
-        }
+    pub fn solve<T: Mna<State = Self>>(&mut self, model: &T) {
+        if !self.clean_dirty_state_if_necessary(model) { return }
 
         self.a.solve_vec_into(&self.b, &mut self.x);
+
+        #[cfg(feature = "stats")] self.stats.converged();
+    }
+}
+
+impl<const NODES: usize, const EXTRA: usize, const SWITCHES: usize>
+LinearState2<NODES, EXTRA, SWITCHES> {
+    pub fn solve<T: MnaCircuit<State = Self>>(&mut self, model: &T) {
+        if !self.clear_dirty_state_if_necessary(model) { return }
+        if !self.compute_schur_if_necessary() { return }
+
+        self.solve_unknowns();
 
         #[cfg(feature = "stats")] self.stats.converged();
     }
@@ -97,26 +98,13 @@ impl<
 > NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     /// Newton-raphson solver
     pub fn solve<T: MnaCircuit<State = Self>>(&mut self, model: &T) {
-        if self.is_dirty {
-            self.a.a_inv.matrix.copy_data(&self.resistors);
-            model.stamp_linear_state(self);
-
-            if !self.a.initialize() {
-                self.reset();
-                #[cfg(feature = "stats")] self.stats.failed1();
-                return;
-            }
-            self.is_dirty = false;
-        }
-
+        if !self.clean_dirty_state_if_necessary(model) { return }
         self.interpolate_unknowns();
 
         for _i in 0..MAX_ITER {
             #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
-
             self.b_nl = self.b;
             model.stamp_non_linear(self);
-
             if !self.a.factorize_update() {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed2();
@@ -132,7 +120,6 @@ impl<
                 return;
             }
         }
-
         #[cfg(feature = "stats")] self.stats.diverged();
     }
 }

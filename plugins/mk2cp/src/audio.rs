@@ -9,12 +9,12 @@ use clack_plugin::prelude::*;
 use clack_plugin::utils::Cookie;
 
 use mna::components::triode::TriodeModel;
-use mna::circuit::Circuit;
+// use mna::circuit::Circuit;
 use mna::state2::Circuit2;
 use sampler::*;
 use mk2cp_lib::{
     preamp2::Preamp,
-    post_eq_2::GraphEq,
+    post_eq_3::GraphEq,
 };
 
 use crate::params::*;
@@ -72,7 +72,7 @@ macro_rules! send_event {
 
 struct Mk2cpPreamp<'a> {
     preamp: Circuit2<Preamp>,
-    post_eq: Circuit<GraphEq>,
+    post_eq: Circuit2<GraphEq>,
     sampler: Sampler,
     params: AudioParams,
     shared: &'a Mk2cpSharedParams,
@@ -89,7 +89,7 @@ impl<'a> Mk2cpPreamp<'a> {
 
         Self {
             preamp: Circuit2::new(sample_rate),
-            post_eq: Circuit::new(sample_rate),
+            post_eq: Circuit2::new(sample_rate),
             sampler: Sampler::new(mode),
             params,
             shared,
@@ -132,7 +132,8 @@ impl<'a> Mk2cpPreamp<'a> {
     fn post_eq(&mut self, active: bool) {
         if active != self.post_eq.model.active {
             self.post_eq.model.set_active(active);
-            self.post_eq.set_dirty();
+            self.post_eq.state.need_recompute_schur = true;
+            // self.post_eq.set_dirty();
             self.push_dirty_params(DirtyParams::PostEq);
         }
     }

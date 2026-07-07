@@ -385,7 +385,7 @@ pub struct GummelPoon {
     /// Ibe - g_pi * Vbe
     pub i_be_eq: f64,
     /// Ibc - g_mu * Vbc
-    pub i_bc_eq: f64,
+    pub i_bc_eq: f64, // maybe not necessary?
     /// It - g_m * Vbe - g_o * Vce
     pub i_ce_eq: f64,
 
@@ -398,6 +398,7 @@ pub struct GummelPoon {
     /// dIt/dVbe
     pub g_m: f64,
 
+    // --- for pnjlim ---
     pub v_be: f64,
     pub v_bc: f64,
 }
@@ -583,8 +584,8 @@ impl SimdParams<4> {
 pub struct SimdGummelPoon<const N: usize> {
     /// Ibe - g_pi * Vbe
     pub i_be_eq: [f64; N],
-    // /// Ibc - g_mu * Vbc
-    // pub i_bc_eq: [f64; N],
+    /// Ibc - g_mu * Vbc
+    pub i_bc_eq: [f64; N],
     /// It - g_m * Vbe - g_o * Vce
     pub i_ce_eq: [f64; N],
 
@@ -597,6 +598,7 @@ pub struct SimdGummelPoon<const N: usize> {
     /// dIt/dVbe
     pub g_m: [f64; N],
 
+    // --- for pnjlim ---
     pub v_be: [f64; N],
     pub v_bc: [f64; N],
 }
@@ -677,19 +679,19 @@ impl SimdGummelPoon<4> {
             );
 
             let i_bei = math::simd::vdivq_f64x4(i_f, params.beta_f);
-            // let i_bci = math::simd::vdivq_f64x4(i_r, params.beta_r);
+            let i_bci = math::simd::vdivq_f64x4(i_r, params.beta_r);
             let i_t = math::simd::vdivq_f64x4(math::simd::vsubq_f64x4(i_f, i_r), qb);
 
             let g_bei = math::simd::vdivq_f64x4(g_if, params.beta_f);
             let g_bci = math::simd::vdivq_f64x4(g_ir, params.beta_r);
 
             let (i_ben, g_ben) = simdx4_calc_i_g(v_be, params.vt_ne, params.is_be, limit);
-            let (_i_bcn, g_bcn) = simdx4_calc_i_g(v_bc, params.vt_nc, params.is_bc, limit);
+            let (i_bcn, g_bcn) = simdx4_calc_i_g(v_bc, params.vt_nc, params.is_bc, limit);
 
             let i_be = math::simd::vaddq_f64x4(i_bei, i_ben);
             let g_pi = math::simd::vmaxq_f64x4x2(math::simd::vaddq_f64x4(g_bei, g_ben), g_min);
 
-            // let i_bc = math::simd::vaddq_f64x4(i_bci, i_bcn);
+            let i_bc = math::simd::vaddq_f64x4(i_bci, i_bcn);
             let g_mu = math::simd::vmaxq_f64x4x2(math::simd::vaddq_f64x4(g_bci, g_bcn), g_min);
 
             let dqb_dvbe = math::simd::vmulq_f64x4(
@@ -718,9 +720,9 @@ impl SimdGummelPoon<4> {
                 math::simd::vmulq_f64x4(math::simd::vfmsq_f64x4(i_be, g_pi, v_be), params.sign)
             );
 
-            // let i_bc_eq = math::simd::transmute_f64x4(
-            //     math::simd::vmulq_f64x4(math::simd::vfmsq_f64x4(i_bc, g_mu, v_bc), params.sign)
-            // );
+            let i_bc_eq = math::simd::transmute_f64x4(
+                math::simd::vmulq_f64x4(math::simd::vfmsq_f64x4(i_bc, g_mu, v_bc), params.sign)
+            );
 
             let i_ce_eq = math::simd::transmute_f64x4(
                 math::simd::vmulq_f64x4(
@@ -740,7 +742,7 @@ impl SimdGummelPoon<4> {
 
             SimdGummelPoon {
                 i_be_eq,
-                // i_bc_eq,
+                i_bc_eq,
                 i_ce_eq,
                 g_mu,
                 g_pi,
@@ -783,6 +785,7 @@ pub struct EbersMoll {
     /// dIc/dVbc
     pub g_mr: f64,
 
+    // --- for pnjlim ---
     pub v_be: f64,
     pub v_bc: f64,
 }
@@ -854,6 +857,7 @@ pub struct SimdEbersMoll<const N: usize> {
     /// dIc/dVbc
     pub g_mr: [f64; N],
 
+    // --- for pnjlim ---
     pub v_be: [f64; N],
     pub v_bc: [f64; N],
 }

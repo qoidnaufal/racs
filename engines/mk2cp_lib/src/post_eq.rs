@@ -98,41 +98,41 @@ impl GraphEq {
         self.pot66k.update(R_POT, val);
     }
 
-    #[inline(always)]
-    #[cfg(target_feature = "neon")]
-    pub fn gummel_poon(&self, state: &mut <Self as Mna>::State) {
-        let SimdGummelPoon {
-            i_be_eq,
-            i_ce_eq,
-            g_mu,
-            g_pi,
-            g_o,
-            g_m,
-            v_be,
-            v_bc,
-        } = SimdGummelPoon::<4>::calc4(
-            &PARAMS,
-            [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
-            [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
-            [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
-            self.v_be_prev.get(),
-            self.v_bc_prev.get(),
-        );
+    // #[inline(always)]
+    // #[cfg(target_feature = "neon")]
+    // pub fn gummel_poon(&self, state: &mut <Self as Mna>::State) {
+    //     let SimdGummelPoon {
+    //         i_be_eq,
+    //         i_ce_eq,
+    //         // g_mu,
+    //         g_pi,
+    //         g_o,
+    //         g_m,
+    //         v_be,
+    //         v_bc,
+    //     } = SimdGummelPoon::<4>::calc4(
+    //         &PARAMS,
+    //         [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
+    //         [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
+    //         [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
+    //         self.v_be_prev.get(),
+    //         self.v_bc_prev.get(),
+    //     );
 
-        self.v_be_prev.set(v_be);
-        self.v_bc_prev.set(v_bc);
+    //     self.v_be_prev.set(v_be);
+    //     self.v_bc_prev.set(v_bc);
 
-        for i in 0..4 {
-            let nb = BJT_NODES[i * 3];
-            let nc = BJT_NODES[i * 3 + 1];
-            let ne = BJT_NODES[i * 3 + 2];
+    //     for i in 0..4 {
+    //         let nb = BJT_NODES[i * 3];
+    //         let nc = BJT_NODES[i * 3 + 1];
+    //         let ne = BJT_NODES[i * 3 + 2];
 
-            state.stamp_current_source(nb, ne, i_be_eq[i]);
-            // state.stamp_current_source(nb, nc, i_bc_eq[i]);
-            state.stamp_current_source(nc, ne, i_ce_eq[i]);
-            state.stamp_bjt_gummel_poon(nb, nc, ne, g_mu[i], g_pi[i], g_o[i], g_m[i]);
-        }
-    }
+    //         state.stamp_current_source(nb, ne, i_be_eq[i]);
+    //         // state.stamp_current_source(nb, nc, i_bc_eq[i]);
+    //         state.stamp_current_source(nc, ne, i_ce_eq[i]);
+    //         state.stamp_bjt_gummel_poon(nb, nc, ne, g_mu[i], g_pi[i], g_o[i], g_m[i]);
+    //     }
+    // }
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]

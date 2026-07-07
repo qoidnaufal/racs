@@ -1,15 +1,15 @@
 use mna::state2::Circuit2;
-use mna::circuit::Circuit;
+// use mna::circuit::Circuit;
 use mk2cp_lib::{
     preamp2::Preamp,
-    post_eq_2::GraphEq,
+    post_eq_3::GraphEq,
 };
 
 use sampler::*;
 
 pub struct Mk2cp {
     preamp: Circuit2<Preamp>,
-    post_eq: Circuit<GraphEq>,
+    post_eq: Circuit2<GraphEq>,
     sampler: Sampler,
 }
 
@@ -19,7 +19,7 @@ impl Mk2cp {
 
         Self {
             preamp: Circuit2::new(sample_rate),
-            post_eq: Circuit::new(sample_rate),
+            post_eq: Circuit2::new(sample_rate),
             sampler: Sampler::new(mode)
         }
     }

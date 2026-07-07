@@ -530,10 +530,9 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
-    pub fn mat_add_assign(&mut self, rhs: &Self) {
+    pub fn mat_add_assign<SRC: Container<ROW, COL>>(&mut self, rhs: &SRC) {
         for row in 0..ROW {
             let offset = row * COL;
-
             let mut col = 0;
             while col + 4 <= COL {
                 unsafe {
@@ -590,10 +589,9 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
     }
 
     // self = self - rhs
-    pub fn mat_sub_assign(&mut self, rhs: &Self) {
+    pub fn mat_sub_assign<RHS: Container<ROW, COL>>(&mut self, rhs: &RHS) {
         for row in 0..ROW {
             let offset = row * COL;
-
             let mut col = 0;
             while col + 4 <= COL {
                 unsafe {
@@ -873,7 +871,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
-    pub fn mat_add_assign(&mut self, rhs: &Self) {
+    pub fn mat_add_assign<RHS: Container<ROW, COL>>(&mut self, rhs: &RHS) {
         for row in 0..ROW {
             let offset = row * COL;
             for col in 0..COL {
@@ -891,7 +889,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
-    pub fn mat_sub_assign(&mut self, rhs: &Self) {
+    pub fn mat_sub_assign<RHS: Container<ROW, COL>>(&mut self, rhs: &RHS) {
         for row in 0..ROW {
             let offset = row * COL;
             for col in 0..COL {

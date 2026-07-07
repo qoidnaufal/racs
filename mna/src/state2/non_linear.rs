@@ -23,7 +23,7 @@ pub struct NonLinearState2<
     pub(crate) prev_x: VecF<ELEM>,
     pub next_x: VecF<ELEM>,
 
-    pub resistors: HeapMatrix<ELEM>,
+    pub constant_state: HeapMatrix<ELEM>,
 
     pub(crate) is_dirty: bool,
 
@@ -49,7 +49,7 @@ impl<
             b_nl: VecF::zero(),
             prev_x: VecF::zero(),
             next_x: VecF::zero(),
-            resistors: HeapMatrix::zero(),
+            constant_state: HeapMatrix::zero(),
             is_dirty: true,
 
             #[cfg(feature = "stats")]
@@ -57,12 +57,35 @@ impl<
         }
     }
 
+    pub fn rhs(&mut self) -> &mut VecF<ELEM> {
+        &mut self.b
+    }
+
     pub(crate) fn reset(&mut self) {
         self.x.reset();
     }
 
     pub fn set_resistor_state<const LEN: usize>(&mut self, resistors: Matrix<LEN, ELEM>) {
-        self.resistors.copy_from_slice(resistors.as_slice());
+        self.constant_state.copy_from_slice(resistors.as_slice());
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn clean_dirty_state_if_necessary<T>(&mut self, model: &T) -> bool
+    where
+        T: super::MnaCircuit<State = Self> {
+        if self.is_dirty {
+            self.a.a_inv.matrix.copy_data(&self.constant_state);
+            model.stamp_variables(self);
+
+            if !self.a.initialize() {
+                self.reset();
+                #[cfg(feature = "stats")] self.stats.failed1();
+                return false;
+            }
+            self.is_dirty = false;
+        }
+        true
     }
 
     #[inline]
@@ -94,7 +117,7 @@ impl<
     }
 
     /// Update switch state happens on c & d
-    pub fn stamp_switch(
+    pub fn update_switch(
         &mut self,
         n_1: usize,
         n_2: usize,
@@ -103,14 +126,12 @@ impl<
     ) {
         let p = closed as u8 as f64;
         let idx = NODES + idx;
-        self.a[n_1 * ELEM + idx] = 1.0;
-        self.a[n_2 * ELEM + idx] = -1.0;
         self.a[idx * ELEM + n_1] = p;
         self.a[idx * ELEM + n_2] = -p;
         self.a[idx * ELEM + idx] = 1.0 - p;
     }
 
-    pub fn stamp_switch_gnd(
+    pub fn update_switch_gnd(
         &mut self,
         n_0: usize,
         idx: usize,
@@ -118,7 +139,6 @@ impl<
     ) {
         let p = closed as u8 as f64;
         let idx = NODES + idx;
-        self.a[n_0 * ELEM + idx] = 1.0;
         self.a[idx * ELEM + n_0] = p;
         self.a[idx * ELEM + idx] = 1.0 - p;
     }
@@ -189,9 +209,37 @@ impl<
         let offset0 = idx * 2;
         let offset1 = offset0 + 1;
 
-        self.a.c_inv[offset0 * NUM_NL + offset0] = 1.0/g_grid;
-        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m/(g_grid * g_plate);
-        self.a.c_inv[offset1 * NUM_NL + offset1] = 1.0/g_plate;
+        let g_grid_inv = 1.0 / g_grid;
+        let g_plate_inv = 1.0 / g_plate;
+
+        self.a.c_inv[offset0 * NUM_NL + offset0] = g_grid_inv;
+        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * g_grid_inv * g_plate_inv;
+        self.a.c_inv[offset1 * NUM_NL + offset1] = g_plate_inv;
+    }
+
+    #[inline]
+    pub fn stamp_bjt_conductance(
+        &mut self,
+        g_pi: f64,
+        g_mu: f64,
+        g_m: f64,
+        g_o: f64,
+        g_mr: f64,
+        idx: usize
+    ) {
+        let offset0 = idx * 2;
+        let offset1 = offset0 + 1;
+
+        let g_ce = g_m + g_o;
+        let g_cc = g_mr - g_o;
+
+        let det = g_pi * g_cc - g_mu * g_ce;
+        let inv_det = 1.0 / det;
+
+        self.a.c_inv[offset0 * NUM_NL + offset0] = g_cc * inv_det;
+        self.a.c_inv[offset0 * NUM_NL + offset1] = -g_mu * inv_det;
+        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_ce * inv_det;
+        self.a.c_inv[offset1 * NUM_NL + offset1] = g_pi * inv_det;
     }
 }
 
@@ -206,11 +254,6 @@ impl<
     const NUM_NL: usize,
 > NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     #[inline]
-    pub fn set_input(&mut self, idx: usize, input: f64) {
-        self.b[idx + NODES + SWITCHES] = input;
-    }
-
-    #[inline]
     pub fn stamp_current_source(&mut self, n_1: usize, n_2: usize, i: f64) {
         self.b_nl[n_1] -= i;
         self.b_nl[n_2] += i;
@@ -223,7 +266,7 @@ impl<
 }
 
 // ================================================================
-// Non Linear State Builder
+// Constant State Builder
 // ================================================================
 
 impl<
@@ -232,27 +275,51 @@ impl<
     const SWITCHES: usize,
     const NUM_NL: usize,
 > NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
-    pub fn nl_state_builder(&mut self) -> NLStateBuilder<'_, ELEM, NUM_NL> {
-        NLStateBuilder {
+    pub fn constant_state_builder(&mut self) -> ConstantStateBuilder<'_, ELEM, NUM_NL> {
+        ConstantStateBuilder {
             a: &mut self.a,
+            b: &mut self.b,
+            constant_state: &mut self.constant_state,
             num_nl: 0,
+            num_switch: NODES,
+            input_offset: NODES + SWITCHES,
+            num_vs: NODES + SWITCHES + 1,
         }
     }
 }
 
-pub struct NLStateBuilder<
+pub struct ConstantStateBuilder<
     'a,
     const ELEM: usize,
     const NUM_NL: usize,
 > {
     a: &'a mut HeapWoodbury<ELEM, NUM_NL>,
+    b: &'a mut VecF<ELEM>,
+    constant_state: &'a mut HeapMatrix<ELEM>,
     num_nl: usize,
+    num_switch: usize,
+    input_offset: usize,
+    num_vs: usize,
 }
 
 impl<
     const ELEM: usize,
     const NUM_NL: usize,
-> NLStateBuilder<'_, ELEM, NUM_NL> {
+> ConstantStateBuilder<'_, ELEM, NUM_NL> {
+    pub fn set_input_signal(&mut self, node: usize) -> &mut Self {
+        self.constant_state[node * ELEM + self.input_offset] = 1.0;
+        self.constant_state[self.input_offset * ELEM + node] = 1.0;
+        self
+    }
+
+    pub fn set_power_supply(&mut self, node: usize, volt: f64) -> &mut Self {
+        self.constant_state[node * ELEM + self.num_vs] = 1.0;
+        self.constant_state[self.num_vs * ELEM + node] = 1.0;
+        self.b[self.num_vs] = volt;
+        self.num_vs += 1;
+        self
+    }
+
     pub fn stamp_triode_incident(&mut self, n_g: usize, n_p: usize, n_k: usize) -> &mut Self {
         let offset_0 = self.num_nl * ELEM;
         let offset_1 = (self.num_nl + 1) * ELEM;
@@ -291,81 +358,39 @@ impl<
         self
     }
 
+    pub fn stamp_bjt_incident(&mut self, n_b: usize, n_c: usize, n_e: usize) -> &mut Self {
+        let r0 = self.num_nl * ELEM;
+        let r1 = (self.num_nl + 1) * ELEM;
+
+        self.a.v[r0 + n_b] = 1.0;
+        self.a.v[r0 + n_e] = -1.0;
+        self.a.v[r1 + n_c] = -1.0;
+        self.a.v[r1 + n_b] = 1.0;
+
+        let (i0, i1) = (self.num_nl, self.num_nl + 1);
+        self.a.u[n_b * NUM_NL + i0] = 1.0;
+        self.a.u[n_e * NUM_NL + i0] = -1.0;
+        self.a.u[n_e * NUM_NL + i1] = -1.0;
+        self.a.u[n_c * NUM_NL + i1] = 1.0;
+
+        self.num_nl += 2;
+        self
+    }
+
+    pub fn stamp_switch_incident(&mut self, n1: usize, n2: usize) -> &mut Self {
+        self.constant_state[n1 * ELEM + self.num_switch] = 1.0;
+        self.constant_state[n2 * ELEM + self.num_switch] = -1.0;
+        self.num_switch += 1;
+        self
+    }
+
+    pub fn stamp_switch_incident_gnd(&mut self, node: usize) -> &mut Self {
+        self.constant_state[node * ELEM + self.num_switch] = 1.0;
+        self.num_switch += 1;
+        self
+    }
+
     pub fn finish(&mut self) {
         assert_eq!(self.num_nl, NUM_NL);
     }
-}
-
-// ================================================================
-// Circuit Wrapper
-// ================================================================
-
-pub struct Circuit2<T: MnaCircuit> {
-    pub model: T,
-    pub state: T::State
-}
-
-impl<T: MnaCircuit>Circuit2<T> {
-    pub fn new(sample_rate: f64) -> Self {
-        let mut state = T::State::new();
-
-        let model = T::new(sample_rate);
-        model.stamp_resistors(&mut state);
-        model.build_non_linear_incident(&mut state);
-
-        Self {
-            model,
-            state,
-        }
-    }
-
-    pub fn set_dirty(&mut self) {
-        self.state.set_dirty();
-    }
-
-    pub fn set_sample_rate(&mut self, new: f64, old: f64) {
-        self.model.update_sample_rate(new, old);
-    }
-
-    pub fn process(&mut self, input: f64) -> f64 {
-        self.state.reset_rhs();
-        self.model.stamp_reactive_state(&mut self.state);
-        self.model.set_input(&mut self.state, input);
-        self.model.process(&mut self.state)
-    }
-}
-
-pub trait MnaState2 {
-    fn new() -> Self;
-    fn reset_rhs(&mut self);
-    fn set_dirty(&mut self);
-}
-
-impl<const ELEM: usize, const NODES: usize, const SWITCHES: usize, const NUM_NL: usize>
-MnaState2 for NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
-    fn new() -> Self {
-        Self::init()
-    }
-
-    fn reset_rhs(&mut self) {
-        self.b = math::vecf!();
-    }
-
-    fn set_dirty(&mut self) {
-        self.is_dirty = true;
-    }
-}
-
-pub trait MnaCircuit {
-    type State: MnaState2;
-
-    fn new(sample_rate: f64) -> Self;
-    fn update_sample_rate(&mut self, new: f64, old: f64);
-    fn stamp_resistors(&self, state: &mut Self::State);
-    fn stamp_linear_state(&self, state: &mut Self::State);
-    fn stamp_reactive_state(&self, state: &mut Self::State);
-    fn build_non_linear_incident(&self, state: &mut Self::State);
-    fn stamp_non_linear(&self, state: &mut Self::State);
-    fn set_input(&self, state: &mut Self::State, input: f64);
-    fn process(&mut self, state: &mut Self::State) -> f64;
 }

@@ -1,0 +1,283 @@
+use math::heap::heap_matrix::HeapMatrix;
+use math::heap::heap_lu::HeapLU;
+use math::matrix::Matrix;
+use math::vector::VecF;
+
+use crate::components::linear::{Potentiometer, VariResistor};
+use crate::components::opamp::OpAmpKind;
+
+#[cfg(feature = "stats")]
+use crate::stats::Stats;
+
+pub struct LinearState2<const NODES: usize, const EXTRA: usize, const SWITCHES: usize> {
+    pub a: HeapLU<NODES>,
+    pub b: HeapMatrix<NODES, EXTRA>,
+    pub c: HeapMatrix<EXTRA, NODES>,
+    pub d: HeapMatrix<EXTRA>,
+
+    pub s: HeapLU<EXTRA>,
+    a_inv_b: HeapMatrix<NODES, EXTRA>,
+    a_inv_p: VecF<NODES>,
+    q_ca_inv_p: VecF<EXTRA>,
+
+    pub x: VecF<NODES>,
+    pub y: VecF<EXTRA>,
+
+    pub p: VecF<NODES>,
+    pub q: VecF<EXTRA>,
+
+    pub constant_state: HeapMatrix<NODES>,
+
+    pub(crate) is_dirty: bool,
+    pub need_recompute_schur: bool,
+
+    #[cfg(feature = "stats")]
+    pub stats: Stats
+}
+
+impl<const NODES: usize, const EXTRA: usize, const SWITCHES: usize>
+LinearState2<NODES, EXTRA, SWITCHES> {
+    pub fn init() -> Self {
+        Self {
+            a: HeapLU::new(),
+            b: HeapMatrix::zero(),
+            c: HeapMatrix::zero(),
+            d: HeapMatrix::zero(),
+            s: HeapLU::new(),
+            a_inv_b: HeapMatrix::zero(),
+            a_inv_p: math::vecf!(),
+            q_ca_inv_p: math::vecf!(),
+            x: math::vecf!(),
+            y: math::vecf!(),
+            p: math::vecf!(),
+            q: math::vecf!(),
+            constant_state: HeapMatrix::zero(),
+            is_dirty: true,
+            need_recompute_schur: true,
+
+            #[cfg(feature = "stats")]
+            stats: Stats::DEFAULT,
+        }
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.x.reset();
+        self.y.reset();
+    }
+
+    pub fn rhs(&mut self) -> &mut VecF<NODES> {
+        &mut self.p
+    }
+
+    pub fn set_resistor_state<const LEN: usize>(&mut self, resistors: Matrix<LEN, NODES>) {
+        self.constant_state.mat_add_assign(&resistors);
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn clear_dirty_state_if_necessary<T>(&mut self, model: &T) -> bool
+    where
+        T: super::MnaCircuit<State = Self>
+    {
+        if self.is_dirty {
+            self.a.matrix.copy_data(&self.constant_state);
+            model.stamp_variables(self);
+            if !self.factorize_update() {
+                self.reset();
+                #[cfg(feature = "stats")] self.stats.failed1();
+                return false;
+            }
+            self.is_dirty = false;
+        }
+        true
+    }
+
+    #[inline]
+    fn factorize_update(&mut self) -> bool {
+        if !self.a.factorize() { return false }
+        self.a.solve_mat_into(&self.b, &mut self.a_inv_b);
+        self.need_recompute_schur = true;
+        true
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub fn compute_schur_if_necessary(&mut self) -> bool {
+        if self.need_recompute_schur {
+            self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
+            if !self.s.factorize() {
+                self.reset();
+                #[cfg(feature = "stats")] self.stats.failed2();
+                return false;
+            }
+            self.need_recompute_schur = false;
+        }
+        true
+    }
+
+    #[inline]
+    pub fn solve_unknowns(&mut self) {
+        self.a.solve_vec_into(&self.p, &mut self.a_inv_p);
+        self.q.sub_mat_vec_mul_into(&self.c, &self.a_inv_p, &mut self.q_ca_inv_p);
+        self.s.solve_vec_into(&self.q_ca_inv_p, &mut self.y);
+        self.a_inv_p.sub_mat_vec_mul_into(&self.a_inv_b, &self.y, &mut self.x);
+    }
+
+    pub fn stamp_vari_resistor(&mut self, n1: usize, n2: usize, pot: &VariResistor) {
+        self.a[n1 * NODES + n1] += pot.g;
+        self.a[n1 * NODES + n2] -= pot.g;
+        self.a[n2 * NODES + n1] -= pot.g;
+        self.a[n2 * NODES + n2] += pot.g;
+    }
+
+    pub fn stamp_vari_resistor_gnd(&mut self, node: usize, pot: &VariResistor) {
+        self.a[node * NODES + node] += pot.g;
+    }
+
+    pub fn stamp_potentiometer(
+        &mut self,
+        n_top: usize,
+        n_mid: usize,
+        n_bot: usize,
+        pot: &Potentiometer
+    ) {
+        let n_top_offset = n_top * NODES;
+        let n_mid_offset = n_mid * NODES;
+        let n_bot_offset = n_bot * NODES;
+
+        self.a[n_top_offset + n_top] += pot.g_top;
+        self.a[n_top_offset + n_mid] -= pot.g_top;
+        self.a[n_mid_offset + n_top] -= pot.g_top;
+        self.a[n_mid_offset + n_mid] += pot.g_top;
+
+        self.a[n_mid_offset + n_mid] += pot.g_bot;
+        self.a[n_mid_offset + n_bot] -= pot.g_bot;
+        self.a[n_bot_offset + n_mid] -= pot.g_bot;
+        self.a[n_bot_offset + n_bot] += pot.g_bot;
+    }
+
+    pub fn stamp_potentiometer_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer) {
+        let n_top_offset = n_top * NODES;
+        let n_mid_offset = n_mid * NODES;
+
+        self.a[n_top_offset + n_top] += pot.g_top;
+        self.a[n_top_offset + n_mid] -= pot.g_top;
+        self.a[n_mid_offset + n_top] -= pot.g_top;
+        self.a[n_mid_offset + n_mid] += pot.g_top;
+
+        self.a[n_mid_offset + n_mid] += pot.g_bot;
+    }
+
+    pub fn update_switch(
+        &mut self,
+        n_1: usize,
+        n_2: usize,
+        idx: usize,
+        closed: bool,
+    ) {
+        debug_assert!(idx < SWITCHES);
+        let p = closed as u8 as f64;
+        self.c[idx * NODES + n_1] = p;
+        self.c[idx * NODES + n_2] = -p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
+    }
+
+    pub fn update_switch_gnd(
+        &mut self,
+        node: usize,
+        idx: usize,
+        closed: bool,
+    ) {
+        debug_assert!(idx < SWITCHES);
+        let p = closed as u8 as f64;
+        self.c[idx * NODES + node] = p;
+        self.d[idx * EXTRA + idx] = 1.0 - p;
+    }
+}
+
+impl<const NODES: usize, const EXTRA: usize, const SWITCHES: usize>
+LinearState2<NODES, EXTRA, SWITCHES> {
+    pub fn constant_state_builder(&mut self, op_amp_count: usize) -> ConstantStateBuilder<'_, NODES, EXTRA> {
+        ConstantStateBuilder {
+            constant_state: &mut self.constant_state,
+            b: &mut self.b,
+            c: &mut self.c,
+            q: &mut self.q,
+            num_switch: 0,
+            input_offset: SWITCHES,
+            num_op_amp: SWITCHES + 1,
+            num_vs: SWITCHES + 1 + op_amp_count,
+        }
+    }
+}
+
+pub struct ConstantStateBuilder<'a, const NODES: usize, const EXTRA: usize> {
+    constant_state: &'a mut HeapMatrix<NODES>,
+    b: &'a mut HeapMatrix<NODES, EXTRA>,
+    c: &'a mut HeapMatrix<EXTRA, NODES>,
+    q: &'a mut VecF<EXTRA>,
+    num_switch: usize,
+    input_offset: usize,
+    num_op_amp: usize,
+    num_vs: usize,
+}
+
+impl<const NODES: usize, const EXTRA: usize> ConstantStateBuilder<'_, NODES, EXTRA> {
+    pub fn set_input_signal(&mut self, node: usize) -> &mut Self {
+        self.b[node * EXTRA + self.input_offset] = 1.0;
+        self.c[self.input_offset * NODES + node] = 1.0;
+        self
+    }
+
+    pub fn stamp_op_amp_vcvs(&mut self, n_p: usize, n_n: usize, n_o: usize) -> &mut Self {
+        self.b[n_o * EXTRA + self.num_op_amp] = 1.0;
+        self.c[self.num_op_amp * NODES + n_p] = 1.0;
+        self.c[self.num_op_amp * NODES + n_n] = -1.0;
+        self.num_op_amp += 1;
+        self
+    }
+
+    pub fn stamp_op_amp_vccs(&mut self, n_p: usize, n_n: usize, n_o: usize, op_amp: OpAmpKind) -> &mut Self {
+        let params = op_amp.params();
+        let g_out = params.r_out.recip();
+        let gm = params.a_ol * g_out;
+        let g_in = params.r_in.recip();
+
+        let n_o_offset = n_o * NODES;
+        self.constant_state[n_o_offset + n_p] += gm;
+        self.constant_state[n_o_offset + n_n] -= gm;
+        self.constant_state[n_o_offset + n_o] += g_out;
+
+        let n_p_offset = n_p * NODES;
+        let n_n_offset = n_n * NODES;
+        self.constant_state[n_p_offset + n_p] += g_in;
+        self.constant_state[n_p_offset + n_n] -= g_in;
+        self.constant_state[n_n_offset + n_p] -= g_in;
+        self.constant_state[n_n_offset + n_n] += g_in;
+
+        self
+    }
+
+    pub fn set_power_supply(&mut self, node: usize, volt: f64) -> &mut Self {
+        self.b[node * EXTRA + self.num_vs] = 1.0;
+        self.c[self.num_vs * NODES + node] = 1.0;
+        self.q[self.num_vs] = volt;
+        self.num_vs += 1;
+        self
+    }
+
+    pub fn stamp_switch_incident(&mut self, n1: usize, n2: usize) -> &mut Self {
+        self.b[n1 * EXTRA + self.num_switch] = 1.0;
+        self.b[n2 * EXTRA + self.num_switch] = -1.0;
+        self.num_switch += 1;
+        self
+    }
+
+    pub fn stamp_switch_incident_gnd(&mut self, node: usize) -> &mut Self {
+        self.b[node * EXTRA + self.num_switch] = 1.0;
+        self.num_switch += 1;
+        self
+    }
+
+    pub fn finish(&mut self) {}
+}

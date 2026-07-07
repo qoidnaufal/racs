@@ -1,8 +1,6 @@
-use math::matrix::Matrix;
-use mna::circuit::*;
-use mna::state::LinearState;
-// use mna::components::opamp::*;
+use mna::state2::{LinearState2, MnaCircuit};
 use mna::components::linear::*;
+use mna::components::opamp::OpAmpKind;
 
 const N041: usize = 0;
 const N050: usize = 1;
@@ -30,12 +28,6 @@ const N047: usize = 20;
 const N048: usize = 21;
 const N049: usize = 22;
 
-const SWITCHES: usize = 1;
-const NODES: usize = 23 + SWITCHES;
-const VS: usize = 3;
-const ELEM: usize = NODES + VS;
-const LEN: usize = ELEM * ELEM;
-
 pub struct GraphEq {
     capacitors: Capacitors,
     inductors: Inductors,
@@ -46,8 +38,8 @@ pub struct GraphEq {
     pub pot2200: Potentiometer,
     pub pot6600: Potentiometer,
 
-    // u1a: OpAmpKind,
-    // u1b: OpAmpKind,
+    u1a: OpAmpKind,
+    u1b: OpAmpKind,
 
     pub active: bool,
 }
@@ -101,8 +93,13 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.605;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
-mna::build_capacitors!(
-    Capacitors, LinearState, NODES, ELEM, LEN, {
+const NODES: usize = 23;
+const SWITCHES: usize = 1;
+const OP_AMP_COUNT: usize = 0;
+const EXTRA: usize = SWITCHES + OP_AMP_COUNT + 1;
+
+mna::build_capacitors2!(
+    Capacitors, LinearState2<NODES, EXTRA, SWITCHES>, NODES, NODES, {
         c41: 0.1e-6   => (N041, N044),
         c47: 10e-6    => (N049, N050),
 
@@ -114,8 +111,8 @@ mna::build_capacitors!(
     }
 );
 
-mna::build_inductors!(
-    Inductors, LinearState, NODES, ELEM, LEN, {
+mna::build_inductors2!(
+    Inductors, LinearState2<NODES, EXTRA, SWITCHES>, NODES, NODES, {
         l60: 1.0   => (N052, N053),
         l61: 0.39  => (N055, N056),
         l62: 0.22  => (N058, N059),
@@ -124,8 +121,8 @@ mna::build_inductors!(
     }
 );
 
-impl Mna for GraphEq {
-    type State = LinearState<NODES, ELEM, LEN>;
+impl MnaCircuit for GraphEq {
+    type State = LinearState2<NODES, EXTRA, SWITCHES>;
 
     fn new(sample_rate: f64) -> Self {
         Self {
@@ -138,50 +135,52 @@ impl Mna for GraphEq {
             pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
             pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
 
-            // u1a: OpAmpKind::TL072,
-            // u1b: OpAmpKind::TL072,
+            u1a: OpAmpKind::TL072,
+            u1b: OpAmpKind::TL072,
 
             active: true,
         }
     }
 
-    fn stamp_resistors(&self, state: &mut Self::State) {
-        state.set_resistors(
-            mna::build_resistor!(
-                ELEM, NODES, {
-                    r41: 1e6    => (N044,),
+    fn stamp_linear_components(&self, state: &mut Self::State) {
+        self.capacitors.stamp(state);
+        self.inductors.stamp(state);
+        mna::build_resistor!(
+            NODES, NODES, state, {
+                r41: 1e6    => (N044,),
 
-                    r44: 3.32e3 => (N046, N047),
-                    r45: 68e3   => (N066,),
-                    r46: 3.32e3 => (N049, N048),
-                    r47: 1e6    => (N050,),
+                r44: 3.32e3 => (N046, N047),
+                r45: 68e3   => (N066,),
+                r46: 3.32e3 => (N049, N048),
+                r47: 100e3  => (N050,),
 
-                    r60: 470.0  => (N051, N052),
-                    r61: 470.0  => (N054, N055),
-                    r62: 470.0  => (N057, N058),
-                    r63: 1e3    => (N060, N061),
-                    r64: 1e3    => (N063, N064),
-                }
-            )
+                r60: 470.0  => (N051, N052),
+                r61: 470.0  => (N054, N055),
+                r62: 470.0  => (N057, N058),
+                r63: 1e3    => (N060, N061),
+                r64: 1e3    => (N063, N064),
+            }
         );
     }
 
-    fn update_sample_rate(&mut self, new: f64, old: f64) {
-        self.capacitors.update_sample_rate(new, old);
-        self.inductors.update_sample_rate(new, old);
+    fn update_sample_rate(&mut self, new: f64, old: f64, state: &mut Self::State) {
+        self.capacitors.update_sample_rate(new, old, state);
+        self.inductors.update_sample_rate(new, old, state);
     }
 
-    #[inline]
-    fn stamp_linear(&self, state: &mut Self::State) {
-        state.stamp_voltage_source_a_gnd(N041, 0);
+    fn register_constant_state(&self, state: &mut Self::State) {
+        state.constant_state_builder(OP_AMP_COUNT)
+            .set_input_signal(N041)
+            .stamp_op_amp_vccs(N044, N046, N046, self.u1a)
+            .stamp_op_amp_vccs(N047, N048, N049, self.u1b)
+            // .stamp_op_amp_vcvs(N044, N046, N046)
+            // .stamp_op_amp_vcvs(N047, N048, N049)
+            .stamp_switch_incident_gnd(N066)
+            .finish();
+    }
 
-        state.stamp_opamp_vcvs_pure(N044, N046, N046, 1);
-        state.stamp_opamp_vcvs_pure(N047, N048, N049, 2);
-
-        state.stamp_switch_ideal_gnd(N066, SWITCHES, 0, self.active);
-
-        self.capacitors.stamp(state);
-        self.inductors.stamp(state);
+    fn stamp_variables(&self, state: &mut Self::State) {
+        state.update_switch_gnd(N066, 0, self.active);
 
         state.stamp_potentiometer(N048, N051, N047, &self.pot80);
         state.stamp_potentiometer(N048, N054, N047, &self.pot240);
@@ -190,14 +189,9 @@ impl Mna for GraphEq {
         state.stamp_potentiometer(N048, N063, N047, &self.pot6600);
     }
 
-    #[inline]
     fn stamp_reactive_state(&self, state: &mut Self::State) {
         self.capacitors.stamp_z_state(state);
         self.inductors.stamp_z_state(state);
-    }
-
-    fn set_input(&self, state: &mut Self::State, input: f64) {
-        state.set_input(0, input);
     }
 
     fn stamp_non_linear(&self, _state: &mut Self::State) {}
@@ -217,6 +211,7 @@ impl Mna for GraphEq {
 mod peq3 {
     #![allow(unused)]
     use super::*;
+    use mna::state2::Circuit2;
 
     const NUM_SAMPLE: usize = 400;
 
@@ -230,7 +225,7 @@ mod peq3 {
 
     #[test]
     fn op_amp() {
-        let mut c: Circuit<GraphEq> = Circuit::new(48e3);
+        let mut c: Circuit2<GraphEq> = Circuit2::new(48e3);
         c.model.set_80_hz(DEFAULT_EQ80);
         c.model.set_240_hz(DEFAULT_EQ240);
         c.model.set_750_hz(DEFAULT_EQ750);

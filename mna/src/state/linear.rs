@@ -42,6 +42,26 @@ LinearState<NODES, ELEM, LEN> {
         self.resistors = resistors;
     }
 
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn clean_dirty_state_if_necessary<T>(&mut self, model: &T) -> bool
+    where
+        T: crate::circuit::Mna<State = Self> {
+        if self.is_dirty {
+            self.a.matrix = self.resistors;
+            model.stamp_linear(self);
+
+            if !self.a.factorize() {
+                self.x = math::vecf!();
+                #[cfg(feature = "stats")] self.stats.failed1();
+                return false;
+            }
+
+            self.is_dirty = false;
+        }
+        true
+    }
+
     // ================================================================
     // Linear stamps
     // ================================================================

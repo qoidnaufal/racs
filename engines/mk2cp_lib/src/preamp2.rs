@@ -1,4 +1,3 @@
-use math::matrix::Matrix;
 use mna::state2::*;
 use mna::components::triode::*;
 use mna::components::linear::{Potentiometer, VariResistor};
@@ -236,7 +235,7 @@ const SWITCHES: usize = 8;
 const ELEM: usize = NODES + SWITCHES + 3;
 
 mna::build_capacitors2!(
-    Capacitors, NonLinearState2, ELEM, NODES, SWITCHES, NUM_NL, {
+    Capacitors, <Preamp as MnaCircuit>::State, ELEM, NODES, {
         c2: 0.47e-6       => (N002,),
         c3: 15e-6         => (N002, N003), // 15µ or 22µ
         c4: 0.047e-6      => (N004, N009),
@@ -335,72 +334,76 @@ impl MnaCircuit for Preamp {
         }
     }
 
-    fn update_sample_rate(&mut self, new: f64, old: f64) {
-        self.capacitors.update_sample_rate(new, old);
+    fn update_sample_rate(&mut self, new: f64, old: f64, state: &mut Self::State) {
+        self.capacitors.update_sample_rate(new, old, state);
     }
 
-    fn stamp_resistors(&self, state: &mut Self::State) {
-        state.set_resistor_state(
-            mna::build_resistor!(
-                ELEM, NODES, {
-                    r1: 1e6   => (N000,),
-                    r2: 1.5e3 => (N002,),
-                    r3: 15e3  => (N003,),
-                    r4: 150e3 => (N010, N001),
-                    r5: 100e3 => (N001, N004),
-                    r6: 10e6  => (N005, N006),
-                    r8: 100e3 => (N010, N014),
-                    r9: 1.5e3 => (N015,),
+    fn stamp_linear_components(&self, state: &mut Self::State) {
+        self.capacitors.stamp(state);
+        mna::build_resistor!(
+            ELEM, NODES, state, {
+                r1: 1e6    => (N000,),
+                r2: 1.5e3  => (N002,),
+                r3: 15e3   => (N003,),
+                r4: 150e3  => (N010, N001),
+                r5: 100e3  => (N001, N004),
+                r6: 10e6   => (N005, N006),
+                r8: 100e3  => (N010, N014),
+                r9: 1.5e3  => (N015,),
 
-                    r10: 100e3 => (N016,),
-                    r11: 3.3e6 => (N016, N030),
-                    r12: 680e3 => (N030,),
+                r10: 100e3 => (N016,),
+                r11: 3.3e6 => (N016, N030),
+                r12: 680e3 => (N030,),
 
-                    r13: 680e3 => (N017, N018),
-                    r14: 470e3 => (N019,),
-                    r15: 1.5e3 => (N021,),
-                    r16: 82e3  => (N027, N020),
-                    r17: 270e3 => (N022, N023),
-                    r18: 68e3  => (N023,),
-                    r19: 274e3 => (N027, N024),
-                    r20: 15e3  => (N026,),       // 15e3 / 6.8e3 / (22e3) mark iv
-                    r21: 3.3e3 => (N025,),
-                    r22: 220e3 => (N028, N029),
-                    r23: 100e3 => (N029,),
+                r13: 680e3 => (N017, N018),
+                r14: 470e3 => (N019,),
+                r15: 1.5e3 => (N021,),
+                r16: 82e3  => (N027, N020),
+                r17: 270e3 => (N022, N023),
+                r18: 68e3  => (N023,),
+                r19: 274e3 => (N027, N024),
+                r20: 15e3  => (N026,),       // 15e3 / 6.8e3 / (22e3) mark iv
+                r21: 3.3e3 => (N025,),
+                r22: 220e3 => (N028, N029),
+                r23: 100e3 => (N029,),
 
-                    r24: 1.5e3 => (N032,),
-                    r25: 100e3 => (N027, N031),
-                    r26: 47e3  => (N033, N034),
-                    r27: 150e3 => (N034, N036),
-                    r28: 3.3e3 => (N036, N037), // 2.2k or 3.3k
-                    r29: 4.7e3 => (N036,),
-                    r30: 47e3  => (N037,),
-                    r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
-                    r32: 1.5e3 => (N039,),      // v2b cathode -> 1k or 1.5k
-                    r33: 120e3 => (N027, N038),
-                }
-            )
+                r24: 1.5e3 => (N032,),
+                r25: 100e3 => (N027, N031),
+                r26: 47e3  => (N033, N034),
+                r27: 150e3 => (N034, N036),
+                r28: 3.3e3 => (N036, N037), // 2.2k or 3.3k
+                r29: 4.7e3 => (N036,),
+                r30: 47e3  => (N037,),
+                r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
+                r32: 1.5e3 => (N039,),      // v2b cathode -> 1k or 1.5k
+                r33: 120e3 => (N027, N038),
+            }
         );
     }
 
-    fn build_non_linear_incident(&self, state: &mut Self::State) {
-        state.nl_state_builder()
+    fn register_constant_state(&self, state: &mut Self::State) {
+        state.constant_state_builder()
+            .set_input_signal(N000 as usize)
             .stamp_triode_incident(N000 as usize, N001 as usize, N002 as usize)
             .stamp_triode_incident(N013 as usize, N014 as usize, N015 as usize)
             .stamp_triode_incident(N019 as usize, N020 as usize, N021 as usize)
             .stamp_triode_incident(N023 as usize, N024 as usize, N025 as usize)
             .stamp_triode_incident(N030 as usize, N031 as usize, N032 as usize)
             .stamp_triode_incident(N037 as usize, N038 as usize, N039 as usize)
+            .set_power_supply(N010 as usize, crate::VE)
+            .set_power_supply(N027 as usize, crate::VC)
+            .stamp_switch_incident(N007 as usize, N011 as usize)
+            .stamp_switch_incident_gnd(N003 as usize)
+            .stamp_switch_incident(N005 as usize, N006 as usize)
+            .stamp_switch_incident(N016 as usize, N017 as usize)
+            .stamp_switch_incident(N029 as usize, N030 as usize)
+            .stamp_switch_incident_gnd(N035 as usize)
+            .stamp_switch_incident_gnd(N026 as usize)
+            .stamp_switch_incident_gnd(N040 as usize)
             .finish();
     }
 
-    fn stamp_linear_state(&self, state: &mut Self::State) {
-        state.set_voltage_source(N000 as usize, 0);
-        state.set_voltage_source(N010 as usize, 1);
-        state.set_voltage_source(N027 as usize, 2);
-
-        self.capacitors.stamp(state);
-
+    fn stamp_variables(&self, state: &mut Self::State) {
         state.stamp_potentiometer(N006 as usize, N007 as usize, N008 as usize, &self.treble);
         state.stamp_vari_resistor(N008 as usize, N009 as usize, &self.bass);
         state.stamp_vari_resistor_gnd(N009 as usize, &self.mid);
@@ -409,14 +412,14 @@ impl MnaCircuit for Preamp {
         state.stamp_vari_resistor(N034 as usize, N035 as usize, &self.lead_master);
         state.stamp_vari_resistor_gnd(N043 as usize, &self.master);
 
-        state.stamp_switch(N007 as usize, N011 as usize, 0, self.bright);
-        state.stamp_switch_gnd(N003 as usize, 1, self.bass_shift);
-        state.stamp_switch(N005 as usize, N006 as usize, 2, self.treble_shift);
-        state.stamp_switch(N016 as usize, N017 as usize, 3, self.lead);
-        state.stamp_switch(N029 as usize, N030 as usize, 4, self.lead);
-        state.stamp_switch_gnd(N035 as usize, 5, self.lead);
-        state.stamp_switch_gnd(N026 as usize, 6, self.bright_lead);
-        state.stamp_switch_gnd(N040 as usize, 7, self.deep);
+        state.update_switch(N007 as usize, N011 as usize, 0, self.bright);
+        state.update_switch_gnd(N003 as usize, 1, self.bass_shift);
+        state.update_switch(N005 as usize, N006 as usize, 2, self.treble_shift);
+        state.update_switch(N016 as usize, N017 as usize, 3, self.lead);
+        state.update_switch(N029 as usize, N030 as usize, 4, self.lead);
+        state.update_switch_gnd(N035 as usize, 5, self.lead);
+        state.update_switch_gnd(N026 as usize, 6, self.bright_lead);
+        state.update_switch_gnd(N040 as usize, 7, self.deep);
     }
 
     fn stamp_reactive_state(&self, state: &mut Self::State) {
@@ -424,41 +427,11 @@ impl MnaCircuit for Preamp {
     }
 
     fn stamp_non_linear(&self, state: &mut Self::State) {
-        let TriodeSimdOutput {
-            ig_eq,
-            ip_eq,
-            g_grid,
-            g_plate,
-            g_m,
-        } = TriodeSimdOutput::calc_simd_6(
-            &self.triode_params,
-            [state.next_x[N000 as usize], state.next_x[N013 as usize], state.next_x[N019 as usize], state.next_x[N023 as usize], state.next_x[N030 as usize], state.next_x[N037 as usize]],
-            [state.next_x[N001 as usize], state.next_x[N014 as usize], state.next_x[N020 as usize], state.next_x[N024 as usize], state.next_x[N031 as usize], state.next_x[N038 as usize]],
-            [state.next_x[N002 as usize], state.next_x[N015 as usize], state.next_x[N021 as usize], state.next_x[N025 as usize], state.next_x[N032 as usize], state.next_x[N039 as usize]],
-        );
-        let nodes = [
-            N000, N001, N002,
-            N013, N014, N015,
-            N019, N020, N021,
-            N023, N024, N025,
-            N030, N031, N032,
-            N037, N038, N039,
-        ];
-        for i in 0..6 {
-            let offset = i * 3;
-            let ng = nodes[offset] as usize;
-            let np = nodes[offset + 1] as usize;
-            let nk = nodes[offset + 2] as usize;
-            state.stamp_current_source(ng, nk, ig_eq[i]);
-            state.stamp_current_source(np, nk, ip_eq[i]);
-            state.stamp_triode_conductance(g_grid[i], g_plate[i], g_m[i], i);
-        }
-    }
+        #[cfg(target_feature = "neon")]
+        self.stamp_nl_neon(state);
 
-    fn set_input(&self, state: &mut Self::State, input: f64) {
-        state.set_input(0, input);
-        state.set_input(1, crate::VE);
-        state.set_input(2, crate::VC);
+        #[cfg(not(target_feature = "neon"))]
+        self.stamp_nl(state)
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
