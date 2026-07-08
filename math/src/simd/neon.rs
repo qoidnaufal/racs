@@ -1,6 +1,11 @@
 use core::arch::aarch64::*;
 
 #[inline(always)]
+pub fn vdupq_n_f64x4(s: f64) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vdupq_n_f64(s), vdupq_n_f64(s)) }
+}
+
+#[inline(always)]
 pub fn vmulq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vmulq_f64(a.0, b.0), vmulq_f64(a.1, b.1)) }
 }

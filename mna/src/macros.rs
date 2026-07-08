@@ -1,13 +1,24 @@
 #[macro_export]
 macro_rules! build_nodes {
-    ($($node:ident),* $(,)?) => {
+    ($name:ident { $($node:ident),* $(,)? }) => {
         #[derive(Clone, Copy)]
-        enum Nodes {
+        enum $name {
             $($node,)*
         }
-        use Nodes::*;
+        use $name::*;
 
-        impl core::ops::Mul<usize> for Nodes {
+        impl $name {
+            const NODE_COUNT: usize = {{
+                let mut n = 0;
+                $(
+                    let _ = $node;
+                    n += 1;
+                )*
+                n
+            }};
+        }
+
+        impl core::ops::Mul<usize> for $name {
             type Output = usize;
 
             fn mul(self, rhs: usize) -> Self::Output {
@@ -15,7 +26,7 @@ macro_rules! build_nodes {
             }
         }
 
-        impl core::ops::Add<usize> for Nodes {
+        impl core::ops::Add<usize> for $name {
             type Output = usize;
 
             fn add(self, rhs: usize) -> Self::Output {
@@ -23,10 +34,10 @@ macro_rules! build_nodes {
             }
         }
 
-        impl core::ops::Add<Nodes> for usize {
+        impl core::ops::Add<$name> for usize {
             type Output = Self;
 
-            fn add(self, rhs: Nodes) -> Self::Output {
+            fn add(self, rhs: $name) -> Self::Output {
                 self + rhs as usize
             }
         }

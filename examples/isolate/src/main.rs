@@ -1,8 +1,7 @@
 use mna::state2::Circuit2;
-// use mna::circuit::Circuit;
 use mk2cp_lib::{
     preamp2::Preamp,
-    post_eq_3::GraphEq,
+    post_eq::GraphEq,
 };
 
 use sampler::*;
@@ -29,6 +28,7 @@ impl Mk2cp {
             let preamp_out = self.preamp.process(v_in);
             let s1_out = self.preamp.state.x[27];
             let s2_out = self.preamp.state.x[35];
+            let graph_eq_in = self.post_eq.state.x[20];
 
             if s1_out < min_max[0] { min_max[0] = s1_out }
             if s1_out > min_max[1] { min_max[1] = s1_out }
@@ -36,6 +36,8 @@ impl Mk2cp {
             if s2_out > min_max[3] { min_max[3] = s2_out }
             if preamp_out < min_max[4] { min_max[4] = preamp_out }
             if preamp_out > min_max[5] { min_max[5] = preamp_out }
+            if graph_eq_in < min_max[6] { min_max[6] = graph_eq_in }
+            if graph_eq_in > min_max[7] { min_max[7] = graph_eq_in }
 
             self.post_eq.process(preamp_out)
         })
@@ -87,7 +89,8 @@ fn run_audio_file(p: &mut Mk2cp) {
     let mut min_max = [
         1.0, -1.0,
         1.0, -1.0,
-        1.0, -1.0
+        1.0, -1.0,
+        1.0, -1.0,
     ];
 
     match wav::test_wav_file(
@@ -119,10 +122,11 @@ fn run_audio_file(p: &mut Mk2cp) {
             }
             println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
             println!(" > input_min: {in_min:.2} input_max: {in_max:.2}");
-            min_max.chunks_exact(2).enumerate().for_each(|(i, val)| {
+            min_max[..7].chunks_exact(2).enumerate().for_each(|(i, val)| {
                 let i = i + 1;
                 println!(" > s{i}_min: {:.2}, s{i}_max: {:.2}", val[0], val[1]);
             });
+            println!(" > eq_in_min: {:.2}, eq_in_max: {:.2}", min_max[6], min_max[7]);
             println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
         },
         Err(err) => {
@@ -136,6 +140,13 @@ fn main() {
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
     let mut p = Mk2cp::new(sample_rate, mode);
+    // p.preamp.model.set_master(1.0);
+    // p.post_eq.model.set_active(false);
+    // p.post_eq.model.set_80_hz(1.0);
+    // p.post_eq.model.set_240_hz(1.0);
+    // p.post_eq.model.set_750_hz(1.0);
+    // p.post_eq.model.set_2200_hz(1.0);
+    // p.post_eq.model.set_6600_hz(1.0);
 
     run_audio_file(&mut p);
 }

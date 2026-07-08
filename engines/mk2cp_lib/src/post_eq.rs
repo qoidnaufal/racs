@@ -1,48 +1,51 @@
 use core::cell::Cell;
 
-use math::matrix::Matrix;
-use mna::circuit::*;
-use mna::state::NonLinearState;
+use mna::state2::{NonLinearState2, MnaCircuit};
 use mna::components::bjt::*;
 use mna::components::linear::*;
 
-const N043: usize = 0;
-const N051: usize = 1;
-const N053: usize = 2;
+mna::build_nodes!(
+    NodeId {
+        // N042,
+        N043,
+        N051,
+        N053,
 
-const N054: usize = 3;
-const N055: usize = 4;
-const N056: usize = 5;
-const N057: usize = 6;
-const N058: usize = 7;
-const N059: usize = 8;
-const N060: usize = 9;
-const N061: usize = 10;
-const N062: usize = 11;
-const N063: usize = 12;
-const N064: usize = 13;
-const N065: usize = 14;
-const N066: usize = 15;
-const N067: usize = 16;
-const N068: usize = 17;
-const N069: usize = 18;
+        N054,
+        N055,
+        N056,
+        N057,
+        N058,
+        N059,
+        N060,
+        N061,
+        N062,
+        N063,
+        N064,
+        N065,
+        N066,
+        N067,
+        N068,
+        N069,
 
-const N044: usize = 19;
-const N045: usize = 20;
+        N044,
+        N045,
 
-const N046: usize = 21;
-const N047: usize = 22;
-const N048: usize = 23;
+        N046,
+        N047,
+        N048,
 
-const N049: usize = 24;
-const N050: usize = 25;
-const N052: usize = 26;
+        N049,
+        N050,
+        N052,
+    }
+);
 
+const NUM_NL: usize = 4 * 2;
 const SWITCHES: usize = 1;
-const NODES: usize = 27 + SWITCHES;
+const NODES: usize = NodeId::NODE_COUNT;
 const VS: usize = 2;
-const ELEM: usize = NODES + VS;
-const LEN: usize = ELEM * ELEM;
+const ELEM: usize = NODES + SWITCHES + VS;
 
 pub struct GraphEq {
     capacitors: Capacitors,
@@ -98,60 +101,24 @@ impl GraphEq {
         self.pot66k.update(R_POT, val);
     }
 
-    // #[inline(always)]
-    // #[cfg(target_feature = "neon")]
-    // pub fn gummel_poon(&self, state: &mut <Self as Mna>::State) {
-    //     let SimdGummelPoon {
-    //         i_be_eq,
-    //         i_ce_eq,
-    //         // g_mu,
-    //         g_pi,
-    //         g_o,
-    //         g_m,
-    //         v_be,
-    //         v_bc,
-    //     } = SimdGummelPoon::<4>::calc4(
-    //         &PARAMS,
-    //         [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
-    //         [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
-    //         [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
-    //         self.v_be_prev.get(),
-    //         self.v_bc_prev.get(),
-    //     );
-
-    //     self.v_be_prev.set(v_be);
-    //     self.v_bc_prev.set(v_bc);
-
-    //     for i in 0..4 {
-    //         let nb = BJT_NODES[i * 3];
-    //         let nc = BJT_NODES[i * 3 + 1];
-    //         let ne = BJT_NODES[i * 3 + 2];
-
-    //         state.stamp_current_source(nb, ne, i_be_eq[i]);
-    //         // state.stamp_current_source(nb, nc, i_bc_eq[i]);
-    //         state.stamp_current_source(nc, ne, i_ce_eq[i]);
-    //         state.stamp_bjt_gummel_poon(nb, nc, ne, g_mu[i], g_pi[i], g_o[i], g_m[i]);
-    //     }
-    // }
-
     #[inline(always)]
     #[cfg(target_feature = "neon")]
-    pub fn ebers_moll(&self, state: &mut <Self as Mna>::State) {
-        let SimdEbersMoll {
+    pub fn stamp_nl_neon(&self, state: &mut <Self as MnaCircuit>::State) {
+        let SimdEbersMollv2 {
             ic_eq,
             ib_eq,
-            g_m,
-            g_o,
             g_pi,
             g_mu,
+            g_m,
             g_mr,
+            det_inv,
             v_be,
             v_bc,
-        } = SimdEbersMoll::<4>::calc4(
+        } = SimdEbersMollv2::<4>::calc4(
             &PARAMS,
-            [state.x[N044], state.x[N046], state.x[N048], state.x[N049]],
-            [state.x[N050], state.x[N049], state.x[N050], state.x[N052]],
-            [state.x[N045], state.x[N047], state.x[N047], state.x[N050]],
+            get_voltage(&state.next_x, 0),
+            get_voltage(&state.next_x, 1),
+            get_voltage(&state.next_x, 2),
             self.v_be_prev.get(),
             self.v_bc_prev.get(),
         );
@@ -160,33 +127,79 @@ impl GraphEq {
         self.v_bc_prev.set(v_bc);
 
         for i in 0..4 {
-            let nb = BJT_NODES[i * 3];
-            let nc = BJT_NODES[i * 3 + 1];
-            let ne = BJT_NODES[i * 3 + 2];
+            let nb = BJT_NODES[i * 3] as usize;
+            let nc = BJT_NODES[i * 3 + 1] as usize;
+            let ne = BJT_NODES[i * 3 + 2] as usize;
 
             state.stamp_current_source(nb, ne, ib_eq[i]);
             state.stamp_current_source(nc, ne, ic_eq[i]);
-            state.stamp_bjt_ebers_moll(
-                nb, nc, ne,
-                g_m[i],
-                g_o[i],
+            state.stamp_bjt_conductance(
                 g_pi[i],
                 g_mu[i],
-                g_mr[i]
+                g_m[i],
+                g_mr[i],
+                det_inv[i],
+                i
             );
         }
     }
+
+    #[inline(always)]
+    pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
+        let mut v_be_prev = self.v_be_prev.get();
+        let mut v_bc_prev = self.v_bc_prev.get();
+
+        for i in 0..4 {
+            let nb = BJT_NODES[i * 3] as usize;
+            let nc = BJT_NODES[i * 3 + 1] as usize;
+            let ne = BJT_NODES[i * 3 + 2] as usize;
+
+            let output = DEVICES[i].ebers_moll(
+                state.next_x[nb],
+                state.next_x[nc],
+                state.next_x[ne],
+                v_be_prev[i],
+                v_bc_prev[i],
+            );
+
+            v_be_prev[i] = output.v_be;
+            v_bc_prev[i] = output.v_bc;
+
+            state.stamp_current_source(nb, ne, output.ib_eq);
+            state.stamp_current_source(nc, ne, output.ic_eq);
+            state.stamp_bjt_conductance(
+                output.g_pi,
+                output.g_mu,
+                output.g_m,
+                output.g_mr,
+                output.det_inv,
+                i
+            );
+        }
+
+        self.v_be_prev.set(v_be_prev);
+        self.v_bc_prev.set(v_bc_prev);
+    }
 }
 
-pub const V_SUPPLY: f64 = -crate::VC;
+// pub const V_SUPPLY: f64 = -crate::VC;
 
 /// nb, nc, ne
-const BJT_NODES: [usize; 12] = [
+const BJT_NODES: [NodeId; 12] = [
     N044, N050, N045,
     N046, N049, N047,
     N048, N050, N047,
     N049, N052, N050,
 ];
+
+const fn get_voltage(next_x: &math::vector::VecF<ELEM>, offset: usize) -> [f64; 4] {
+    [
+        next_x.data[BJT_NODES[offset] as usize],
+        next_x.data[BJT_NODES[offset + 3] as usize],
+        next_x.data[BJT_NODES[offset + 6] as usize],
+        next_x.data[BJT_NODES[offset + 9] as usize],
+    ]
+}
 
 const DEVICES: [Transistor; 4] = [
     Transistor::MPSA63,
@@ -195,8 +208,8 @@ const DEVICES: [Transistor; 4] = [
     Transistor::MPSA20,
 ];
 
-mna::build_capacitors!(
-    Capacitors, NonLinearState, NODES, ELEM, LEN, {
+mna::build_capacitors2!(
+    Capacitors, <GraphEq as MnaCircuit>::State, ELEM, NODES, {
         c1: 0.1e-6    => (N043, N044),
         c2: 10e-6     => (N051,),
         c3: 10e-12    => (N049, N052),
@@ -211,8 +224,8 @@ mna::build_capacitors!(
     }
 );
 
-mna::build_inductors!(
-    Inductors, NonLinearState, NODES, ELEM, LEN, {
+mna::build_inductors2!(
+    Inductors, <GraphEq as MnaCircuit>::State, ELEM, NODES, {
         l55: 1.0   => (N055, N056),
         l56: 0.39  => (N058, N059),
         l57: 0.22  => (N061, N062),
@@ -223,8 +236,8 @@ mna::build_inductors!(
 
 const PARAMS: SimdParams<4> = SimdParams::new(DEVICES);
 
-impl Mna for GraphEq {
-    type State = NonLinearState<NODES, ELEM, LEN>;
+impl MnaCircuit for GraphEq {
+    type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
 
     fn new(sample_rate: f64) -> Self {
         Self {
@@ -244,50 +257,56 @@ impl Mna for GraphEq {
         }
     }
 
-    fn stamp_resistors(&self, state: &mut Self::State) {
-        state.set_resistors(
-            mna::build_resistor!(
-                ELEM, NODES, {
-                    r1: 1e6         => (N044,),
-                    r2: 470e3       => (N044, N051),
-                    r3: 3.3e3       => (N050, N051),
-                    r4: 3.3e3       => (N045,),
-                    r5: 3.3e3       => (N045, N046),
-                    r6: 22e3        => (N047,),
-                    r7: 3.3e3       => (N048, N052),
-                    r8: 3.3e3       => (N052,),
-                    r_output: 10e3  => (N053,),
-                    r_active: 68e3  => (N069,),
+    fn stamp_linear_components(&self, state: &mut Self::State) {
+        self.capacitors.stamp(state);
+        self.inductors.stamp(state);
+        mna::build_resistor!(
+            ELEM, NODES, state, {
+                r_in: 1.7e6     => (N043,),
+                r1: 470e3       => (N044,),
+                r2: 470e3       => (N044, N051),
+                r3: 3.3e3       => (N050, N051),
+                r4: 3.3e3       => (N045,),
+                r5: 3.3e3       => (N045, N046),
+                r6: 22e3        => (N047,),
+                r7: 3.3e3       => (N048, N052),
+                r8: 3.3e3       => (N052,),
+                r_output: 1e6   => (N053,),
+                r_active: 68e3  => (N069,),
 
-                    r55: 470.0      => (N054, N055),
-                    r56: 470.0      => (N057, N058),
-                    r57: 470.0      => (N060, N061),
-                    r58: 1e3        => (N063, N064),
-                    r59: 1e3        => (N066, N067),
-                }
-            )
+                r55: 470.0      => (N054, N055),
+                r56: 470.0      => (N057, N058),
+                r57: 470.0      => (N060, N061),
+                r58: 1e3        => (N063, N064),
+                r59: 1e3        => (N066, N067),
+            }
         );
     }
 
-    fn update_sample_rate(&mut self, new: f64, old: f64) {
-        self.capacitors.update_sample_rate(new, old);
-        self.inductors.update_sample_rate(new, old);
+    fn update_sample_rate(&mut self, new: f64, old: f64, state: &mut Self::State) {
+        self.capacitors.update_sample_rate(new, old, state);
+        self.inductors.update_sample_rate(new, old, state);
     }
 
-    fn stamp_linear(&self, state: &mut Self::State) {
-        state.stamp_voltage_source_a_gnd(N043, 0);
-        state.stamp_voltage_source_a_gnd(N050, 1);
+    fn register_constant_state(&self, state: &mut Self::State) {
+        state.constant_state_builder()
+            .set_input_signal(N043 as usize)
+            .set_power_supply(N050 as usize, -42.0)
+            .stamp_bjt_incident(N044 as usize, N050 as usize, N045 as usize)
+            .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
+            .stamp_bjt_incident(N048 as usize, N050 as usize, N047 as usize)
+            .stamp_bjt_incident(N049 as usize, N052 as usize, N050 as usize)
+            .stamp_switch_incident_gnd(N069 as usize)
+            .finish();
+    }
 
-        state.stamp_switch_ideal_gnd(N069, SWITCHES, 0, self.active);
-
-        self.capacitors.stamp(state);
-        self.inductors.stamp(state);
-
-        state.stamp_potentiometer(N048, N054, N046, &self.pot80);
-        state.stamp_potentiometer(N048, N057, N046, &self.pot240);
-        state.stamp_potentiometer(N048, N060, N046, &self.pot750);
-        state.stamp_potentiometer(N048, N063, N046, &self.pot22k);
-        state.stamp_potentiometer(N048, N066, N046, &self.pot66k);
+    fn stamp_variables(&self, state: &mut Self::State) {
+        state.update_switch_gnd(N069 as usize, 0, self.active);
+        state.stamp_potentiometer(N048 as usize, N054 as usize, N046 as usize, &self.pot80);
+        state.stamp_potentiometer(N048 as usize, N057 as usize, N046 as usize, &self.pot240);
+        state.stamp_potentiometer(N048 as usize, N060 as usize, N046 as usize, &self.pot750);
+        state.stamp_potentiometer(N048 as usize, N063 as usize, N046 as usize, &self.pot22k);
+        state.stamp_potentiometer(N048 as usize, N066 as usize, N046 as usize, &self.pot66k);
     }
 
     fn stamp_reactive_state(&self, state: &mut Self::State) {
@@ -295,60 +314,18 @@ impl Mna for GraphEq {
         self.inductors.stamp_z_state(state);
     }
 
-    #[cfg(target_feature = "neon")]
     fn stamp_non_linear(&self, state: &mut Self::State) {
-        self.ebers_moll(state);
-        // self.gummel_poon(state);
-    }
-
-    #[cfg(not(target_feature = "neon"))]
-    fn stamp_non_linear(&self, state: &mut Self::State) {
-        let mut v_be_prev = self.v_be_prev.get();
-        let mut v_bc_prev = self.v_bc_prev.get();
-
-        for i in 0..4 {
-            let nb = BJT_NODES[i * 3];
-            let nc = BJT_NODES[i * 3 + 1];
-            let ne = BJT_NODES[i * 3 + 2];
-
-            let output = DEVICES[i].ebers_moll(
-                state.next_x[nb],
-                state.next_x[nc],
-                state.next_x[ne],
-                v_be_prev[i],
-                v_bc_prev[i],
-            );
-
-            v_be_prev[i] = output.v_be;
-            v_bc_prev[i] = output.v_bc;
-
-            state.stamp_current_source(nb, ne, output.ib_eq);
-            state.stamp_current_source(nc, ne, output.ic_eq);
-            state.stamp_bjt_ebers_moll(
-                nb, nc, ne,
-                output.g_m,
-                output.g_o,
-                output.g_pi,
-                output.g_mu,
-                output.g_mr
-            );
-        }
-
-        self.v_be_prev.set(v_be_prev);
-        self.v_bc_prev.set(v_bc_prev);
-    }
-
-    fn set_input(&self, state: &mut Self::State, input: f64) {
-        state.set_input(0, input);
-        state.set_input(1, V_SUPPLY);
+        #[cfg(target_feature = "neon")]
+        self.stamp_nl_neon(state);
+        #[cfg(not(target_feature = "neon"))]
+        self.stamp_nl(state);
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        // N044 here is to tell the solver where non linear nodes start
-        state.solve(self, N044);
+        state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.x[N053]
+        state.x[N053 as usize]
     }
 }
 
@@ -356,6 +333,7 @@ impl Mna for GraphEq {
 mod peq1 {
     #![allow(unused)]
     use super::*;
+    use mna::state2::Circuit2;
 
     const NUM_SAMPLE: usize = 400;
 
@@ -369,7 +347,7 @@ mod peq1 {
 
     #[test]
     fn bjt() {
-        let mut c: Circuit<GraphEq> = Circuit::new(48e3);
+        let mut c: Circuit2<GraphEq> = Circuit2::new(48e3);
         c.model.set_80_hz(DEFAULT_EQ80);
         c.model.set_240_hz(DEFAULT_EQ240);
         c.model.set_750_hz(DEFAULT_EQ750);
@@ -391,10 +369,10 @@ mod peq1 {
                 | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}
                 | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e}
                 | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
-                c.state.x[N044], c.state.x[N050], c.state.x[N045],
-                c.state.x[N046], c.state.x[N049], c.state.x[N047],
-                c.state.x[N048], c.state.x[N050], c.state.x[N047],
-                c.state.x[N049], c.state.x[N052], c.state.x[N050],
+                c.state.x[N044 as usize], c.state.x[N050 as usize], c.state.x[N045 as usize],
+                c.state.x[N046 as usize], c.state.x[N049 as usize], c.state.x[N047 as usize],
+                c.state.x[N048 as usize], c.state.x[N050 as usize], c.state.x[N047 as usize],
+                c.state.x[N049 as usize], c.state.x[N052 as usize], c.state.x[N050 as usize],
             );
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);

@@ -5,56 +5,58 @@ use mna::components::triode::*;
 use mna::components::linear::*;
 
 mna::build_nodes!(
-    N003,
-    N004,
-    N005,
-    N006,
-    N007,
-    N008,
-    N009,
-    N010, // ve
-    N011,
+    NodeId {
+        N003,
+        N004,
+        N005,
+        N006,
+        N007,
+        N008,
+        N009,
+        N010, // ve
+        N011,
 
-    N016,
-    N017,
-    N018,
-    N022,
-    N026,
-    N027, // vc
-    N028,
-    N029,
+        N016,
+        N017,
+        N018,
+        N022,
+        N026,
+        N027, // vc
+        N028,
+        N029,
 
-    N033,
-    N034,
-    N035,
-    N036,
-    N040,
-    N043, // preamp output
+        N033,
+        N034,
+        N035,
+        N036,
+        N040,
+        N043, // preamp output
 
-    N000, // guitar signal in
-    N001,
-    N002,
-    N013,
-    N014, // output of stage 1
-    N015,
+        N000, // guitar signal in
+        N001,
+        N002,
+        N013,
+        N014, // output of stage 1
+        N015,
 
-    N019,
-    N020,
-    N021,
-    N023,
-    N024,
-    N025,
+        N019,
+        N020,
+        N021,
+        N023,
+        N024,
+        N025,
 
-    N030, // output of stage 2
-    N031,
-    N032,
-    N037,
-    N038,
-    N039,
+        N030, // output of stage 2
+        N031,
+        N032,
+        N037,
+        N038,
+        N039,
+    }
 );
 
 const SWITCHES: usize = 8;
-const NODES: usize = 41 + SWITCHES;
+const NODES: usize = NodeId::NODE_COUNT + SWITCHES;
 const VS: usize = 3;
 const ELEM: usize = NODES + VS;
 const LEN: usize = ELEM * ELEM;

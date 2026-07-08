@@ -3,52 +3,55 @@ use mna::components::triode::*;
 use mna::components::linear::{Potentiometer, VariResistor};
 
 mna::build_nodes!(
-    N003,
-    N004,
-    N005,
-    N006,
-    N007,
-    N008,
-    N009,
-    N010, // ve
-    N011,
+    NodeId {
+        N003,
+        N004,
+        N005,
+        N006,
+        N007,
+        N008,
+        N009,
+        N010, // ve
+        N011,
 
-    N016,
-    N017,
-    N018,
-    N022,
-    N026,
-    N027, // vc
-    N028,
-    N029,
+        N016,
+        N017,
+        N018,
+        N022,
+        N026,
+        N027, // vc
+        N028,
+        N029,
 
-    N033,
-    N034,
-    N035,
-    N036,
-    N040,
-    N043, // preamp output
+        N033,
+        N034,
+        N035,
+        N036,
+        N040,
+        // N042,
+        N043, // preamp output
 
-    N000, // guitar signal in
-    N001,
-    N002,
-    N013,
-    N014, // output of stage 1
-    N015,
+        N000, // guitar signal in
+        N001,
+        N002,
+        N013,
+        N014, // output of stage 1
+        N015,
 
-    N019,
-    N020,
-    N021,
-    N023,
-    N024,
-    N025,
+        N019,
+        N020,
+        N021,
+        N023,
+        N024,
+        N025,
 
-    N030, // output of stage 2
-    N031,
-    N032,
-    N037,
-    N038,
-    N039,
+        N030, // output of stage 2
+        N031,
+        N032,
+        N037,
+        N038,
+        N039,
+    }
 );
 
 pub struct Preamp {
@@ -230,7 +233,7 @@ impl Preamp {
 }
 
 const NUM_NL: usize = 6 * 2;
-const NODES: usize = 41;
+const NODES: usize = NodeId::NODE_COUNT;
 const SWITCHES: usize = 8;
 const ELEM: usize = NODES + SWITCHES + 3;
 
@@ -279,6 +282,7 @@ mna::build_capacitors2!(
         c31: 15e-6        => (N039, N040), // 22e-6 or 15e-6
         c32: 0.47e-6      => (N039,),
         c33: 0.047e-6     => (N038, N043),
+        // c33: 0.047e-6     => (N038, N042),
 
         v2a_cag: CAG      => (N031, N030),
         v2a_cak: CAK      => (N031, N032),
@@ -377,6 +381,7 @@ impl MnaCircuit for Preamp {
                 r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
                 r32: 1.5e3 => (N039,),      // v2b cathode -> 1k or 1.5k
                 r33: 120e3 => (N027, N038),
+                // r33: 22e3  => (N042, N043),
             }
         );
     }

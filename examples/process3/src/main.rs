@@ -1,20 +1,20 @@
-use mna::circuit::Circuit;
+use mna::state2::Circuit2;
 use mk2cp_lib::{
     // stage1::Stage1,
     // stage2b::Stage2,
     // stage3::Stage3,
-    preamp::Preamp,
-    post_eq_2::GraphEq,
+    preamp2::Preamp,
+    post_eq::GraphEq,
 };
 
 use sampler::*;
 
 pub struct Mk2cp {
-    preamp: Circuit<Preamp>,
+    preamp: Circuit2<Preamp>,
     // stage1: Circuit<Stage1>,
     // stage2: Circuit<Stage2>,
     // stage3: Circuit<Stage3>,
-    post_eq: Circuit<GraphEq>,
+    post_eq: Circuit2<GraphEq>,
     sampler: Sampler,
 }
 
@@ -23,11 +23,11 @@ impl Mk2cp {
         let sample_rate = sample_rate * mode.factor();
 
         Self {
-            preamp: Circuit::new(sample_rate),
+            preamp: Circuit2::new(sample_rate),
             // stage1: Circuit::new(sample_rate),
             // stage2: Circuit::new(sample_rate),
             // stage3: Circuit::new(sample_rate),
-            post_eq: Circuit::new(sample_rate),
+            post_eq: Circuit2::new(sample_rate),
             sampler: Sampler::new(mode)
         }
     }
@@ -98,7 +98,7 @@ fn process_audio_file(p: &mut Mk2cp) {
         .nth(2)
         .unwrap();
     let input_path = root.join("assets/input7.wav");
-    let output_path = root.join("assets/preamp.wav");
+    let output_path = root.join("assets/bjt.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }
@@ -120,20 +120,20 @@ fn process_audio_file(p: &mut Mk2cp) {
     ];
 
     match wav::process_wav_file(
-        input_path, output_path, |v_in, pct| {
+        input_path, &output_path, |v_in, pct| {
             let out = p.process(v_in, &mut min_max);
             if v_in > in_max { in_max = v_in }
             if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
-            out / mk2cp_lib::VC
+            out / 42.0
         })
     {
         Ok(num_sample) => {
             #[cfg(feature = "stats")] let end = now.elapsed();
 
-            println!("\n--- \x1B[1;32mFINISHED\x1B[0m ---");
+            println!("\n--- \x1B[1;32mFINISHED: \x1B[0m {output_path:?} ---");
             let _ = num_sample;
 
             #[cfg(feature = "stats")]

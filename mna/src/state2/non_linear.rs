@@ -223,23 +223,24 @@ impl<
         g_pi: f64,
         g_mu: f64,
         g_m: f64,
-        g_o: f64,
         g_mr: f64,
+        det_inv: f64,
         idx: usize
     ) {
+        // jacobian:
+        //  │ dib_dvbe  dib_dvbc │
+        //  │ dic_dvbe  dic_dvbc │
+        // 
+        // jacobian inverse:
+        //  det_inv * │ dic_dvbc -dib_dvbc │
+        //            │-dic_dvbe  dib_dvbe │
         let offset0 = idx * 2;
         let offset1 = offset0 + 1;
 
-        let g_ce = g_m + g_o;
-        let g_cc = g_mr - g_o;
-
-        let det = g_pi * g_cc - g_mu * g_ce;
-        let inv_det = 1.0 / det;
-
-        self.a.c_inv[offset0 * NUM_NL + offset0] = g_cc * inv_det;
-        self.a.c_inv[offset0 * NUM_NL + offset1] = -g_mu * inv_det;
-        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_ce * inv_det;
-        self.a.c_inv[offset1 * NUM_NL + offset1] = g_pi * inv_det;
+        self.a.c_inv[offset0 * NUM_NL + offset0] = g_mr * det_inv;
+        self.a.c_inv[offset0 * NUM_NL + offset1] = -g_mu * det_inv;
+        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * det_inv;
+        self.a.c_inv[offset1 * NUM_NL + offset1] = g_pi * det_inv;
     }
 }
 
@@ -359,19 +360,20 @@ impl<
     }
 
     pub fn stamp_bjt_incident(&mut self, n_b: usize, n_c: usize, n_e: usize) -> &mut Self {
-        let r0 = self.num_nl * ELEM;
-        let r1 = (self.num_nl + 1) * ELEM;
+        let offset_0 = self.num_nl * ELEM;
+        let offset_1 = (self.num_nl + 1) * ELEM;
 
-        self.a.v[r0 + n_b] = 1.0;
-        self.a.v[r0 + n_e] = -1.0;
-        self.a.v[r1 + n_c] = -1.0;
-        self.a.v[r1 + n_b] = 1.0;
+        self.a.v[offset_0 + n_b] = 1.0;
+        self.a.v[offset_0 + n_e] = -1.0;
+        self.a.v[offset_1 + n_c] = -1.0;
+        self.a.v[offset_1 + n_b] = 1.0;
 
-        let (i0, i1) = (self.num_nl, self.num_nl + 1);
-        self.a.u[n_b * NUM_NL + i0] = 1.0;
-        self.a.u[n_e * NUM_NL + i0] = -1.0;
-        self.a.u[n_e * NUM_NL + i1] = -1.0;
-        self.a.u[n_c * NUM_NL + i1] = 1.0;
+        let (idx_0, idx_1) = (self.num_nl, self.num_nl + 1);
+
+        self.a.u[n_b * NUM_NL + idx_0] = 1.0;
+        self.a.u[n_e * NUM_NL + idx_0] = -1.0;
+        self.a.u[n_e * NUM_NL + idx_1] = -1.0;
+        self.a.u[n_c * NUM_NL + idx_1] = 1.0;
 
         self.num_nl += 2;
         self
