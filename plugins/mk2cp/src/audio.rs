@@ -9,7 +9,6 @@ use clack_plugin::prelude::*;
 use clack_plugin::utils::Cookie;
 
 use mna::components::triode::TriodeModel;
-// use mna::circuit::Circuit;
 use mna::state2::Circuit2;
 use sampler::*;
 use mk2cp_lib::{

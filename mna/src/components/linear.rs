@@ -1,3 +1,5 @@
+const MIN: f64 = 1e-3;
+
 // ================================================================
 // Variable Resistor
 // ================================================================
@@ -9,11 +11,11 @@ pub struct VariResistor {
 
 impl VariResistor {
     pub const fn new(r: f64, scale: f64) -> Self {
-        Self { g: (r * scale).max(1e-3).recip() }
+        Self { g: (r * scale).max(MIN).recip() }
     }
 
     pub fn update(&mut self, r: f64, scale: f64) {
-        self.g = (r * scale).max(1e-3).recip()
+        self.g = (r * scale).max(MIN).recip()
     }
 }
 
@@ -30,14 +32,14 @@ pub struct Potentiometer {
 impl Potentiometer {
     pub const fn new(r: f64, scale: f64) -> Self {
         Self {
-            g_top: (r * (1.0 - scale)).max(1e-3).recip(),
-            g_bot: (r * scale).max(1e-3).recip(),
+            g_top: (r * (1.0 - scale)).max(MIN).recip(),
+            g_bot: (r * scale).max(MIN).recip(),
         }
     }
 
     pub const fn update(&mut self, r: f64, scale: f64) {
-        self.g_top = (r * (1.0 - scale)).max(1e-3).recip();
-        self.g_bot = (r * scale).max(1e-3).recip();
+        self.g_top = (r * (1.0 - scale)).max(MIN).recip();
+        self.g_bot = (r * scale).max(MIN).recip();
     }
 }
 

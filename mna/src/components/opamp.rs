@@ -1,4 +1,4 @@
-// use crate::NodeId;
+use core::cell::Cell;
 
 #[derive(Clone, Copy, Debug)]
 pub enum OpAmpKind {
@@ -49,7 +49,7 @@ pub const OPA2134: OpAmpParams = OpAmpParams {
 pub struct OpAmp {
     pub kind: OpAmpKind,
     max_delta: f64,
-    pub v_out: f64,
+    pub v_out: Cell<f64>,
     v_max: f64,
 }
 
@@ -61,7 +61,7 @@ impl OpAmp {
         Self {
             kind: OpAmpKind::TL072,
             max_delta: params.slew_rate * 1e6 * dt / v_max,
-            v_out: 0.0,
+            v_out: Cell::new(0.0),
             v_max,
         }
     }
@@ -88,12 +88,14 @@ impl OpAmp {
     }
 
     #[inline]
-    pub fn slew_limit(&mut self, v: &mut f64) {
-        let delta = *v - self.v_out;
+    pub fn slew_limit(&self, mut v: f64) -> f64 {
+        let v_out = self.v_out.get();
+        let delta = v - v_out;
         if delta.abs() > self.max_delta {
-            *v = self.v_out + self.max_delta * delta.signum();
+            v = v_out + self.max_delta * delta.signum();
         }
-        self.v_out = *v;
+        self.v_out.set(v);
+        v
     }
 }
 

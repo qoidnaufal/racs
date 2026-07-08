@@ -6,7 +6,7 @@ use mna::components::linear::*;
 
 mna::build_nodes!(
     NodeId {
-        // N042,
+        N042,
         N043,
         N051,
         N053,
@@ -180,6 +180,10 @@ impl GraphEq {
         self.v_be_prev.set(v_be_prev);
         self.v_bc_prev.set(v_bc_prev);
     }
+
+    pub const fn debug_node() -> usize {
+        N043 as usize
+    }
 }
 
 // pub const V_SUPPLY: f64 = -crate::VC;
@@ -214,7 +218,7 @@ mna::build_capacitors2!(
         c2: 10e-6     => (N051,),
         c3: 10e-12    => (N049, N052),
         c4: 10e-12    => (N048, N052),
-        c5: 10e-6     => (N052, N053),
+        c5: 10e-6     => (N052, N053), // output cap
 
         c55: 3.3e-6   => (N056, N069),
         c56: 0.47e-6  => (N059, N069),
@@ -262,16 +266,18 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             ELEM, NODES, state, {
-                r_in: 1.7e6     => (N043,),
-                r1: 470e3       => (N044,),
-                r2: 470e3       => (N044, N051),
-                r3: 3.3e3       => (N050, N051),
-                r4: 3.3e3       => (N045,),
-                r5: 3.3e3       => (N045, N046),
-                r6: 22e3        => (N047,),
-                r7: 3.3e3       => (N048, N052),
-                r8: 3.3e3       => (N052,),
-                r_output: 1e6   => (N053,),
+                r_in1: 470e3    => (N042, N043),
+                r_in2: 47e3     => (N043,),
+
+                r2: 1e6         => (N044,),
+                r3: 470e3       => (N044, N051),
+                r4: 3.3e3       => (N050, N051),
+                r5: 3.3e3       => (N045,),
+                r6: 3.3e3       => (N045, N046),
+                r7: 22e3        => (N047,),
+                r8: 3.3e3       => (N048, N052),
+                r9: 3.3e3       => (N052,),
+                r_output: 10e3  => (N053,),
                 r_active: 68e3  => (N069,),
 
                 r55: 470.0      => (N054, N055),
@@ -290,8 +296,8 @@ impl MnaCircuit for GraphEq {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         state.constant_state_builder()
-            .set_input_signal(N043 as usize)
-            .set_power_supply(N050 as usize, -42.0)
+            .set_input_signal(N042 as usize)
+            .set_power_supply(N050 as usize, -42.2)
             .stamp_bjt_incident(N044 as usize, N050 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
             .stamp_bjt_incident(N048 as usize, N050 as usize, N047 as usize)
@@ -358,7 +364,7 @@ mod peq1 {
         for _ in 0..48000 { c.process(0.0); }
         #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        let input = sine_wave(50.0);
+        let input = sine_wave(40.0);
         for i in 0..NUM_SAMPLE {
             // let v_in = 0.0;
             let v_in = input[i];
@@ -378,23 +384,3 @@ mod peq1 {
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
     }
 }
-
-// // --- Q1 internal nodes ---
-// const N100: usize = 27;
-// const N101: usize = 28;
-// const N102: usize = 29;
-
-// // --- Q2 internal nodes ---
-// const N200: usize = 30;
-// const N201: usize = 31;
-// const N202: usize = 32;
-
-// // --- Q3 internal nodes ---
-// const N300: usize = 33;
-// const N301: usize = 34;
-// const N302: usize = 35;
-
-// // --- Q4 internal nodes ---
-// const N400: usize = 36;
-// const N401: usize = 37;
-// const N042: usize = 38;

@@ -193,11 +193,20 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         self.c[idx * NODES + node] = p;
         self.d[idx * EXTRA + idx] = 1.0 - p;
     }
+
+    // #[inline]
+    // pub fn stamp_op_amp_state(&mut self, n_p: usize, n_n: usize, v_eq: f64, gain: f64, idx: usize) {
+    //     let idx = SWITCHES + 1 + idx;
+    //     let idx_offset = idx * NODES;
+    //     self.c[idx_offset + n_p] = gain;
+    //     self.c[idx_offset + n_n] = -gain;
+    //     self.q[idx] = v_eq;
+    // }
 }
 
 impl<const NODES: usize, const EXTRA: usize, const SWITCHES: usize>
 LinearState2<NODES, EXTRA, SWITCHES> {
-    pub fn constant_state_builder(&mut self, op_amp_count: usize) -> ConstantStateBuilder<'_, NODES, EXTRA> {
+    pub fn constant_state_builder(&mut self, vs_count: usize) -> ConstantStateBuilder<'_, NODES, EXTRA> {
         ConstantStateBuilder {
             constant_state: &mut self.constant_state,
             b: &mut self.b,
@@ -205,8 +214,8 @@ LinearState2<NODES, EXTRA, SWITCHES> {
             q: &mut self.q,
             num_switch: 0,
             input_offset: SWITCHES,
-            num_op_amp: SWITCHES + 1,
-            num_vs: SWITCHES + 1 + op_amp_count,
+            vs_offset: SWITCHES + 1,
+            op_amp_offset: SWITCHES + 1 + vs_count,
         }
     }
 }
@@ -218,8 +227,8 @@ pub struct ConstantStateBuilder<'a, const NODES: usize, const EXTRA: usize> {
     q: &'a mut VecF<EXTRA>,
     num_switch: usize,
     input_offset: usize,
-    num_op_amp: usize,
-    num_vs: usize,
+    vs_offset: usize,
+    op_amp_offset: usize,
 }
 
 impl<const NODES: usize, const EXTRA: usize> ConstantStateBuilder<'_, NODES, EXTRA> {
@@ -230,10 +239,11 @@ impl<const NODES: usize, const EXTRA: usize> ConstantStateBuilder<'_, NODES, EXT
     }
 
     pub fn stamp_op_amp_vcvs(&mut self, n_p: usize, n_n: usize, n_o: usize) -> &mut Self {
-        self.b[n_o * EXTRA + self.num_op_amp] = 1.0;
-        self.c[self.num_op_amp * NODES + n_p] = 1.0;
-        self.c[self.num_op_amp * NODES + n_n] = -1.0;
-        self.num_op_amp += 1;
+        self.b[n_o * EXTRA + self.op_amp_offset] = 1.0;
+        self.c[self.op_amp_offset * NODES + n_p] = 1.0;
+        self.c[self.op_amp_offset * NODES + n_n] = -1.0;
+        // self.c[self.op_amp_offset * NODES + n_o] = -1.0;
+        self.op_amp_offset += 1;
         self
     }
 
@@ -259,10 +269,10 @@ impl<const NODES: usize, const EXTRA: usize> ConstantStateBuilder<'_, NODES, EXT
     }
 
     pub fn set_power_supply(&mut self, node: usize, volt: f64) -> &mut Self {
-        self.b[node * EXTRA + self.num_vs] = 1.0;
-        self.c[self.num_vs * NODES + node] = 1.0;
-        self.q[self.num_vs] = volt;
-        self.num_vs += 1;
+        self.b[node * EXTRA + self.vs_offset] = 1.0;
+        self.c[self.vs_offset * NODES + node] = 1.0;
+        self.q[self.vs_offset] = volt;
+        self.vs_offset += 1;
         self
     }
 

@@ -150,7 +150,7 @@ fn main() {
     let mode = OversamplingMode::None;
     let mut p = Mk2cp::new(sample_rate, mode);
     // p.post_eq.model.flat();
-    // p.post_eq.model.set_active(false);
+    p.post_eq.model.set_active(false);
 
     run_audio_file(&mut p);
 }
