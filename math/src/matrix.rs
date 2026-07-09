@@ -130,6 +130,56 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> Matrix<LEN, ROW, COL>
     }
 }
 
+impl Matrix<9, 3, 3> {
+    /// 3x3:
+    /// │ a b c │
+    /// │ p q r │
+    /// │ x y z │
+    /// 
+    /// det = aqz + brx + cpy - xqc - pbz - yra
+    pub const fn inverse(&self) -> Option<Self> {
+        let m00 = self.data[0];
+        let m01 = self.data[1]; // 0
+        let m02 = self.data[2]; // 0
+
+        let m10 = self.data[3]; // 0
+        let m11 = self.data[4];
+        let m12 = self.data[5]; // 0
+
+        let m20 = self.data[6];
+        let m21 = self.data[7];
+        let m22 = self.data[8];
+
+        let c00 = m11 * m22 - m12 * m21; // m11 * m22
+        let c10 = m12 * m20 - m10 * m22; // 0
+        let c20 = m10 * m21 - m11 * m20; // -(m11 * m20)
+
+        let det = m00 * c00 + m01 * c10 + m02 * c20; // m00 * c00 -> m00 * m11 * m22
+
+        if det.abs() < 1e-12 { return None }
+
+        let inv_det = 1.0 / det;
+
+        let c01 = m02 * m21 - m01 * m22; // 0
+        let c11 = m00 * m22 - m02 * m20; // m00 * m22
+        let c21 = m01 * m20 - m00 * m21; // m00 * m21
+
+        let c02 = m01 * m12 - m02 * m11; // 0
+        let c12 = m02 * m10 - m00 * m12; // 0
+        let c22 = m00 * m11 - m01 * m10; // m00 * m11
+
+        let inv = Self {
+            data: [
+                c00 * inv_det, c01 * inv_det, c02 * inv_det, // m11 * m22 * det⁻¹, 0, 0
+                c10 * inv_det, c11 * inv_det, c12 * inv_det, // 0, m00 * m22 * det⁻¹, 0
+                c20 * inv_det, c21 * inv_det, c22 * inv_det, // -(m11 * m20) * det⁻¹, m00 * m21 * det⁻¹, m00 * m11 * det⁻¹
+            ],
+        };
+
+        Some(inv)
+    }
+}
+
 // =============================================================================
 // Arithmetic Neon
 // =============================================================================

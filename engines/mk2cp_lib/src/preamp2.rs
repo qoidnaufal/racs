@@ -235,7 +235,8 @@ impl Preamp {
 const NUM_NL: usize = 6 * 2;
 const NODES: usize = NodeId::NODE_COUNT;
 const SWITCHES: usize = 8;
-const ELEM: usize = NODES + SWITCHES + 3;
+const VS: usize = 3;
+const ELEM: usize = NODES + SWITCHES + VS;
 
 mna::build_capacitors2!(
     Capacitors, <Preamp as MnaCircuit>::State, ELEM, NODES, {

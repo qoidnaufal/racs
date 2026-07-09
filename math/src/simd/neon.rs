@@ -136,6 +136,21 @@ pub fn vcgtq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> uint64x2x2_t {
 }
 
 #[inline(always)]
+pub fn vcgtq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> uint64x2x2_t {
+    unsafe { uint64x2x2_t(vcgtq_f64(a.0, b), vcgtq_f64(a.1, b)) }
+}
+
+#[inline(always)]
+pub fn vbslq_f64x4(a: uint64x2x2_t, b: float64x2x2_t, c: float64x2x2_t) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vbslq_f64(a.0, b.0, c.0), vbslq_f64(a.1, b.1, c.1)) }
+}
+
+#[inline(always)]
+pub fn vbslq_f64x4x2(a: uint64x2x2_t, b: float64x2x2_t, c: float64x2_t) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vbslq_f64(a.0, b.0, c), vbslq_f64(a.1, b.1, c)) }
+}
+
+#[inline(always)]
 pub fn vandq_u64x4(a: uint64x2x2_t, b: uint64x2x2_t) -> uint64x2x2_t {
     unsafe { uint64x2x2_t(vandq_u64(a.0, b.0), vandq_u64(a.1, b.1)) }
 }
@@ -209,7 +224,7 @@ fn hi_lo() -> HiLo {
 
 /// 11 degree polynomial
 /// Max Error is ~5.7e-15
-#[inline(always)]
+#[inline]
 pub fn exp_x2(mut x: float64x2_t) -> float64x2_t {
     unsafe {
         let HiLo { exp_hi, exp_lo, log2e, ln2_hi, ln2_lo } = hi_lo();
@@ -314,7 +329,7 @@ fn ln_constants() -> LnConstants {
     }
 }
 
-#[inline(always)]
+#[inline]
 pub fn ln_x2(x: float64x2_t) -> float64x2_t {
     unsafe {
         let LnConstants { ln2_hi, ln2_lo, sqrt2 } = ln_constants();
@@ -452,7 +467,7 @@ pub fn sigmoid_x2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
     }
 }
 
-#[inline(always)]
+#[inline]
 pub fn softplus_sigmoid_x2(
     x: float64x2_t,
     floor: float64x2_t,
@@ -506,7 +521,7 @@ pub fn softplus_sigmoid_x6(
     (float64x2x3_t(softplus0, softplus1, softplus2), float64x2x3_t(sigmoid0, sigmoid1, sigmoid2))
 }
 
-#[inline(always)]
+#[inline]
 pub fn powf_x2(x: float64x2_t, y: float64x2_t) -> float64x2_t {
     unsafe {
         let zero = vdupq_n_f64(0.0);
@@ -547,4 +562,112 @@ pub fn powf_x4(x: float64x2x2_t, y: float64x2x2_t) -> float64x2x2_t {
 #[inline(always)]
 pub fn powf_x6(x: float64x2x3_t, y: float64x2x3_t) -> float64x2x3_t {
     float64x2x3_t(powf_x2(x.0, y.0), powf_x2(x.1, y.1), powf_x2(x.2, y.2))
+}
+
+#[inline]
+pub fn atan_f64x2(x: float64x2_t) -> float64x2_t {
+    unsafe {
+        // atan(0.5), atan(1.0), atan(1.5), atan(inf), split into hi/lo parts
+        // for extra precision when reconstructing the final result.
+        const ATAN_HI: [f64; 4] = [
+            4.63647609000806093515e-01,
+            7.85398163397448278999e-01,
+            9.82793723247329054082e-01,
+            1.57079632679489655800e+00,
+        ];
+        const ATAN_LO: [f64; 4] = [
+            2.26987774529616870924e-17,
+            3.06161699786838301793e-17,
+            1.39033110312309984516e-17,
+            6.12323399573676603587e-17,
+        ];
+        // Minimax coefficients for atan(x) on |x| <= 0.4375 (odd polynomial,
+        // indices 0..10 correspond to x^1, x^3, x^5, ... x^21).
+        const AT: [f64; 11] = [
+            3.33333333333329318027e-01,
+            -1.99999999998764832476e-01,
+            1.42857142725034663711e-01,
+            -1.11111104054623557880e-01,
+            9.09088713343650656196e-02,
+            -7.69187620504482999495e-02,
+            6.66107313738753120669e-02,
+            -5.83357013379057348645e-02,
+            4.97687799461593236017e-02,
+            -3.65315727442169155270e-02,
+            1.62858201153657823623e-02,
+        ];
+ 
+        let zero = vdupq_n_f64(0.0);
+        let one = vdupq_n_f64(1.0);
+        let two = vdupq_n_f64(2.0);
+        let onehalf = vdupq_n_f64(1.5);
+ 
+        let neg_mask = vcltq_f64(x, zero);
+        let ax = vabsq_f64(x);
+ 
+        let is_small = vcltq_f64(ax, vdupq_n_f64(0.4375)); // |x| < 0.4375 -> use x directly
+        let is_a = vcltq_f64(ax, vdupq_n_f64(0.6875));      // 0.4375 <= |x| < 0.6875
+        let is_b = vcltq_f64(ax, vdupq_n_f64(1.1875));      // |x| < 1.1875
+        let is_c = vcltq_f64(ax, vdupq_n_f64(2.4375));      // 1.1875 <= |x| < 2.4375
+ 
+        // Reduced-argument candidates, computed unconditionally for all
+        // lanes; whichever ones aren't selected below are simply discarded
+        // (this can transiently divide by zero / produce inf in an unused
+        // lane, which is harmless — SIMD lanes don't interact).
+        let r1 = vdivq_f64(vsubq_f64(ax, one), vaddq_f64(ax, one));
+        let r0 = vdivq_f64(vsubq_f64(vmulq_f64(two, ax), one), vaddq_f64(two, ax));
+        let r2 = vdivq_f64(vsubq_f64(ax, onehalf), vaddq_f64(one, vmulq_f64(onehalf, ax)));
+        let r3 = vdivq_f64(vdupq_n_f64(-1.0), ax);
+ 
+        let low = vbslq_f64(is_a, r1, r0);
+        let high = vbslq_f64(is_c, r2, r3);
+        let reduced = vbslq_f64(is_b, low, high);
+        let xr = vbslq_f64(is_small, ax, reduced);
+ 
+        // hi/lo constant selection, mirroring the same region layout.
+        let hi_low = vbslq_f64(is_a, vdupq_n_f64(ATAN_HI[1]), vdupq_n_f64(ATAN_HI[0]));
+        let hi_high = vbslq_f64(is_c, vdupq_n_f64(ATAN_HI[2]), vdupq_n_f64(ATAN_HI[3]));
+        let hi_sel = vbslq_f64(is_b, hi_low, hi_high);
+ 
+        let lo_low = vbslq_f64(is_a, vdupq_n_f64(ATAN_LO[1]), vdupq_n_f64(ATAN_LO[0]));
+        let lo_high = vbslq_f64(is_c, vdupq_n_f64(ATAN_LO[2]), vdupq_n_f64(ATAN_LO[3]));
+        let lo_sel = vbslq_f64(is_b, lo_low, lo_high);
+ 
+        // Minimax polynomial in w = xr^4, evaluated via Horner + fma.
+        let z = vmulq_f64(xr, xr);
+        let w = vmulq_f64(z, z);
+ 
+        let mut p = vdupq_n_f64(AT[10]);
+        p = vfmaq_f64(vdupq_n_f64(AT[8]), w, p);
+        p = vfmaq_f64(vdupq_n_f64(AT[6]), w, p);
+        p = vfmaq_f64(vdupq_n_f64(AT[4]), w, p);
+        p = vfmaq_f64(vdupq_n_f64(AT[2]), w, p);
+        p = vfmaq_f64(vdupq_n_f64(AT[0]), w, p);
+        let s1 = vmulq_f64(z, p);
+ 
+        let mut q = vdupq_n_f64(AT[9]);
+        q = vfmaq_f64(vdupq_n_f64(AT[7]), w, q);
+        q = vfmaq_f64(vdupq_n_f64(AT[5]), w, q);
+        q = vfmaq_f64(vdupq_n_f64(AT[3]), w, q);
+        q = vfmaq_f64(vdupq_n_f64(AT[1]), w, q);
+        let s2 = vmulq_f64(w, q);
+ 
+        let s = vaddq_f64(s1, s2);
+ 
+        // Small-x result: xr - xr*s
+        let result_small = vsubq_f64(xr, vmulq_f64(xr, s));
+ 
+        // General result: hi - ((xr*s - lo) - xr)
+        let t = vsubq_f64(vmulq_f64(xr, s), lo_sel);
+        let t = vsubq_f64(t, xr);
+        let result_general = vsubq_f64(hi_sel, t);
+ 
+        let result = vbslq_f64(is_small, result_small, result_general);
+        vbslq_f64(neg_mask, vnegq_f64(result), result)
+    }
+}
+
+#[inline(always)]
+pub fn atan_f64x4(x: float64x2x2_t) -> float64x2x2_t {
+    float64x2x2_t(atan_f64x2(x.0), atan_f64x2(x.1))
 }
