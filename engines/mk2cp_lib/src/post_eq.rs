@@ -1,5 +1,3 @@
-use core::cell::Cell;
-
 use mna::state2::{NonLinearState2, MnaCircuit};
 use mna::components::bjt::*;
 use mna::components::linear::*;
@@ -57,19 +55,29 @@ pub struct GraphEq {
     pub pot22k: Potentiometer,
     pub pot66k: Potentiometer,
 
-    v_be_prev: Cell<[f64; 4]>,
-    v_bc_prev: Cell<[f64; 4]>,
+    pub devices: BjtDevices<4>,
+    bjt_params: EbersMollParams<4>,
 
     pub active: bool,
 }
 
-const R_POT: f64 = 50e3;
+/// nb, nc, ne
+const BJT_NODES: [NodeId; 12] = [
+    N044, N050, N045,
+    N046, N049, N047,
+    N048, N050, N047,
+    N049, N052, N050,
+];
 
-pub const DEFAULT_EQ80: f64 = 0.75;
-pub const DEFAULT_EQ240: f64 = 0.7;
-pub const DEFAULT_EQ750: f64 = 0.208;
-pub const DEFAULT_EQ2200: f64 = 0.625;
-pub const DEFAULT_EQ6600: f64 = 0.666;
+#[inline]
+fn get_voltage(next_x: &math::vector::VecF<ELEM>, offset: usize) -> [f64; 4] {
+    [
+        next_x[BJT_NODES[offset] as usize],
+        next_x[BJT_NODES[offset + 3] as usize],
+        next_x[BJT_NODES[offset + 6] as usize],
+        next_x[BJT_NODES[offset + 9] as usize],
+    ]
+}
 
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
@@ -104,7 +112,7 @@ impl GraphEq {
     #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn stamp_nl_neon(&self, state: &mut <Self as MnaCircuit>::State) {
-        let SimdEbersMollv2 {
+        let SimdEbersMoll {
             ic_eq,
             ib_eq,
             g_pi,
@@ -112,19 +120,13 @@ impl GraphEq {
             g_m,
             g_mr,
             det_inv,
-            v_be,
-            v_bc,
-        } = SimdEbersMollv2::<4>::calc4(
-            &PARAMS,
+        } = SimdEbersMoll::<4>::calc4(
+            &self.devices,
+            &self.bjt_params,
             get_voltage(&state.next_x, 0),
             get_voltage(&state.next_x, 1),
             get_voltage(&state.next_x, 2),
-            self.v_be_prev.get(),
-            self.v_bc_prev.get(),
         );
-
-        self.v_be_prev.set(v_be);
-        self.v_bc_prev.set(v_bc);
 
         for i in 0..4 {
             let nb = BJT_NODES[i * 3] as usize;
@@ -146,24 +148,17 @@ impl GraphEq {
 
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
-        let mut v_be_prev = self.v_be_prev.get();
-        let mut v_bc_prev = self.v_bc_prev.get();
-
         for i in 0..4 {
             let nb = BJT_NODES[i * 3] as usize;
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
 
-            let output = DEVICES[i].ebers_moll(
+            let output = self.devices.ebers_moll(
                 state.next_x[nb],
                 state.next_x[nc],
                 state.next_x[ne],
-                v_be_prev[i],
-                v_bc_prev[i],
+                i
             );
-
-            v_be_prev[i] = output.v_be;
-            v_bc_prev[i] = output.v_bc;
 
             state.stamp_current_source(nb, ne, output.ib_eq);
             state.stamp_current_source(nc, ne, output.ic_eq);
@@ -176,41 +171,12 @@ impl GraphEq {
                 i
             );
         }
-
-        self.v_be_prev.set(v_be_prev);
-        self.v_bc_prev.set(v_bc_prev);
     }
 
     pub const fn debug_node() -> usize {
         N043 as usize
     }
 }
-
-// pub const V_SUPPLY: f64 = -crate::VC;
-
-/// nb, nc, ne
-const BJT_NODES: [NodeId; 12] = [
-    N044, N050, N045,
-    N046, N049, N047,
-    N048, N050, N047,
-    N049, N052, N050,
-];
-
-const fn get_voltage(next_x: &math::vector::VecF<ELEM>, offset: usize) -> [f64; 4] {
-    [
-        next_x.data[BJT_NODES[offset] as usize],
-        next_x.data[BJT_NODES[offset + 3] as usize],
-        next_x.data[BJT_NODES[offset + 6] as usize],
-        next_x.data[BJT_NODES[offset + 9] as usize],
-    ]
-}
-
-const DEVICES: [Transistor; 4] = [
-    Transistor::MPSA63,
-    Transistor::MPSA70,
-    Transistor::MPSA70,
-    Transistor::MPSA20,
-];
 
 mna::build_capacitors2!(
     Capacitors, <GraphEq as MnaCircuit>::State, ELEM, NODES, {
@@ -238,12 +204,26 @@ mna::build_inductors2!(
     }
 );
 
-const PARAMS: SimdParams<4> = SimdParams::new(DEVICES);
+const R_POT: f64 = 50e3;
+
+pub const DEFAULT_EQ80: f64 = 0.75;
+pub const DEFAULT_EQ240: f64 = 0.7;
+pub const DEFAULT_EQ750: f64 = 0.208;
+pub const DEFAULT_EQ2200: f64 = 0.625;
+pub const DEFAULT_EQ6600: f64 = 0.666;
 
 impl MnaCircuit for GraphEq {
     type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
 
     fn new(sample_rate: f64) -> Self {
+        let devices = BjtDevices::new(
+            BjtModel::MPSA63,
+            BjtModel::MPSA70,
+            BjtModel::MPSA70,
+            BjtModel::MPSA20,
+        );
+        let bjt_params = devices.ebers_moll_params();
+
         Self {
             capacitors: Capacitors::new(sample_rate),
             inductors: Inductors::new(sample_rate),
@@ -254,8 +234,8 @@ impl MnaCircuit for GraphEq {
             pot22k: Potentiometer::new(R_POT, 0.5),
             pot66k: Potentiometer::new(R_POT, 0.5),
 
-            v_be_prev: Cell::new([0f64; 4]),
-            v_bc_prev: Cell::new([0f64; 4]),
+            devices,
+            bjt_params,
 
             active: true,
         }

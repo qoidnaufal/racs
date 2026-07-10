@@ -1,7 +1,7 @@
 use mna::state2::Circuit2;
 use mk2cp_lib::{
     preamp2::Preamp,
-    post_eq_3::GraphEq,
+    post_eq::GraphEq,
 };
 
 use sampler::*;

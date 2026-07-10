@@ -58,3 +58,14 @@ pub fn softplus_sigmoid(x: f64, limit: f64) -> (f64, f64) {
         (e.ln_1p(), e / (1.0 + e))
     }
 }
+
+#[inline]
+pub fn safe_exp(x: f64, limit: f64) -> (f64, f64) {
+    if x > limit {
+        let e = limit.exp();
+        (e * (1.0 + (x - limit)), e)
+    } else {
+        let e = x.exp();
+        (e, e)
+    }
+}

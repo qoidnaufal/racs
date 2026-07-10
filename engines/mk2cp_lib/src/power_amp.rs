@@ -1,3 +1,5 @@
+#![allow(unused)]
+
 use mna::state2::{NonLinearState2, MnaCircuit};
 use mna::components::linear::VariResistor;
 use mna::components::triode::*;

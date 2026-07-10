@@ -81,6 +81,11 @@ pub fn vsubq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
 }
 
 #[inline(always)]
+pub fn vsubq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vsubq_f64(a.0, b), vsubq_f64(a.1, b)) }
+}
+
+#[inline(always)]
 pub fn vsubq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
     unsafe { float64x2x3_t(vsubq_f64(a.0, b.0), vsubq_f64(a.1, b.1), vsubq_f64(a.2, b.2)) }
 }
@@ -670,4 +675,27 @@ pub fn atan_f64x2(x: float64x2_t) -> float64x2_t {
 #[inline(always)]
 pub fn atan_f64x4(x: float64x2x2_t) -> float64x2x2_t {
     float64x2x2_t(atan_f64x2(x.0), atan_f64x2(x.1))
+}
+
+#[inline(always)]
+pub fn safe_exp_x2(x: float64x2_t, limit: float64x2_t) -> (float64x2_t, float64x2_t) {
+    unsafe {
+        let mask = vcgtq_f64(x, limit);
+        let arg = vbslq_f64(mask, limit, x);
+        let e = exp_x2(arg);
+        let one = vdupq_n_f64(1.0);
+        let e_crit = vbslq_f64(
+            mask,
+            vmulq_f64(e, vaddq_f64(one, vsubq_f64(x, limit))),
+            e
+        );
+        (e_crit, e)
+    }
+}
+
+#[inline(always)]
+pub fn safe_exp_x4x2(x: float64x2x2_t, limit: float64x2_t) -> (float64x2x2_t, float64x2x2_t) {
+    let (e0, de0) = safe_exp_x2(x.0, limit);
+    let (e1, de1) = safe_exp_x2(x.1, limit);
+    (float64x2x2_t(e0, e1), float64x2x2_t(de0, de1))
 }

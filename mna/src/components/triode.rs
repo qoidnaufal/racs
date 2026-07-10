@@ -1,7 +1,6 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
-
-const EXP_LIMIT: f64 = 80.0;
+use super::diode::EXP_LIMIT;
 
 // ==========================================================================
 // TriodeModel
@@ -469,11 +468,6 @@ fn calc_simd_2_inner(
     }
 }
 
-// #[inline(always)]
-// fn array_powf<const N: usize>(a: [f64; N], b: [f64; N]) -> [f64; N] {
-//     core::array::from_fn(|i| a[i].powf(b[i]))
-// }
-
 impl TriodeSimdOutput<4> {
     #[cfg(target_feature = "neon")]
     pub fn calc_simd_4(
@@ -515,17 +509,11 @@ fn calc_simd_4_inner(
         let vk_eff = {
             let vk_eff_0 = math::simd::vdivq_f64x4(ln1p_k, params.c);
             math::simd::powf_x4(vk_eff_0, params.y)
-            // let vk_eff = math::simd::transmute_f64x4(vk_eff_0);
-            // let y = math::simd::transmute_f64x4(params.y);
-            // vld1q_f64_x2(array_powf::<4>(vk_eff, y).as_ptr())
         };
 
         let vg_eff = {
             let vg_eff_0 = math::simd::vdivq_f64x4(ln1p_g, params.cg);
             math::simd::powf_x4(vg_eff_0, params.e)
-            // let vg_eff = math::simd::transmute_f64x4(vg_eff_0);
-            // let e = math::simd::transmute_f64x4(params.e);
-            // vld1q_f64_x2(array_powf::<4>(vg_eff, e).as_ptr())
         };
 
         let ik = math::simd::vmulq_f64x4(params.g, vk_eff);

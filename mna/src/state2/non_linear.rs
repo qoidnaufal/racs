@@ -246,45 +246,46 @@ impl<
     #[inline]
     pub fn stamp_pentode_conductance(
         &mut self,
-        g_grid: f64,
+        g_screen: f64,
+        g_screen_grid: f64,
         g_plate: f64,
         g_m1: f64,
         g_m2: f64,
         idx: usize
     ) {
         // jacobian:
-        //  │ g_min  0       0       │
-        //  │ 0      g_grid  0       │
-        //  │ g_m1   g_m2    g_plate │
+        //       ng      ns         np
+        //  ng │ g_min   0          0       │
+        //  ns │ g_scg   g_screen   0       │
+        //  np │ g_m1    g_m2       g_plate │
         //
-        // det = g_min * g_grid * g_plate
+        // det = g_min * g_screen * g_plate
         //
         // jacobian inverse:
-        //  │ m11 * m22 * det⁻¹     0                      0                 │
-        //  │ 0                     m00 * m22 * det⁻¹      0                 │
-        //  │-(m11 * m20) * det⁻¹  -m00 * m21 * det⁻¹      m00 * m11 * det⁻¹ │
-        // 
-        //  │ g_min⁻¹               0                      0         │
-        //  │ 0                     g_grid⁻¹               0         │
-        //  │-g_m1/(g_min*g_plate) -g_m2/(g_grid*g_plate)  g_plate⁻¹ │
-
-        let det = 1e-12 * g_grid * g_plate;
-        let det_inv = 1.0 / det;
+        //  │ g_screen*g_plate/det             0                  0                  │
+        //  │-(g_scg*g_plate)/det              g_min*g_plate/det  0                  │
+        //  │ (g_scg*g_m2-g_screen*g_m1)/det  -g_min*g_m2/det     g_min*g_screen/det │
+        //
+        // entry at c_inv[2][0] = (g_scg*g_m2-g_screen*g_m1)/det
+        // -> g_scg*g_m2/det - g_m1/(g_min*g_plate)
+        // -> g_scg*g_m2*g_screen_inv*(g_min_inv*g_plate_inv) - g_m1*(g_min_inv*g_plate_inv)
+        // -> g_min_inv*g_plate_inv * (g_scg*g_m2*g_screen_inv - g_m1)
 
         let offset0 = idx * 3; 
         let offset1 = offset0 + 1;
         let offset2 = offset0 + 2;
 
         let g_min_inv = 1e12;
-        let g_grid_inv = 1.0 / g_grid;
+        let g_screen_inv = 1.0 / g_screen;
         let g_plate_inv = 1.0 / g_plate;
 
+        let g10 = -g_screen_grid * g_min_inv * g_screen_inv;
+
         self.a.c_inv[offset0 * NUM_NL + offset0] = g_min_inv;
-
-        self.a.c_inv[offset1 * NUM_NL + offset1] = g_grid_inv;
-
-        self.a.c_inv[offset2 * NUM_NL + offset0] = -g_m1 * g_min_inv * g_plate_inv;
-        self.a.c_inv[offset2 * NUM_NL + offset1] = -g_m2 * g_grid_inv * g_plate_inv;
+        self.a.c_inv[offset1 * NUM_NL + offset0] = g10;
+        self.a.c_inv[offset1 * NUM_NL + offset1] = g_screen_inv;
+        self.a.c_inv[offset2 * NUM_NL + offset0] = g_plate_inv * (-g_m1 * g_min_inv - g_m2 * g10);
+        self.a.c_inv[offset2 * NUM_NL + offset1] = -g_m2 * g_screen_inv * g_plate_inv;
         self.a.c_inv[offset2 * NUM_NL + offset2] = g_plate_inv;
     }
 }
@@ -426,8 +427,8 @@ impl<
 
     pub fn stamp_pentode_incident(
         &mut self, 
-        n_g1: usize, 
-        n_g2: usize, 
+        n_g: usize, 
+        n_s: usize, 
         n_p: usize, 
         n_k: usize
     ) -> &mut Self {
@@ -435,9 +436,9 @@ impl<
         let offset_1 = (self.num_nl + 1) * ELEM;
         let offset_2 = (self.num_nl + 2) * ELEM;
 
-        self.a.v[offset_0 + n_g1] = 1.0;
+        self.a.v[offset_0 + n_g] = 1.0;
         self.a.v[offset_0 + n_k] = -1.0;
-        self.a.v[offset_1 + n_g2] = 1.0;
+        self.a.v[offset_1 + n_s] = 1.0;
         self.a.v[offset_1 + n_k] = -1.0;
         self.a.v[offset_2 + n_p] = 1.0;
         self.a.v[offset_2 + n_k] = -1.0;
@@ -446,9 +447,9 @@ impl<
         let idx_1 = self.num_nl + 1;
         let idx_2 = self.num_nl + 2;
 
-        self.a.u[n_g1 * NUM_NL + idx_0] = 1.0;
+        self.a.u[n_g * NUM_NL + idx_0] = 1.0;
         self.a.u[n_k * NUM_NL + idx_0] = -1.0;
-        self.a.u[n_g2 * NUM_NL + idx_1] = 1.0;
+        self.a.u[n_s * NUM_NL + idx_1] = 1.0;
         self.a.u[n_k * NUM_NL + idx_1] = -1.0;
         self.a.u[n_p * NUM_NL + idx_2] = 1.0;
         self.a.u[n_k * NUM_NL + idx_2] = -1.0;
@@ -457,26 +458,27 @@ impl<
         self
     }
 
+    /// grounded cathode
     pub fn stamp_pentode_incident_gnd(
         &mut self, 
-        n_g1: usize, 
-        n_g2: usize, 
+        n_g: usize, 
+        n_s: usize, 
         n_p: usize
     ) -> &mut Self {
         let offset_0 = self.num_nl * ELEM;
         let offset_1 = (self.num_nl + 1) * ELEM;
         let offset_2 = (self.num_nl + 2) * ELEM;
 
-        self.a.v[offset_0 + n_g1] = 1.0;
-        self.a.v[offset_1 + n_g2] = 1.0;
+        self.a.v[offset_0 + n_g] = 1.0;
+        self.a.v[offset_1 + n_s] = 1.0;
         self.a.v[offset_2 + n_p] = 1.0;
 
         let idx_0 = self.num_nl;
         let idx_1 = self.num_nl + 1;
         let idx_2 = self.num_nl + 2;
 
-        self.a.u[n_g1 * NUM_NL + idx_0] = 1.0;
-        self.a.u[n_g2 * NUM_NL + idx_1] = 1.0;
+        self.a.u[n_g * NUM_NL + idx_0] = 1.0;
+        self.a.u[n_s * NUM_NL + idx_1] = 1.0;
         self.a.u[n_p * NUM_NL + idx_2] = 1.0;
 
         self.num_nl += 3;
