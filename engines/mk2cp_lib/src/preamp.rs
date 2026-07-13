@@ -86,7 +86,7 @@ pub struct Preamp {
     pub v2a: TriodeModel,
     pub v2b: TriodeModel,
 
-    triode_params: TriodeParams<6>,
+    triode_params: DZMultiParams<6>,
 }
 
 const R_VOL1: f64 = 1e6;
@@ -120,14 +120,14 @@ impl Preamp {
             v4a: TriodeModel::Rsd1,
             v2a: TriodeModel::Rsd1,
             v2b: TriodeModel::Rsd1,
-            triode_params: TriodeParams::new_x6(
+            triode_params: DZMultiParams::new([
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
-            ),
+            ]),
         }
     }
 
@@ -224,9 +224,11 @@ impl Preamp {
             ig_eq,
             ip_eq,
             g_grid,
-            g_plate,
+            g_gp: _,
             g_m,
-        } = TriodeSimdOutput::calc_simd_6(
+            g_plate,
+            det_inv: _,
+        } = TriodeSimdOutput::dempwolf_zolzer_x6(
             &self.triode_params,
             [state.next_x[N000 as usize], state.next_x[N013 as usize], state.next_x[N019 as usize], state.next_x[N023 as usize], state.next_x[N030 as usize], state.next_x[N037 as usize]],
             [state.next_x[N001 as usize], state.next_x[N014 as usize], state.next_x[N020 as usize], state.next_x[N024 as usize], state.next_x[N031 as usize], state.next_x[N038 as usize]],

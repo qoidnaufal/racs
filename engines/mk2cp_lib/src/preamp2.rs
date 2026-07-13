@@ -79,7 +79,7 @@ pub struct Preamp {
     pub v2a: TriodeModel,
     pub v2b: TriodeModel,
 
-    triode_params: TriodeParams<6>,
+    triode_params: DZMultiParams<6>,
 }
 
 impl Preamp {
@@ -176,9 +176,11 @@ impl Preamp {
             ig_eq,
             ip_eq,
             g_grid,
-            g_plate,
+            g_gp,
             g_m,
-        } = TriodeSimdOutput::calc_simd_6(
+            g_plate,
+            det_inv,
+        } = TriodeSimdOutput::dempwolf_zolzer_x6(
             &self.triode_params,
             [state.next_x[N000 as usize], state.next_x[N013 as usize], state.next_x[N019 as usize], state.next_x[N023 as usize], state.next_x[N030 as usize], state.next_x[N037 as usize]],
             [state.next_x[N001 as usize], state.next_x[N014 as usize], state.next_x[N020 as usize], state.next_x[N024 as usize], state.next_x[N031 as usize], state.next_x[N038 as usize]],
@@ -199,7 +201,12 @@ impl Preamp {
             let nk = nodes[offset + 2] as usize;
             state.stamp_current_source(ng, nk, ig_eq[i]);
             state.stamp_current_source(np, nk, ip_eq[i]);
-            state.stamp_triode_conductance(g_grid[i], g_plate[i], g_m[i], i);
+            state.stamp_triode_conductance(
+                g_grid[i], g_gp[i],
+                g_m[i], g_plate[i],
+                det_inv[i],
+                i
+            );
         }
     }
 
@@ -227,7 +234,12 @@ impl Preamp {
 
             state.stamp_current_source(ng, nk, output.ig_eq);
             state.stamp_current_source(np, nk, output.ip_eq);
-            state.stamp_triode_conductance(output.g_grid, output.g_plate, output.g_m, i);
+            state.stamp_triode_conductance(
+                output.g_grid, 0.0,
+                output.g_m, output.g_plate,
+                output.det_inv,
+                i
+            );
         }
     }
 }
@@ -328,14 +340,14 @@ impl MnaCircuit for Preamp {
             v4a: TriodeModel::Rsd1,
             v2a: TriodeModel::Rsd1,
             v2b: TriodeModel::Rsd1,
-            triode_params: TriodeParams::new_x6(
+            triode_params: DZMultiParams::new([
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
                 TriodeModel::Rsd1,
-            ),
+            ]),
         }
     }
 

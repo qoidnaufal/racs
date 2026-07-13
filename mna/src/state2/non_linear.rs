@@ -205,16 +205,29 @@ impl<
     const NUM_NL: usize,
 > NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     #[inline]
-    pub fn stamp_triode_conductance(&mut self, g_grid: f64, g_plate: f64, g_m: f64, idx: usize) {
+    pub fn stamp_triode_conductance(
+        &mut self,
+        g_grid: f64,
+        g_gp: f64,
+        g_m: f64,
+        g_plate: f64,
+        det_inv: f64,
+        idx: usize,
+    ) {
         let offset0 = idx * 2;
         let offset1 = offset0 + 1;
 
-        let g_grid_inv = 1.0 / g_grid;
-        let g_plate_inv = 1.0 / g_plate;
+        self.a.c_inv[offset0 * NUM_NL + offset0] = g_plate * det_inv;
+        self.a.c_inv[offset0 * NUM_NL + offset1] = -g_gp * det_inv;
+        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * det_inv;
+        self.a.c_inv[offset1 * NUM_NL + offset1] = g_grid * det_inv;
 
-        self.a.c_inv[offset0 * NUM_NL + offset0] = g_grid_inv;
-        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * g_grid_inv * g_plate_inv;
-        self.a.c_inv[offset1 * NUM_NL + offset1] = g_plate_inv;
+        // let g_grid_inv = 1.0 / g_grid;
+        // let g_plate_inv = 1.0 / g_plate;
+
+        // self.a.c_inv[offset0 * NUM_NL + offset0] = g_grid_inv;
+        // self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * g_grid_inv * g_plate_inv;
+        // self.a.c_inv[offset1 * NUM_NL + offset1] = g_plate_inv;
     }
 
     #[inline]

@@ -26,8 +26,8 @@ impl Mk2cp {
     fn process(&mut self, input: f64, min_max: &mut [f64]) -> f64 {
         self.sampler.process(input, |v_in| {
             let preamp_out = self.preamp.process(v_in);
-            let s1_out = self.preamp.state.x[27];
-            let s2_out = self.preamp.state.x[35];
+            let s1_out = self.preamp.state.x[28];
+            let s2_out = self.preamp.state.x[36];
             if s1_out < min_max[0] { min_max[0] = s1_out }
             if s1_out > min_max[1] { min_max[1] = s1_out }
             if s2_out < min_max[2] { min_max[2] = s2_out }
@@ -68,7 +68,7 @@ fn process_audio_file(p: &mut Mk2cp) {
         .nth(2)
         .unwrap();
     let input_path = root.join("assets/input7.wav");
-    let output_path = root.join("assets/op_amp2.wav");
+    let output_path = root.join("assets/cardarilli.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }

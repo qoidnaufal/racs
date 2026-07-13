@@ -136,7 +136,7 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
         .outer_margin(Margin::symmetric(2, 0))
         .inner_margin(Margin::symmetric(10, 10))
         .fill(BG)
-        .stroke(Stroke::new(2.0, FG2))
+        .stroke(Stroke::new(2f32, FG2))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Min);
             let mut style = Style::default();
@@ -186,7 +186,7 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
         .outer_margin(Margin::symmetric(2, 0))
         .inner_margin(Margin::symmetric(10, 2))
         .fill(BG)
-        .stroke(Stroke::new(2.0, FG2))
+        .stroke(Stroke::new(2f32, FG2))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Center);
             let mut style = Style::default();
@@ -238,7 +238,7 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
         .outer_margin(Margin::symmetric(2, 0))
         .inner_margin(Margin::symmetric(10, 10))
         .fill(BG)
-        .stroke(Stroke::new(2.0, FG2))
+        .stroke(Stroke::new(2f32, FG2))
         .show(ui, |ui| {
             let layout = Layout::left_to_right(Align::Min);
             let mut style = Style::default();
@@ -260,13 +260,13 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                         max: pos2(max_x + 1.0, max_y - (max_y - center_y) / 4.0),
                     },
                     CornerRadius::same(5),
-                    Stroke::new(0.5, FG0),
+                    Stroke::new(0.5f32, FG0),
                     StrokeKind::Outside
                 );
                 ui.painter().hline(
                     rect.min.x + 20.0..=max_x - 21.0,
                     rect.center().y,
-                    Stroke::new(0.5, FG0)
+                    Stroke::new(0.5f32, FG0)
                 );
 
                 eq_slider!(post_eq_80, set_80hz, ui, state, dirty, "80hz");
@@ -360,12 +360,12 @@ fn toggle_ui(
             rect,
             radius,
             fill,
-            Stroke::new(1.0, stroke),
+            Stroke::new(1f32, stroke),
             StrokeKind::Inside,
         );
         let circle_x = lerp((rect.left() + radius)..=(rect.right() - radius), how_on);
         let center = pos2(circle_x, rect.center().y);
-        ui.painter().circle(center, 0.75 * radius, fill, Stroke::new(1.0, stroke));
+        ui.painter().circle(center, 0.75 * radius, fill, Stroke::new(1f32, stroke));
         ui.painter().text(
             Vec2::new(rect.center().x, rect.max.y + 25.0).to_pos2(),
             Align2::CENTER_BOTTOM,

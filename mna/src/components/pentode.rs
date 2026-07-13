@@ -154,7 +154,7 @@ impl ValveModel {
     /// Usage: generic
     pub fn koren(self, node_voltages: ValveNodeVoltages, v_x: f64, v_xk_prev: f64) -> PentodeOuput {
         let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        let grid_diode = DiodeOutput::calc(v_x - v_k, v_xk_prev, 1e-9);
+        let _grid_diode = DiodeOutput::calc(v_x - v_k, v_xk_prev, 1e-9);
 
         match self {
             Self::GC6L6 => Params::GC6L6.koren(v_g - v_k, v_s - v_k, v_p - v_k),

@@ -43,7 +43,7 @@ pub struct Stage1 {
 
     pub v1a: TriodeModel,
     pub v1b: TriodeModel,
-    triode_params: TriodeParams<2>,
+    triode_params: DZMultiParams<2>,
 }
 
 const R_VOL1: f64 = 1e6;
@@ -104,9 +104,11 @@ impl Stage1 {
             ig_eq,
             ip_eq,
             g_grid,
-            g_plate,
+            g_gp: _,
             g_m,
-        } = TriodeSimdOutput::calc_simd_2(
+            g_plate,
+            det_inv: _,
+        } = TriodeSimdOutput::dempwolf_zolzer_x2(
             &self.triode_params,
             [state.next_x[N000], state.next_x[N013]],
             [state.next_x[N001], state.next_x[N014]],
@@ -171,7 +173,7 @@ impl Mna for Stage1 {
 
     fn new(sample_rate: f64) -> Self {
         let model = TriodeModel::Rsd1;
-        let triode_params = TriodeParams::new_x2(model, model);
+        let triode_params = DZMultiParams::new([model, model]);
 
         Self {
             capacitors: Capacitors::new(sample_rate),

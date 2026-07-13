@@ -2,6 +2,9 @@
 use core::arch::aarch64::*;
 use core::cell::Cell;
 
+#[cfg(target_feature = "neon")]
+use math::simd::NeonContainer;
+
 use super::diode::*;
 
 pub const G_MIN: f64 = 1e-12;
@@ -793,24 +796,24 @@ pub struct EbersMollParams<const N: usize> {
 }
 
 #[cfg(target_feature = "neon")]
-struct NeonParamsEMx4 {
-    sign: float64x2x2_t,
-    i_s: float64x2x2_t,
-    beta_f: float64x2x2_t,
-    beta_r: float64x2x2_t,
-    vt_nf: float64x2x2_t,
-    vt_nr: float64x2x2_t,
+struct NeonParams<T: NeonContainer> {
+    sign: T,
+    i_s: T,
+    beta_f: T,
+    beta_r: T,
+    vt_nf: T,
+    vt_nr: T,
 }
 
-impl EbersMollParams<4> {
-    pub fn new(models: [BjtModel; 4]) -> Self {
+impl<const N: usize> EbersMollParams<N> {
+    pub fn new(models: [BjtModel; N]) -> Self {
         let mut this = Self {
-            sign: [0f64; 4],
-            i_s: [0f64; 4],
-            beta_f: [0f64; 4],
-            beta_r: [0f64; 4],
-            vt_nf: [0f64; 4],
-            vt_nr: [0f64; 4],
+            sign: [0f64; N],
+            i_s: [0f64; N],
+            beta_f: [0f64; N],
+            beta_r: [0f64; N],
+            vt_nf: [0f64; N],
+            vt_nr: [0f64; N],
         };
 
         models.iter().enumerate().for_each(|(i, model)| {
@@ -826,15 +829,14 @@ impl EbersMollParams<4> {
         this
     }
 
-    #[inline]
-    fn as_neon_params_x4(&self) -> NeonParamsEMx4 {
-        NeonParamsEMx4 {
-            sign: unsafe { vld1q_f64_x2(self.sign.as_ptr()) },
-            i_s: unsafe { vld1q_f64_x2(self.i_s.as_ptr()) },
-            beta_f: unsafe { vld1q_f64_x2(self.beta_f.as_ptr()) },
-            beta_r: unsafe { vld1q_f64_x2(self.beta_r.as_ptr()) },
-            vt_nf: unsafe { vld1q_f64_x2(self.vt_nf.as_ptr()) },
-            vt_nr: unsafe { vld1q_f64_x2(self.vt_nr.as_ptr()) },
+    fn as_neon_params<T: NeonContainer>(&self) -> NeonParams<T> {
+        NeonParams {
+            sign: T::load_slice(&self.sign),
+            i_s: T::load_slice(&self.i_s),
+            beta_f: T::load_slice(&self.beta_f),
+            beta_r: T::load_slice(&self.beta_r),
+            vt_nf: T::load_slice(&self.vt_nf),
+            vt_nr: T::load_slice(&self.vt_nr),
         }
     }
 }
@@ -874,7 +876,7 @@ impl SimdEbersMoll<4> {
         let v_e_vec = unsafe { vld1q_f64_x2(v_e.as_ptr()) };
 
         Self::simd4_inner(
-            params.as_neon_params_x4(),
+            params.as_neon_params(),
             math::simd::vsubq_f64x4(v_b_vec, v_e_vec),
             math::simd::vsubq_f64x4(v_c_vec, v_e_vec),
             unsafe { vld1q_f64_x2(devices.v_be_crit.as_ptr()) },
@@ -886,7 +888,7 @@ impl SimdEbersMoll<4> {
 
     #[inline(always)]
     fn simd4_inner(
-        params: NeonParamsEMx4,
+        params: NeonParams<float64x2x2_t>,
         v_be_nodal: float64x2x2_t,
         v_ce_nodal: float64x2x2_t,
         v_be_crit: float64x2x2_t,

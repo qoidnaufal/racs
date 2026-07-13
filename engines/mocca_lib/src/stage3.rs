@@ -41,7 +41,7 @@ pub struct Stage3 {
 
     pub v3a: TriodeModel,
     pub v3b: TriodeModel,
-    triode_params: TriodeParams<2>,
+    triode_params: DZMultiParams<2>,
 }
 
 const R_MASTER: f64 = 1e6;
@@ -90,9 +90,11 @@ impl Stage3 {
             ig_eq,
             ip_eq,
             g_grid,
-            g_plate,
+            g_gp: _,
             g_m,
-        } = TriodeSimdOutput::calc_simd_2(
+            g_plate,
+            det_inv: _,
+        } = TriodeSimdOutput::dempwolf_zolzer_x2(
             &self.triode_params,
             [state.next_x[N041], state.next_x[N044]],
             [state.next_x[N040], state.next_x[N043]],
@@ -163,7 +165,7 @@ impl Mna for Stage3 {
 
             v3a: TriodeModel::Rsd1,
             v3b: TriodeModel::Rsd1,
-            triode_params: TriodeParams::new_x2(TriodeModel::Rsd1, TriodeModel::Rsd1),
+            triode_params: DZMultiParams::new([TriodeModel::Rsd1, TriodeModel::Rsd1]),
         }
     }
 

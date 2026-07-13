@@ -1,8 +1,60 @@
 use core::arch::aarch64::*;
 
+pub trait NeonContainer {
+    fn load_slice(src: &[f64]) -> Self;
+    fn dup_f64(value: f64) -> Self;
+}
+
+impl NeonContainer for float64x2_t {
+    #[inline(always)]
+    fn load_slice(src: &[f64]) -> Self {
+        unsafe { vld1q_f64(src.as_ptr()) }
+    }
+
+    #[inline(always)]
+    fn dup_f64(value: f64) -> Self {
+        unsafe { vdupq_n_f64(value) }
+    }
+}
+
+impl NeonContainer for float64x2x2_t {
+    #[inline(always)]
+    fn load_slice(src: &[f64]) -> Self {
+        unsafe { vld1q_f64_x2(src.as_ptr()) }
+    }
+
+    #[inline(always)]
+    fn dup_f64(value: f64) -> Self {
+        vdupq_n_f64x4(value)
+    }
+}
+
+impl NeonContainer for float64x2x3_t {
+    #[inline(always)]
+    fn load_slice(src: &[f64]) -> Self {
+        unsafe { vld1q_f64_x3(src.as_ptr()) }
+    }
+
+    #[inline(always)]
+    fn dup_f64(value: f64) -> Self {
+        vdupq_n_f64x6(value)
+    }
+}
+
 #[inline(always)]
 pub fn vdupq_n_f64x4(s: f64) -> float64x2x2_t {
-    unsafe { float64x2x2_t(vdupq_n_f64(s), vdupq_n_f64(s)) }
+    unsafe {
+        let v = vdupq_n_f64(s);
+        float64x2x2_t(v, v)
+    }
+}
+
+#[inline(always)]
+pub fn vdupq_n_f64x6(s: f64) -> float64x2x3_t {
+    unsafe {
+        let v = vdupq_n_f64(s);
+        float64x2x3_t(v, v, v)
+    }
 }
 
 #[inline(always)]
@@ -13,6 +65,11 @@ pub fn vmulq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
 #[inline(always)]
 pub fn vmulq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
     unsafe { float64x2x3_t(vmulq_f64(a.0, b.0), vmulq_f64(a.1, b.1), vmulq_f64(a.2, b.2)) }
+}
+
+#[inline(always)]
+pub fn vmulq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vmulq_f64(a.0, b), vmulq_f64(a.1, b), vmulq_f64(a.2, b)) }
 }
 
 #[inline(always)]
@@ -31,13 +88,28 @@ pub fn vdivq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
 }
 
 #[inline(always)]
+pub fn vdivq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vdivq_f64(a.0, b), vdivq_f64(a.1, b), vdivq_f64(a.2, b)) }
+}
+
+#[inline(always)]
 pub fn vdivq_f64x2x4(a: float64x2_t, b: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vdivq_f64(a, b.0), vdivq_f64(a, b.1)) }
 }
 
 #[inline(always)]
+pub fn vdivq_f64x2x6(a: float64x2_t, b: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vdivq_f64(a, b.0), vdivq_f64(a, b.1), vdivq_f64(a, b.2)) }
+}
+
+#[inline(always)]
 pub fn vsqrtq_f64x4(x: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vsqrtq_f64(x.0), vsqrtq_f64(x.1)) }
+}
+
+#[inline(always)]
+pub fn vsqrtq_f64x6(x: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vsqrtq_f64(x.0), vsqrtq_f64(x.1), vsqrtq_f64(x.2)) }
 }
 
 #[inline(always)]
@@ -61,6 +133,11 @@ pub fn vfmsq_f64x6(a: float64x2x3_t, b: float64x2x3_t, c: float64x2x3_t) -> floa
 }
 
 #[inline(always)]
+pub fn vfmsq_f64x2x6(a: float64x2_t, b: float64x2x3_t, c: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vfmsq_f64(a, b.0, c.0), vfmsq_f64(a, b.1, c.1), vfmsq_f64(a, b.2, c.2)) }
+}
+
+#[inline(always)]
 pub fn vaddq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vaddq_f64(a.0, b.0), vaddq_f64(a.1, b.1)) }
 }
@@ -73,6 +150,11 @@ pub fn vaddq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
 #[inline(always)]
 pub fn vaddq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vaddq_f64(a.0, b), vaddq_f64(a.1, b)) }
+}
+
+#[inline(always)]
+pub fn vaddq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vaddq_f64(a.0, b), vaddq_f64(a.1, b), vaddq_f64(a.2, b)) }
 }
 
 #[inline(always)]
@@ -91,8 +173,23 @@ pub fn vsubq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> float64x2x3_t {
 }
 
 #[inline(always)]
+pub fn vsubq_f64x2x6(a: float64x2_t, b: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vsubq_f64(a, b.0), vsubq_f64(a, b.1), vsubq_f64(a, b.2)) }
+}
+
+#[inline(always)]
+pub fn vsubq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vsubq_f64(a.0, b), vsubq_f64(a.1, b), vsubq_f64(a.2, b)) }
+}
+
+#[inline(always)]
 pub fn vmaxq_f64x4x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vmaxq_f64(a.0, b.0), vmaxq_f64(a.1, b.1)) }
+}
+
+#[inline(always)]
+pub fn vmaxq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vmaxq_f64(a.0, b), vmaxq_f64(a.1, b)) }
 }
 
 #[inline(always)]
@@ -101,8 +198,8 @@ pub fn vmaxq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
 }
 
 #[inline(always)]
-pub fn vmaxq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
-    unsafe { float64x2x2_t(vmaxq_f64(a.0, b), vmaxq_f64(a.1, b)) }
+pub fn vmaxnmq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vmaxnmq_f64(a.0, b), vmaxnmq_f64(a.1, b), vmaxnmq_f64(a.2, b)) }
 }
 
 #[inline(always)]
@@ -116,6 +213,26 @@ pub fn vminq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> float64x2x2_t {
 }
 
 #[inline(always)]
+pub fn vminq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vminq_f64(a.0, b), vminq_f64(a.1, b), vminq_f64(a.2, b)) }
+}
+
+#[inline(always)]
+pub fn vminnmq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vminnmq_f64(a.0, b), vminnmq_f64(a.1, b), vminnmq_f64(a.2, b)) }
+}
+
+#[inline(always)]
+pub fn vclamp_f64x6x2x2(x: float64x2x3_t, min: float64x2_t, max: float64x2_t) -> float64x2x3_t {
+    vmaxq_f64x6x2(vminq_f64x6x2(x, max), min)
+}
+
+#[inline(always)]
+pub fn vclampnmq_f64x6x2x2(x: float64x2x3_t, min: float64x2_t, max: float64x2_t) -> float64x2x3_t {
+    vmaxnmq_f64x6x2(vminnmq_f64x6x2(x, max), min)
+}
+
+#[inline(always)]
 pub fn vabdq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vabdq_f64(a.0, b.0), vabdq_f64(a.1, b.1)) }
 }
@@ -126,8 +243,18 @@ pub fn vabsq_f64x4(x: float64x2x2_t) -> float64x2x2_t {
 }
 
 #[inline(always)]
+pub fn vabsq_f64x6(x: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vabsq_f64(x.0), vabsq_f64(x.1), vabsq_f64(x.2)) }
+}
+
+#[inline(always)]
 pub fn vnegq_f64x4(x: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vnegq_f64(x.0), vnegq_f64(x.1)) }
+}
+
+#[inline(always)]
+pub fn vnegq_f64x6(x: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vnegq_f64(x.0), vnegq_f64(x.1), vnegq_f64(x.2)) }
 }
 
 #[inline(always)]
@@ -136,8 +263,23 @@ pub fn vcltq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> uint64x2x2_t {
 }
 
 #[inline(always)]
+pub fn vcltq_f64x6(a: float64x2x3_t, b: float64x2x3_t) -> uint64x2x3_t {
+    unsafe { uint64x2x3_t(vcltq_f64(a.0, b.0), vcltq_f64(a.1, b.1), vcltq_f64(a.2, b.2)) }
+}
+
+#[inline(always)]
+pub fn vcltq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> uint64x2x3_t {
+    unsafe { uint64x2x3_t(vcltq_f64(a.0, b), vcltq_f64(a.1, b), vcltq_f64(a.2, b)) }
+}
+
+#[inline(always)]
 pub fn vcgtq_f64x4(a: float64x2x2_t, b: float64x2x2_t) -> uint64x2x2_t {
     unsafe { uint64x2x2_t(vcgtq_f64(a.0, b.0), vcgtq_f64(a.1, b.1)) }
+}
+
+#[inline(always)]
+pub fn vcgtq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> uint64x2x3_t {
+    unsafe { uint64x2x3_t(vcgtq_f64(a.0, b), vcgtq_f64(a.1, b), vcgtq_f64(a.2, b)) }
 }
 
 #[inline(always)]
@@ -146,8 +288,23 @@ pub fn vcgtq_f64x4x2(a: float64x2x2_t, b: float64x2_t) -> uint64x2x2_t {
 }
 
 #[inline(always)]
+pub fn vcgeq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> uint64x2x3_t {
+    unsafe { uint64x2x3_t(vcgeq_f64(a.0, b), vcgeq_f64(a.1, b), vcgeq_f64(a.2, b)) }
+}
+
+#[inline(always)]
+pub fn vcleq_f64x6x2(a: float64x2x3_t, b: float64x2_t) -> uint64x2x3_t {
+    unsafe { uint64x2x3_t(vcleq_f64(a.0, b), vcleq_f64(a.1, b), vcleq_f64(a.2, b)) }
+}
+
+#[inline(always)]
 pub fn vbslq_f64x4(a: uint64x2x2_t, b: float64x2x2_t, c: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vbslq_f64(a.0, b.0, c.0), vbslq_f64(a.1, b.1, c.1)) }
+}
+
+#[inline(always)]
+pub fn vbslq_f64x6(a: uint64x2x3_t, b: float64x2x3_t, c: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vbslq_f64(a.0, b.0, c.0), vbslq_f64(a.1, b.1, c.1), vbslq_f64(a.2, b.2, c.2)) }
 }
 
 #[inline(always)]
@@ -156,8 +313,58 @@ pub fn vbslq_f64x4x2(a: uint64x2x2_t, b: float64x2x2_t, c: float64x2_t) -> float
 }
 
 #[inline(always)]
+pub fn vbslq_f64x6x2(a: uint64x2x3_t, b: float64x2x3_t, c: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vbslq_f64(a.0, b.0, c), vbslq_f64(a.1, b.1, c), vbslq_f64(a.2, b.2, c)) }
+}
+
+#[inline(always)]
+pub fn vbslq_f64x6x2x2(a: uint64x2x3_t, b: float64x2_t, c: float64x2_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vbslq_f64(a.0, b, c), vbslq_f64(a.1, b, c), vbslq_f64(a.2, b, c)) }
+}
+
+#[inline(always)]
+pub fn vbslq_f64x2x6(a: uint64x2x3_t, b: float64x2_t, c: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vbslq_f64(a.0, b, c.0), vbslq_f64(a.1, b, c.1), vbslq_f64(a.2, b, c.2)) }
+}
+
+#[inline(always)]
 pub fn vandq_u64x4(a: uint64x2x2_t, b: uint64x2x2_t) -> uint64x2x2_t {
     unsafe { uint64x2x2_t(vandq_u64(a.0, b.0), vandq_u64(a.1, b.1)) }
+}
+
+#[inline(always)]
+pub fn vandq_u64x6(a: uint64x2x3_t, b: uint64x2x3_t) -> uint64x2x3_t {
+    unsafe { uint64x2x3_t(vandq_u64(a.0, b.0), vandq_u64(a.1, b.1), vandq_u64(a.2, b.2)) }
+}
+
+#[inline(always)]
+pub fn vcgezq_f64x6(x: float64x2x3_t) -> uint64x2x3_t {
+    unsafe { uint64x2x3_t(vcgezq_f64(x.0), vcgezq_f64(x.1), vcgezq_f64(x.2)) }
+}
+
+#[inline(always)]
+pub fn vsignq_f64x6(x: float64x2x3_t) -> float64x2x3_t {
+    unsafe {
+        let sign_mask = vdupq_n_u64(0x8000_0000_0000_0000);
+        let ones = vdupq_n_f64(1.0);
+
+        float64x2x3_t(
+            vbslq_f64(sign_mask, x.0, ones),
+            vbslq_f64(sign_mask, x.1, ones),
+            vbslq_f64(sign_mask, x.2, ones),
+        )
+    }
+}
+
+#[inline(always)]
+pub fn vreinterpretq_f64_u64_x6(a: uint64x2x3_t) -> float64x2x3_t {
+    unsafe {
+        float64x2x3_t(
+            vreinterpretq_f64_u64(a.0),
+            vreinterpretq_f64_u64(a.1),
+            vreinterpretq_f64_u64(a.2),
+        )
+    }
 }
 
 #[inline(always)]
@@ -567,6 +774,11 @@ pub fn powf_x4(x: float64x2x2_t, y: float64x2x2_t) -> float64x2x2_t {
 #[inline(always)]
 pub fn powf_x6(x: float64x2x3_t, y: float64x2x3_t) -> float64x2x3_t {
     float64x2x3_t(powf_x2(x.0, y.0), powf_x2(x.1, y.1), powf_x2(x.2, y.2))
+}
+
+#[inline(always)]
+pub fn powf_x6x2(x: float64x2x3_t, y: float64x2_t) -> float64x2x3_t {
+    float64x2x3_t(powf_x2(x.0, y), powf_x2(x.1, y), powf_x2(x.2, y))
 }
 
 #[inline]

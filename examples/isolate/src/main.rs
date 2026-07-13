@@ -1,7 +1,7 @@
 use mna::state2::Circuit2;
 use mk2cp_lib::{
     preamp2::Preamp,
-    post_eq::GraphEq,
+    post_eq_3::GraphEq,
 };
 
 use sampler::*;
@@ -27,8 +27,8 @@ impl Mk2cp {
         const DEBUG_NODE: usize = GraphEq::debug_node();
         self.sampler.process(input, |v_in| {
             let preamp_out = self.preamp.process(v_in);
-            let s1_out = self.preamp.state.x[27];
-            let s2_out = self.preamp.state.x[35];
+            let s1_out = self.preamp.state.x[28];
+            let s2_out = self.preamp.state.x[36];
             let graph_eq_in = self.post_eq.state.x[DEBUG_NODE];
 
             if s1_out < min_max[0] { min_max[0] = s1_out }
@@ -72,7 +72,7 @@ fn run_audio_file(p: &mut Mk2cp) {
         .ancestors()
         .nth(2)
         .unwrap();
-    let input_path = root.join("assets/input7.wav");
+    let input_path = root.join("assets/input9.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }
