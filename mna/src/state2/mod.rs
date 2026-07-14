@@ -46,9 +46,16 @@ impl<T: MnaCircuit>Circuit2<T> {
 
 pub trait MnaState2 {
     fn new() -> Self;
+    fn voltages(&self) -> &[f64];
     fn reset_rhs(&mut self);
     fn set_dirty(&mut self);
     fn set_input(&mut self, input: f64);
+
+    #[cfg(feature = "stats")]
+    fn reset_stats(&mut self);
+
+    #[cfg(feature = "stats")]
+    fn print_stats(&self, name: &str, num_samples: f64);
 }
 
 impl<const ELEM: usize, const NODES: usize, const SWITCHES: usize, const NUM_NL: usize>
@@ -57,13 +64,13 @@ MnaState2 for NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
         Self::init()
     }
 
+    fn voltages(&self) -> &[f64] {
+        self.x.as_slice()
+    }
+
     fn reset_rhs(&mut self) {
         unsafe {
-            core::ptr::copy_nonoverlapping(
-                [0f64; NODES].as_ptr(),
-                self.b.ptr_mut(0),
-                NODES
-            );
+            core::ptr::copy_nonoverlapping([0f64; NODES].as_ptr(), self.b.ptr_mut(0), NODES);
         }
     }
 
@@ -74,12 +81,26 @@ MnaState2 for NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     fn set_input(&mut self, input: f64) {
         self.b[NODES + SWITCHES] = input;
     }
+
+    #[cfg(feature = "stats")]
+    fn reset_stats(&mut self) {
+        self.stats.reset_stats();
+    }
+
+    #[cfg(feature = "stats")]
+    fn print_stats(&self, name: &str, num_samples: f64) {
+        self.stats.print_stats(name, num_samples);
+    }
 }
 
 impl<const NODES: usize, const EXTRA: usize, const SWITCHES: usize>
 MnaState2 for LinearState2<NODES, EXTRA, SWITCHES> {
     fn new() -> Self {
         Self::init()
+    }
+
+    fn voltages(&self) -> &[f64] {
+        self.x.as_slice()
     }
 
     fn reset_rhs(&mut self) {
@@ -92,6 +113,16 @@ MnaState2 for LinearState2<NODES, EXTRA, SWITCHES> {
 
     fn set_input(&mut self, input: f64) {
         self.q[SWITCHES] = input;
+    }
+
+    #[cfg(feature = "stats")]
+    fn reset_stats(&mut self) {
+        self.stats.reset_stats();
+    }
+
+    #[cfg(feature = "stats")]
+    fn print_stats(&self, name: &str, num_samples: f64) {
+        self.stats.print_stats(name, num_samples);
     }
 }
 

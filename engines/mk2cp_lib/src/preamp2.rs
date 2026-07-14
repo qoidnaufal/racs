@@ -182,23 +182,15 @@ impl Preamp {
             det_inv,
         } = TriodeSimdOutput::dempwolf_zolzer_x6(
             &self.triode_params,
-            [state.next_x[N000 as usize], state.next_x[N013 as usize], state.next_x[N019 as usize], state.next_x[N023 as usize], state.next_x[N030 as usize], state.next_x[N037 as usize]],
-            [state.next_x[N001 as usize], state.next_x[N014 as usize], state.next_x[N020 as usize], state.next_x[N024 as usize], state.next_x[N031 as usize], state.next_x[N038 as usize]],
-            [state.next_x[N002 as usize], state.next_x[N015 as usize], state.next_x[N021 as usize], state.next_x[N025 as usize], state.next_x[N032 as usize], state.next_x[N039 as usize]],
+            v_g(&state.x),
+            v_p(&state.x),
+            v_k(&state.x),
         );
-        let nodes = [
-            N000, N001, N002,
-            N013, N014, N015,
-            N019, N020, N021,
-            N023, N024, N025,
-            N030, N031, N032,
-            N037, N038, N039,
-        ];
         for i in 0..6 {
             let offset = i * 3;
-            let ng = nodes[offset] as usize;
-            let np = nodes[offset + 1] as usize;
-            let nk = nodes[offset + 2] as usize;
+            let ng = TRIODE_NODES[offset] as usize;
+            let np = TRIODE_NODES[offset + 1] as usize;
+            let nk = TRIODE_NODES[offset + 2] as usize;
             state.stamp_current_source(ng, nk, ig_eq[i]);
             state.stamp_current_source(np, nk, ip_eq[i]);
             state.stamp_triode_conductance(
@@ -212,22 +204,14 @@ impl Preamp {
 
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
-        let nodes = [
-            N000, N001, N002,
-            N013, N014, N015,
-            N019, N020, N021,
-            N023, N024, N025,
-            N030, N031, N032,
-            N037, N038, N039,
-        ];
         let devices = [&self.v1a, &self.v1b, &self.v3b, &self.v4a, &self.v2a, &self.v2b];
         for i in 0..6 {
             let offset = i * 3;
-            let ng = nodes[offset] as usize;
-            let np = nodes[offset + 1] as usize;
-            let nk = nodes[offset + 2] as usize;
+            let ng = TRIODE_NODES[offset] as usize;
+            let np = TRIODE_NODES[offset + 1] as usize;
+            let nk = TRIODE_NODES[offset + 2] as usize;
 
-            let output = devices[i].calc(
+            let output = devices[i].dempwolf_zolzer(
                 state.next_x[ng] - state.next_x[nk],
                 state.next_x[np] - state.next_x[nk],
             );
@@ -242,6 +226,51 @@ impl Preamp {
             );
         }
     }
+}
+
+const TRIODE_NODES: [NodeId; 18] = [
+    N000, N001, N002,
+    N013, N014, N015,
+    N019, N020, N021,
+    N023, N024, N025,
+    N030, N031, N032,
+    N037, N038, N039,
+];
+
+#[inline]
+fn v_g<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 6] {
+    [
+        x[N000 as usize],
+        x[N013 as usize],
+        x[N019 as usize],
+        x[N023 as usize],
+        x[N030 as usize],
+        x[N037 as usize],
+    ]
+}
+
+#[inline]
+fn v_p<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 6] {
+    [
+        x[N001 as usize],
+        x[N014 as usize],
+        x[N020 as usize],
+        x[N024 as usize],
+        x[N031 as usize],
+        x[N038 as usize],
+    ]
+}
+
+#[inline]
+fn v_k<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 6] {
+    [
+        x[N002 as usize],
+        x[N015 as usize],
+        x[N021 as usize],
+        x[N025 as usize],
+        x[N032 as usize],
+        x[N039 as usize],
+    ]
 }
 
 const NUM_NL: usize = 6 * 2;
@@ -291,11 +320,12 @@ mna::build_capacitors2!(
         v4a_cak: CAK      => (N024, N025),
         v4a_cgk: CGK      => (N023, N025),
 
+        // c24: 15e-6        => (N032,),      // ADDITIONAL: bypass cap for v2a
         c26: 0.047e-6     => (N031, N033),
         c31: 15e-6        => (N039, N040), // 22e-6 or 15e-6
+        // c_31b: 120e-12    => (N037, N038), // ADDITIONAL: feedback cap for v2b
         c32: 0.47e-6      => (N039,),
-        // c33: 0.047e-6     => (N038, N043), // without stabilizer resistor
-        c33: 0.047e-6     => (N038, N042), // with stabilizer resistor
+        c33: 0.047e-6     => (N038, N042), // output of v2b plate
 
         v2a_cag: CAG      => (N031, N030),
         v2a_cak: CAK      => (N031, N032),
@@ -373,7 +403,7 @@ impl MnaCircuit for Preamp {
                 r12: 680e3 => (N030,),
 
                 r13: 680e3 => (N017, N018),
-                r14: 470e3 => (N019,),
+                r14: 475e3 => (N019,),
                 r15: 1.5e3 => (N021,),
                 r16: 82e3  => (N027, N020),
                 r17: 270e3 => (N022, N023),
@@ -384,7 +414,7 @@ impl MnaCircuit for Preamp {
                 r22: 220e3 => (N028, N029),
                 r23: 100e3 => (N029,),
 
-                r24: 1.5e3 => (N032,),
+                r24: 1.5e3 => (N032,),      // v2a cathode
                 r25: 100e3 => (N027, N031),
                 r26: 47e3  => (N033, N034),
                 // r27: 150e3 => (N034, N037),
@@ -394,9 +424,9 @@ impl MnaCircuit for Preamp {
                 // r29: 4.7e3 => (N037,),
                 r30: 47e3  => (N037,),
                 r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
-                r32: 1.5e3 => (N039,),      // v2b cathode -> 1k or 1.5k
+                r32: 1.5e3   => (N039,),      // v2b cathode -> 1k or 1.5k
                 r33: 120e3 => (N027, N038),
-                r33: 22e3  => (N042, N043), // stabilizer resistor
+                r33: 22e3  => (N042, N043), // voltage divider resistor
             }
         );
     }
@@ -458,5 +488,72 @@ impl MnaCircuit for Preamp {
         state.solve(self);
         self.capacitors.update_z_state(state);
         state.get_voltage(N043 as usize)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct TubeVoltage {
+    v_g: [f64; 2],
+    v_p: [f64; 2],
+    v_k: [f64; 2],
+}
+
+pub struct PreampTubeVoltages<const N: usize> {
+    inner: [TubeVoltage; N]
+}
+
+impl TubeVoltage {
+    pub fn new() -> Self {
+        Self {
+            // min, max
+            v_g: [300.0, -300.0],
+            v_p: [300.0, -300.0],
+            v_k: [300.0, -300.0],
+        }
+    }
+
+    pub fn record<const ELEM: usize>(&mut self, v: &math::vector::VecF<ELEM>, idx: usize) {
+        debug_assert!(idx < 6);
+
+        let v_g = v[TRIODE_NODES[idx * 3] as usize];
+        let v_p = v[TRIODE_NODES[idx * 3 + 1] as usize];
+        let v_k = v[TRIODE_NODES[idx * 3 + 2] as usize];
+
+        if v_g < self.v_g[0] { self.v_g[0] = v_g }
+        if v_g > self.v_g[1] { self.v_g[1] = v_g }
+        if v_p < self.v_p[0] { self.v_p[0] = v_p }
+        if v_p > self.v_p[1] { self.v_p[1] = v_p }
+        if v_k < self.v_k[0] { self.v_k[0] = v_k }
+        if v_k > self.v_k[1] { self.v_k[1] = v_k }
+    }
+}
+
+impl<const N: usize> PreampTubeVoltages<N> {
+    pub fn new() -> Self {
+        Self {
+            inner: [TubeVoltage::new(); N]
+        }
+    }
+
+    pub fn record<const ELEM: usize>(&mut self, v: &math::vector::VecF<ELEM>) {
+        self.inner.iter_mut().enumerate().for_each(|(idx, tube)| {
+            tube.record(v, idx);
+        });
+    }
+}
+
+impl<const N: usize> core::fmt::Debug for PreampTubeVoltages<N> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        writeln!(f, "PreampTubeVoltages {{")?;
+        for i in 0..N {
+            let voltages = &self.inner[i];
+            let v_g = format!("vg_{i}_min: {:.2}, vg_{i}_max: {:.2}", voltages.v_g[0], voltages.v_g[1]);
+            let v_p = format!("vp_{i}_min: {:.2}, vp_{i}_max: {:.2}", voltages.v_p[0], voltages.v_p[1]);
+            let v_k = format!("vk_{i}_min: {:.2}, vk_{i}_max: {:.2}", voltages.v_k[0], voltages.v_k[1]);
+
+            writeln!(f, "    {v_g}  |  {v_p}  |  {v_k},")?;
+        }
+
+        write!(f, "}}")
     }
 }

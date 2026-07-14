@@ -1,0 +1,12 @@
+[package]
+name = "jcm800_lib"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[dependencies]
+math = { path = "../../math" }
+mna = { path = "../../mna" }
+
+[features]
+stats = ["mna/stats"]

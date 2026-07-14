@@ -19,6 +19,10 @@ impl<const N: usize> VecF<N> {
         Self::ZERO
     }
 
+    pub fn as_slice(&self) -> &[f64] {
+        self.data.as_slice()
+    }
+
     #[inline(always)]
     pub fn reset(&mut self) {
         *self = Self::ZERO

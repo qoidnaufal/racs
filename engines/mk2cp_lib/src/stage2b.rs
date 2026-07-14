@@ -130,7 +130,7 @@ impl Stage2 {
             let np = nodes[offset + 1];
             let nk = nodes[offset + 2];
 
-            let output = devices[i].calc(
+            let output = devices[i].dempwolf_zolzer(
                 state.next_x[ng] - state.next_x[nk],
                 state.next_x[np] - state.next_x[nk],
             );

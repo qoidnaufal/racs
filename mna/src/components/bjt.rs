@@ -18,6 +18,23 @@ pub struct BjtDevices<const N: usize> {
 }
 
 impl<const N: usize> BjtDevices<N> {
+    pub fn new(models: [BjtModel; N]) -> Self {
+        let v_be_crit = models.map(|q| q.params().v_be_crit());
+        let v_bc_crit = models.map(|q| q.params().v_bc_crit());
+
+        Self {
+            models,
+            v_be_crit,
+            v_bc_crit,
+            v_be_prev: Cell::new([0f64; N]),
+            v_bc_prev: Cell::new([0f64; N]),
+        }
+    }
+
+    pub fn ebers_moll_params(&self) -> EbersMollParams<N> {
+        EbersMollParams::new(self.models)
+    }
+
     pub fn set_device(&mut self, model: BjtModel, idx: usize) {
         let params = model.params();
         self.models[idx] = model;
@@ -59,23 +76,6 @@ impl<const N: usize> BjtDevices<N> {
 }
 
 impl BjtDevices<4> {
-    pub fn new(q1: BjtModel, q2: BjtModel, q3: BjtModel, q4: BjtModel) -> Self {
-        let models = [q1, q2, q3, q4];
-        let v_be_crit = models.map(|q| q.params().v_be_crit());
-        let v_bc_crit = models.map(|q| q.params().v_bc_crit());
-
-        Self {
-            models,
-            v_be_crit,
-            v_bc_crit,
-            v_be_prev: Cell::new([0f64; 4]),
-            v_bc_prev: Cell::new([0f64; 4]),
-        }
-    }
-
-    pub fn ebers_moll_params(&self) -> EbersMollParams<4> {
-        EbersMollParams::new(self.models)
-    }
 
     pub fn gummel_poon_params(&self) -> GummelPoonParams<4> {
         GummelPoonParams::new(self.models)
@@ -294,7 +294,7 @@ pub const QMPSA20: Params = Params {
 // Gummel-Poon
 // =========================================================================
 
-pub struct GummelPoon {
+pub struct GummelPoonOutput {
     /// Ibe - g_pi * Vbe
     pub i_be_eq: f64,
     /// Ibc - g_mu * Vbc
@@ -324,7 +324,7 @@ impl Params {
 
 impl<const N: usize> BjtDevices<N> {
     #[inline]
-    pub fn gummel_poon(&self, v_b: f64, v_c: f64, v_e: f64, idx: usize) -> GummelPoon {
+    pub fn gummel_poon(&self, v_b: f64, v_c: f64, v_e: f64, idx: usize) -> GummelPoonOutput {
         self.models[idx].gummel_poon_inner(
             v_b - v_e,
             v_c - v_e,
@@ -346,7 +346,7 @@ impl BjtModel {
         v_bc_crit: f64,
         v_be_prev: f64,
         v_bc_prev: f64,
-    ) -> GummelPoon {
+    ) -> GummelPoonOutput {
         let params = self.params();
         let sign = params.sign();
 
@@ -394,7 +394,7 @@ impl BjtModel {
         let i_bc_eq = (i_bc - g_mu * v_bc) * sign;
         let i_ce_eq = (i_t - g_m * v_be - g_o * v_ce) * sign;
 
-        GummelPoon {
+        GummelPoonOutput {
             i_be_eq,
             i_bc_eq,
             i_ce_eq,
@@ -431,22 +431,22 @@ pub struct GummelPoonParams<const N: usize> {
 }
 
 #[cfg(target_feature = "neon")]
-struct NeonParamsGPx4 {
-    sign: float64x2x2_t,
-    i_s: float64x2x2_t,
-    beta_f: float64x2x2_t,
-    beta_r: float64x2x2_t,
-    va_f: float64x2x2_t,
-    va_r: float64x2x2_t,
-    ikf: float64x2x2_t,
-    ikr: float64x2x2_t,
-    is_be: float64x2x2_t,
-    is_bc: float64x2x2_t,
+struct NeonParamsGP<T: NeonContainer> {
+    sign: T,
+    i_s: T,
+    beta_f: T,
+    beta_r: T,
+    va_f: T,
+    va_r: T,
+    ikf: T,
+    ikr: T,
+    is_be: T,
+    is_bc: T,
 
-    vt_nf: float64x2x2_t,
-    vt_nr: float64x2x2_t,
-    vt_nc: float64x2x2_t,
-    vt_ne: float64x2x2_t,
+    vt_nf: T,
+    vt_nr: T,
+    vt_nc: T,
+    vt_ne: T,
 }
 
 impl<const N: usize> GummelPoonParams<N> {
@@ -488,29 +488,25 @@ impl<const N: usize> GummelPoonParams<N> {
 
         this
     }
-}
 
-impl GummelPoonParams<4> {
     #[inline]
     #[cfg(target_feature = "neon")]
-    fn as_neon_params_x4(&self) -> NeonParamsGPx4 {
-        unsafe {
-            NeonParamsGPx4 {
-                sign: vld1q_f64_x2(self.sign.as_ptr()),
-                i_s: vld1q_f64_x2(self.i_s.as_ptr()),
-                beta_f: vld1q_f64_x2(self.beta_f.as_ptr()),
-                beta_r: vld1q_f64_x2(self.beta_r.as_ptr()),
-                va_f: vld1q_f64_x2(self.va_f.as_ptr()),
-                va_r: vld1q_f64_x2(self.va_r.as_ptr()),
-                ikf: vld1q_f64_x2(self.ikf.as_ptr()),
-                ikr: vld1q_f64_x2(self.ikr.as_ptr()),
-                is_be: vld1q_f64_x2(self.is_be.as_ptr()),
-                is_bc: vld1q_f64_x2(self.is_bc.as_ptr()),
-                vt_nf: vld1q_f64_x2(self.vt_nf.as_ptr()),
-                vt_nr: vld1q_f64_x2(self.vt_nr.as_ptr()),
-                vt_nc: vld1q_f64_x2(self.vt_nc.as_ptr()),
-                vt_ne: vld1q_f64_x2(self.vt_ne.as_ptr()),
-            }
+    fn as_neon_params<T: NeonContainer>(&self) -> NeonParamsGP<T> {
+        NeonParamsGP {
+            sign: T::load_slice(&self.sign),
+            i_s: T::load_slice(&self.i_s),
+            beta_f: T::load_slice(&self.beta_f),
+            beta_r: T::load_slice(&self.beta_r),
+            va_f: T::load_slice(&self.va_f),
+            va_r: T::load_slice(&self.va_r),
+            ikf: T::load_slice(&self.ikf),
+            ikr: T::load_slice(&self.ikr),
+            is_be: T::load_slice(&self.is_be),
+            is_bc: T::load_slice(&self.is_bc),
+            vt_nf: T::load_slice(&self.vt_nf),
+            vt_nr: T::load_slice(&self.vt_nr),
+            vt_nc: T::load_slice(&self.vt_nc),
+            vt_ne: T::load_slice(&self.vt_ne),
         }
     }
 }
@@ -519,7 +515,7 @@ impl GummelPoonParams<4> {
 // Neon simd Gummel-Poon
 // =========================================================================
 
-pub struct SimdGummelPoon<const N: usize> {
+pub struct SimdGummelPoonOutput<const N: usize> {
     /// Ibe - g_pi * Vbe
     pub i_be_eq: [f64; N],
     /// Ibc - g_mu * Vbc
@@ -538,7 +534,7 @@ pub struct SimdGummelPoon<const N: usize> {
 }
 
 #[cfg(target_feature = "neon")]
-impl SimdGummelPoon<4> {
+impl SimdGummelPoonOutput<4> {
     #[inline(always)]
     pub fn calc4(
         devices: &BjtDevices<4>,
@@ -546,9 +542,9 @@ impl SimdGummelPoon<4> {
         v_b: [f64; 4],
         v_c: [f64; 4],
         v_e: [f64; 4],
-    ) -> SimdGummelPoon<4> {
+    ) -> SimdGummelPoonOutput<4> {
         unsafe {
-            let params = params.as_neon_params_x4();
+            let params = params.as_neon_params();
 
             let v_b_vec = vld1q_f64_x2(v_b.as_ptr());
             let v_c_vec = vld1q_f64_x2(v_c.as_ptr());
@@ -573,7 +569,7 @@ impl SimdGummelPoon<4> {
 
     #[inline]
     fn simd_4_inner(
-        params: NeonParamsGPx4,
+        params: NeonParamsGP<float64x2x2_t>,
         v_be: float64x2x2_t,
         v_ce: float64x2x2_t,
         v_bc: float64x2x2_t,
@@ -581,7 +577,7 @@ impl SimdGummelPoon<4> {
         v_bc_crit: float64x2x2_t,
         v_be_prev: *mut f64,
         v_bc_prev: *mut f64,
-    ) -> SimdGummelPoon<4> {
+    ) -> SimdGummelPoonOutput<4> {
         unsafe {
             let one = vdupq_n_f64(1.0);
             let two = vdupq_n_f64(2.0);
@@ -675,7 +671,7 @@ impl SimdGummelPoon<4> {
             vst1q_f64_x2(v_be_prev, v_be);
             vst1q_f64_x2(v_bc_prev, v_bc);
 
-            SimdGummelPoon {
+            SimdGummelPoonOutput {
                 i_be_eq,
                 i_bc_eq,
                 i_ce_eq,
@@ -959,6 +955,105 @@ impl SimdEbersMoll<4> {
             g_m: math::simd::transmute_f64x4(dic_dvbe),
             g_mr: math::simd::transmute_f64x4(dic_dvbc),
             det_inv: math::simd::transmute_f64x4(math::simd::vdivq_f64x2x4(one, det)),
+        }
+    }
+}
+
+#[cfg(target_feature = "neon")]
+impl SimdEbersMoll<6> {
+    #[inline]
+    pub fn calc_x6(
+        devices: &BjtDevices<6>,
+        params: &EbersMollParams<6>,
+        v_b: [f64; 6],
+        v_c: [f64; 6],
+        v_e: [f64; 6],
+    ) -> Self {
+        let v_b_vec = unsafe { vld1q_f64_x3(v_b.as_ptr()) };
+        let v_c_vec = unsafe { vld1q_f64_x3(v_c.as_ptr()) };
+        let v_e_vec = unsafe { vld1q_f64_x3(v_e.as_ptr()) };
+
+        Self::simd_x6(
+            params.as_neon_params(),
+            math::simd::vsubq_f64x6(v_b_vec, v_e_vec),
+            math::simd::vsubq_f64x6(v_c_vec, v_e_vec),
+            unsafe { vld1q_f64_x3(devices.v_be_crit.as_ptr()) },
+            unsafe { vld1q_f64_x3(devices.v_bc_crit.as_ptr()) },
+            devices.v_be_prev_ptr(),
+            devices.v_bc_prev_ptr(),
+        )
+    }
+
+    fn simd_x6(
+        params: NeonParams<float64x2x3_t>,
+        v_be_nodal: float64x2x3_t,
+        v_ce_nodal: float64x2x3_t,
+        v_be_crit: float64x2x3_t,
+        v_bc_crit: float64x2x3_t,
+        v_be_prev: *mut f64,
+        v_bc_prev: *mut f64,
+    ) -> Self {
+        let one = unsafe { vdupq_n_f64(1.0) };
+        let guard = unsafe { vdupq_n_f64(1e-12) };
+
+        let v_be = math::simd::vmulq_f64x6(v_be_nodal, params.sign);
+        let v_bc = math::simd::vfmsq_f64x6(v_be, v_ce_nodal, params.sign);
+        let v_be = simd_pnjlim_x6(v_be, unsafe { vld1q_f64_x3(v_be_prev) }, v_be_crit, params.vt_nf);
+        let v_bc = simd_pnjlim_x6(v_bc, unsafe { vld1q_f64_x3(v_bc_prev) }, v_bc_crit, params.vt_nr);
+
+        let (i_f, g_be) = simd_calc_i_g_x6(v_be, params.vt_nf, params.i_s);
+        let (i_r, g_bc) = simd_calc_i_g_x6(v_bc, params.vt_nr, params.i_s);
+
+        let if_bf = math::simd::vdivq_f64x6(i_f, params.beta_f);
+        let ir_br = math::simd::vdivq_f64x6(i_r, params.beta_r);
+
+        let alpha_r = math::simd::vaddq_f64x6x2(params.beta_r, one);
+
+        let i_b = math::simd::vaddq_f64x6(if_bf, ir_br);
+        let i_c = math::simd::vsubq_f64x6(i_f, math::simd::vmulq_f64x6(ir_br, alpha_r));
+
+        let dib_dvbe = math::simd::vdivq_f64x6(g_be, params.beta_f);
+        let dib_dvbc = math::simd::vdivq_f64x6(g_bc, params.beta_r);
+        let dic_dvbc = math::simd::vmulq_f64x6(
+            math::simd::vnegq_f64x6(g_bc),
+            math::simd::vdivq_f64x6(alpha_r, params.beta_r)
+        );
+
+        let dib_dvbe = math::simd::vmaxq_f64x6x2(dib_dvbe, guard);
+        let dib_dvbc = math::simd::vmaxq_f64x6x2(dib_dvbc, guard);
+        let dic_dvbe = math::simd::vmaxq_f64x6x2(g_be, guard);
+
+        let det = math::simd::vfmsq_f64x6(
+            math::simd::vmulq_f64x6(dib_dvbe, dic_dvbc),
+            dic_dvbe,
+            dib_dvbc
+        );
+
+        let ic_eq = math::simd::vfmsq_f64x6(
+            math::simd::vfmsq_f64x6(i_c, dic_dvbe, v_be),
+            dic_dvbc,
+            v_bc
+        );
+
+        let ib_eq = math::simd::vfmsq_f64x6(
+            math::simd::vfmsq_f64x6(i_b, dib_dvbe, v_be),
+            dib_dvbc,
+            v_bc
+        );
+
+        unsafe {
+            vst1q_f64_x3(v_be_prev, v_be);
+            vst1q_f64_x3(v_bc_prev, v_bc);
+        }
+
+        Self {
+            ic_eq: math::simd::transmute_f64x6(math::simd::vmulq_f64x6(params.sign, ic_eq)),
+            ib_eq: math::simd::transmute_f64x6(math::simd::vmulq_f64x6(params.sign, ib_eq)),
+            g_pi: math::simd::transmute_f64x6(dib_dvbe),
+            g_mu: math::simd::transmute_f64x6(dib_dvbc),
+            g_m: math::simd::transmute_f64x6(dic_dvbe),
+            g_mr: math::simd::transmute_f64x6(dic_dvbc),
+            det_inv: math::simd::transmute_f64x6(math::simd::vdivq_f64x2x6(one, det)),
         }
     }
 }

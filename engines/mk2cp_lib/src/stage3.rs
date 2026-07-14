@@ -110,8 +110,8 @@ impl Stage3 {
         let vp_2b = state.next_x[N038];
         let vk_2b = state.next_x[N039];
 
-        let s2a = self.v2a.calc(vg_2a - vk_2a, vp_2a - vk_2a);
-        let s2b = self.v2b.calc(vg_2b - vk_2b, vp_2b - vk_2b);
+        let s2a = self.v2a.dempwolf_zolzer(vg_2a - vk_2a, vp_2a - vk_2a);
+        let s2b = self.v2b.dempwolf_zolzer(vg_2b - vk_2b, vp_2b - vk_2b);
 
         state.stamp_current_source(N030, N032, s2a.ig_eq);
         state.stamp_current_source(N031, N032, s2a.ip_eq);

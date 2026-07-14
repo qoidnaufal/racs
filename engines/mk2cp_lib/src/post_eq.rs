@@ -184,7 +184,7 @@ mna::build_capacitors2!(
         c2: 10e-6     => (N051,),
         c3: 10e-12    => (N049, N052),
         c4: 10e-12    => (N048, N052),
-        c5: 10e-6     => (N052, N053), // output cap
+        c5: 10e-6     => (N052, N053), // output cap -> 10e-6 or 0.22e-6
 
         c55: 3.3e-6   => (N056, N069),
         c56: 0.47e-6  => (N059, N069),
@@ -216,12 +216,12 @@ impl MnaCircuit for GraphEq {
     type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
 
     fn new(sample_rate: f64) -> Self {
-        let devices = BjtDevices::new(
+        let devices = BjtDevices::new([
             BjtModel::MPSA63,
             BjtModel::MPSA70,
             BjtModel::MPSA70,
             BjtModel::MPSA20,
-        );
+        ]);
         let bjt_params = devices.ebers_moll_params();
 
         Self {
@@ -247,7 +247,8 @@ impl MnaCircuit for GraphEq {
         mna::build_resistor!(
             ELEM, NODES, state, {
                 r_in1: 470e3    => (N042, N043),
-                r_in2: 47e3     => (N043,),
+                r_in2: 22e3     => (N043,),
+                // r1: 1e6         => (N043,),
 
                 r2: 1e6         => (N044,),
                 r3: 470e3       => (N044, N051),
@@ -277,7 +278,7 @@ impl MnaCircuit for GraphEq {
     fn register_constant_state(&self, state: &mut Self::State) {
         state.constant_state_builder()
             .set_input_signal(N042 as usize)
-            .set_power_supply(N050 as usize, -42.2)
+            .set_power_supply(N050 as usize, -30.0)
             .stamp_bjt_incident(N044 as usize, N050 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
             .stamp_bjt_incident(N048 as usize, N050 as usize, N047 as usize)
@@ -312,6 +313,44 @@ impl MnaCircuit for GraphEq {
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
         state.x[N053 as usize]
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct BjtVoltage {
+    v_b: [f64; 2],
+    v_c: [f64; 2],
+    v_e: [f64; 2],
+}
+
+impl mna::VoltageRecorder for BjtVoltage {
+    fn new() -> Self {
+        Self {
+            // min, max
+            v_b: [300.0, -300.0],
+            v_c: [300.0, -300.0],
+            v_e: [300.0, -300.0],
+        }
+    }
+
+    fn record(&mut self, v: &[f64], idx: usize) {
+        let v_b = v[BJT_NODES[idx * 3] as usize];
+        let v_c = v[BJT_NODES[idx * 3 + 1] as usize];
+        let v_e = v[BJT_NODES[idx * 3 + 2] as usize];
+
+        if v_b < self.v_b[0] { self.v_b[0] = v_b }
+        if v_b > self.v_b[1] { self.v_b[1] = v_b }
+        if v_c < self.v_c[0] { self.v_c[0] = v_c }
+        if v_c > self.v_c[1] { self.v_c[1] = v_c }
+        if v_e < self.v_e[0] { self.v_e[0] = v_e }
+        if v_e > self.v_e[1] { self.v_e[1] = v_e }
+    }
+
+    fn write(&self, f: &mut core::fmt::Formatter<'_>, idx: usize) -> core::fmt::Result {
+        write!(f, "vb_{idx}_min: {:.2}, vb_{idx}_max: {:.2} ", self.v_b[0], self.v_b[1])?;
+        write!(f, " | vc_{idx}_min: {:.2}, vc_{idx}_max: {:.2} ", self.v_c[0], self.v_c[1])?;
+        write!(f, " | ve_{idx}_min: {:.2}, ve_{idx}_max: {:.2},", self.v_e[0], self.v_e[1])?;
+        Ok(())
     }
 }
 

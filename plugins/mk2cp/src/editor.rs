@@ -204,7 +204,7 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
                 green_switch!(treble_shift, toggle_treble_shift, "Treble Shift", ui, state, dirty);
                 green_switch!(bass_shift, toggle_bass_shift, "Bass Shift", ui, state, dirty);
                 ui.add_space(100.0);
-                green_switch!(deep, toggle_deep, "Deep/Boost", ui, state, dirty);
+                green_switch!(deep, toggle_deep, "Deep", ui, state, dirty);
                 red_switch!(lead, toggle_lead, "Lead", ui, state, dirty);
                 red_switch!(lead_bright, toggle_lead_bright, "Lead Bright", ui, state, dirty);
 

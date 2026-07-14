@@ -121,11 +121,11 @@ impl TriodeModel {
         }
     }
 
-    pub fn calc(self, v_gk: f64, v_pk: f64) -> TriodeOutput {
+    pub fn dempwolf_zolzer(self, v_gk: f64, v_pk: f64) -> TriodeOutput {
         match self {
-            Self::Rsd1 => RSD1.calc(v_gk, v_pk),
-            Self::Rsd2 => RSD2.calc(v_gk, v_pk),
-            Self::Ehx => EHX.calc(v_gk, v_pk),
+            Self::Rsd1 => RSD1.dempwolf_zolzer(v_gk, v_pk),
+            Self::Rsd2 => RSD2.dempwolf_zolzer(v_gk, v_pk),
+            Self::Ehx => EHX.dempwolf_zolzer(v_gk, v_pk),
         }
     }
 }
@@ -206,12 +206,12 @@ pub const EHX: DZSingleParams = DZSingleParams {
 
 impl DZSingleParams {
     #[inline]
-    fn calc(&self, v_gk: f64, v_pk: f64) -> TriodeOutput {
+    fn dempwolf_zolzer(&self, v_gk: f64, v_pk: f64) -> TriodeOutput {
         let vk_eff_arg = self.c * (v_pk / self.mu + v_gk);
         let vg_eff_arg = self.cg * v_gk;
 
-        let (ln1p_exp_k, sigma_k) = math::softplus_sigmoid(vk_eff_arg, EXP_LIMIT);
-        let (ln1p_exp_g, sigma_g) = math::softplus_sigmoid(vg_eff_arg, EXP_LIMIT);
+        let (ln1p_exp_k, sig_k) = math::softplus_sigmoid(vk_eff_arg, EXP_LIMIT);
+        let (ln1p_exp_g, sig_g) = math::softplus_sigmoid(vg_eff_arg, EXP_LIMIT);
 
         let vk_eff = (ln1p_exp_k / self.c).powf(self.y);
         let vg_eff = (ln1p_exp_g / self.cg).powf(self.e);
@@ -220,8 +220,8 @@ impl DZSingleParams {
         let ig = self.gg * vg_eff + self.ig0;
         let ip = ik - ig;
 
-        let dik_dvk = self.g * self.y * self.c * (vk_eff / ln1p_exp_k) * sigma_k;
-        let dig_dvg = self.gg * self.e * self.cg * (vg_eff / ln1p_exp_g) * sigma_g;
+        let dik_dvk = self.g * self.y * self.c * (vk_eff / ln1p_exp_k) * sig_k;
+        let dig_dvg = self.gg * self.e * self.cg * (vg_eff / ln1p_exp_g) * sig_g;
 
         let g_plate = (dik_dvk / self.mu).max(1e-12);
         let g_grid = dig_dvg.max(1e-12);
@@ -657,6 +657,40 @@ fn mu_polynomial(v: f64) -> (f64, f64) {
 }
 
 #[inline]
+fn g_polynomial_ext(v_gk: f64) -> (f64, f64) {
+    if v_gk < -5.0 {
+        let (g_b, dg_b) = g_polynomial(-5.0);
+        let k = dg_b / g_b;
+        let g = g_b * (k * (v_gk + 5.0)).exp();
+        (g, k * g)
+    } else if v_gk > 0.0 {
+        let (g_b, dg_b) = g_polynomial(0.0);
+        let k = dg_b / g_b;
+        let g = g_b * (k * v_gk).exp();
+        (g, k * g)
+    } else {
+        g_polynomial(v_gk)
+    }
+}
+
+#[inline]
+fn mu_polynomial_ext(v_gk: f64) -> (f64, f64) {
+    if v_gk < -5.0 {
+        let (mu_b, dmu_b) = mu_polynomial(-5.0);
+        let k = dmu_b / mu_b;
+        let mu = mu_b * (k * (v_gk + 5.0)).exp();
+        (mu, k * mu)
+    } else if v_gk > 0.0 {
+        let (mu_b, dmu_b) = mu_polynomial(0.0);
+        let k = dmu_b / mu_b;
+        let mu = mu_b * (k * v_gk).exp();
+        (mu, k * mu)
+    } else {
+        mu_polynomial(v_gk)
+    }
+}
+
+#[inline]
 fn pwr(x: f64, y: f64) -> f64 {
     x.abs().powf(y)
 }
@@ -675,13 +709,16 @@ impl TriodeOutput {
         let v_gk = v_g - v_k;
         let v_pk = v_p - v_k;
 
-        let e1 = v_gk.clamp(-5.0, 0.0);
-        let (g, dg_de1) = g_polynomial(e1);
-        let (mu, dmu_de1) = mu_polynomial(e1);
+        // let e1 = v_gk.clamp(-5.0, 0.0);
+        // let (g, dg_de1) = g_polynomial(e1);
+        // let (mu, dmu_de1) = mu_polynomial(e1);
 
-        let de1_dvgk = ((v_gk >= -5.0) & (v_gk <= 0.0)) as u8 as f64;
-        let dg_dvgk = dg_de1 * de1_dvgk;
-        let dmu_dvgk = dmu_de1 * de1_dvgk;
+        // let de1_dvgk = ((v_gk >= -5.0) & (v_gk <= 0.0)) as u8 as f64;
+        // let dg_dvgk = dg_de1 * de1_dvgk;
+        // let dmu_dvgk = dmu_de1 * de1_dvgk;
+
+        let (g, dg_dvgk) = g_polynomial_ext(v_gk);
+        let (mu, dmu_dvgk) = mu_polynomial_ext(v_gk);
 
         let e = v_gk + (v_pk / mu) + H;
         let arg = if e > 0.0 { 1.5 * g * e.sqrt() } else { 0.0 };
@@ -714,7 +751,8 @@ impl TriodeOutput {
             let u_1p = 1.0 + u;
 
             let s = 1.0 / u_1p;
-            let p = u * s;
+            let p = 1.0 - s;
+            // let p = u * s;
 
             let i_g = i_s * s;
             let i_p = i_s - i_g;
@@ -738,8 +776,8 @@ impl TriodeOutput {
 
         let g_grid = dig_dvgk.max(1e-12);
         let g_plate = dip_dvpk.max(1e-12);
-        let ig_eq = i_g - g_grid.mul_add(v_gk, dig_dvpk * v_pk);
-        let ip_eq = i_p - g_plate.mul_add(v_pk, dip_dvgk * v_gk);
+        let ig_eq = i_g - dig_dvgk.mul_add(v_gk, dig_dvpk * v_pk);
+        let ip_eq = i_p - dip_dvpk.mul_add(v_pk, dip_dvgk * v_gk);
 
         let det_inv = 1.0 / (g_grid * g_plate - dip_dvgk * dig_dvpk);
 
@@ -806,10 +844,38 @@ fn g_polynomial_x2(v: float64x2_t) -> (float64x2_t, float64x2_t) {
 
 #[inline]
 #[cfg(target_feature = "neon")]
+fn g_polynomial_ext_x2(v: float64x2_t) -> (float64x2_t, float64x2_t) {
+    unsafe {
+        let min = vdupq_n_f64(-5.0);
+        let max = vdupq_n_f64(0.0);
+
+        let less = vcltq_f64(v, min);
+        let more = vcgtq_f64(v, max);
+        let neither = vorrq_u64(less, more);
+
+        let e_select = vbslq_f64(less, min, v);
+        let e = vbslq_f64(more, max, e_select);
+
+        let (g_base, dg_dv_base) = g_polynomial_x2(e);
+        let k = vdivq_f64(dg_dv_base, g_base);
+        let v_select = vbslq_f64(less, vaddq_f64(v, vdupq_n_f64(5.0)), v);
+
+        let g_select = vmulq_f64(g_base, math::simd::exp_x2(vmulq_f64(k, v_select)));
+        let dg_dv_select = vmulq_f64(k, g_select);
+
+        let g = vbslq_f64(neither, g_select, g_base);
+        let dg_dv = vbslq_f64(neither, dg_dv_select, dg_dv_base);
+
+        (g, dg_dv)
+    }
+}
+
+#[inline]
+#[cfg(target_feature = "neon")]
 fn g_polynomial_x6(v: float64x2x3_t) -> (float64x2x3_t, float64x2x3_t) {
-    let (g0, dg0_dv) = g_polynomial_x2(v.0);
-    let (g1, dg1_dv) = g_polynomial_x2(v.1);
-    let (g2, dg2_dv) = g_polynomial_x2(v.2);
+    let (g0, dg0_dv) = g_polynomial_ext_x2(v.0);
+    let (g1, dg1_dv) = g_polynomial_ext_x2(v.1);
+    let (g2, dg2_dv) = g_polynomial_ext_x2(v.2);
 
     (float64x2x3_t(g0, g1, g2), float64x2x3_t(dg0_dv, dg1_dv, dg2_dv))
 }
@@ -838,10 +904,38 @@ fn mu_polynomial_x2(v: float64x2_t) -> (float64x2_t, float64x2_t) {
 
 #[inline]
 #[cfg(target_feature = "neon")]
+fn mu_polynomial_ext_x2(v: float64x2_t) -> (float64x2_t, float64x2_t) {
+    unsafe {
+        let min = vdupq_n_f64(-5.0);
+        let max = vdupq_n_f64(0.0);
+
+        let less = vcltq_f64(v, min);
+        let more = vcgtq_f64(v, max);
+        let neither = vorrq_u64(less, more);
+
+        let e_select = vbslq_f64(less, min, v);
+        let e = vbslq_f64(more, max, e_select);
+
+        let (mu_base, dmu_dv_base) = mu_polynomial_x2(e);
+        let k = vdivq_f64(dmu_dv_base, mu_base);
+        let v_select = vbslq_f64(less, vaddq_f64(v, vdupq_n_f64(5.0)), v);
+
+        let mu_select = vmulq_f64(mu_base, math::simd::exp_x2(vmulq_f64(k, v_select)));
+        let dmu_dv_select = vmulq_f64(k, mu_select);
+
+        let mu = vbslq_f64(neither, mu_select, mu_base);
+        let dmu_dv = vbslq_f64(neither, dmu_dv_select, dmu_dv_base);
+
+        (mu, dmu_dv)
+    }
+}
+
+#[inline]
+#[cfg(target_feature = "neon")]
 fn mu_polynomial_x6(v: float64x2x3_t) -> (float64x2x3_t, float64x2x3_t) {
-    let (mu0, dmu0_dv) = mu_polynomial_x2(v.0);
-    let (mu1, dmu1_dv) = mu_polynomial_x2(v.1);
-    let (mu2, dmu2_dv) = mu_polynomial_x2(v.2);
+    let (mu0, dmu0_dv) = mu_polynomial_ext_x2(v.0);
+    let (mu1, dmu1_dv) = mu_polynomial_ext_x2(v.1);
+    let (mu2, dmu2_dv) = mu_polynomial_ext_x2(v.2);
 
     (float64x2x3_t(mu0, mu1, mu2), float64x2x3_t(dmu0_dv, dmu1_dv, dmu2_dv))
 }
@@ -879,25 +973,28 @@ impl TriodeSimdOutput<6> {
     fn cardarilli_x6_inner(v_gk: float64x2x3_t, v_pk: float64x2x3_t) -> Self {
         let params = NeonCardarilli::<float64x2_t>::new();
 
-        let min = unsafe { vdupq_n_f64(-5.0) };
+        // let min = unsafe { vdupq_n_f64(-5.0) };
         let zero = unsafe { vdupq_n_f64(0.0) };
         let one = unsafe { vdupq_n_f64(1.0) };
         let two_third = unsafe { vdupq_n_f64(1.5) };
 
-        let e1 = math::simd::vclamp_f64x6x2x2(v_gk, min, zero);
-        let (g, dg_de1) = g_polynomial_x6(e1);
-        let (mu, dmu_de1) = mu_polynomial_x6(e1);
+        // let e1 = math::simd::vclamp_f64x6x2x2(v_gk, min, zero);
+        // let (g, dg_de1) = g_polynomial_x6(e1);
+        // let (mu, dmu_de1) = mu_polynomial_x6(e1);
 
-        let de1_dvgk = math::simd::vbslq_f64x6x2x2(
-            math::simd::vandq_u64x6(
-                math::simd::vcgeq_f64x6x2(v_gk, min),
-                math::simd::vcleq_f64x6x2(v_gk, zero),
-            ),
-            one,
-            zero,
-        );
-        let dg_dvgk = math::simd::vmulq_f64x6(dg_de1, de1_dvgk);
-        let dmu_dvgk = math::simd::vmulq_f64x6(dmu_de1, de1_dvgk);
+        // let de1_dvgk = math::simd::vbslq_f64x6x2x2(
+        //     math::simd::vandq_u64x6(
+        //         math::simd::vcgeq_f64x6x2(v_gk, min),
+        //         math::simd::vcleq_f64x6x2(v_gk, zero),
+        //     ),
+        //     one,
+        //     zero,
+        // );
+        // let dg_dvgk = math::simd::vmulq_f64x6(dg_de1, de1_dvgk);
+        // let dmu_dvgk = math::simd::vmulq_f64x6(dmu_de1, de1_dvgk);
+
+        let (g, dg_dvgk) = g_polynomial_x6(v_gk);
+        let (mu, dmu_dvgk) = mu_polynomial_x6(v_gk);
 
         let e = math::simd::vaddq_f64x6x2(
             math::simd::vaddq_f64x6(v_gk, math::simd::vdivq_f64x6(v_pk, mu)),
@@ -976,7 +1073,8 @@ impl TriodeSimdOutput<6> {
         let u = math::simd::vmulq_f64x6x2(v_pow_k, params.d1);
         let u_1p = math::simd::vaddq_f64x6x2(u, one);
         let s = math::simd::vdivq_f64x2x6(one, u_1p);
-        let p = math::simd::vmulq_f64x6(u, s);
+        let p = math::simd::vsubq_f64x2x6(one, s);
+        // let p = math::simd::vmulq_f64x6(u, s);
 
         let i_g = math::simd::vbslq_f64x6x2(
             mask_vgk,
@@ -1031,7 +1129,7 @@ impl TriodeSimdOutput<6> {
             i_g,
             math::simd::vfmaq_f64x6(
                 math::simd::vmulq_f64x6(dig_dvpk, v_pk),
-                g_grid,
+                dig_dvgk,
                 v_gk
             )
         );
@@ -1039,7 +1137,7 @@ impl TriodeSimdOutput<6> {
             i_p,
             math::simd::vfmaq_f64x6(
                 math::simd::vmulq_f64x6(dip_dvgk, v_gk),
-                g_plate,
+                dip_dvpk,
                 v_pk
             )
         );

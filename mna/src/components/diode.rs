@@ -153,8 +153,6 @@ pub(crate) fn v_crit(n_vt: f64, i_s: f64) -> f64 {
 
 #[inline]
 pub(crate) fn pnjlim(v_new: f64, v_old: f64, v_crit: f64, n_vt: f64) -> f64 {
-    // let v_crit = n_vt * (n_vt/(SQRT_2 * i_s)).ln();
-
     if v_new > v_crit && (v_new - v_old).abs() > (n_vt + n_vt) {
         if v_old > 0.0 {
             let arg = 1.0 + (v_new - v_old) / n_vt;
@@ -232,6 +230,21 @@ pub(crate) fn simd_pnjlim_x4(
 
 #[inline]
 #[cfg(target_feature = "neon")]
+pub(crate) fn simd_pnjlim_x6(
+    v_new: float64x2x3_t,
+    v_old: float64x2x3_t,
+    v_crit: float64x2x3_t,
+    n_vt: float64x2x3_t,
+) -> float64x2x3_t {
+    float64x2x3_t(
+        simd_pnjlim_x2(v_new.0, v_old.0, v_crit.0, n_vt.0),
+        simd_pnjlim_x2(v_new.1, v_old.1, v_crit.1, n_vt.1),
+        simd_pnjlim_x2(v_new.2, v_old.2, v_crit.2, n_vt.2),
+    )
+}
+
+#[inline]
+#[cfg(target_feature = "neon")]
 /// use exp_limit = 80.0
 pub(crate) fn simd_calc_i_g_x2(
     v: float64x2_t,
@@ -258,4 +271,18 @@ pub(crate) fn simd_calc_i_g_x4(
     let (i0, g0) = simd_calc_i_g_x2(v.0, n_vt.0, i_s.0, exp_limit);
     let (i1, g1) = simd_calc_i_g_x2(v.1, n_vt.1, i_s.1, exp_limit);
     (float64x2x2_t(i0, i1), float64x2x2_t(g0, g1))
+}
+
+#[inline]
+#[cfg(target_feature = "neon")]
+pub(crate) fn simd_calc_i_g_x6(
+    v: float64x2x3_t,
+    n_vt: float64x2x3_t,
+    i_s: float64x2x3_t,
+) -> (float64x2x3_t, float64x2x3_t) {
+    let exp_limit = unsafe { vdupq_n_f64(EXP_LIMIT) };
+    let (i0, g0) = simd_calc_i_g_x2(v.0, n_vt.0, i_s.0, exp_limit);
+    let (i1, g1) = simd_calc_i_g_x2(v.1, n_vt.1, i_s.1, exp_limit);
+    let (i2, g2) = simd_calc_i_g_x2(v.2, n_vt.2, i_s.2, exp_limit);
+    (float64x2x3_t(i0, i1, i2), float64x2x3_t(g0, g1, g2))
 }

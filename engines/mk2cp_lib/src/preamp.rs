@@ -270,7 +270,7 @@ impl Preamp {
             let np = nodes[offset + 1];
             let nk = nodes[offset + 2];
 
-            let output = devices[i].calc(
+            let output = devices[i].dempwolf_zolzer(
                 state.next_x[ng as usize] - state.next_x[nk as usize],
                 state.next_x[np as usize] - state.next_x[nk as usize],
             );
