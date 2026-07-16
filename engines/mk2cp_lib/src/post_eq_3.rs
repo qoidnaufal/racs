@@ -205,27 +205,15 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp_z_state(state);
     }
 
-    fn stamp_non_linear(&self, _state: &mut Self::State) {
-        // use mna::components::opamp::OpAmpState;
-
-        // const OP_AMP_NODES: [NodeId; 4] = [N044, N046, N047, N048];
-        // let devices = [&self.u1a, &self.u1b];
-        // for i in 0..2 {
-        //     let n_p = OP_AMP_NODES[i * 2] as usize;
-        //     let n_n = OP_AMP_NODES[i * 2 + 1] as usize;
-        //     let OpAmpState { v_eq, g } = OpAmpState::calc(devices[i], state.x[n_p], state.x[n_n]);
-        //     state.stamp_op_amp_state(n_p, n_n, v_eq, g, i);
-        // }
-    }
+    fn stamp_non_linear(&self, _state: &mut Self::State) {}
 
     #[inline]
     fn process(&mut self, state: &mut Self::State) -> f64 {
+        const SCALE: f64 = 1.0 / crate::VC;
         state.solve(self);
-
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-
-        state.x[N050 as usize]
+        state.x[N050 as usize] * SCALE
     }
 }
 

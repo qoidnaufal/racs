@@ -1,7 +1,7 @@
 use mna::state2::Circuit2;
 use mk2cp_lib::{
     preamp2::{Preamp, PreampTubeVoltages},
-    post_eq_3::GraphEq,
+    post_eq_2::GraphEq,
 };
 
 use sampler::*;
@@ -61,7 +61,7 @@ fn process_audio_file(p: &mut Mk2cp) {
         .nth(2)
         .unwrap();
     let input_path = root.join("assets/input7.wav");
-    let output_path = root.join("assets/with_plate_cap.wav");
+    let output_path = root.join("assets/bjt2.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }
@@ -86,7 +86,7 @@ fn process_audio_file(p: &mut Mk2cp) {
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
-            out / mk2cp_lib::VC
+            out / 15.0
             // out
         })
     {

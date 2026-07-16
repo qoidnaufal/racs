@@ -217,7 +217,7 @@ impl MnaCircuit for GraphEq {
 
     fn new(sample_rate: f64) -> Self {
         let devices = BjtDevices::new([
-            BjtModel::MPSA63,
+            BjtModel::MPSA63A,
             BjtModel::MPSA70,
             BjtModel::MPSA70,
             BjtModel::MPSA20,
