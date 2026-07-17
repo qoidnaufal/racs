@@ -265,6 +265,8 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.625;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
+pub const VCC: f64 = 30.0;
+
 impl MnaCircuit for GraphEq {
     type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
 
@@ -316,7 +318,7 @@ impl MnaCircuit for GraphEq {
                 r_output: 10e3  => (N053,),
                 r_active: 68e3  => (N069,),
 
-                re: BjtModel::MPSA63A.re() => (N45B, N045),
+                re: 1e6         => (N45B, N045),
 
                 r55: 470.0      => (N054, N055),
                 r56: 470.0      => (N057, N058),
@@ -335,7 +337,7 @@ impl MnaCircuit for GraphEq {
     fn register_constant_state(&self, state: &mut Self::State) {
         state.constant_state_builder()
             .set_input_signal(N042 as usize)
-            .set_power_supply(N050 as usize, -30.0)
+            .set_power_supply(N050 as usize, -VCC)
             .stamp_bjt_incident(N044 as usize, N050 as usize, N45B as usize)
             .stamp_bjt_incident(N45B as usize, N050 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
@@ -367,7 +369,7 @@ impl MnaCircuit for GraphEq {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        const SCALE: f64 = 1.0 / 15.0;
+        const SCALE: f64 = 1.0 / (VCC / 2.0);
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);

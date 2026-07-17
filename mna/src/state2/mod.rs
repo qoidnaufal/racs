@@ -32,6 +32,10 @@ impl<T: MnaCircuit>Circuit2<T> {
         self.state.set_dirty();
     }
 
+    pub fn switch_is_toggled(&mut self) {
+        self.state.switch_is_toggled();
+    }
+
     pub fn set_sample_rate(&mut self, new: f64, old: f64) {
         self.model.update_sample_rate(new, old, &mut self.state);
     }
@@ -49,6 +53,7 @@ pub trait MnaState2 {
     fn voltages(&self) -> &[f64];
     fn reset_rhs(&mut self);
     fn set_dirty(&mut self);
+    fn switch_is_toggled(&mut self);
     fn set_input(&mut self, input: f64);
 
     #[cfg(feature = "stats")]
@@ -75,6 +80,10 @@ MnaState2 for NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     }
 
     fn set_dirty(&mut self) {
+        self.is_dirty = true;
+    }
+
+    fn switch_is_toggled(&mut self) {
         self.is_dirty = true;
     }
 
@@ -109,6 +118,10 @@ MnaState2 for LinearState2<NODES, EXTRA, SWITCHES> {
 
     fn set_dirty(&mut self) {
         self.is_dirty = true;
+    }
+
+    fn switch_is_toggled(&mut self) {
+        self.need_recompute_schur = true;
     }
 
     fn set_input(&mut self, input: f64) {

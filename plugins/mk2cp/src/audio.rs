@@ -120,23 +120,6 @@ impl<'a> Mk2cpPreamp<'a> {
         }
     }
 
-    fn lead_channel(&mut self, active: bool) {
-        if active != self.preamp.model.lead {
-            self.preamp.model.lead_channel(active);
-            self.preamp.set_dirty();
-            self.push_dirty_params(DirtyParams::Lead);
-        }
-    }
-
-    fn post_eq(&mut self, active: bool) {
-        if active != self.post_eq.model.active {
-            self.post_eq.model.set_active(active);
-            // self.post_eq.state.need_recompute_schur = true;
-            self.post_eq.set_dirty();
-            self.push_dirty_params(DirtyParams::PostEq);
-        }
-    }
-
     fn set_volume1(&mut self, val: f32) {
         if val != self.params.volume1 {
             self.params.volume1 = val;
@@ -203,7 +186,7 @@ impl<'a> Mk2cpPreamp<'a> {
     fn bass_shift(&mut self, active: bool) {
         if active != self.preamp.model.bass_shift {
             self.preamp.model.bass_shift(active);
-            self.preamp.set_dirty();
+            self.preamp.switch_is_toggled();
             self.push_dirty_params(DirtyParams::BassShift);
         }
     }
@@ -211,7 +194,7 @@ impl<'a> Mk2cpPreamp<'a> {
     fn treble_shift(&mut self, active: bool) {
         if active != self.preamp.model.treble_shift {
             self.preamp.model.treble_shift(active);
-            self.preamp.set_dirty();
+            self.preamp.switch_is_toggled();
             self.push_dirty_params(DirtyParams::TrebleShift);
         }
     }
@@ -219,7 +202,7 @@ impl<'a> Mk2cpPreamp<'a> {
     fn rhythm_bright(&mut self, active: bool) {
         if active != self.preamp.model.bright {
             self.preamp.model.rhythm_bright(active);
-            self.preamp.set_dirty();
+            self.preamp.switch_is_toggled();
             self.push_dirty_params(DirtyParams::RhythmBright);
         }
     }
@@ -227,7 +210,7 @@ impl<'a> Mk2cpPreamp<'a> {
     fn lead_bright(&mut self, active: bool) {
         if active != self.preamp.model.bright_lead {
             self.preamp.model.lead_bright(active);
-            self.preamp.set_dirty();
+            self.preamp.switch_is_toggled();
             self.push_dirty_params(DirtyParams::LeadBright);
         }
     }
@@ -235,8 +218,24 @@ impl<'a> Mk2cpPreamp<'a> {
     fn deep(&mut self, active: bool) {
         if active != self.preamp.model.deep {
             self.preamp.model.deep(active);
-            self.preamp.set_dirty();
+            self.preamp.switch_is_toggled();
             self.push_dirty_params(DirtyParams::Deep);
+        }
+    }
+
+    fn lead_channel(&mut self, active: bool) {
+        if active != self.preamp.model.lead {
+            self.preamp.model.lead_channel(active);
+            self.preamp.switch_is_toggled();
+            self.push_dirty_params(DirtyParams::Lead);
+        }
+    }
+
+    fn post_eq(&mut self, active: bool) {
+        if active != self.post_eq.model.active {
+            self.post_eq.model.set_active(active);
+            self.post_eq.switch_is_toggled();
+            self.push_dirty_params(DirtyParams::PostEq);
         }
     }
 

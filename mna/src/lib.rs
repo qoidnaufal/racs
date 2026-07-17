@@ -27,7 +27,10 @@ impl<const N: usize, T: VoltageRecorder> DeviceVoltages<N, T> {
     }
 
     pub fn record(&mut self, x: &[f64]) {
-        self.inner.iter_mut().enumerate().for_each(|(idx, recorder)| recorder.record(x, idx));
+        self.inner
+            .iter_mut()
+            .enumerate()
+            .for_each(|(idx, recorder)| recorder.record(x, idx));
     }
 }
 

@@ -320,7 +320,7 @@ mna::build_capacitors2!(
         v4a_cak: CAK      => (N024, N025),
         v4a_cgk: CGK      => (N023, N025),
 
-        // c24: 15e-6        => (N032,),      // ADDITIONAL: bypass cap for v2a
+        c24: 15e-6        => (N032,),      // ADDITIONAL (C++ mod): bypass cap for v2a
         c26: 0.047e-6     => (N031, N033),
         c31: 15e-6        => (N039, N040), // 22e-6 or 15e-6
         // c_31b: 120e-12    => (N037, N038), // ADDITIONAL: feedback cap for v2b
