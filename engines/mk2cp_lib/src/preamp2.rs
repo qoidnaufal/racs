@@ -28,7 +28,7 @@ mna::build_nodes!(
         N035,
         N036,
         N040,
-        N042, // stabilizer resistor
+        N042, // voltage divider resistor
         N043, // preamp output
 
         N000, // guitar signal in
@@ -323,7 +323,6 @@ mna::build_capacitors2!(
         c24: 15e-6        => (N032,),      // ADDITIONAL (C++ mod): bypass cap for v2a
         c26: 0.047e-6     => (N031, N033),
         c31: 15e-6        => (N039, N040), // 22e-6 or 15e-6
-        // c_31b: 120e-12    => (N037, N038), // ADDITIONAL: feedback cap for v2b
         c32: 0.47e-6      => (N039,),
         c33: 0.047e-6     => (N038, N042), // output of v2b plate
 
@@ -342,7 +341,7 @@ const R_BASS: f64 = 250e3;
 const R_MID: f64 = 10e3;
 const R_TREBLE: f64 = 250e3;
 const R_GAIN: f64 = 1e6;
-const R_MASTER: f64 = 1e6;
+const R_MASTER: f64 = 100e3;
 const R_LEAD_MASTER: f64 = 100e3;
 
 impl MnaCircuit for Preamp {
@@ -417,14 +416,12 @@ impl MnaCircuit for Preamp {
                 r24: 1.5e3 => (N032,),      // v2a cathode
                 r25: 100e3 => (N027, N031),
                 r26: 47e3  => (N033, N034),
-                // r27: 150e3 => (N034, N037),
                 r27: 150e3 => (N034, N036),
                 r28: 3.3e3 => (N036, N037), // 2.2k or 3.3k
                 r29: 4.7e3 => (N036,),
-                // r29: 4.7e3 => (N037,),
                 r30: 47e3  => (N037,),
                 r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
-                r32: 1.5e3   => (N039,),      // v2b cathode -> 1k or 1.5k
+                r32: 1.5e3 => (N039,),      // v2b cathode -> 1k or 1.5k
                 r33: 120e3 => (N027, N038),
                 r33: 22e3  => (N042, N043), // voltage divider resistor
             }

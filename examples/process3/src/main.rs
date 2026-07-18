@@ -61,7 +61,7 @@ fn process_audio_file(p: &mut Mk2cp) {
         .nth(2)
         .unwrap();
     let input_path = root.join("assets/input7.wav");
-    let output_path = root.join("assets/bjt2.wav");
+    let output_path = root.join("assets/bjt.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }
@@ -86,8 +86,7 @@ fn process_audio_file(p: &mut Mk2cp) {
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
             print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
-            out / 15.0
-            // out
+            out
         })
     {
         Ok(num_sample) => {

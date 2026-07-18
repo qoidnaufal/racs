@@ -229,21 +229,20 @@ fn main() {
                 // p.post_eq.model.set_active(false);
                 // p.post_eq.model.set_80_hz(1.0);
                 // p.post_eq.model.set_240_hz(1.0);
-                // p.post_eq.model.set_750_hz(0.97);
+                // p.post_eq.model.set_750_hz(1.0);
                 // p.post_eq.model.set_2200_hz(1.0);
                 // p.post_eq.model.set_6600_hz(1.0);
                 run_audio_file(&mut p, Some(recorder));
             }
             "audio2" => {
                 let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode);
-                // p.preamp.model.deep = false;
-                // p.preamp.model.set_master(1.0);
-                // p.post_eq.model.set_active(false);
-                // p.post_eq.model.set_80_hz(1.0);
-                // p.post_eq.model.set_240_hz(1.0);
-                // p.post_eq.model.set_750_hz(1.0);
-                // p.post_eq.model.set_2200_hz(1.0);
-                // p.post_eq.model.set_6600_hz(1.0);
+                p.preamp.model.set_volume1(1.0);
+                p.preamp.model.set_bass(1.0);
+                p.preamp.model.set_middle(1.0);
+                p.preamp.model.set_treble(1.0);
+                p.preamp.model.set_lead_drive(1.0);
+                p.preamp.model.set_master(1.0);
+                p.preamp.model.set_lead_master(1.0);
                 run_audio_file(&mut p, None::<DeviceVoltages<5, BjtVoltage>>);
             }
             "sine" => {
