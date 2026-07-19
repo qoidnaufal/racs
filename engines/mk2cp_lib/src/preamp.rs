@@ -233,11 +233,10 @@ impl Preamp {
             ig_eq,
             ip_eq,
             g_grid,
-            g_gp: _,
             g_m,
             g_plate,
             det_inv: _,
-        } = TriodeSimdOutput::dempwolf_zolzer_x6(
+        } = TriodeSimdOutput::calc_x6(
             &self.tubes,
             [state.next_x[N000 as usize], state.next_x[N013 as usize], state.next_x[N019 as usize], state.next_x[N023 as usize], state.next_x[N030 as usize], state.next_x[N037 as usize]],
             [state.next_x[N001 as usize], state.next_x[N014 as usize], state.next_x[N020 as usize], state.next_x[N024 as usize], state.next_x[N031 as usize], state.next_x[N038 as usize]],

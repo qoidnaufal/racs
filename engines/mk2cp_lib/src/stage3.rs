@@ -80,7 +80,6 @@ impl Stage3 {
             ig_eq,
             ip_eq,
             g_grid,
-            g_gp: _,
             g_m,
             g_plate,
             det_inv: _,

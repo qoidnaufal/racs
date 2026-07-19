@@ -41,11 +41,7 @@ pub struct Stage2 {
     pub lead: bool,
     pub bright_lead: bool,
 
-    pub v1b: TriodeModel,
-    pub v3b: TriodeModel,
-    pub v4a: TriodeModel,
-    pub v2a: TriodeModel,
-    triode_params: DZMultiParams<4>,
+    pub tubes: TubeDevices<4>,
 }
 
 impl Stage2 {
@@ -62,23 +58,19 @@ impl Stage2 {
     }
 
     pub fn set_v1b(&mut self, model: TriodeModel) {
-        self.v1b = model;
-        self.triode_params.update(model, 0);
+        self.tubes.update(model, 0);
     }
 
     pub fn set_v3b(&mut self, model: TriodeModel) {
-        self.v3b = model;
-        self.triode_params.update(model, 1);
+        self.tubes.update(model, 1);
     }
 
     pub fn set_v4a(&mut self, model: TriodeModel) {
-        self.v4a = model;
-        self.triode_params.update(model, 2);
+        self.tubes.update(model, 2);
     }
 
     pub fn set_v2a(&mut self, model: TriodeModel) {
-        self.v2a = model;
-        self.triode_params.update(model, 3);
+        self.tubes.update(model, 3);
     }
 
     #[inline(always)]
@@ -88,12 +80,11 @@ impl Stage2 {
             ig_eq,
             ip_eq,
             g_grid,
-            g_gp: _,
             g_m,
             g_plate,
             det_inv: _,
-        } = TriodeSimdOutput::dempwolf_zolzer_x4(
-            &self.triode_params,
+        } = TriodeSimdOutput::calc_x4(
+            &self.tubes,
             [state.next_x[N013], state.next_x[N019], state.next_x[N023], state.next_x[N030]],
             [state.next_x[N014], state.next_x[N020], state.next_x[N024], state.next_x[N031]],
             [state.next_x[N015], state.next_x[N021], state.next_x[N025], state.next_x[N032]],
@@ -123,17 +114,13 @@ impl Stage2 {
             N023, N024, N025,
             N030, N031, N032,
         ];
-        let devices = [&self.v1b, &self.v3b, &self.v4a, &self.v2a];
         for i in 0..4 {
             let offset = i * 3;
             let ng = nodes[offset];
             let np = nodes[offset + 1];
             let nk = nodes[offset + 2];
 
-            let output = devices[i].dempwolf_zolzer(
-                state.next_x[ng] - state.next_x[nk],
-                state.next_x[np] - state.next_x[nk],
-            );
+            let output = self.tubes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
 
             state.stamp_current_source(ng, nk, output.ig_eq);
             state.stamp_current_source(np, nk, output.ip_eq);
@@ -188,16 +175,7 @@ impl Mna for Stage2 {
             lead_drive: Potentiometer::new(R_GAIN, 0.56),
             lead: true,
             bright_lead: true,
-            v1b: TriodeModel::Rsd1,
-            v3b: TriodeModel::Rsd1,
-            v4a: TriodeModel::Rsd1,
-            v2a: TriodeModel::Rsd1,
-            triode_params: DZMultiParams::new([
-                TriodeModel::Rsd1,
-                TriodeModel::Rsd1,
-                TriodeModel::Rsd1,
-                TriodeModel::Rsd1,
-            ]),
+            tubes: TubeDevices::new([TriodeModel::Rsd1; 4]),
         }
     }
 

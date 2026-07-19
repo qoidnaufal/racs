@@ -1,58 +1,43 @@
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
-use mna::{DeviceVoltages, VoltageRecorder};
-use mk2cp_lib::{
-    preamp2::{Preamp, PreampTubeVoltages},
-    post_eq_2::{GraphEq, BjtVoltage},
-};
+use mna::DeviceVoltages;
+use slo100::preamp::{Preamp, TubeVoltage};
 
 use sampler::*;
 
-pub struct Mk2cp<T: MnaCircuit> {
+pub struct Slo100 {
     preamp: Circuit2<Preamp>,
-    post_eq: Circuit2<T>,
+    voltage_recorder: DeviceVoltages<8, TubeVoltage>,
     sampler: Sampler,
 }
 
-impl<T: MnaCircuit> Mk2cp<T> {
+impl Slo100 {
     fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
         let sample_rate = sample_rate * mode.factor();
 
         Self {
             preamp: Circuit2::new(sample_rate),
-            post_eq: Circuit2::new(sample_rate),
+            voltage_recorder: DeviceVoltages::new("preamp"),
             sampler: Sampler::new(mode)
         }
     }
 
-    fn process<const N: usize, R: VoltageRecorder>(
-        &mut self,
-        input: f64,
-        tubes: &mut PreampTubeVoltages<6>,
-        recorder: &mut Option<mna::DeviceVoltages<N, R>>
-    ) -> f64 {
-        // const DEBUG_NODE: usize = GraphEq::debug_node();
+    fn process(&mut self, input: f64) -> f64 {
         self.sampler.process(input, |v_in| {
             let preamp_out = self.preamp.process(v_in);
-            tubes.record(&self.preamp.state.x);
-            if let Some(recorder) = recorder.as_mut() {
-                recorder.record(&self.post_eq.state.voltages());
-            }
-
-            self.post_eq.process(preamp_out)
+            self.voltage_recorder.record(&self.preamp.state.voltages());
+            preamp_out
         })
     }
 
     fn warm_up(&mut self) {
         self.sampler.process(0.0, |input| {
-            let preamp_out = self.preamp.process(input);
-            self.post_eq.process(preamp_out)
+            self.preamp.process(input)
         });
     }
 
     #[cfg(feature = "stats")]
     pub fn reset_stats(&mut self) {
         self.preamp.state.reset_stats();
-        self.post_eq.state.reset_stats();
     }
 
     #[cfg(feature = "stats")]
@@ -60,16 +45,11 @@ impl<T: MnaCircuit> Mk2cp<T> {
         let factor = self.sampler.mode.factor();
         let num_samples = num_samples as f64 * factor;
         self.preamp.state.print_stats("preamp", num_samples);
-        self.post_eq.state.print_stats("post-eq", num_samples);
     }
 }
 
 #[inline]
-fn run_audio_file<T, const N: usize, R>(p: &mut Mk2cp<T>, mut recorder: Option<DeviceVoltages<N, R>>)
-where
-    T: MnaCircuit,
-    R: VoltageRecorder,
-{
+fn run_audio_file(p: &mut Slo100) {
     let root = std::path::Path::new(&env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
@@ -89,11 +69,9 @@ where
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
-    let mut tube_voltages = PreampTubeVoltages::<6>::new();
-
     match wav::test_wav_file(
         input_path, |v_in, pct| {
-            let out = p.process(v_in, &mut tube_voltages, &mut recorder);
+            let out = p.process(v_in);
             if v_in > in_max { in_max = v_in }
             if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
@@ -120,10 +98,7 @@ where
             }
             println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
             println!(" > input_min: {in_min:.2} input_max: {in_max:.2}");
-            println!("{tube_voltages:?}");
-            if let Some(recorder) = recorder.as_ref() {
-                println!("{recorder:?}");
-            }
+            println!("{:?}", p.voltage_recorder);
             println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
         },
         Err(err) => {
@@ -136,36 +111,21 @@ where
 fn main() {
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
-    let mut p = Mk2cp::<GraphEq>::new(sample_rate, mode);
-    let recorder = DeviceVoltages::<5, BjtVoltage>::new("GraphEq");
+    let mut p = Slo100::new(sample_rate, mode);
 
     let mut args = std::env::args();
     match args.nth(1) {
         Some(arg) => match arg.as_str() {
             "audio" => {
-                let scale = 1.0;
-                // p.preamp.model.set_master(1.0);
-                // p.post_eq.model.set_active(false);
-                // p.post_eq.model.set_80_hz(scale);
-                // p.post_eq.model.set_240_hz(scale);
-                p.post_eq.model.set_750_hz(scale);
-                // p.post_eq.model.set_2200_hz(scale);
-                // p.post_eq.model.set_6600_hz(scale);
-                run_audio_file(&mut p, Some(recorder));
+                run_audio_file(&mut p);
             }
             "print" => {
-                p.post_eq.state.a.a_inv.matrix.copy_data(&p.post_eq.state.constant_state);
-                p.post_eq.model.stamp_non_linear(&mut p.post_eq.state);
-                println!("{:?}", p.post_eq.state.a)
+                p.preamp.state.a.a_inv.matrix.copy_data(&p.preamp.state.constant_state);
+                p.preamp.model.stamp_non_linear(&mut p.preamp.state);
+                println!("{:?}", p.preamp.state.a)
             }
-            _ => eprintln!("specify `audio` or `sine`"),
+            _ => eprintln!("specify `audio` or `print`"),
         }
-        _ => eprintln!("specify `audio<1 or 2 or 3>` or `sine`")
+        _ => eprintln!("specify `audio` or `print`")
     }
-    // run_audio_file(&mut p);
 }
-
- // > samples: 1933582
- // > time taken: 11.676909542s
- // > time per sample: 6.039µs
- // > time per cycle: 289.87ms

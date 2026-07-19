@@ -53,22 +53,6 @@ pub struct TriodeOutput {
     pub det_inv: f64,
 }
 
-// /// no det_inv provided
-// pub struct TriodeOutput2 {
-//     /// Grid current
-//     pub ig_eq: f64,
-//     /// Plate current
-//     pub ip_eq: f64,
-//     /// Grid conductance (dIg / dVgk)
-//     pub g_grid: f64,
-//     /// Reverse transfer conductance (dIg / dVpk)
-//     pub g_gp: f64,
-//     /// Transconductance (dIp / dVgk)
-//     pub g_m: f64,
-//     /// Plate conductance (dIp / dVpk)
-//     pub g_plate: f64,
-// }
-
 // ==========================================================================
 // TriodeModel
 // ==========================================================================
@@ -341,8 +325,8 @@ pub struct TriodeSimdOutput<const N: usize> {
     pub ip_eq: [f64; N],
     /// Grid conductance (dIg / dVgk)
     pub g_grid: [f64; N],
-    /// Reverse transfer conductance (dIg / dVpk)
-    pub g_gp: [f64; N],
+    // /// Reverse transfer conductance (dIg / dVpk)
+    // pub g_gp: [f64; N],
     /// Transconductance (dIp / dVgk)
     pub g_m: [f64; N],
     /// Plate conductance (dIp / dVpk)
@@ -420,7 +404,6 @@ fn dempwolf_zolzer_x2_inner(
             ig_eq: math::simd::transmute_f64x2(ig_eq),
             ip_eq: math::simd::transmute_f64x2(ip_eq),
             g_grid: math::simd::transmute_f64x2(dig_dvg),
-            g_gp: [0f64; 2],
             g_m: math::simd::transmute_f64x2(g_m),
             g_plate: math::simd::transmute_f64x2(g_plate),
             det_inv: math::simd::transmute_f64x2(det_inv),
@@ -430,8 +413,8 @@ fn dempwolf_zolzer_x2_inner(
 
 impl TriodeSimdOutput<4> {
     #[cfg(target_feature = "neon")]
-    pub fn dempwolf_zolzer_x4(
-        params: &DZMultiParams<4>,
+    pub fn calc_x4(
+        devices: &TubeDevices<4>,
         v_g: [f64; 4],
         v_p: [f64; 4],
         v_k: [f64; 4],
@@ -440,8 +423,8 @@ impl TriodeSimdOutput<4> {
             let v_g = vld1q_f64_x2(v_g.as_ptr());
             let v_p = vld1q_f64_x2(v_p.as_ptr());
             let v_k = vld1q_f64_x2(v_k.as_ptr());
-            dempwolf_zolzer_x4_inner(
-                params.as_neon_params(),
+            dempwolf_zolzer_x4(
+                devices.params.as_neon_params(),
                 math::simd::vsubq_f64x4(v_g, v_k),
                 math::simd::vsubq_f64x4(v_p, v_k),
             )
@@ -451,7 +434,7 @@ impl TriodeSimdOutput<4> {
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
-fn dempwolf_zolzer_x4_inner(
+fn dempwolf_zolzer_x4(
     params: NeonParams<float64x2x2_t>,
     v_gk: float64x2x2_t,
     v_pk: float64x2x2_t,
@@ -512,7 +495,6 @@ fn dempwolf_zolzer_x4_inner(
             ig_eq: math::simd::transmute_f64x4(ig_eq),
             ip_eq: math::simd::transmute_f64x4(ip_eq),
             g_grid: math::simd::transmute_f64x4(dig_dvg),
-            g_gp: [0f64; 4],
             g_m: math::simd::transmute_f64x4(g_m),
             g_plate: math::simd::transmute_f64x4(g_plate),
             det_inv: math::simd::transmute_f64x4(det_inv),
@@ -522,7 +504,7 @@ fn dempwolf_zolzer_x4_inner(
 
 impl TriodeSimdOutput<6> {
     #[cfg(target_feature = "neon")]
-    pub fn dempwolf_zolzer_x6(
+    pub fn calc_x6(
         tubes: &TubeDevices<6>,
         v_g: [f64; 6],
         v_p: [f64; 6],
@@ -532,7 +514,7 @@ impl TriodeSimdOutput<6> {
             let v_g = vld1q_f64_x3(v_g.as_ptr());
             let v_p = vld1q_f64_x3(v_p.as_ptr());
             let v_k = vld1q_f64_x3(v_k.as_ptr());
-            dempwolf_zolzer_x6_inner(
+            dempwolf_zolzer_x6(
                 tubes.params.as_neon_params(),
                 math::simd::vsubq_f64x6(v_g, v_k),
                 math::simd::vsubq_f64x6(v_p, v_k),
@@ -543,7 +525,7 @@ impl TriodeSimdOutput<6> {
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
-fn dempwolf_zolzer_x6_inner(
+fn dempwolf_zolzer_x6(
     params: NeonParams<float64x2x3_t>,
     v_gk: float64x2x3_t,
     v_pk: float64x2x3_t,
@@ -601,7 +583,6 @@ fn dempwolf_zolzer_x6_inner(
             ig_eq: math::simd::transmute_f64x6(ig_eq),
             ip_eq: math::simd::transmute_f64x6(ip_eq),
             g_grid: math::simd::transmute_f64x6(dig_dvg),
-            g_gp: [0f64; 6],
             g_m: math::simd::transmute_f64x6(g_m),
             g_plate: math::simd::transmute_f64x6(g_plate),
             det_inv: math::simd::transmute_f64x6(det_inv),
@@ -962,8 +943,23 @@ fn pwr_x6x2_interp(x: float64x2x3_t, y: float64x2_t) -> float64x2x3_t {
     math::simd::vdivq_f64x6x2(math::simd::vaddq_f64x6(a, b), two)
 }
 
+pub struct CardarilliSimdOutput<const N: usize> {
+    pub ig_eq: [f64; N],
+    pub ip_eq: [f64; N],
+    /// Grid conductance (dIg / dVgk)
+    pub g_grid: [f64; N],
+    /// Reverse transfer conductance (dIg / dVpk)
+    pub g_gp: [f64; N],
+    /// Transconductance (dIp / dVgk)
+    pub g_m: [f64; N],
+    /// Plate conductance (dIp / dVpk)
+    pub g_plate: [f64; N],
+    /// 1.0 / (dIg/dVgk * dIp/dVpk - dIp/dVgk * dIg/dVpk)
+    pub det_inv: [f64; N],
+}
+
 #[cfg(target_feature = "neon")]
-impl TriodeSimdOutput<6> {
+impl CardarilliSimdOutput<6> {
     pub fn cardarilli_x6(v_g: [f64; 6], v_p: [f64; 6], v_k: [f64; 6]) -> Self {
         let v_g = unsafe { vld1q_f64_x3(v_g.as_ptr()) };
         let v_p = unsafe { vld1q_f64_x3(v_p.as_ptr()) };
@@ -983,21 +979,6 @@ impl TriodeSimdOutput<6> {
         let zero = unsafe { vdupq_n_f64(0.0) };
         let one = unsafe { vdupq_n_f64(1.0) };
         let two_third = unsafe { vdupq_n_f64(1.5) };
-
-        // let e1 = math::simd::vclamp_f64x6x2x2(v_gk, min, zero);
-        // let (g, dg_de1) = g_polynomial_x6(e1);
-        // let (mu, dmu_de1) = mu_polynomial_x6(e1);
-
-        // let de1_dvgk = math::simd::vbslq_f64x6x2x2(
-        //     math::simd::vandq_u64x6(
-        //         math::simd::vcgeq_f64x6x2(v_gk, min),
-        //         math::simd::vcleq_f64x6x2(v_gk, zero),
-        //     ),
-        //     one,
-        //     zero,
-        // );
-        // let dg_dvgk = math::simd::vmulq_f64x6(dg_de1, de1_dvgk);
-        // let dmu_dvgk = math::simd::vmulq_f64x6(dmu_de1, de1_dvgk);
 
         let (g, dg_dvgk) = g_polynomial_x6(v_gk);
         let (mu, dmu_dvgk) = mu_polynomial_x6(v_gk);

@@ -1,5 +1,5 @@
 [package]
-name = "mocca_lib"
+name = "slo100"
 version.workspace = true
 edition.workspace = true
 description.workspace = true
