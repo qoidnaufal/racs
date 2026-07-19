@@ -5,7 +5,6 @@ use mna::components::opamp::OpAmpKind;
 mna::build_nodes!(
     NodeId {
         N041,
-        // N042,
         N050,
 
         N051,
@@ -156,8 +155,6 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             NODES, NODES, state, {
-                // r_in0: 470e3     => (N041, N042),
-                // r_in0: 4.7e3     => (N042,),
                 r41: 1e6         => (N044,),
 
                 r44: 3.32e3      => (N046, N047),

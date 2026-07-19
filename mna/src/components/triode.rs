@@ -19,7 +19,13 @@ impl<const N: usize> TubeDevices<N> {
     }
 
     pub fn update(&mut self, model: TriodeModel, idx: usize) {
+        self.models[idx] = model;
         self.params.update(model, idx);
+    }
+
+    #[inline]
+    pub fn calc(&self, v_g: f64, v_p: f64, v_k: f64, idx: usize) -> TriodeOutput {
+        self.models[idx].dempwolf_zolzer(v_g - v_k, v_p - v_k)
     }
 }
 
@@ -47,21 +53,21 @@ pub struct TriodeOutput {
     pub det_inv: f64,
 }
 
-/// no det_inv provided
-pub struct TriodeOutput2 {
-    /// Grid current
-    pub ig_eq: f64,
-    /// Plate current
-    pub ip_eq: f64,
-    /// Grid conductance (dIg / dVgk)
-    pub g_grid: f64,
-    /// Reverse transfer conductance (dIg / dVpk)
-    pub g_gp: f64,
-    /// Transconductance (dIp / dVgk)
-    pub g_m: f64,
-    /// Plate conductance (dIp / dVpk)
-    pub g_plate: f64,
-}
+// /// no det_inv provided
+// pub struct TriodeOutput2 {
+//     /// Grid current
+//     pub ig_eq: f64,
+//     /// Plate current
+//     pub ip_eq: f64,
+//     /// Grid conductance (dIg / dVgk)
+//     pub g_grid: f64,
+//     /// Reverse transfer conductance (dIg / dVpk)
+//     pub g_gp: f64,
+//     /// Transconductance (dIp / dVgk)
+//     pub g_m: f64,
+//     /// Plate conductance (dIp / dVpk)
+//     pub g_plate: f64,
+// }
 
 // ==========================================================================
 // TriodeModel
@@ -517,7 +523,7 @@ fn dempwolf_zolzer_x4_inner(
 impl TriodeSimdOutput<6> {
     #[cfg(target_feature = "neon")]
     pub fn dempwolf_zolzer_x6(
-        params: &DZMultiParams<6>,
+        tubes: &TubeDevices<6>,
         v_g: [f64; 6],
         v_p: [f64; 6],
         v_k: [f64; 6],
@@ -527,7 +533,7 @@ impl TriodeSimdOutput<6> {
             let v_p = vld1q_f64_x3(v_p.as_ptr());
             let v_k = vld1q_f64_x3(v_k.as_ptr());
             dempwolf_zolzer_x6_inner(
-                params.as_neon_params(),
+                tubes.params.as_neon_params(),
                 math::simd::vsubq_f64x6(v_g, v_k),
                 math::simd::vsubq_f64x6(v_p, v_k),
             )

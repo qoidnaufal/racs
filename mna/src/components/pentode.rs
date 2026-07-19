@@ -7,7 +7,28 @@
 
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
+#[cfg(target_feature = "neon")]
+use math::simd::NeonContainer;
+
 use super::diode::*;
+
+pub struct Pentode {
+    pub model: ValveModel,
+    pub diode: Diode,
+}
+
+impl Pentode {
+    pub fn new(model: ValveModel) -> Self {
+        Self {
+            model,
+            diode: Diode::new(DiodeModel::PentodeGrid)
+        }
+    }
+}
+
+// =========================================================================
+// Valve Models
+// =========================================================================
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ValveModel {
@@ -46,6 +67,10 @@ impl ValveModel {
     }
 }
 
+// =========================================================================
+// Params
+// =========================================================================
+
 pub struct Params {
     pub mu: f64,
     pub ex: f64,
@@ -56,7 +81,29 @@ pub struct Params {
 }
 
 impl Params {
-    /// grid diode params: is=1n rs=1 cjo=10pf tt=1n
+    // *Vacuum Tube Tetrode (Audio freq.)
+    // *Connections:
+    // *             Plate
+    // *             | Screen
+    // *             | | Grid
+    // *             | | | Cathode
+    // *             | | | |
+    // .SUBCKT 6L6GC 1 6 3 4
+    // B1 2 4 I=(((URAMP((V(7,4)/8)+V(3,4)))^1.5)/1456)*ATAN(V(1,4)/10)
+    // B2 7 4 I=((URAMP((V(7,4)/8)+V(3,4)))^1.5)/9270
+    // C1 3 4 10P
+    // C2 3 1 0.6P
+    // C3 1 4 6.5P
+    // R1 3 5 1.5K
+    // R2 2 4 100K
+    // D1 1 2 DX
+    // D2 4 2 DX2
+    // D3 5 4 DX
+    // D4 6 7 DX
+    // D5 4 7 DX2
+    // .MODEL DX D(IS=1.0P RS=1.0)
+    // .MODEL DX2 D(IS=1.0N RS=1.0)
+    // .ENDS 6L6GC
     pub const GC6L6: Self = Self {
         mu: 8.7,
         ex: 1.35,
@@ -150,42 +197,42 @@ pub struct ValveNodeVoltages {
     pub v_k: f64,
 }
 
-impl ValveModel {
+impl Pentode {
     /// Usage: generic
-    pub fn koren(self, node_voltages: ValveNodeVoltages, v_x: f64, v_xk_prev: f64) -> PentodeOuput {
+    pub fn koren(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
         let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        let _grid_diode = DiodeOutput::calc(v_x - v_k, v_xk_prev, 1e-9);
+        // let _grid_diode = self.diode.calc(v_x - v_k);
 
-        match self {
-            Self::GC6L6 => Params::GC6L6.koren(v_g - v_k, v_s - v_k, v_p - v_k),
-            Self::EL34 => Params::EL34.koren(v_g - v_k, v_s - v_k, v_p - v_k),
+        match self.model {
+            ValveModel::GC6L6 => Params::GC6L6.koren(v_g - v_k, v_s - v_k, v_p - v_k),
+            ValveModel::EL34 => Params::EL34.koren(v_g - v_k, v_s - v_k, v_p - v_k),
         }
     }
 
     /// Usage: generic
-    pub fn reefman_simplified(self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
+    pub fn reefman_simplified(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
         let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        match self {
-            Self::GC6L6 => Params::GC6L6.reefman_simplified(v_g - v_k, v_s - v_k, v_p - v_k),
-            Self::EL34 => Params::EL34.reefman_simplified(v_g - v_k, v_s - v_k, v_p - v_k),
+        match self.model {
+            ValveModel::GC6L6 => Params::GC6L6.reefman_simplified(v_g - v_k, v_s - v_k, v_p - v_k),
+            ValveModel::EL34 => Params::EL34.reefman_simplified(v_g - v_k, v_s - v_k, v_p - v_k),
         }
     }
 
     /// Usage: beam tetrode (eg: 6L6GC)
-    pub fn reefman_enhanced(self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
+    pub fn reefman_enhanced(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
         let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        match self {
-            Self::GC6L6 => todo!(),
-            Self::EL34 => ReefmanParams::EL34_E.reefman_enhanced(v_g - v_k, v_s - v_k, v_p - v_k),
+        match self.model {
+            ValveModel::GC6L6 => todo!(),
+            ValveModel::EL34 => ReefmanParams::EL34_E.reefman_enhanced(v_g - v_k, v_s - v_k, v_p - v_k),
         }
     }
 
     /// Usage: power pentode (eg: EL34)
-    pub fn reefman(self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
+    pub fn reefman(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
         let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        match self {
-            Self::GC6L6 => todo!(),
-            Self::EL34 => ReefmanParams::EL34.reefman(v_g - v_k, v_s - v_k, v_p - v_k),
+        match self.model {
+            ValveModel::GC6L6 => todo!(),
+            ValveModel::EL34 => ReefmanParams::EL34.reefman(v_g - v_k, v_s - v_k, v_p - v_k),
         }
     }
 }
@@ -365,7 +412,11 @@ impl ReefmanParams {
     }
 }
 
-pub struct SimdParams<const N: usize> {
+// =========================================================================
+// Simd
+// =========================================================================
+
+pub struct PentodeParams<const N: usize> {
     pub mu: [f64; N],
     pub ex: [f64; N],
     pub kg1: [f64; N],
@@ -375,7 +426,7 @@ pub struct SimdParams<const N: usize> {
     pub rgi: [f64; N],
 }
 
-impl<const N: usize> SimdParams<N> {
+impl<const N: usize> PentodeParams<N> {
     const INIT: Self = Self {
         mu: [0f64; N],
         ex: [0f64; N],
@@ -402,34 +453,30 @@ impl<const N: usize> SimdParams<N> {
         });
         this
     }
-}
 
-#[cfg(target_feature = "neon")]
-pub struct NeonParamsx4 {
-    pub mu: float64x2x2_t,
-    pub ex: float64x2x2_t,
-    pub kg1: float64x2x2_t,
-    pub kg2: float64x2x2_t,
-    pub kp: float64x2x2_t,
-    pub kvb: float64x2x2_t,
-    pub rgi: float64x2x2_t,
-}
-
-#[cfg(target_feature = "neon")]
-impl SimdParams<4> {
-    fn as_neon_params(&self) -> NeonParamsx4 {
-        unsafe {
-            NeonParamsx4 {
-                mu: vld1q_f64_x2(self.mu.as_ptr()),
-                ex: vld1q_f64_x2(self.ex.as_ptr()),
-                kg1: vld1q_f64_x2(self.kg1.as_ptr()),
-                kg2: vld1q_f64_x2(self.kg2.as_ptr()),
-                kp: vld1q_f64_x2(self.kp.as_ptr()),
-                kvb: vld1q_f64_x2(self.kvb.as_ptr()),
-                rgi: vld1q_f64_x2(self.rgi.as_ptr()),
-            }
+    #[cfg(target_feature = "neon")]
+    fn as_neon_params<T: NeonContainer>(&self) -> NeonParams<T> {
+        NeonParams {
+            mu: T::load_slice(&self.mu),
+            ex: T::load_slice(&self.ex),
+            kg1: T::load_slice(&self.kg1),
+            kg2: T::load_slice(&self.kg2),
+            kp: T::load_slice(&self.kp),
+            kvb: T::load_slice(&self.kvb),
+            rgi: T::load_slice(&self.rgi),
         }
     }
+}
+
+#[cfg(target_feature = "neon")]
+pub struct NeonParams<T: NeonContainer> {
+    pub mu: T,
+    pub ex: T,
+    pub kg1: T,
+    pub kg2: T,
+    pub kp: T,
+    pub kvb: T,
+    pub rgi: T,
 }
 
 pub struct SimdPentode<const N: usize> {
@@ -492,7 +539,7 @@ impl SimdValveNodeVoltages<4> {
 impl SimdPentode<4> {
     #[inline]
     pub fn koren_x4(
-        params: &SimdParams<4>,
+        params: &PentodeParams<4>,
         node_voltages: SimdValveNodeVoltages<4>,
     ) -> Self {
         Self::koren_x4_inner(
@@ -503,7 +550,7 @@ impl SimdPentode<4> {
 
     #[inline]
     fn koren_x4_inner(
-        params: NeonParamsx4,
+        params: NeonParams<float64x2x2_t>,
         node_voltages: NeonValveNodeVoltagesx4,
     ) -> Self {
         let NeonValveNodeVoltagesx4 { v_gk, v_sk, v_pk } = node_voltages;
@@ -629,7 +676,7 @@ impl SimdPentode<4> {
     /// Ip   = E1px * atan(Vp / Kvb)
     /// Is   = E1px / Kg2
     pub fn reefman_simplified_x4(
-        params: &SimdParams<4>,
+        params: &PentodeParams<4>,
         node_voltages: SimdValveNodeVoltages<4>,
     ) -> Self {
         Self::reefman_simplified_x4_inner(
@@ -640,7 +687,7 @@ impl SimdPentode<4> {
 
     #[inline]
     fn reefman_simplified_x4_inner(
-        params: NeonParamsx4,
+        params: NeonParams<float64x2x2_t>,
         node_voltages: NeonValveNodeVoltagesx4,
     ) -> Self {
         let NeonValveNodeVoltagesx4 { v_gk, v_sk, v_pk } = node_voltages;

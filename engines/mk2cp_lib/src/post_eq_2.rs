@@ -2,8 +2,6 @@ use mna::state2::{NonLinearState2, MnaCircuit};
 use mna::components::bjt::*;
 use mna::components::linear::*;
 
-use crate::VCC;
-
 mna::build_nodes!(
     NodeId {
         // N042,
@@ -41,55 +39,6 @@ mna::build_nodes!(
         N052,
     }
 );
-
-// mna::build_nodes!(
-//     NodeId {
-//         N000,
-//         N001,
-//         N002,
-//         N003,
-//         N004,
-//         N005,
-//         N006,
-//         N007,
-//         N008,
-//         N009,
-//         N010,
-//         N011,
-//         N012,
-//         N013,
-//         N014,
-//         N015,
-//         N016,
-//         N017,
-//         N018,
-//         N019,
-//         N020,
-//         N021,
-//         N022,
-//         N023,
-//         N024,
-//         N025,
-//         N026,
-
-//         N051,
-//         N052,
-//         N053,
-//         N054,
-//         N055,
-//         N056,
-//         N057,
-//         N058,
-//         N059,
-//         N060,
-//         N061,
-//         N062,
-//         N063,
-//         N064,
-//         N065,
-//         N066,
-//     }
-// );
 
 const NUM_NL: usize = 5 * 2;
 const SWITCHES: usize = 1;
@@ -274,6 +223,9 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.625;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
+pub const VCC: f64 = 42.0;
+pub(crate) const VCC_SCALE: f64 = 1.0 / (VCC / 2.0);
+
 impl MnaCircuit for GraphEq {
     type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
 
@@ -379,7 +331,7 @@ impl MnaCircuit for GraphEq {
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.x[N053 as usize] * crate::VCC_SCALE
+        state.x[N053 as usize] * VCC_SCALE
     }
 }
 

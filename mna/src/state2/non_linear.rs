@@ -205,6 +205,11 @@ impl<
     const NUM_NL: usize,
 > NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     #[inline]
+    pub fn stamp_diode_conductance(&mut self, g: f64, idx: usize) {
+        self.a.c_inv[idx * NUM_NL + idx] = g
+    }
+
+    #[inline]
     pub fn stamp_triode_conductance(
         &mut self,
         g_grid: f64,
@@ -377,6 +382,20 @@ impl<
         self.constant_state[self.num_vs * ELEM + node] = 1.0;
         self.b[self.num_vs] = volt;
         self.num_vs += 1;
+        self
+    }
+
+    pub fn stamp_diode_incident(&mut self, n_a: usize, n_c: usize) -> &mut Self {
+        let offset = self.num_nl * ELEM;
+
+        self.a.v[offset + n_a] = 1.0;
+        self.a.v[offset + n_c] = -1.0;
+
+        self.a.u[n_a * NUM_NL + self.num_nl] = 1.0;
+        self.a.u[n_c * NUM_NL + self.num_nl] = -1.0;
+
+        self.num_nl += 1;
+
         self
     }
 

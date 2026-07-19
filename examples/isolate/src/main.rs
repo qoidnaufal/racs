@@ -1,9 +1,6 @@
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
 use mna::{DeviceVoltages, VoltageRecorder};
-use mk2cp_lib::{
-    preamp2::{Preamp, PreampTubeVoltages},
-    post_eq_2::{GraphEq, BjtVoltage},
-};
+use mk2cp_lib::preamp2::{Preamp, PreampTubeVoltages};
 
 use sampler::*;
 
@@ -12,6 +9,12 @@ pub struct Mk2cp<T: MnaCircuit> {
     post_eq: Circuit2<T>,
     preamp_out_max: f64,
     preamp_out_min: f64,
+    // vn100_max: f64,
+    // vn100_min: f64,
+    // vn027_max: f64,
+    // vn027_min: f64,
+    // vn010_max: f64,
+    // vn010_min: f64,
     sampler: Sampler,
 }
 
@@ -24,6 +27,12 @@ impl<T: MnaCircuit> Mk2cp<T> {
             post_eq: Circuit2::new(sample_rate),
             preamp_out_max: -300.0,
             preamp_out_min: 300.0,
+            // vn100_max: -300.0,
+            // vn100_min: 300.0,
+            // vn027_max: -300.0,
+            // vn027_min: 300.0,
+            // vn010_max: -300.0,
+            // vn010_min: 300.0,
             sampler: Sampler::new(mode)
         }
     }
@@ -44,6 +53,17 @@ impl<T: MnaCircuit> Mk2cp<T> {
 
             if preamp_out < self.preamp_out_min { self.preamp_out_min = preamp_out }
             if preamp_out > self.preamp_out_max { self.preamp_out_max = preamp_out }
+
+            // let vn100 = self.preamp.state.x[42];
+            // let vn027 = self.preamp.state.x[7];
+            // let vn010 = self.preamp.state.x[14];
+
+            // if vn100 < self.vn100_min { self.vn100_min = vn100 }
+            // if vn100 > self.vn100_max { self.vn100_max = vn100 }
+            // if vn027 < self.vn027_min { self.vn027_min = vn027 }
+            // if vn027 > self.vn027_max { self.vn027_max = vn027 }
+            // if vn010 < self.vn010_min { self.vn010_min = vn010 }
+            // if vn010 > self.vn010_max { self.vn010_max = vn010 }
 
             self.post_eq.process(preamp_out)
         })
@@ -133,6 +153,9 @@ where
                 println!("{recorder:?}");
             }
             println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
+            // println!(" > vn100_min: {:.2} vn100_max: {:.2}", p.vn100_min, p.vn100_max);
+            // println!(" > vn010_min: {:.2} vn010_max: {:.2}", p.vn010_min, p.vn010_max);
+            // println!(" > vn027_min: {:.2} vn027_max: {:.2}", p.vn027_min, p.vn027_max);
         },
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");
@@ -216,8 +239,8 @@ fn main() {
     match args.nth(1) {
         Some(arg) => match arg.as_str() {
             "audio1" => {
-                let mut p = Mk2cp::<GraphEq>::new(sample_rate, mode);
-                let recorder = DeviceVoltages::<5, BjtVoltage>::new("GraphEq");
+                let mut p = Mk2cp::<mk2cp_lib::post_eq::GraphEq>::new(sample_rate, mode);
+                let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq::BjtVoltage>::new("GraphEq");
                 // p.preamp.model.set_volume1(1.0);
                 // p.preamp.model.set_bass(1.0);
                 // p.preamp.model.set_middle(1.0);
@@ -235,18 +258,24 @@ fn main() {
                 run_audio_file(&mut p, Some(recorder));
             }
             "audio2" => {
+                let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode);
+                let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
+                // assert_eq!(mk2cp_lib::VC, 67.0);
+                // p.preamp.model.set_volume1(1.0);
+                // p.preamp.model.set_bass(1.0);
+                // p.preamp.model.set_middle(1.0);
+                // p.preamp.model.set_treble(1.0);
+                // p.preamp.model.set_lead_drive(1.0);
+                // p.preamp.model.set_master(1.0);
+                // p.preamp.model.set_lead_master(1.0);
+                run_audio_file(&mut p, Some(recorder));
+            }
+            "audio3" => {
                 let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode);
-                p.preamp.model.set_volume1(1.0);
-                p.preamp.model.set_bass(1.0);
-                p.preamp.model.set_middle(1.0);
-                p.preamp.model.set_treble(1.0);
-                p.preamp.model.set_lead_drive(1.0);
-                p.preamp.model.set_master(1.0);
-                p.preamp.model.set_lead_master(1.0);
-                run_audio_file(&mut p, None::<DeviceVoltages<5, BjtVoltage>>);
+                run_audio_file(&mut p, None::<mna::DeviceVoltages<5, mk2cp_lib::post_eq::BjtVoltage>>);
             }
             "sine" => {
-                let mut p = Mk2cp::<GraphEq>::new(sample_rate, mode);
+                let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode);
                 p.preamp.model.set_volume1(1.0);
                 p.preamp.model.set_bass(1.0);
                 p.preamp.model.set_middle(1.0);
@@ -254,17 +283,11 @@ fn main() {
                 p.preamp.model.set_lead_drive(1.0);
                 p.preamp.model.set_master(1.0);
                 p.preamp.model.set_lead_master(1.0);
-                let recorder = DeviceVoltages::<5, BjtVoltage>::new("GraphEq");
+                let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
                 run_sine_wave(&mut p, Some(recorder));
             }
             _ => eprintln!("specify `audio` or `sine`"),
         }
         _ => eprintln!("specify `audio<1 or 2 or 3>` or `sine`")
     }
-    // run_audio_file(&mut p);
 }
-
- // > samples: 1933582
- // > time taken: 11.676909542s
- // > time per sample: 6.039µs
- // > time per cycle: 289.87ms

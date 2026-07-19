@@ -3,12 +3,15 @@ use core::cell::Cell;
 use core::arch::aarch64::*;
 use core::f64::consts::SQRT_2;
 
+#[cfg(target_feature = "neon")]
+use math::simd::NeonContainer;
+
 pub(crate) const EXP_LIMIT: f64 = 80.0;
 
 pub (crate) const VT: f64 = {
     const BOLTZMANN: f64 = 1.380649e-23;
     const CHARGE: f64 = 1.602176634e-19;
-    const TEMPERATURE: f64 = 300.15;
+    const TEMPERATURE: f64 = 300.0;
     BOLTZMANN * TEMPERATURE / CHARGE
 };
 
@@ -19,21 +22,36 @@ pub struct Diode {
 }
 
 impl Diode {
-    pub fn new_1n4148() -> Self {
-        let model = DiodeModel::D1N4148;
+    pub fn new(model: DiodeModel) -> Self {
         let params = model.params();
         Self {
-            model: DiodeModel::D1N4148,
-            v_crit: v_crit(VT, params.i_s),
+            model,
+            v_crit: v_crit(params.n_vt, params.i_s),
             prev_v: Cell::new(0.0),
         }
     }
+
+    pub fn calc(&self, v_a: f64, v_c: f64) -> DiodeOutput {
+        let params = self.model.params();
+        let v_lim = pnjlim(v_a - v_c, self.prev_v.get(), self.v_crit, params.n_vt);
+        self.prev_v.set(v_lim);
+        let (i, g) = calc_i_g(v_lim, params.n_vt, params.i_s);
+        let i_eq = i - g * v_lim;
+
+        DiodeOutput { i_eq, g }
+    }
 }
+
+// =========================================================================
+// Diode Models
+// =========================================================================
 
 #[derive(Clone, Copy)]
 pub enum DiodeModel {
     /// small signal diode
-    D1N4148,
+    D1N4149,
+    /// rectifier diode
+    D1N4006,
     /// rectifier diode
     D1N4007,
     /// to model grid current on pentode
@@ -41,104 +59,229 @@ pub enum DiodeModel {
 }
 
 impl DiodeModel {
-    pub fn params<'a>(self) -> &'a DiodeParams {
+    pub fn params<'a>(self) -> &'a Params {
         match self {
-            DiodeModel::D1N4148 => &DiodeParams::D1N4148,
-            DiodeModel::D1N4007 => &DiodeParams::D1N4007,
-            DiodeModel::PentodeGrid => &DiodeParams::GRID_PENTODE,
+            Self::D1N4149 => &Params::D1N4149,
+            Self::D1N4006 => &Params::D1N4006,
+            Self::D1N4007 => &Params::D1N4007,
+            Self::PentodeGrid => &Params::GRID_PENTODE,
         }
     }
 }
 
-pub struct DiodeParams {
+pub struct Params {
     pub i_s: f64,
-    pub n: f64,
-    pub rs: f64,
-    pub cjo: f64,
-    pub m: f64,
-    pub tt: f64,
-    pub bv: f64,
-    pub ibv: f64,
+    pub n_vt: f64,
+    // pub rs: f64,
+    // pub cjo: f64,
+    // pub m: f64,
+    // pub tt: f64,
+    // pub bv: f64,
+    // pub ibv: f64,
 }
 
-impl DiodeParams {
-    pub const D1N4148: Self = Self {
-        i_s: 2.52e-9,
-        n: 1.752,
-        rs: 0.568,
-        cjo: 4e-12,
-        m: 0.4,
-        tt: 20e-9,
-        bv: 75.0,
-        ibv: 5e-6,
+impl Params {
+    // *1N4149 MCE 3-13-97
+    // *Ref: National Discrete Products Databook, 1996
+    // *75V 10mA Si Computer Diode pkg:DIODE0.4 1,2
+    // .MODEL 1N4149 D (IS=14.2P RS=4.2 N=1.7 BV=75 IBV=5U
+    // + CJO=1.74P VJ=0.75 M=0.333 TT=4.32N)
+    pub const D1N4149: Self = Self {
+        i_s: 14.2e-12,
+        n_vt: 1.7 * VT,
+        // rs: 4.2,
+        // cjo: 1.74e-12,
+        // m: 0.333,
+        // tt: 4.32e-9,
+        // bv: 75.0,
+        // ibv: 5e-6,
     };
 
+    // *1N4006 MCE 8-16-95
+    // *800V 1A Si GenPurpose Diode pkg:DIODE0.4 1,2
+    // .MODEL 1N4006 D(IS=2.55E-9 RS=0.042 N=1.75 TT=5.76E-6 CJO=1.85E-11 
+    // + VJ=0.75 M=0.333 BV=800 IBV=7.89E-5 )
+    pub const D1N4006: Self = Self {
+        i_s: 2.55e-9,
+        n_vt: 1.75 * VT,
+        // rs: 0.042,
+        // cjo: 1.85e-11,
+        // m: 0.333,
+        // tt: 5.76e-6,
+        // bv: 800.0,
+        // ibv: 7.89e-5,
+    };
+
+    // *1N4007 MCE 8-16-95
+    // *1000V 1A Si GenPurpose Diode pkg:DIODE0.4 1,2
+    // .MODEL 1N4007 D(IS=2.55E-9 RS=0.042 N=1.75 TT=5.76E-6 CJO=1.85E-11 
+    // + VJ=0.75 M=0.333 BV=1000 IBV=9.86E-5 )
     pub const D1N4007: Self = Self {
-        i_s: 4.352e-9,
-        n: 1.906,
-        rs: 0.6458,
-        cjo: 26.08e-12,
-        m: 0.3294,
-        tt: 5.7e-6,
-        bv: 1e3,
-        ibv: 5e-6,
+        i_s: 2.55e-9,
+        n_vt: 1.75 * VT,
+        // rs: 0.042,
+        // cjo: 1.85e-11,
+        // m: 0.333,
+        // tt: 5.76e-6,
+        // bv: 1e3,
+        // ibv: 9.86e-5,
     };
 
     pub const GRID_PENTODE: Self = Self {
         i_s: 1e-9,
-        n: 0.0,
-        rs: 1.0,
-        cjo: 10e-12,
-        m: 0.0,
-        tt: 1e-9,
-        bv: 0.0,
-        ibv: 0.0,
+        n_vt: VT,
+        // rs: 1.0,
+        // cjo: 10e-12,
+        // m: 0.0,
+        // tt: 1e-9,
+        // bv: 0.0,
+        // ibv: 0.0,
     };
 }
 
 pub struct DiodeOutput {
     pub i_eq: f64,
     pub g: f64,
-    pub v_lim: f64,
 }
 
-impl DiodeOutput {
-    #[inline]
-    pub fn calc(v: f64, v_prev: f64, i_s: f64) -> DiodeOutput {
-        let v_lim = pnjlim(v, v_prev, VT, i_s);
-        let (i, g) = calc_i_g(v_lim, VT, i_s);
-        let i_eq = i - g * v_lim;
+// =========================================================================
+// Multi & Simd params
+// =========================================================================
 
-        DiodeOutput {
-            i_eq,
-            g,
-            v_lim,
+pub struct DiodeParams<const N: usize> {
+    i_s: [f64; N],
+    n_vt: [f64; N],
+}
+
+#[cfg(target_feature = "neon")]
+struct NeonParams<T: NeonContainer> {
+    i_s: T,
+    n_vt: T
+}
+
+impl<const N: usize> DiodeParams<N> {
+    pub fn new(models: [DiodeModel; N]) -> Self {
+        let mut this = Self {
+            i_s: [0f64; N],
+            n_vt: [0f64; N],
+        };
+
+        models.iter().enumerate().for_each(|(i, m)| {
+            let params = m.params();
+            this.i_s[i] = params.i_s;
+            this.n_vt[i] = params.n_vt;
+        });
+
+        this
+    }
+
+    #[cfg(target_feature = "neon")]
+    fn as_neon_params<T: NeonContainer>(&self) -> NeonParams<T> {
+        NeonParams {
+            i_s: T::load_slice(&self.i_s),
+            n_vt: T::load_slice(&self.n_vt),
         }
     }
 }
 
+// =========================================================================
+// Multi devices
+// =========================================================================
+
+pub struct DiodeDevices<const N: usize> {
+    pub models: [DiodeModel; N],
+    pub v_crit: [f64; N],
+    pub v_prev: Cell<[f64; N]>,
+}
+
+impl<const N: usize> DiodeDevices<N> {
+    pub fn new(models: [DiodeModel; N]) -> Self {
+        let v_crit = models.map(|m| {
+            let params = m.params();
+            v_crit(params.n_vt, params.i_s)
+        });
+
+        Self {
+            models,
+            v_crit,
+            v_prev: Cell::new([0f64; N]),
+        }
+    }
+
+    #[inline]
+    fn get_v_prev(&self, idx: usize) -> f64 {
+        unsafe {
+            let ptr = self.v_prev.as_ptr() as *mut f64;
+            *ptr.add(idx)
+        }
+    }
+
+    #[inline]
+    fn store_v_lim(&self, v: f64, idx: usize) {
+        unsafe {
+            let ptr = self.v_prev.as_ptr() as *mut f64;
+            *ptr.add(idx) = v;
+        }
+    }
+
+    #[inline]
+    pub fn calc(&self, v_a: f64, v_c: f64, idx: usize) -> DiodeOutput {
+        let v_d = v_a - v_c;
+        let v_prev = self.get_v_prev(idx);
+        let params = self.models[idx].params();
+        let v = pnjlim(v_d, v_prev, self.v_crit[idx], params.n_vt);
+        self.store_v_lim(v, idx);
+
+        let (i, g) = calc_i_g(v, params.n_vt, params.i_s);
+        let i_eq = i - g * v;
+
+        DiodeOutput { i_eq, g }
+    }
+}
+
+// =========================================================================
+// Neon Simd
+// =========================================================================
+
 pub struct SimdDiodeOutput<const N: usize> {
     pub i_eq: [f64; N],
     pub g: [f64; N],
-    pub v_lim: [f64; N],
 }
 
 #[cfg(target_feature = "neon")]
 impl SimdDiodeOutput<4> {
-    pub fn calc(v: [f64; 4], v_prev: [f64; 4], i_s: [f64; 4]) -> Self {
-        let v = unsafe { vld1q_f64_x2(v.as_ptr()) };
-        let v_prev = unsafe { vld1q_f64_x2(v_prev.as_ptr()) };
-        let i_s = unsafe { vld1q_f64_x2(i_s.as_ptr()) };
-        let vt = math::simd::vdupq_n_f64x4(VT);
+    #[inline]
+    pub fn calc_x4(
+        devices: &DiodeDevices<4>,
+        params: &DiodeParams<4>,
+        v_a: [f64; 4],
+        v_c: [f64; 4],
+    ) -> Self {
+        unsafe {
+            let v_a = vld1q_f64_x2(v_a.as_ptr());
+            let v_c = vld1q_f64_x2(v_c.as_ptr());
+            let v_d = math::simd::vsubq_f64x4(v_a, v_c);
 
-        let v_lim = simd_pnjlim_x4(v, v_prev, vt, i_s);
-        let (i, g) = simd_calc_i_g_x4(v_lim, vt, i_s);
-        let i_eq = math::simd::vfmsq_f64x4(i, g, v_lim);
+            let v_prev_ptr = devices.v_prev.as_ptr() as *mut f64;
+            let v_crit = vld1q_f64_x2(devices.v_crit.as_ptr());
+            let v_prev = vld1q_f64_x2(v_prev_ptr);
+
+            let params = params.as_neon_params();
+            let v = simd_pnjlim_x4(v_d, v_prev, v_crit, params.n_vt);
+            vst1q_f64_x2(v_prev_ptr, v);
+
+            Self::neon_x4_inner(params, v)
+        }
+    }
+
+    #[inline]
+    fn neon_x4_inner(params: NeonParams<float64x2x2_t>, v: float64x2x2_t) -> Self {
+        let (i, g) = simd_calc_i_g_x4(v, params.n_vt, params.i_s);
+        let i_eq = math::simd::vfmsq_f64x4(i, g, v);
 
         Self {
             i_eq: math::simd::transmute_f64x4(i_eq),
             g: math::simd::transmute_f64x4(g),
-            v_lim: math::simd::transmute_f64x4(v_lim),
         }
     }
 }

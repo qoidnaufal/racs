@@ -27,6 +27,7 @@ mna::build_nodes!(
         N069,
 
         N044,
+        N45B,
         N045,
 
         N046,
@@ -39,7 +40,7 @@ mna::build_nodes!(
     }
 );
 
-const NUM_NL: usize = 4 * 2;
+const NUM_NL: usize = 5 * 2;
 const SWITCHES: usize = 1;
 const NODES: usize = NodeId::NODE_COUNT;
 const VS: usize = 2;
@@ -55,29 +56,34 @@ pub struct GraphEq {
     pub pot22k: Potentiometer,
     pub pot66k: Potentiometer,
 
-    pub devices: BjtDevices<4>,
-    bjt_params: EbersMollParams<4>,
+    pub devices: BjtDevices<6>,
+    bjt_params: EbersMollParams<6>,
 
     pub active: bool,
 }
 
 /// nb, nc, ne
-const BJT_NODES: [NodeId; 12] = [
-    N044, N050, N045,
+const BJT_NODES: [NodeId; 15] = [
+    N044, N050, N45B,
+    N45B, N050, N045,
     N046, N049, N047,
     N048, N050, N047,
     N049, N052, N050,
 ];
 
 #[inline]
-fn get_voltage(next_x: &math::vector::VecF<ELEM>, offset: usize) -> [f64; 4] {
+fn get_voltage(next_x: &math::vector::VecF<ELEM>, offset: usize) -> [f64; 6] {
     [
         next_x[BJT_NODES[offset] as usize],
         next_x[BJT_NODES[offset + 3] as usize],
         next_x[BJT_NODES[offset + 6] as usize],
         next_x[BJT_NODES[offset + 9] as usize],
+        next_x[BJT_NODES[offset + 12] as usize],
+        0.0,
     ]
 }
+
+const CLAMP: f64 = 0.95;
 
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
@@ -86,26 +92,31 @@ impl GraphEq {
 
     /// val between 0-1
     pub fn set_80_hz(&mut self, val: f64) {
+        let val = val.clamp(0.0, CLAMP);
         self.pot80.update(R_POT, val);
     }
 
     /// val between 0-1
     pub fn set_240_hz(&mut self, val: f64) {
+        let val = val.clamp(0.0, CLAMP);
         self.pot240.update(R_POT, val);
     }
 
     /// val between 0-1
     pub fn set_750_hz(&mut self, val: f64) {
+        let val = val.clamp(0.0, CLAMP);
         self.pot750.update(R_POT, val);
     }
 
     /// val between 0-1
     pub fn set_2200_hz(&mut self, val: f64) {
+        let val = val.clamp(0.0, CLAMP);
         self.pot22k.update(R_POT, val);
     }
 
     /// val between 0-1
     pub fn set_6600_hz(&mut self, val: f64) {
+        let val = val.clamp(0.0, CLAMP);
         self.pot66k.update(R_POT, val);
     }
 
@@ -120,7 +131,7 @@ impl GraphEq {
             g_m,
             g_mr,
             det_inv,
-        } = SimdEbersMoll::<4>::calc4(
+        } = SimdEbersMoll::calc_x6(
             &self.devices,
             &self.bjt_params,
             get_voltage(&state.next_x, 0),
@@ -128,7 +139,7 @@ impl GraphEq {
             get_voltage(&state.next_x, 2),
         );
 
-        for i in 0..4 {
+        for i in 0..5 {
             let nb = BJT_NODES[i * 3] as usize;
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
@@ -148,7 +159,7 @@ impl GraphEq {
 
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
-        for i in 0..4 {
+        for i in 0..5 {
             let nb = BJT_NODES[i * 3] as usize;
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
@@ -212,15 +223,20 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.625;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
+const VCC: f64 = -30.0;
+const SCALE: f64 = 1.0 / 15.0;
+
 impl MnaCircuit for GraphEq {
     type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
 
     fn new(sample_rate: f64) -> Self {
         let devices = BjtDevices::new([
             BjtModel::MPSA63A,
+            BjtModel::MPSA63B,
             BjtModel::MPSA70,
             BjtModel::MPSA70,
             BjtModel::MPSA20,
+            BjtModel::MPSA20, // dummy
         ]);
         let bjt_params = devices.ebers_moll_params();
 
@@ -246,9 +262,8 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             ELEM, NODES, state, {
-                r_in1: 470e3    => (N042, N043),
-                r_in2: 22e3     => (N043,),
-                // r1: 1e6         => (N043,),
+                r_in_0: 470e3   => (N042, N043),
+                r_in_1: 22e3    => (N043,),
 
                 r2: 1e6         => (N044,),
                 r3: 470e3       => (N044, N051),
@@ -260,6 +275,8 @@ impl MnaCircuit for GraphEq {
                 r9: 3.3e3       => (N052,),
                 r_output: 10e3  => (N053,),
                 r_active: 68e3  => (N069,),
+
+                re: 1e6         => (N45B, N045),
 
                 r55: 470.0      => (N054, N055),
                 r56: 470.0      => (N057, N058),
@@ -278,8 +295,9 @@ impl MnaCircuit for GraphEq {
     fn register_constant_state(&self, state: &mut Self::State) {
         state.constant_state_builder()
             .set_input_signal(N042 as usize)
-            .set_power_supply(N050 as usize, -30.0)
-            .stamp_bjt_incident(N044 as usize, N050 as usize, N045 as usize)
+            .set_power_supply(N050 as usize, VCC)
+            .stamp_bjt_incident(N044 as usize, N050 as usize, N45B as usize)
+            .stamp_bjt_incident(N45B as usize, N050 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
             .stamp_bjt_incident(N048 as usize, N050 as usize, N047 as usize)
             .stamp_bjt_incident(N049 as usize, N052 as usize, N050 as usize)
@@ -312,7 +330,7 @@ impl MnaCircuit for GraphEq {
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.x[N053 as usize]
+        state.x[N053 as usize] * SCALE
     }
 }
 

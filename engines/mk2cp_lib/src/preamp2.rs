@@ -51,8 +51,22 @@ mna::build_nodes!(
         N037,
         N038,
         N039,
+
+        // N100,
+        // N101,
     }
 );
+
+const NUM_NL: usize = 6 * 2;
+const NODES: usize = NodeId::NODE_COUNT;
+const SWITCHES: usize = 8;
+const VS: usize = 3;
+const ELEM: usize = NODES + SWITCHES + VS;
+
+// use mna::components::diode::*;
+// struct PowerSupply {
+//     pub diodes: DiodeDevices<4>,
+// }
 
 pub struct Preamp {
     capacitors: Box<Capacitors>,
@@ -72,14 +86,16 @@ pub struct Preamp {
     pub bright_lead: bool,
     pub deep: bool,
 
-    pub v1a: TriodeModel,
-    pub v1b: TriodeModel,
-    pub v3b: TriodeModel,
-    pub v4a: TriodeModel,
-    pub v2a: TriodeModel,
-    pub v2b: TriodeModel,
+    pub tubes: TubeDevices<6>,
 
-    triode_params: DZMultiParams<6>,
+    // pub v1a: TriodeModel,
+    // pub v1b: TriodeModel,
+    // pub v3b: TriodeModel,
+    // pub v4a: TriodeModel,
+    // pub v2a: TriodeModel,
+    // pub v2b: TriodeModel,
+
+    // triode_params: DZMultiParams<6>,
 }
 
 impl Preamp {
@@ -140,33 +156,39 @@ impl Preamp {
     }
 
     pub fn set_v1a(&mut self, model: TriodeModel) {
-        self.v1a = model;
-        self.triode_params.update(model, 0);
+        self.tubes.update(model, 0);
+        // self.v1a = model;
+        // self.triode_params.update(model, 0);
     }
 
     pub fn set_v1b(&mut self, model: TriodeModel) {
-        self.v1b = model;
-        self.triode_params.update(model, 1);
+        self.tubes.update(model, 1);
+        // self.v1b = model;
+        // self.triode_params.update(model, 1);
     }
 
     pub fn set_v3b(&mut self, model: TriodeModel) {
-        self.v3b = model;
-        self.triode_params.update(model, 2);
+        self.tubes.update(model, 2);
+        // self.v3b = model;
+        // self.triode_params.update(model, 2);
     }
 
     pub fn set_v4a(&mut self, model: TriodeModel) {
-        self.v4a = model;
-        self.triode_params.update(model, 3);
+        self.tubes.update(model, 3);
+        // self.v4a = model;
+        // self.triode_params.update(model, 3);
     }
 
     pub fn set_v2a(&mut self, model: TriodeModel) {
-        self.v2a = model;
-        self.triode_params.update(model, 4);
+        self.tubes.update(model, 4);
+        // self.v2a = model;
+        // self.triode_params.update(model, 4);
     }
 
     pub fn set_v2b(&mut self, model: TriodeModel) {
-        self.v2b = model;
-        self.triode_params.update(model, 5);
+        self.tubes.update(model, 5);
+        // self.v2b = model;
+        // self.triode_params.update(model, 5);
     }
 
     #[inline(always)]
@@ -181,7 +203,7 @@ impl Preamp {
             g_plate,
             det_inv,
         } = TriodeSimdOutput::dempwolf_zolzer_x6(
-            &self.triode_params,
+            &self.tubes,
             v_g(&state.x),
             v_p(&state.x),
             v_k(&state.x),
@@ -204,17 +226,19 @@ impl Preamp {
 
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
-        let devices = [&self.v1a, &self.v1b, &self.v3b, &self.v4a, &self.v2a, &self.v2b];
+        // let devices = [&self.v1a, &self.v1b, &self.v3b, &self.v4a, &self.v2a, &self.v2b];
         for i in 0..6 {
             let offset = i * 3;
             let ng = TRIODE_NODES[offset] as usize;
             let np = TRIODE_NODES[offset + 1] as usize;
             let nk = TRIODE_NODES[offset + 2] as usize;
 
-            let output = devices[i].dempwolf_zolzer(
-                state.next_x[ng] - state.next_x[nk],
-                state.next_x[np] - state.next_x[nk],
-            );
+            let output = self.tubes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
+
+            // let output = devices[i].dempwolf_zolzer(
+            //     state.next_x[ng] - state.next_x[nk],
+            //     state.next_x[np] - state.next_x[nk],
+            // );
 
             state.stamp_current_source(ng, nk, output.ig_eq);
             state.stamp_current_source(np, nk, output.ip_eq);
@@ -273,12 +297,6 @@ fn v_k<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 6] {
     ]
 }
 
-const NUM_NL: usize = 6 * 2;
-const NODES: usize = NodeId::NODE_COUNT;
-const SWITCHES: usize = 8;
-const VS: usize = 3;
-const ELEM: usize = NODES + SWITCHES + VS;
-
 mna::build_capacitors2!(
     Capacitors, <Preamp as MnaCircuit>::State, ELEM, NODES, {
         c2: 0.47e-6       => (N002,),
@@ -333,6 +351,11 @@ mna::build_capacitors2!(
         v2b_cag: CAG      => (N038, N037),
         v2b_cak: CAK      => (N038, N039),
         v2b_cgk: CGK      => (N037, N039),
+
+        // c84: 30e-6        => (N100,),
+        // c85: 30e-6        => (N101,),
+        // c86: 30e-6        => (N027,),
+        // c87: 30e-6        => (N010,),
     }
 );
 
@@ -341,7 +364,7 @@ const R_BASS: f64 = 250e3;
 const R_MID: f64 = 10e3;
 const R_TREBLE: f64 = 250e3;
 const R_GAIN: f64 = 1e6;
-const R_MASTER: f64 = 100e3;
+const R_MASTER: f64 = 1e6;
 const R_LEAD_MASTER: f64 = 100e3;
 
 impl MnaCircuit for Preamp {
@@ -363,20 +386,21 @@ impl MnaCircuit for Preamp {
             lead: true,
             bright_lead: true,
             deep: true,
-            v1a: TriodeModel::Rsd1,
-            v1b: TriodeModel::Rsd1,
-            v3b: TriodeModel::Rsd1,
-            v4a: TriodeModel::Rsd1,
-            v2a: TriodeModel::Rsd1,
-            v2b: TriodeModel::Rsd1,
-            triode_params: DZMultiParams::new([
-                TriodeModel::Rsd1,
-                TriodeModel::Rsd1,
-                TriodeModel::Rsd1,
-                TriodeModel::Rsd1,
-                TriodeModel::Rsd1,
-                TriodeModel::Rsd1,
-            ]),
+            tubes: TubeDevices::new([TriodeModel::Rsd1; 6]),
+            // v1a: TriodeModel::Rsd1,
+            // v1b: TriodeModel::Rsd1,
+            // v3b: TriodeModel::Rsd1,
+            // v4a: TriodeModel::Rsd1,
+            // v2a: TriodeModel::Rsd1,
+            // v2b: TriodeModel::Rsd1,
+            // triode_params: DZMultiParams::new([
+            //     TriodeModel::Rsd1,
+            //     TriodeModel::Rsd1,
+            //     TriodeModel::Rsd1,
+            //     TriodeModel::Rsd1,
+            //     TriodeModel::Rsd1,
+            //     TriodeModel::Rsd1,
+            // ]),
         }
     }
 
@@ -424,6 +448,10 @@ impl MnaCircuit for Preamp {
                 r32: 1.5e3 => (N039,),      // v2b cathode -> 1k or 1.5k
                 r33: 120e3 => (N027, N038),
                 r33: 22e3  => (N042, N043), // voltage divider resistor
+
+                // r84: 5.6e3 => (N100, N101),
+                // r85: 5.6e3 => (N010, N027),
+                // r86: 1e3   => (N027, N010),
             }
         );
     }
@@ -437,6 +465,7 @@ impl MnaCircuit for Preamp {
             .stamp_triode_incident(N023 as usize, N024 as usize, N025 as usize)
             .stamp_triode_incident(N030 as usize, N031 as usize, N032 as usize)
             .stamp_triode_incident(N037 as usize, N038 as usize, N039 as usize)
+            // .set_power_supply(N100 as usize, crate::VB)
             .set_power_supply(N010 as usize, crate::VE)
             .set_power_supply(N027 as usize, crate::VC)
             .stamp_switch_incident(N007 as usize, N011 as usize)

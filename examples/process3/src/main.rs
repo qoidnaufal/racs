@@ -61,7 +61,7 @@ fn process_audio_file(p: &mut Mk2cp) {
         .nth(2)
         .unwrap();
     let input_path = root.join("assets/input7.wav");
-    let output_path = root.join("assets/bjt.wav");
+    let output_path = root.join("assets/bjt69.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }

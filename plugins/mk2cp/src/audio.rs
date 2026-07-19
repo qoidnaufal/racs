@@ -13,7 +13,7 @@ use mna::state2::Circuit2;
 use sampler::*;
 use mk2cp_lib::{
     preamp2::Preamp,
-    post_eq_2::GraphEq,
+    post_eq_3::GraphEq,
 };
 
 use crate::params::*;
@@ -285,45 +285,51 @@ impl<'a> Mk2cpPreamp<'a> {
     }
 
     fn set_v1a(&mut self, val: TriodeModel) {
-        if self.preamp.model.v1a != val {
-            self.preamp.model.v1a = val;
-            self.push_dirty_params(DirtyParams::TubeSwapV1A);
-        }
+        self.preamp.model.set_v1a(val);
+        self.push_dirty_params(DirtyParams::TubeSwapV1A);
+        // if self.preamp.model.v1a != val {
+        //     self.preamp.model.v1a = val;
+        // }
     }
 
     fn set_v1b(&mut self, val: TriodeModel) {
-        if self.preamp.model.v1b != val {
-            self.preamp.model.v1b = val;
-            self.push_dirty_params(DirtyParams::TubeSwapV1B);
-        }
+        self.preamp.model.set_v1b(val);
+        self.push_dirty_params(DirtyParams::TubeSwapV1B);
+        // if self.preamp.model.v1b != val {
+        //     self.preamp.model.v1b = val;
+        // }
     }
 
     fn set_v3b(&mut self, val: TriodeModel) {
-        if self.preamp.model.v3b != val {
-            self.preamp.model.v3b = val;
-            self.push_dirty_params(DirtyParams::TubeSwapV3B);
-        }
+        self.preamp.model.set_v3b(val);
+        self.push_dirty_params(DirtyParams::TubeSwapV3B);
+        // if self.preamp.model.v3b != val {
+        //     self.preamp.model.v3b = val;
+        // }
     }
 
     fn set_v4a(&mut self, val: TriodeModel) {
-        if self.preamp.model.v4a != val {
-            self.preamp.model.v4a = val;
-            self.push_dirty_params(DirtyParams::TubeSwapV4A);
-        }
+        self.preamp.model.set_v4a(val);
+        self.push_dirty_params(DirtyParams::TubeSwapV4A);
+        // if self.preamp.model.v4a != val {
+        //     self.preamp.model.v4a = val;
+        // }
     }
 
     fn set_v2a(&mut self, val: TriodeModel) {
-        if self.preamp.model.v2a != val {
-            self.preamp.model.v2a = val;
-            self.push_dirty_params(DirtyParams::TubeSwapV2A);
-        }
+        self.preamp.model.set_v2a(val);
+        self.push_dirty_params(DirtyParams::TubeSwapV2A);
+        // if self.preamp.model.v2a != val {
+        //     self.preamp.model.v2a = val;
+        // }
     }
 
     fn set_v2b(&mut self, val: TriodeModel) {
-        if self.preamp.model.v2b != val {
-            self.preamp.model.v2b = val;
-            self.push_dirty_params(DirtyParams::TubeSwapV2B);
-        }
+        self.preamp.model.set_v2b(val);
+        self.push_dirty_params(DirtyParams::TubeSwapV2B);
+        // if self.preamp.model.v2b != val {
+        //     self.preamp.model.v2b = val;
+        // }
     }
 
     fn update_state_if_necessary(&mut self) {
@@ -433,12 +439,12 @@ impl<'a> Mk2cpPreamp<'a> {
                 19 => send_event!(output, POST_EQ6600_ID, self.params.post_eq_6600),
                 20 => send_event!(output, OVERSAMPLING_ID, self.sampler.mode as u8),
 
-                21 => send_event!(output, TUBE_SWAP_V1A, self.preamp.model.v1a as u8),
-                22 => send_event!(output, TUBE_SWAP_V1B, self.preamp.model.v1b as u8),
-                23 => send_event!(output, TUBE_SWAP_V3B, self.preamp.model.v3b as u8),
-                24 => send_event!(output, TUBE_SWAP_V4A, self.preamp.model.v4a as u8),
-                25 => send_event!(output, TUBE_SWAP_V2A, self.preamp.model.v2a as u8),
-                26 => send_event!(output, TUBE_SWAP_V2B, self.preamp.model.v2b as u8),
+                21 => send_event!(output, TUBE_SWAP_V1A, self.preamp.model.tubes.models[0] as u8),
+                22 => send_event!(output, TUBE_SWAP_V1B, self.preamp.model.tubes.models[1] as u8),
+                23 => send_event!(output, TUBE_SWAP_V3B, self.preamp.model.tubes.models[2] as u8),
+                24 => send_event!(output, TUBE_SWAP_V4A, self.preamp.model.tubes.models[3] as u8),
+                25 => send_event!(output, TUBE_SWAP_V2A, self.preamp.model.tubes.models[4] as u8),
+                26 => send_event!(output, TUBE_SWAP_V2B, self.preamp.model.tubes.models[5] as u8),
                 _ => {}
             }
             self.dirty_param_id &= !(1 << idx);
