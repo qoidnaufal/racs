@@ -640,6 +640,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gui"
+version = "0.1.0"
+dependencies = [
+ "egui",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -690,7 +697,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "isolate"
+name = "isolate_mk2cp"
 version = "0.1.0"
 dependencies = [
  "mk2cp_lib",
@@ -700,12 +707,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "isolate3"
+name = "isolate_slo100"
 version = "0.1.0"
 dependencies = [
  "mna",
  "sampler",
- "slo100",
+ "slo100_lib",
  "wav",
 ]
 
@@ -926,6 +933,7 @@ dependencies = [
  "clap-wrapper",
  "egui",
  "egui-baseview",
+ "gui",
  "mk2cp_lib",
  "mna",
  "sampler",
@@ -1660,6 +1668,22 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slo100"
+version = "0.1.0"
+dependencies = [
+ "baseview 0.1.1 (git+https://github.com/RustAudio/baseview.git?tag=v0.1.1)",
+ "clack-extensions",
+ "clack-plugin",
+ "clap-wrapper",
+ "egui",
+ "egui-baseview",
+ "gui",
+ "mna",
+ "sampler",
+ "slo100_lib",
+]
+
+[[package]]
+name = "slo100_lib"
 version = "0.1.0"
 dependencies = [
  "math",

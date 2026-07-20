@@ -9,8 +9,7 @@ use clack_plugin::utils::ClapId;
 
 use mna::components::triode::TriodeModel;
 use sampler::OversamplingMode;
-
-use crate::atomic::AtomicF32;
+use gui::atomic::AtomicF32;
 
 pub const VOLUME_ID: ClapId = ClapId::new(0);
 pub const TREBLE_ID: ClapId = ClapId::new(1);

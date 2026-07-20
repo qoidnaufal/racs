@@ -11,13 +11,15 @@ members = [
   "sampler",
   "wav",
   "xtask",
+  "gui",
   "engines/mk2cp_lib",
-  "engines/slo100",
+  "engines/slo100_lib",
   "engines/bassman_lib",
   "engines/jcm800_lib",
   "plugins/mk2cp",
-  "examples/isolate",
-  "examples/isolate3",
+  "plugins/slo100",
+  "examples/isolate_mk2cp",
+  "examples/isolate_slo100",
   "examples/process3",
 ]
 

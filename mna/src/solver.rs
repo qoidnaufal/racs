@@ -38,7 +38,7 @@ LinearState2<NODES, EXTRA, SWITCHES> {
 // Solve Non Linear State
 // ================================================================
 
-const MAX_ITER: usize = 10;
+const MAX_ITER: usize = 20;
 
 impl<const NODES: usize, const ELEM: usize, const LEN: usize>
 NonLinearState<NODES, ELEM, LEN> {

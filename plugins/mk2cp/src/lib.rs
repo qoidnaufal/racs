@@ -10,14 +10,12 @@ use clack_plugin::prelude::{PluginExtensions, HostMainThreadHandle};
 use clack_plugin::{clack_export_entry, plugin::*};
 use clack_plugin::plugin::features::*;
 
-mod atomic;
 mod audio;
 mod main_thread;
 mod params;
 // mod preset;
 
 mod editor;
-mod knob;
 
 use crate::params::{GUIParams, Mk2cpSharedParams, SharedParams};
 use crate::audio::*;

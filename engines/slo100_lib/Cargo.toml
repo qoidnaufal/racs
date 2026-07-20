@@ -1,5 +1,5 @@
 [package]
-name = "slo100"
+name = "slo100_lib"
 version.workspace = true
 edition.workspace = true
 description.workspace = true

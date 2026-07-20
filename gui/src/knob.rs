@@ -3,13 +3,12 @@ use core::f32::consts::{PI, FRAC_PI_2};
 use egui::*;
 use egui::epaint::TextShape;
 
-use crate::editor::*;
+use crate::colors::*;
 
 pub fn knob<'a>(value: &'a mut f32, label: &'a str, color: Color32) -> Knob<'a> {
     Knob::new(value, 0.0, 1.0, color)
         .with_label(label)
         .with_angle(120.0, 420.0)
-        // .with_sweep_range(0.125, 0.75)
 }
 
 pub struct KnobConfig<'a> {
@@ -37,6 +36,40 @@ impl<'a> KnobConfig<'a> {
             reset_value: None,
             color
         }
+    }
+}
+
+pub struct Knob<'a> {
+    pub(crate) value: &'a mut f32,
+    pub(crate) min: f32,
+    pub(crate) max: f32,
+    pub(crate) config: KnobConfig<'a>,
+}
+
+impl<'a> Knob<'a> {
+    pub fn new(value: &'a mut f32, min: f32, max: f32, color: Color32) -> Self {
+        Self {
+            value,
+            min,
+            max,
+            config: KnobConfig::new(color),
+        }
+    }
+
+    pub fn with_angle(mut self, start: f32, end: f32) -> Self {
+        self.config.min_angle = start.to_radians();
+        self.config.max_angle = end.to_radians();
+        self
+    }
+
+    pub fn with_label(mut self, label: &'a str) -> Self {
+        self.config.label = Some(label);
+        self
+    }
+
+    pub fn with_reset_value(mut self, value: f32) -> Self {
+        self.config.reset_value = Some(value);
+        self
     }
 }
 
@@ -201,48 +234,6 @@ impl<'a> KnobRenderer<'a> {
         let knob_size = Vec2::splat(self.config.size);
 
         Rect::from_center_size(rect.center(), knob_size)
-    }
-}
-
-pub struct Knob<'a> {
-    pub(crate) value: &'a mut f32,
-    pub(crate) min: f32,
-    pub(crate) max: f32,
-    pub(crate) config: KnobConfig<'a>,
-}
-
-impl<'a> Knob<'a> {
-    pub fn new(value: &'a mut f32, min: f32, max: f32, color: Color32) -> Self {
-        Self {
-            value,
-            min,
-            max,
-            config: KnobConfig::new(color),
-        }
-    }
-
-    // pub fn with_sweep_range(mut self, start_angle_normalized: f32, range: f32) -> Self {
-    //     use core::f32::consts::TAU;
-
-    //     if start_angle_normalized.is_nan() || range.is_nan() {
-    //         return self;
-    //     }
-
-    //     self.config.min_angle = 
-    //         start_angle_normalized.rem_euclid(1.0) * TAU + PI / 2.0;
-    //     self.config.max_angle = self.config.min_angle + range.max(0.0) * TAU;
-    //     self
-    // }
-
-    pub fn with_angle(mut self, start: f32, end: f32) -> Self {
-        self.config.min_angle = start.to_radians();
-        self.config.max_angle = end.to_radians();
-        self
-    }
-
-    pub fn with_label(mut self, label: &'a str) -> Self {
-        self.config.label = Some(label);
-        self
     }
 }
 

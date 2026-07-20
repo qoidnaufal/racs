@@ -1,5 +1,5 @@
 [package]
-name = "isolate"
+name = "isolate_slo100"
 version.workspace = true
 edition.workspace = true
 description.workspace = true
@@ -7,8 +7,8 @@ description.workspace = true
 [dependencies]
 wav = { path = "../../wav" }
 mna = { path = "../../mna" }
-mk2cp_lib = { path = "../../engines/mk2cp_lib" }
+slo100_lib = { path = "../../engines/slo100_lib" }
 sampler = { path = "../../sampler" }
 
 [features]
-stats = ["mk2cp_lib/stats"]
+stats = ["slo100_lib/stats"]

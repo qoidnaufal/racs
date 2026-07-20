@@ -54,62 +54,32 @@ const TRIODE_NODES: [NodeId; 24] = [
 
 #[inline]
 fn v_g1<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [
-        x[N001 as usize],
-        x[N021 as usize],
-        x[N008 as usize],
-        x[N013 as usize],
-    ]
+    [x[N001 as usize], x[N021 as usize], x[N008 as usize], x[N013 as usize]]
 }
 
 #[inline]
 fn v_g2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [
-        x[N026 as usize],
-        x[N027 as usize],
-        x[N032 as usize],
-        x[N033 as usize],
-    ]
+    [x[N026 as usize], x[N027 as usize], x[N032 as usize], x[N033 as usize]]
 }
 
 #[inline]
 fn v_p1<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [
-        x[N002 as usize],
-        x[N022 as usize],
-        x[N009 as usize],
-        x[N014 as usize],
-    ]
+    [x[N002 as usize], x[N022 as usize], x[N009 as usize], x[N014 as usize]]
 }
 
 #[inline]
 fn v_p2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [
-        x[N027 as usize],
-        x[N029 as usize],
-        x[N033 as usize],
-        x[N029 as usize],
-    ]
+    [x[N027 as usize], x[N029 as usize], x[N033 as usize], x[N029 as usize]]
 }
 
 #[inline]
 fn v_k1<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [
-        x[N003 as usize],
-        x[N023 as usize],
-        x[N010 as usize],
-        x[N015 as usize],
-    ]
+    [x[N003 as usize], x[N023 as usize], x[N010 as usize], x[N015 as usize]]
 }
 
 #[inline]
 fn v_k2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [
-        x[N028 as usize],
-        x[N030 as usize],
-        x[N034 as usize],
-        x[N035 as usize],
-    ]
+    [x[N028 as usize], x[N030 as usize], x[N034 as usize], x[N035 as usize]]
 }
 
 impl Preamp {
@@ -297,7 +267,7 @@ impl MnaCircuit for Preamp {
             gain2: Potentiometer::new(VOL, 0.7),
             treble: Potentiometer::new(TREBLE, 0.7),
             bass: VariResistor::new(BASS, 0.5),
-            mid: Potentiometer::new(MID, 0.5),
+            mid: Potentiometer::new(MID, 0.4),
             master1: Potentiometer::new(MASTER, 0.5),
             master2: Potentiometer::new(MASTER, 0.5),
             od: true,
@@ -338,7 +308,7 @@ impl MnaCircuit for Preamp {
                 r22: 220e3  => (N027, N029),
                 r23: 1.8e3  => (N028,),
                 r24: 2.2e3  => (N031,),
-                r25: 100e3  => (N031, N031),
+                r25: 100e3  => (N030, N031),
                 r26: 1e6    => (N032,),
                 r27: 2.2e3  => (N034,),
                 r28: 220e3  => (N029, N033),
@@ -373,8 +343,8 @@ impl MnaCircuit for Preamp {
     }
 
     fn stamp_variables(&self, state: &mut Self::State) {
-        state.update_switch(N005 as usize, N017 as usize, 0, self.crunch); // & !self.od);
-        state.update_switch(N017 as usize, N018 as usize, 1, self.bright); // & !self.od);
+        state.update_switch(N005 as usize, N017 as usize, 0, self.crunch & !self.od);
+        state.update_switch(N017 as usize, N018 as usize, 1, self.bright & !self.od);
         state.update_switch(N019 as usize, N020 as usize, 2, !self.od);
         state.update_switch_gnd(N013 as usize, 3, !self.od);
         state.update_switch(N016 as usize, N025 as usize, 4, self.od);
@@ -405,7 +375,7 @@ impl MnaCircuit for Preamp {
     fn process(&mut self, state: &mut Self::State) -> f64 {
         state.solve(self);
         self.capacitors.update_z_state(state);
-        state.get_voltage(N044 as usize)
+        state.get_voltage(N045 as usize)
     }
 }
 

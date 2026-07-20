@@ -11,8 +11,8 @@ crate-type = ["cdylib"]
 mna = { path = "../../mna" }
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }
 sampler = { path = "../../sampler" }
-# clack-extensions = { git = "https://github.com/prokopyl/clack.git", features = ["audio-ports", "clack-plugin", "note-ports", "params", "state", "gui", "raw-window-handle_05"] }
 clack-plugin = { git = "https://github.com/prokopyl/clack.git" }
+gui = { path = "../../gui" }
 baseview = { git = "https://github.com/RustAudio/baseview.git", tag = "v0.1.1" }
 egui-baseview = { git = "https://codeberg.org/RustAudio/egui-baseview.git", branch = "main" }
 egui = { version = "0.34.3" }
