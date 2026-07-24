@@ -242,12 +242,24 @@ impl<const NODES: usize, const EXTRA: usize> ConstantStateBuilder<'_, NODES, EXT
         self.b[n_o * EXTRA + self.op_amp_offset] = 1.0;
         self.c[self.op_amp_offset * NODES + n_p] = 1.0;
         self.c[self.op_amp_offset * NODES + n_n] = -1.0;
-        // self.c[self.op_amp_offset * NODES + n_o] = -1.0;
         self.op_amp_offset += 1;
         self
     }
 
-    pub fn stamp_op_amp_vccs(&mut self, n_p: usize, n_n: usize, n_o: usize, op_amp: OpAmpKind) -> &mut Self {
+    pub fn stamp_op_amp_inv_vcvs(&mut self, n_n: usize, n_o: usize) -> &mut Self {
+        self.b[n_o * EXTRA + self.op_amp_offset] = 1.0;
+        self.c[self.op_amp_offset * NODES + n_n] = -1.0;
+        self.op_amp_offset += 1;
+        self
+    }
+
+    pub fn stamp_op_amp_vccs(
+        &mut self,
+        n_p: usize,
+        n_n: usize,
+        n_o: usize,
+        op_amp: OpAmpKind
+    ) -> &mut Self {
         let params = op_amp.params();
         let g_out = params.r_out.recip();
         let gm = params.a_ol * g_out;
@@ -264,6 +276,26 @@ impl<const NODES: usize, const EXTRA: usize> ConstantStateBuilder<'_, NODES, EXT
         self.constant_state[n_p_offset + n_n] -= g_in;
         self.constant_state[n_n_offset + n_p] -= g_in;
         self.constant_state[n_n_offset + n_n] += g_in;
+
+        self
+    }
+
+    pub fn stamp_op_amp_inv_vccs(
+        &mut self,
+        n_n: usize,
+        n_o: usize,
+        op_amp: OpAmpKind
+    ) -> &mut Self {
+        let params = op_amp.params();
+        let g_out = params.r_out.recip();
+        let gm = params.a_ol * g_out;
+        let g_in = params.r_in.recip();
+
+        let n_o_offset = n_o * NODES;
+        self.constant_state[n_o_offset + n_n] -= gm;
+        self.constant_state[n_o_offset + n_o] += g_out;
+
+        self.constant_state[n_n * NODES + n_n] += g_in;
 
         self
     }

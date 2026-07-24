@@ -43,6 +43,8 @@ pub const TUBE_SWAP_V4A: ClapId = ClapId::new(23);
 pub const TUBE_SWAP_V2A: ClapId = ClapId::new(24);
 pub const TUBE_SWAP_V2B: ClapId = ClapId::new(25);
 
+pub const PRESENCE: ClapId = ClapId::new(26);
+
 pub struct SharedParams {
     pub volume1: AtomicF32,
     pub treble: AtomicF32,
@@ -75,6 +77,8 @@ pub struct SharedParams {
     pub v4a: AtomicF32,
     pub v2a: AtomicF32,
     pub v2b: AtomicF32,
+
+    pub presence: AtomicF32,
 
     pub dirty: AtomicBool,
 }
@@ -140,6 +144,8 @@ impl SharedParams {
         v4a: AtomicF32::new(0.0),
         v2a: AtomicF32::new(0.0),
         v2b: AtomicF32::new(0.0),
+
+        presence: AtomicF32::new(0.5),
 
         dirty: AtomicBool::new(true)
     };
@@ -251,6 +257,10 @@ impl SharedParams {
     pub fn set_v2b(&self, value: f32) {
         self.v2b.store(value);
     }
+
+    pub fn set_presence(&self, value: f32) {
+        self.presence.store(value);
+    }
 }
 
 impl Default for SharedParams {
@@ -306,6 +316,8 @@ pub struct GUIParams {
     pub v4a: TriodeModel,
     pub v2a: TriodeModel,
     pub v2b: TriodeModel,
+
+    pub presence: f32,
 }
 
 impl GUIParams {
@@ -341,6 +353,8 @@ impl GUIParams {
             v4a: shared.v4a.load().into(),
             v2a: shared.v2a.load().into(),
             v2b: shared.v2b.load().into(),
+
+            presence: shared.presence.load(),
         }
     }
 
@@ -376,6 +390,8 @@ impl GUIParams {
         self.v4a = shared.v4a.load().into();
         self.v2a = shared.v2a.load().into();
         self.v2b = shared.v2b.load().into();
+
+        self.presence = shared.presence.load();
     }
 
     pub fn push_updates(&self, shared: &SharedParams) {
@@ -410,6 +426,8 @@ impl GUIParams {
         shared.v4a.store(self.v4a as u32 as f32);
         shared.v2a.store(self.v2a as u32 as f32);
         shared.v2b.store(self.v2b as u32 as f32);
+
+        shared.presence.store(self.presence);
     }
 
     pub fn handle_events(&mut self, event: &UnknownEvent) {
@@ -450,6 +468,8 @@ impl GUIParams {
                 Some(24) => self.v2a = val.into(),
                 Some(25) => self.v2b = val.into(),
 
+                Some(26) => self.presence = val,
+
                 _ => {}
             }
         }
@@ -470,6 +490,8 @@ pub struct AudioParams {
     pub post_eq_750: f32,
     pub post_eq_2200: f32,
     pub post_eq_6600: f32,
+
+    pub presence: f32,
 }
 
 impl AudioParams {
@@ -487,6 +509,7 @@ impl AudioParams {
             post_eq_750: shared.post_eq_750.load(),
             post_eq_2200: shared.post_eq_2200.load(),
             post_eq_6600: shared.post_eq_6600.load(),
+            presence: shared.presence.load(),
         }
     }
 }

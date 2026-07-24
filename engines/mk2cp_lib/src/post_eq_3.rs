@@ -4,7 +4,11 @@ use mna::components::opamp::OpAmpKind;
 
 mna::build_nodes!(
     NodeId {
-        N041,
+        N043,
+        N044,
+        N047,
+        N048,
+        N049,
         N050,
 
         N051,
@@ -24,11 +28,10 @@ mna::build_nodes!(
         N065,
         N066,
 
-        N044,
-        N046,
-        N047,
-        N048,
-        N049,
+        N067, // to simulate presence
+        N068, // to simulate presence
+        N069, // to simulate presence
+        N070,
     }
 );
 
@@ -42,6 +45,8 @@ pub struct GraphEq {
     pub pot2200: Potentiometer,
     pub pot6600: Potentiometer,
 
+    pub presence: VariResistor,
+
     u1a: OpAmpKind,
     u1b: OpAmpKind,
 
@@ -49,6 +54,7 @@ pub struct GraphEq {
 }
 
 const R_POT: f64 = 50e3;
+const PRESENCE: f64 = 5e3;
 
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
@@ -90,8 +96,12 @@ impl GraphEq {
         self.pot6600.update(R_POT, scale);
     }
 
+    pub fn set_presence(&mut self, scale: f64) {
+        self.presence.update(PRESENCE, 1.0 - scale);
+    }
+
     pub const fn debug_node() -> usize {
-        N044 as usize
+        N067 as usize
     }
 }
 
@@ -108,8 +118,10 @@ const EXTRA: usize = SWITCHES + OP_AMP_COUNT + 1;
 
 mna::build_capacitors2!(
     Capacitors, LinearState2<NODES, EXTRA, SWITCHES>, NODES, NODES, {
-        c41: 0.1e-6   => (N041, N044),
-        c47: 10e-6    => (N049, N050), // output cap
+        c41: 0.1e-6   => (N043, N044),
+        c47: 10e-6    => (N049, N050),
+
+        c49: 0.047e-6 => (N067, N068), // presence cap
 
         c60: 3.3e-6   => (N053, N066),
         c61: 0.47e-6  => (N056, N066),
@@ -143,6 +155,8 @@ impl MnaCircuit for GraphEq {
             pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
             pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
 
+            presence: VariResistor::new(PRESENCE, 0.5),
+
             u1a: OpAmpKind::TL072,
             u1b: OpAmpKind::TL072,
 
@@ -155,12 +169,15 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             NODES, NODES, state, {
-                r41: 1e6         => (N044,),
+                r41: 1e6    => (N044,),
 
-                r44: 3.32e3      => (N046, N047),
-                r45: 68e3        => (N066,),
-                r46: 3.32e3      => (N049, N048),
-                r_output: 1e6    => (N050,),
+                r44: 3.32e3 => (N044, N047),
+                r46: 3.32e3 => (N049, N048),
+                r47: 1e6    => (N050,),
+
+                r48: 1e3    => (N067, N069),
+                r49: 1e3    => (N068, N070),
+                r50: 25e3   => (N067,),
 
                 r60: 470.0  => (N051, N052),
                 r61: 470.0  => (N054, N055),
@@ -178,11 +195,9 @@ impl MnaCircuit for GraphEq {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         state.constant_state_builder(0)
-            .set_input_signal(N041 as usize)
-            .stamp_op_amp_vccs(N044 as usize, N046 as usize, N046 as usize, self.u1a)
-            .stamp_op_amp_vccs(N047 as usize, N048 as usize, N049 as usize, self.u1b)
-            // .stamp_op_amp_vcvs(N044 as usize, N046 as usize, N046 as usize)
-            // .stamp_op_amp_vcvs(N047 as usize, N048 as usize, N049 as usize)
+            .set_input_signal(N043 as usize)
+            .stamp_op_amp_vccs(N047 as usize, N048 as usize, N049 as usize, self.u1a)
+            .stamp_op_amp_vccs(N050 as usize, N067 as usize, N069 as usize, self.u1b)
             .stamp_switch_incident_gnd(N066 as usize)
             .finish();
     }
@@ -195,6 +210,8 @@ impl MnaCircuit for GraphEq {
         state.stamp_potentiometer(N048 as usize, N057 as usize, N047 as usize, &self.pot750);
         state.stamp_potentiometer(N048 as usize, N060 as usize, N047 as usize, &self.pot2200);
         state.stamp_potentiometer(N048 as usize, N063 as usize, N047 as usize, &self.pot6600);
+
+        state.stamp_vari_resistor_gnd(N070 as usize, &self.presence);
     }
 
     fn stamp_reactive_state(&self, state: &mut Self::State) {
@@ -210,53 +227,6 @@ impl MnaCircuit for GraphEq {
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.x[N050 as usize] * SCALE
-    }
-}
-
-#[cfg(test)]
-mod peq3 {
-    #![allow(unused)]
-    use super::*;
-    use mna::state2::Circuit2;
-
-    const NUM_SAMPLE: usize = 400;
-
-    fn sine_wave(amplitude: f64) -> Box<[f64]> {
-        (0..NUM_SAMPLE).map(|n| {
-            let t = n as f64 / 48e3;
-            (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude
-        })
-        .collect()
-    }
-
-    #[test]
-    fn op_amp() {
-        let mut c: Circuit2<GraphEq> = Circuit2::new(48e3);
-        c.model.set_80_hz(DEFAULT_EQ80);
-        c.model.set_240_hz(DEFAULT_EQ240);
-        c.model.set_750_hz(DEFAULT_EQ750);
-        c.model.set_2200_hz(DEFAULT_EQ2200);
-        c.model.set_6600_hz(DEFAULT_EQ6600);
-        // c.model.set_active(false);
-
-        // for _ in 0..NUM_SAMPLE { c.process(0.0); }
-        // #[cfg(feature = "stats")] c.state.stats.reset_stats();
-
-        let input = sine_wave(133.40);
-        for i in 0..NUM_SAMPLE {
-            // let v_in = 0.0;
-            let v_in = input[i];
-            let out = c.process(v_in);
-            println!(
-                "input: {v_in:.2} | output: {out:.2} | v_n044: {:.2} | v_n046: {:.2} ==> v_n047: {:.2} | v_n048: {:.2} | v_n049: {:.2}",
-                c.state.x[N044 as usize],
-                c.state.x[N046 as usize],
-                c.state.x[N047 as usize],
-                c.state.x[N048 as usize],
-                c.state.x[N049 as usize]
-            );
-        }
-        #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
+        state.x[N069 as usize] * SCALE
     }
 }

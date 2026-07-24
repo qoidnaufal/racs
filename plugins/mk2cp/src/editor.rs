@@ -16,7 +16,7 @@ use gui::toggle::toggle;
 
 use crate::params::{Mk2cpSharedParams, GUIParams, SharedParams};
 
-pub const WIDTH: f64 = 1080.0;
+pub const WIDTH: f64 = 1160.0;
 pub const HEIGHT: f64 = 300.0;
 pub const TITLE: &'static str = "mk2cp";
 
@@ -76,6 +76,16 @@ impl PreampGUI {
     }
 }
 
+macro_rules! create_knob {
+    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
+        let response = $ui.add(knob(&mut $state.local_params.$param, $label, ORANGE));
+        if response.changed() {
+            $state.shared_params.$update($state.local_params.$param);
+            $dirty = true;
+        }
+    };
+}
+
 fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
     state.local_params = GUIParams::from_shared_params(&state.shared_params);
 
@@ -97,6 +107,11 @@ fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
                     state.shared_params.toggle_post_eq(state.local_params.post_eq);
                     state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
+
+                ui.add_space(8.0);
+                let mut dirty = false;
+                create_knob!(presence, set_presence, "Presence", ui, state, dirty);
+                if dirty { state.shared_params.set_dirty() }
             });
         });
     });
@@ -109,16 +124,6 @@ fn knobs_and_switches(ui: &mut Ui, state: &mut AppState) {
         knob_controls(ui, state);
         switches(ui, state);
     });
-}
-
-macro_rules! create_knob {
-    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
-        let response = $ui.add(knob(&mut $state.local_params.$param, $label, ORANGE));
-        if response.changed() {
-            $state.shared_params.$update($state.local_params.$param);
-            $dirty = true;
-        }
-    };
 }
 
 fn knob_controls(ui: &mut Ui, state: &mut AppState) {

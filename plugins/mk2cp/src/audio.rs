@@ -47,6 +47,7 @@ pub enum DirtyParams {
     TubeSwapV4A,
     TubeSwapV2A,
     TubeSwapV2B,
+    Presence,
 }
 
 macro_rules! param_value_event {
@@ -287,49 +288,40 @@ impl<'a> Mk2cpPreamp<'a> {
     fn set_v1a(&mut self, val: TriodeModel) {
         self.preamp.model.set_v1a(val);
         self.push_dirty_params(DirtyParams::TubeSwapV1A);
-        // if self.preamp.model.v1a != val {
-        //     self.preamp.model.v1a = val;
-        // }
     }
 
     fn set_v1b(&mut self, val: TriodeModel) {
         self.preamp.model.set_v1b(val);
         self.push_dirty_params(DirtyParams::TubeSwapV1B);
-        // if self.preamp.model.v1b != val {
-        //     self.preamp.model.v1b = val;
-        // }
     }
 
     fn set_v3b(&mut self, val: TriodeModel) {
         self.preamp.model.set_v3b(val);
         self.push_dirty_params(DirtyParams::TubeSwapV3B);
-        // if self.preamp.model.v3b != val {
-        //     self.preamp.model.v3b = val;
-        // }
     }
 
     fn set_v4a(&mut self, val: TriodeModel) {
         self.preamp.model.set_v4a(val);
         self.push_dirty_params(DirtyParams::TubeSwapV4A);
-        // if self.preamp.model.v4a != val {
-        //     self.preamp.model.v4a = val;
-        // }
     }
 
     fn set_v2a(&mut self, val: TriodeModel) {
         self.preamp.model.set_v2a(val);
         self.push_dirty_params(DirtyParams::TubeSwapV2A);
-        // if self.preamp.model.v2a != val {
-        //     self.preamp.model.v2a = val;
-        // }
     }
 
     fn set_v2b(&mut self, val: TriodeModel) {
         self.preamp.model.set_v2b(val);
         self.push_dirty_params(DirtyParams::TubeSwapV2B);
-        // if self.preamp.model.v2b != val {
-        //     self.preamp.model.v2b = val;
-        // }
+    }
+
+    fn set_presence(&mut self, val: f32) {
+        if val != self.params.presence {
+            self.params.presence = val;
+            self.post_eq.model.set_presence(val as f64);
+            self.post_eq.set_dirty();
+            self.push_dirty_params(DirtyParams::Presence);
+        }
     }
 
     fn update_state_if_necessary(&mut self) {
@@ -366,6 +358,8 @@ impl<'a> Mk2cpPreamp<'a> {
         self.set_v4a(self.shared.params.v4a.load().into());
         self.set_v2a(self.shared.params.v2a.load().into());
         self.set_v1b(self.shared.params.v1b.load().into());
+
+        self.set_presence(self.shared.params.presence.load());
     }
 
     fn handle_events(&mut self, event: &UnknownEvent) {
@@ -405,6 +399,9 @@ impl<'a> Mk2cpPreamp<'a> {
                     Some(23) => self.set_v4a(val.into()),
                     Some(24) => self.set_v2a(val.into()),
                     Some(25) => self.set_v2b(val.into()),
+
+                    Some(26) => self.set_presence(val),
+
                     _ => {}
                 }
             },
@@ -445,6 +442,9 @@ impl<'a> Mk2cpPreamp<'a> {
                 24 => send_event!(output, TUBE_SWAP_V4A, self.preamp.model.tubes.models[3] as u8),
                 25 => send_event!(output, TUBE_SWAP_V2A, self.preamp.model.tubes.models[4] as u8),
                 26 => send_event!(output, TUBE_SWAP_V2B, self.preamp.model.tubes.models[5] as u8),
+
+                27 => send_event!(output, PRESENCE, self.params.presence),
+
                 _ => {}
             }
             self.dirty_param_id &= !(1 << idx);

@@ -231,24 +231,88 @@ where
     println!(" > output_min: {out_min:.2}, output_max: {out_max:.2}");
 }
 
+#[inline]
+fn process_audio_file<T, const N: usize, R>(
+    p: &mut Mk2cp<T>,
+    mut recorder: Option<DeviceVoltages<N, R>>,
+    output_name: &str,
+)
+where
+    T: MnaCircuit,
+    R: VoltageRecorder,
+{
+    let root = std::path::Path::new(&env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    let input_path = root.join("assets/input7.wav");
+    let output_path = root.join("assets").join(output_name);
+
+    println!("--- \x1B[1;32mWarming up\x1B[0m ---");
+    for _ in 0..48000 { p.warm_up() }
+    #[cfg(feature = "stats")] p.reset_stats();
+    println!("--- \x1B[1;32mWorking on:\x1B[0m {input_path:?} ---");
+
+    #[cfg(feature = "stats")] let now = std::time::Instant::now();
+
+    let mut in_min = 1.0;
+    let mut in_max = -1.0;
+
+    let mut out_min = 1.0;
+    let mut out_max = -1.0;
+
+    let mut tube_voltages = PreampTubeVoltages::<6>::new();
+
+    match wav::process_wav_file(
+        input_path, &output_path, |v_in, pct| {
+            let out = p.process(v_in, &mut tube_voltages, &mut recorder);
+            if v_in > in_max { in_max = v_in }
+            if v_in < in_min { in_min = v_in }
+            if out > out_max { out_max = out }
+            if out < out_min { out_min = out }
+            print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
+            out
+        })
+    {
+        Ok(num_sample) => {
+            #[cfg(feature = "stats")] let end = now.elapsed();
+
+            println!("\n--- \x1B[1;32mFINISHED: \x1B[0m {output_path:?} ---");
+            let _ = num_sample;
+
+            #[cfg(feature = "stats")]
+            {
+                p.print_stats(num_sample);
+
+                let time_per_sample = end.div_f64(num_sample as f64);
+
+                println!(" > samples: {num_sample}");
+                println!(" > time taken: {end:?}");
+                println!(" > time per sample: {time_per_sample:?}");
+                println!(" > time per cycle: {:.2?}", time_per_sample * 48000);
+            }
+            println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
+            println!(" > input_min: {in_min:.2} input_max: {in_max:.2}");
+            println!("{tube_voltages:?}");
+            println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
+        },
+        Err(err) => {
+            println!("\n--- ERROR ENCOUTERED ---");
+            println!(" > {err:?}");
+        },
+    }
+}
+
 fn main() {
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
 
-    let mut args = std::env::args();
-    match args.nth(1) {
+    let args = std::env::args().collect::<Vec<_>>();
+    match args.get(1) {
         Some(arg) => match arg.as_str() {
             "audio1" => {
                 let mut p = Mk2cp::<mk2cp_lib::post_eq::GraphEq>::new(sample_rate, mode);
                 let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq::BjtVoltage>::new("GraphEq");
-                // p.preamp.model.set_volume1(1.0);
-                // p.preamp.model.set_bass(1.0);
-                // p.preamp.model.set_middle(1.0);
-                // p.preamp.model.set_treble(1.0);
-                // p.preamp.model.set_lead_drive(1.0);
-                // p.preamp.model.set_master(1.0);
-                // p.preamp.model.set_lead_master(1.0);
-
                 // p.post_eq.model.set_active(false);
                 // p.post_eq.model.set_80_hz(1.0);
                 // p.post_eq.model.set_240_hz(1.0);
@@ -260,19 +324,29 @@ fn main() {
             "audio2" => {
                 let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode);
                 let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
-                // assert_eq!(mk2cp_lib::VC, 67.0);
-                // p.preamp.model.set_volume1(1.0);
-                // p.preamp.model.set_bass(1.0);
-                // p.preamp.model.set_middle(1.0);
-                // p.preamp.model.set_treble(1.0);
-                // p.preamp.model.set_lead_drive(1.0);
-                // p.preamp.model.set_master(1.0);
-                // p.preamp.model.set_lead_master(1.0);
                 run_audio_file(&mut p, Some(recorder));
             }
             "audio3" => {
                 let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode);
+                if let Some(a) = args.get(2) && let Some(b) = args.get(3) {
+                    match a.as_str() {
+                        "-p" => {
+                            if let Some(val) = b.parse::<f64>().ok() {
+                                println!("setting pressence to: {val}");
+                                p.post_eq.model.set_presence(val);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                // p.post_eq.model.set_presence(1.0);
+                // p.post_eq.model.set_active(false);
+                // p.preamp.model.lead_channel(false);
+                // p.preamp.model.treble_shift(false);
+                // p.preamp.model.bass_shift(true);
                 run_audio_file(&mut p, None::<mna::DeviceVoltages<5, mk2cp_lib::post_eq::BjtVoltage>>);
+                let v = p.post_eq.state.x[mk2cp_lib::post_eq_3::GraphEq::debug_node()];
+                println!("v: {v}");
             }
             "sine" => {
                 let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode);
@@ -285,6 +359,18 @@ fn main() {
                 p.preamp.model.set_lead_master(1.0);
                 let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
                 run_sine_wave(&mut p, Some(recorder));
+            }
+            "process" => {
+                let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode);
+                p.post_eq.model.set_presence(0.2);
+                // p.preamp.model.lead_channel(false);
+                // p.preamp.model.treble_shift(false);
+                // p.preamp.model.bass_shift(true);
+                process_audio_file(
+                    &mut p,
+                    None::<mna::DeviceVoltages<5, mk2cp_lib::post_eq::BjtVoltage>>,
+                    "presence_min.wav"
+                );
             }
             _ => eprintln!("specify `audio` or `sine`"),
         }

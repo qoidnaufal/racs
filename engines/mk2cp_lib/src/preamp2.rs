@@ -63,13 +63,13 @@ const ELEM: usize = NODES + SWITCHES + VS;
 pub struct Preamp {
     capacitors: Box<Capacitors>,
 
-    pub vol: Potentiometer,
-    pub treble: Potentiometer,
-    pub bass: VariResistor,
-    pub mid: VariResistor,
-    pub lead_drive: Potentiometer,
-    pub lead_master: VariResistor,
-    pub master: VariResistor,
+    vol: Potentiometer,
+    treble: Potentiometer,
+    bass: VariResistor,
+    mid: VariResistor,
+    lead_drive: Potentiometer,
+    lead_master: VariResistor,
+    master: VariResistor,
 
     pub bass_shift: bool,
     pub treble_shift: bool,
@@ -272,7 +272,7 @@ mna::build_capacitors2!(
         c6: 250e-12       => (N001, N006),
         c7: 750e-12       => (N001, N005),
         c9: 15e-6         => (N015,),      // 15µ or 22µ
-        c_bright: 180e-12 => (N011, N013),
+        c_bright: 120e-12 => (N011, N013),
 
         v1a_cag: CAG      => (N001, N000),
         v1a_cak: CAK      => (N001, N002),
@@ -318,8 +318,8 @@ mna::build_capacitors2!(
         v2b_cak: CAK      => (N038, N039),
         v2b_cgk: CGK      => (N037, N039),
 
-        c86: 30e-6        => (N027,),
-        c87: 30e-6        => (N010,),
+        // c86: 30e-6        => (N027,),
+        // c87: 30e-6        => (N010,),
     }
 );
 

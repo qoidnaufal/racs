@@ -176,6 +176,8 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
         output.write_all(&f32::from(self.params.v2a).to_le_bytes())?;
         output.write_all(&f32::from(self.params.v2b).to_le_bytes())?;
 
+        output.write_all(&self.params.presence.to_le_bytes())?;
+
         Ok(())
     }
 
@@ -240,6 +242,9 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
         input.read_exact(&mut buf)?;
         self.params.v2b = f32::from_le_bytes(buf).into();
 
+        input.read_exact(&mut buf)?;
+        self.params.presence = f32::from_le_bytes(buf);
+
         self.params.push_updates(&self.shared.params);
 
         Ok(())
@@ -247,7 +252,7 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
 }
 
 macro_rules! pot_info {
-    ($id:ident, $name:expr, $default:ident) => {
+    ($id:ident, $name:expr, $default:expr) => {
        &ParamInfo {
             id: $id,
             flags: ParamInfoFlags::IS_AUTOMATABLE,
@@ -293,7 +298,7 @@ macro_rules! tube_info {
 
 impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     fn count(&mut self) -> u32 {
-        26
+        27
     }
 
     fn get_info(&mut self, param_index: u32, info: &mut ParamInfoWriter) {
@@ -338,6 +343,8 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
             23 => info.set(tube_info!(TUBE_SWAP_V4A, b"v4a")),
             24 => info.set(tube_info!(TUBE_SWAP_V2A, b"v2a")),
             25 => info.set(tube_info!(TUBE_SWAP_V2B, b"v2b")),
+
+            26 => info.set(pot_info!(PRESENCE, b"Presence", 0.5)),
             _ => {}
         }
     }
@@ -375,6 +382,8 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
             23 => Some(self.params.v4a as u8 as f64),
             24 => Some(self.params.v2a as u8 as f64),
             25 => Some(self.params.v2b as u8 as f64),
+
+            26 => Some(self.params.presence as f64),
             _ => None
         }
     }
@@ -387,7 +396,7 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     ) -> core::fmt::Result {
         let active = if value == 1.0 { "on" } else { "off" };
         match param_id.get() {
-            0 | 1 | 2 | 3 | 4 | 5 | 6 => write!(writer, "{:.3}", value),
+            0 | 1 | 2 | 3 | 4 | 5 | 6 | 26 => write!(writer, "{:.3}", value),
 
             7 | 8 | 9 | 10 | 11 | 12 | 13 => write!(writer, "{active}"),
 
@@ -407,7 +416,7 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
         match param_id.get() {
             0 | 1 | 2 | 3 | 4 | 5 | 6
             | 14 | 15 | 16 | 17 | 18
-            | 19 | 20 | 21 | 22 | 23 | 24 | 25 => { text.parse::<f64>().ok() }
+            | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 => { text.parse::<f64>().ok() }
 
             7 | 8 | 9 | 10 | 11 | 12 | 13 => match text {
                 "on" => Some(1.0),
