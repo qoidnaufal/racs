@@ -25,16 +25,16 @@ const ELEM: usize = NODES + SWITCHES + VS;
 
 pub struct Preamp {
     capacitors: Box<Capacitors>,
-    channel_tubes: TubeDevices<4>,
-    buffer_tubes: TubeDevices<4>,
+    pub channel_tubes: TubeDevices<4>,
+    pub buffer_tubes: TubeDevices<4>,
 
-    pub gain1: Potentiometer,
-    pub gain2: Potentiometer,
-    pub treble: Potentiometer,
-    pub bass: VariResistor,
-    pub mid: Potentiometer,
-    pub master1: Potentiometer,
-    pub master2: Potentiometer,
+    gain1: Potentiometer,
+    gain2: Potentiometer,
+    treble: Potentiometer,
+    bass: VariResistor,
+    mid: Potentiometer,
+    master1: Potentiometer,
+    master2: Potentiometer,
 
     pub od: bool,
     pub crunch: bool,
@@ -83,6 +83,58 @@ fn v_k2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
 }
 
 impl Preamp {
+    pub fn set_gain1(&mut self, scale: f64) {
+        self.gain1.update(GAIN, scale);
+    }
+
+    pub fn set_gain2(&mut self, scale: f64) {
+        self.gain2.update(GAIN, scale);
+    }
+
+    pub fn set_bass(&mut self, scale: f64) {
+        self.bass.update(BASS, scale);
+    }
+
+    pub fn set_mid(&mut self, scale: f64) {
+        self.mid.update(MID, scale);
+    }
+
+    pub fn set_treble(&mut self, scale: f64) {
+        self.treble.update(TREBLE, scale);
+    }
+
+    pub fn set_master1(&mut self, scale: f64) {
+        self.master1.update(MASTER, scale);
+    }
+
+    pub fn set_master2(&mut self, scale: f64) {
+        self.master2.update(MASTER, scale);
+    }
+
+    pub fn set_presence(&mut self, scale: f64) {
+        let _ = scale;
+    }
+
+    pub fn toggle_od(&mut self, active: bool) {
+        self.od = active;
+    }
+
+    pub fn toggle_crunch(&mut self, active: bool) {
+        self.crunch = active;
+    }
+
+    pub fn toggle_bright(&mut self, active: bool) {
+        self.bright = active;
+    }
+
+    pub fn set_tube(&mut self, model: TriodeModel, idx: usize) {
+        match idx {
+            channel if (0..4).contains(&channel) => self.channel_tubes.update(model, channel),
+            buffer if (4..8).contains(&buffer) => self.buffer_tubes.update(model, buffer - 4),
+            _ => {}
+        }
+    }
+
     #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn stamp_nl_neon(&self, state: &mut <Self as MnaCircuit>::State) {
@@ -248,7 +300,7 @@ mna::build_capacitors2!(
     }
 );
 
-const VOL: f64 = 500e3;
+const GAIN: f64 = 500e3;
 const TREBLE: f64 = 250e3;
 const BASS: f64 = 1e6;
 const MID: f64 = 25e3;
@@ -263,8 +315,8 @@ impl MnaCircuit for Preamp {
             channel_tubes: TubeDevices::new([TriodeModel::Rsd1; 4]),
             buffer_tubes: TubeDevices::new([TriodeModel::Rsd1; 4]),
 
-            gain1: Potentiometer::new(VOL, 0.65),
-            gain2: Potentiometer::new(VOL, 0.7),
+            gain1: Potentiometer::new(GAIN, 0.65),
+            gain2: Potentiometer::new(GAIN, 0.7),
             treble: Potentiometer::new(TREBLE, 0.7),
             bass: VariResistor::new(BASS, 0.5),
             mid: Potentiometer::new(MID, 0.4),

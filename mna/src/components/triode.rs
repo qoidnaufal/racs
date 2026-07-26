@@ -94,9 +94,9 @@ impl From<TriodeModel> for f32 {
 impl core::fmt::Display for TriodeModel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let txt = match self {
-            TriodeModel::Rsd1 => "RSD new",
-            TriodeModel::Rsd2 => "RSD old",
-            TriodeModel::Ehx => "EHX",
+            TriodeModel::Rsd1 => "Hard",
+            TriodeModel::Rsd2 => "Medium",
+            TriodeModel::Ehx => "Soft",
         };
         write!(f, "{txt}")
     }

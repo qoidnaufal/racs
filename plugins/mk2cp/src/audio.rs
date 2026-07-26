@@ -51,9 +51,9 @@ pub enum DirtyParams {
 }
 
 macro_rules! param_value_event {
-    ($i:literal, $id:ident, $value:expr) => {
+    ($id:ident, $value:expr) => {
         ParamValueEvent::new(
-            $i as u32,
+            0,
             $id,
             Pckn::match_all(),
             $value,
@@ -65,7 +65,7 @@ macro_rules! param_value_event {
 macro_rules! send_event {
     ($output:ident, $id:ident, $value:expr) => {{
         let _ = $output.try_push(ParamGestureBeginEvent::new(0, $id));
-        let _ = $output.try_push(param_value_event!(0, $id, $value as f64));
+        let _ = $output.try_push(param_value_event!($id, $value as f64));
         let _ = $output.try_push(ParamGestureEndEvent::new(0, $id));
     }};
 }
@@ -429,6 +429,7 @@ impl<'a> Mk2cpPreamp<'a> {
                 13 => send_event!(output, LEAD_ID, self.preamp.model.lead as u8),
 
                 14 => send_event!(output, POST_EQ_ID, self.post_eq.model.active as u8),
+
                 15 => send_event!(output, POST_EQ80_ID, self.params.post_eq_80),
                 16 => send_event!(output, POST_EQ240_ID, self.params.post_eq_240),
                 17 => send_event!(output, POST_EQ750_ID, self.params.post_eq_750),

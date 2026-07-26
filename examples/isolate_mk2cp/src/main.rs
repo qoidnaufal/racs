@@ -339,14 +339,10 @@ fn main() {
                         _ => {}
                     }
                 }
-                // p.post_eq.model.set_presence(1.0);
-                // p.post_eq.model.set_active(false);
                 // p.preamp.model.lead_channel(false);
                 // p.preamp.model.treble_shift(false);
                 // p.preamp.model.bass_shift(true);
                 run_audio_file(&mut p, None::<mna::DeviceVoltages<5, mk2cp_lib::post_eq::BjtVoltage>>);
-                let v = p.post_eq.state.x[mk2cp_lib::post_eq_3::GraphEq::debug_node()];
-                println!("v: {v}");
             }
             "sine" => {
                 let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode);

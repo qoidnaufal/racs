@@ -105,7 +105,7 @@ fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
                 let post_eq_changed = post_eq.changed();
                 if post_eq_changed {
                     state.shared_params.toggle_post_eq(state.local_params.post_eq);
-                    state.shared_params.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+                    state.shared_params.set_dirty();
                 }
 
                 ui.add_space(8.0);
@@ -282,9 +282,9 @@ macro_rules! select_tube {
         ComboBox::from_label($label)
             .selected_text($state.local_params.$tube.to_string())
             .show_ui($ui, |ui| {
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "RSD new");
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "RSD old");
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "EHX");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "Hard");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "Medium");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "Soft");
             });
         if $tube != $state.local_params.$tube {
             $state.shared_params.$set_tube($state.local_params.$tube as u32 as f32);

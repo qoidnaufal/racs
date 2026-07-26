@@ -73,6 +73,14 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         self.constant_state.mat_add_assign(&resistors);
     }
 
+    #[inline]
+    fn factorize_update(&mut self) -> bool {
+        if !self.a.factorize() { return false }
+        self.a.solve_mat_into(&self.b, &mut self.a_inv_b);
+        self.need_recompute_schur = true;
+        true
+    }
+
     #[cold]
     #[inline(never)]
     pub(crate) fn clear_dirty_state_if_necessary<T>(&mut self, model: &T) -> bool
@@ -92,18 +100,14 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         true
     }
 
-    #[inline]
-    fn factorize_update(&mut self) -> bool {
-        if !self.a.factorize() { return false }
-        self.a.solve_mat_into(&self.b, &mut self.a_inv_b);
-        self.need_recompute_schur = true;
-        true
-    }
-
     #[cold]
     #[inline(never)]
-    pub fn compute_schur_if_necessary(&mut self) -> bool {
+    pub fn compute_schur_if_necessary<T>(&mut self, model: &T) -> bool
+    where
+        T: super::MnaCircuit<State = Self>
+    {
         if self.need_recompute_schur {
+            model.stamp_non_linear(self);
             self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
             if !self.s.factorize() {
                 self.reset();
@@ -193,15 +197,6 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         self.c[idx * NODES + node] = p;
         self.d[idx * EXTRA + idx] = 1.0 - p;
     }
-
-    // #[inline]
-    // pub fn stamp_op_amp_state(&mut self, n_p: usize, n_n: usize, v_eq: f64, gain: f64, idx: usize) {
-    //     let idx = SWITCHES + 1 + idx;
-    //     let idx_offset = idx * NODES;
-    //     self.c[idx_offset + n_p] = gain;
-    //     self.c[idx_offset + n_n] = -gain;
-    //     self.q[idx] = v_eq;
-    // }
 }
 
 impl<const NODES: usize, const EXTRA: usize, const SWITCHES: usize>
