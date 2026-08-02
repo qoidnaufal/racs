@@ -86,7 +86,11 @@ impl MnaCircuit for PowerAmp {
         todo!()
     }
 
-    fn stamp_variables(&self, state: &mut Self::State) {
+    fn stamp_potentiometers(&self, state: &mut Self::State) {
+        todo!()
+    }
+
+    fn update_switches(&self, state: &mut Self::State) {
         todo!()
     }
 

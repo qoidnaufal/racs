@@ -110,7 +110,7 @@ mna::build_capacitors2!(
         c41: 0.1e-6   => (N043, N044),
         c47: 10e-6    => (N049, N050),
 
-        c50: 0.022e-6 => (N070, N071), // presence cap
+        c50: 0.047e-6 => (N070, N071), // presence cap
 
         c60: 3.3e-6   => (N053, N066),
         c61: 0.47e-6  => (N056, N066),
@@ -163,9 +163,10 @@ impl MnaCircuit for GraphEq {
                 r46: 3.32e3 => (N049, N048),
                 r47: 1e6    => (N050,),
                 r48: 1.5e3  => (N050, N067),
+                // r_active: 1e6 => (N066,),
 
-                r49: 2.2e3  => (N069, N068), // maybe use a 840 resistor + 0.047u cap?
-                r50: 1.7e3  => (N071,),
+                r_f: 470.0  => (N069, N068), // maybe use a 840 resistor + 0.047u cap?
+                r_p: 1e3    => (N071,),
 
                 r60: 470.0  => (N051, N052),
                 r61: 470.0  => (N054, N055),
@@ -190,9 +191,7 @@ impl MnaCircuit for GraphEq {
             .finish();
     }
 
-    fn stamp_variables(&self, state: &mut Self::State) {
-        // state.update_switch_gnd(N066 as usize, 0, self.active);
-
+    fn stamp_potentiometers(&self, state: &mut Self::State) {
         state.stamp_potentiometer(N048 as usize, N051 as usize, N047 as usize, &self.pot80);
         state.stamp_potentiometer(N048 as usize, N054 as usize, N047 as usize, &self.pot240);
         state.stamp_potentiometer(N048 as usize, N057 as usize, N047 as usize, &self.pot750);
@@ -202,14 +201,16 @@ impl MnaCircuit for GraphEq {
         state.stamp_potentiometer_gnd(N068 as usize, N070 as usize, &self.presence);
     }
 
+    fn update_switches(&self, state: &mut Self::State) {
+        state.update_switch_gnd(N066 as usize, 0, self.active);
+    }
+
     fn stamp_reactive_state(&self, state: &mut Self::State) {
         self.capacitors.stamp_z_state(state);
         self.inductors.stamp_z_state(state);
     }
 
-    fn stamp_non_linear(&self, state: &mut Self::State) {
-        state.update_switch_gnd(N066 as usize, 0, self.active);
-    }
+    fn stamp_non_linear(&self, _state: &mut Self::State) {}
 
     #[inline]
     fn process(&mut self, state: &mut Self::State) -> f64 {

@@ -121,7 +121,7 @@ MnaState2 for LinearState2<NODES, EXTRA, SWITCHES> {
     }
 
     fn switch_is_toggled(&mut self) {
-        self.need_recompute_schur = true;
+        self.switch_is_toggled = true;
     }
 
     fn set_input(&mut self, input: f64) {
@@ -150,7 +150,8 @@ pub trait MnaCircuit {
     fn update_sample_rate(&mut self, new: f64, old: f64, state: &mut Self::State);
     fn stamp_linear_components(&self, state: &mut Self::State);
     fn register_constant_state(&self, state: &mut Self::State);
-    fn stamp_variables(&self, state: &mut Self::State);
+    fn stamp_potentiometers(&self, state: &mut Self::State);
+    fn update_switches(&self, state: &mut Self::State);
     fn stamp_reactive_state(&self, state: &mut Self::State);
     fn stamp_non_linear(&self, state: &mut Self::State);
     fn process(&mut self, state: &mut Self::State) -> f64;

@@ -83,8 +83,6 @@ fn get_voltage(next_x: &math::vector::VecF<ELEM>, offset: usize) -> [f64; 6] {
     ]
 }
 
-const CLAMP: f64 = 0.95;
-
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
         self.active = active
@@ -92,31 +90,26 @@ impl GraphEq {
 
     /// val between 0-1
     pub fn set_80_hz(&mut self, val: f64) {
-        let val = val.clamp(0.0, CLAMP);
         self.pot80.update(R_POT, val);
     }
 
     /// val between 0-1
     pub fn set_240_hz(&mut self, val: f64) {
-        let val = val.clamp(0.0, CLAMP);
         self.pot240.update(R_POT, val);
     }
 
     /// val between 0-1
     pub fn set_750_hz(&mut self, val: f64) {
-        let val = val.clamp(0.0, CLAMP);
         self.pot750.update(R_POT, val);
     }
 
     /// val between 0-1
     pub fn set_2200_hz(&mut self, val: f64) {
-        let val = val.clamp(0.0, CLAMP);
         self.pot22k.update(R_POT, val);
     }
 
     /// val between 0-1
     pub fn set_6600_hz(&mut self, val: f64) {
-        let val = val.clamp(0.0, CLAMP);
         self.pot66k.update(R_POT, val);
     }
 
@@ -139,7 +132,7 @@ impl GraphEq {
             get_voltage(&state.next_x, 2),
         );
 
-        for i in 0..5 {
+        for i in 0..self.devices.count() - 1 {
             let nb = BJT_NODES[i * 3] as usize;
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
@@ -159,7 +152,7 @@ impl GraphEq {
 
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
-        for i in 0..5 {
+        for i in 0..self.devices.count() - 1 {
             let nb = BJT_NODES[i * 3] as usize;
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
@@ -305,13 +298,16 @@ impl MnaCircuit for GraphEq {
             .finish();
     }
 
-    fn stamp_variables(&self, state: &mut Self::State) {
-        state.update_switch_gnd(N069 as usize, 0, self.active);
+    fn stamp_potentiometers(&self, state: &mut Self::State) {
         state.stamp_potentiometer(N048 as usize, N054 as usize, N046 as usize, &self.pot80);
         state.stamp_potentiometer(N048 as usize, N057 as usize, N046 as usize, &self.pot240);
         state.stamp_potentiometer(N048 as usize, N060 as usize, N046 as usize, &self.pot750);
         state.stamp_potentiometer(N048 as usize, N063 as usize, N046 as usize, &self.pot22k);
         state.stamp_potentiometer(N048 as usize, N066 as usize, N046 as usize, &self.pot66k);
+    }
+
+    fn update_switches(&self, state: &mut Self::State) {
+        state.update_switch_gnd(N069 as usize, 0, self.active);
     }
 
     fn stamp_reactive_state(&self, state: &mut Self::State) {

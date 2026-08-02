@@ -1,7 +1,3 @@
-pub mod stage1;
-pub mod stage2;
-pub mod stage2b;
-pub mod stage3;
 pub mod post_eq;
 pub mod post_eq_2;
 pub mod post_eq_3;
@@ -17,7 +13,4 @@ pub const VC: f64 = 410.0;
 pub const VE: f64 = VC - 5.0;
 
 // pub const VC: f64 = 397.0;
-// pub const VE: f64 = VC - 5.0;
-
-// pub const VC: f64 = 67.0;
 // pub const VE: f64 = VC - 5.0;

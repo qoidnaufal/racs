@@ -32,6 +32,10 @@ impl<const N: usize> BjtDevices<N> {
         }
     }
 
+    pub const fn count(&self) -> usize {
+        N
+    }
+
     pub fn ebers_moll_params(&self) -> EbersMollParams<N> {
         EbersMollParams::new(self.models)
     }
@@ -86,16 +90,18 @@ pub enum BjtModel {
     MPSA63B,
     MPSA70,
     MPSA20,
+    ECG159,
 }
 
 impl BjtModel {
     #[inline(always)]
-    pub const fn params(self) -> &'static Params {
+    pub const fn params<'a>(self) -> &'a Params {
         match self {
             Self::MPSA63A => &MPSA63A,
             Self::MPSA63B => &MPSA63B,
             Self::MPSA70 => &MPSA70,
             Self::MPSA20 => &MPSA20,
+            Self::ECG159 => &ECG159,
         }
     }
 
@@ -382,6 +388,52 @@ pub const MPSA20: Params = Params {
     vt_nr: VT * 1.015,
     vt_nc: VT * 4.063,
     vt_ne: VT * 2.567,
+};
+
+// * SPICE Model for NTE159/ECG159 (PNP, 80V, 500mA, 150MHz)
+// .model ECG159 PNP(IS=3.83E-14 ISE=1.22E-14 ISC=2.85E-14 XTI=3.000
+// + BF=227.3 BR=6.121 IKF=1.074 IKR=0.073 XTB=1.500
+// + VAF=110.0 VAR=36.14 VJE=0.429 VJC=0.552
+// + RE=0.180 RC=0.835 RB=1.190 RBM=0.005 IRB=5.52E-5
+// + CJE=17.50E-12 CJC=19.90E-12 XCJC=0.700 FC=0.732
+// + NF=1.008 NR=1.006 NE=1.528 NC=1.288 MJE=0.298 MJC=0.334
+// + TF=0.414E-9 TR=52.10E-9 PTF=65.0 ITF=0.750 VTF=1.70 XTF=130.0
+// + EG=1.110 KF=1E-9 AF=1
+// + VCEO=80 ICRATING=500M MFG=GENERIC)
+pub const ECG159: Params = Params {
+    polarity: Polarity::Pnp,
+    i_s: 3.83e-14,
+    beta_f: 227.3,
+    beta_r: 6.121,
+    va_f: 110.0,
+    va_r: 36.14,
+    ikf: 1.074,
+    ikr: 0.073,
+    is_be: 1.22e-14,
+    is_bc: 2.85e-14,
+    irb: 5.52e-5,
+    rbm: 0.005,
+    rb: 1.190,
+    rc: 0.835,
+    re: 0.180,
+    mjc: 0.334,
+    mje: 0.298,
+    cjc: 19.9e-12,
+    cje: 17.5e-12,
+    xcjc: 0.7,
+    vje: 0.429,
+    vjc: 0.552,
+    fc: 0.732,
+    tf: 0.414e-9,
+    tr: 52.1e-9,
+    ptf: 65.0,
+    itf: 0.75,
+    vtf: 1.7,
+    xtf: 130.0,
+    vt_nf: 1.008 * VT,
+    vt_nr: 1.006 * VT,
+    vt_nc: 1.288 * VT,
+    vt_ne: 1.528 * VT,
 };
 
 // =========================================================================
@@ -865,15 +917,18 @@ impl BjtModel {
         let i_be = i_f / params.beta_f;
         let i_bc = i_r / params.beta_r;
 
-        let alpha_r = params.beta_r + 1.0;
+        // let alpha_r = params.beta_r + 1.0;
 
         let i_b = i_be + i_bc;
-        let i_c = i_f - i_bc * alpha_r;
+        // let i_c = i_f - i_bc * alpha_r;
+        let i_c = (i_f - i_r) - i_bc;
+        // let i_e = delta_i + i_be;
 
         let dib_dvbe = g_be / params.beta_f + G_MIN;
-        let dib_dvbc = g_bc / params.beta_r + G_MIN;
+        let dib_dvbc = g_bc / params.beta_r;
         let dic_dvbe = g_be + G_MIN;
-        let dic_dvbc = -g_bc * alpha_r / params.beta_r;
+        let dic_dvbc = -(g_bc + dib_dvbc);
+        let dib_dvbc = dib_dvbc + G_MIN;
 
         let det_inv = 1.0 / (dib_dvbe * dic_dvbc - dic_dvbe * dib_dvbc);
 
@@ -974,7 +1029,7 @@ pub struct SimdEbersMoll<const N: usize> {
 #[cfg(target_feature = "neon")]
 impl SimdEbersMoll<4> {
     #[inline(always)]
-    pub fn calc4(
+    pub fn calc_x4(
         devices: &BjtDevices<4>,
         params: &EbersMollParams<4>,
         v_b: [f64; 4],
@@ -1014,7 +1069,7 @@ impl SimdEbersMoll<4> {
         v_bc: float64x2x2_t,
     ) -> Self {
         let one = unsafe { vdupq_n_f64(1.0) };
-        let guard = unsafe { vdupq_n_f64(G_MIN) };
+        let gmin = unsafe { vdupq_n_f64(G_MIN) };
 
         // i = i_s * (exp(v/vt) - 1)
         // g = i_s / vt * exp(v/vt)
@@ -1024,21 +1079,20 @@ impl SimdEbersMoll<4> {
         let if_bf = math::simd::vdivq_f64x4(i_f, params.beta_f);
         let ir_br = math::simd::vdivq_f64x4(i_r, params.beta_r);
 
-        let alpha_r = math::simd::vaddq_f64x4x2(params.beta_r, one);
+        // let alpha_r = math::simd::vaddq_f64x4x2(params.beta_r, one);
 
         let i_b = math::simd::vaddq_f64x4(if_bf, ir_br);
-        let i_c = math::simd::vsubq_f64x4(i_f, math::simd::vmulq_f64x4(ir_br, alpha_r));
+        let i_c = math::simd::vsubq_f64x4(math::simd::vsubq_f64x4(i_f, i_r), ir_br);
+        // let i_c = math::simd::vsubq_f64x4(i_f, math::simd::vmulq_f64x4(ir_br, alpha_r));
 
         let dib_dvbe = math::simd::vdivq_f64x4(g_be, params.beta_f);
         let dib_dvbc = math::simd::vdivq_f64x4(g_bc, params.beta_r);
-        let dic_dvbc = math::simd::vmulq_f64x4(
-            math::simd::vnegq_f64x4(g_bc),
-            math::simd::vdivq_f64x4(alpha_r, params.beta_r)
-        );
+        let dic_dvbc = math::simd::vnegq_f64x4(math::simd::vaddq_f64x4(g_bc, dib_dvbc));
+        // let dic_dvbc = math::simd::vmulq_f64x4(math::simd::vnegq_f64x4(dib_dvbc), alpha_r);
 
-        let dib_dvbe = math::simd::vaddq_f64x4x2(dib_dvbe, guard);
-        let dib_dvbc = math::simd::vaddq_f64x4x2(dib_dvbc, guard);
-        let dic_dvbe = math::simd::vaddq_f64x4x2(g_be, guard);
+        let dib_dvbe = math::simd::vaddq_f64x4x2(dib_dvbe, gmin);
+        let dib_dvbc = math::simd::vaddq_f64x4x2(dib_dvbc, gmin);
+        let dic_dvbe = math::simd::vaddq_f64x4x2(g_be, gmin);
 
         let det = math::simd::vfmsq_f64x4(
             math::simd::vmulq_f64x4(dib_dvbe, dic_dvbc),
@@ -1121,17 +1175,19 @@ impl SimdEbersMoll<6> {
         let if_bf = math::simd::vdivq_f64x6(i_f, params.beta_f);
         let ir_br = math::simd::vdivq_f64x6(i_r, params.beta_r);
 
-        let alpha_r = math::simd::vaddq_f64x6x2(params.beta_r, one);
+        // let alpha_r = math::simd::vaddq_f64x6x2(params.beta_r, one);
 
         let i_b = math::simd::vaddq_f64x6(if_bf, ir_br);
-        let i_c = math::simd::vsubq_f64x6(i_f, math::simd::vmulq_f64x6(ir_br, alpha_r));
+        let i_c = math::simd::vsubq_f64x6(math::simd::vsubq_f64x6(i_f, i_r), ir_br);
+        // let i_c = math::simd::vsubq_f64x6(i_f, math::simd::vmulq_f64x6(ir_br, alpha_r));
 
         let dib_dvbe = math::simd::vdivq_f64x6(g_be, params.beta_f);
         let dib_dvbc = math::simd::vdivq_f64x6(g_bc, params.beta_r);
-        let dic_dvbc = math::simd::vmulq_f64x6(
-            math::simd::vnegq_f64x6(g_bc),
-            math::simd::vdivq_f64x6(alpha_r, params.beta_r)
-        );
+        let dic_dvbc = math::simd::vnegq_f64x6(math::simd::vaddq_f64x6(g_bc, dib_dvbc));
+        // let dic_dvbc = math::simd::vmulq_f64x6(
+        //     math::simd::vnegq_f64x6(g_bc),
+        //     math::simd::vdivq_f64x6(alpha_r, params.beta_r)
+        // );
 
         let dib_dvbe = math::simd::vaddq_f64x6x2(dib_dvbe, guard);
         let dib_dvbc = math::simd::vaddq_f64x6x2(dib_dvbc, guard);

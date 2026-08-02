@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
 use mna::{DeviceVoltages, VoltageRecorder};
 use mk2cp_lib::preamp2::{Preamp, PreampTubeVoltages};
@@ -9,32 +11,27 @@ pub struct Mk2cp<T: MnaCircuit> {
     post_eq: Circuit2<T>,
     preamp_out_max: f64,
     preamp_out_min: f64,
-    // vn100_max: f64,
-    // vn100_min: f64,
-    // vn027_max: f64,
-    // vn027_min: f64,
-    // vn010_max: f64,
-    // vn010_min: f64,
     sampler: Sampler,
 }
 
 impl<T: MnaCircuit> Mk2cp<T> {
-    fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
+    fn new(sample_rate: f64, mode: OversamplingMode, commands: &Commands) -> Self {
         let sample_rate = sample_rate * mode.factor();
 
-        Self {
+        let mut this = Self {
             preamp: Circuit2::new(sample_rate),
             post_eq: Circuit2::new(sample_rate),
             preamp_out_max: -300.0,
             preamp_out_min: 300.0,
-            // vn100_max: -300.0,
-            // vn100_min: 300.0,
-            // vn027_max: -300.0,
-            // vn027_min: 300.0,
-            // vn010_max: -300.0,
-            // vn010_min: 300.0,
             sampler: Sampler::new(mode)
-        }
+        };
+
+        if let Some(val) = commands.master { this.preamp.model.set_master(val) }
+        if let Some(val) = commands.lead_master { this.preamp.model.set_lead_master(val) }
+        this.preamp.model.lead_channel(commands.lead);
+        this.preamp.model.deep(commands.deep);
+
+        this
     }
 
     fn process<const N: usize, R: VoltageRecorder>(
@@ -53,17 +50,6 @@ impl<T: MnaCircuit> Mk2cp<T> {
 
             if preamp_out < self.preamp_out_min { self.preamp_out_min = preamp_out }
             if preamp_out > self.preamp_out_max { self.preamp_out_max = preamp_out }
-
-            // let vn100 = self.preamp.state.x[42];
-            // let vn027 = self.preamp.state.x[7];
-            // let vn010 = self.preamp.state.x[14];
-
-            // if vn100 < self.vn100_min { self.vn100_min = vn100 }
-            // if vn100 > self.vn100_max { self.vn100_max = vn100 }
-            // if vn027 < self.vn027_min { self.vn027_min = vn027 }
-            // if vn027 > self.vn027_max { self.vn027_max = vn027 }
-            // if vn010 < self.vn010_min { self.vn010_min = vn010 }
-            // if vn010 > self.vn010_max { self.vn010_max = vn010 }
 
             self.post_eq.process(preamp_out)
         })
@@ -92,21 +78,20 @@ impl<T: MnaCircuit> Mk2cp<T> {
 }
 
 #[inline]
-fn run_audio_file<T, const N: usize, R>(p: &mut Mk2cp<T>, mut recorder: Option<DeviceVoltages<N, R>>)
+fn run_audio_file<T, const N: usize, R>(
+    p: &mut Mk2cp<T>,
+    mut recorder: Option<DeviceVoltages<N, R>>,
+    input_path: impl AsRef<Path>,
+)
 where
     T: MnaCircuit,
     R: VoltageRecorder,
 {
-    let root = std::path::Path::new(&env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap();
-    let input_path = root.join("assets/input7.wav");
 
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }
     #[cfg(feature = "stats")] p.reset_stats();
-    println!("--- \x1B[1;32mWorking on:\x1B[0m {input_path:?} ---");
+    println!("--- \x1B[1;32mWorking on:\x1B[0m {:?} ---", input_path.as_ref());
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
 
@@ -153,9 +138,6 @@ where
                 println!("{recorder:?}");
             }
             println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
-            // println!(" > vn100_min: {:.2} vn100_max: {:.2}", p.vn100_min, p.vn100_max);
-            // println!(" > vn010_min: {:.2} vn010_max: {:.2}", p.vn010_min, p.vn010_max);
-            // println!(" > vn027_min: {:.2} vn027_max: {:.2}", p.vn027_min, p.vn027_max);
         },
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");
@@ -172,7 +154,10 @@ fn generate_sine_wave(num_samples: usize, amplitude: f64) -> Box<[f64]> {
     .collect()
 }
 
-fn run_sine_wave<T, const N: usize, R>(p: &mut Mk2cp<T>, mut recorder: Option<DeviceVoltages<N, R>>)
+fn run_sine_wave<T, const N: usize, R>(
+    p: &mut Mk2cp<T>,
+    mut recorder: Option<DeviceVoltages<N, R>>,
+)
 where
     T: MnaCircuit,
     R: VoltageRecorder,
@@ -235,23 +220,17 @@ where
 fn process_audio_file<T, const N: usize, R>(
     p: &mut Mk2cp<T>,
     mut recorder: Option<DeviceVoltages<N, R>>,
-    output_name: &str,
+    input_path: impl AsRef<Path>,
+    output_path: impl AsRef<Path>,
 )
 where
     T: MnaCircuit,
     R: VoltageRecorder,
 {
-    let root = std::path::Path::new(&env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .unwrap();
-    let input_path = root.join("assets/input7.wav");
-    let output_path = root.join("assets").join(output_name);
-
     println!("--- \x1B[1;32mWarming up\x1B[0m ---");
     for _ in 0..48000 { p.warm_up() }
     #[cfg(feature = "stats")] p.reset_stats();
-    println!("--- \x1B[1;32mWorking on:\x1B[0m {input_path:?} ---");
+    println!("--- \x1B[1;32mWorking on:\x1B[0m {:?} ---", input_path.as_ref());
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
 
@@ -277,7 +256,7 @@ where
         Ok(num_sample) => {
             #[cfg(feature = "stats")] let end = now.elapsed();
 
-            println!("\n--- \x1B[1;32mFINISHED: \x1B[0m {output_path:?} ---");
+            println!("\n--- \x1B[1;32mFINISHED: \x1B[0m {:?} ---", output_path.as_ref());
             let _ = num_sample;
 
             #[cfg(feature = "stats")]
@@ -307,69 +286,171 @@ fn main() {
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
 
-    let args = std::env::args().collect::<Vec<_>>();
-    match args.get(1) {
-        Some(arg) => match arg.as_str() {
-            "audio1" => {
-                let mut p = Mk2cp::<mk2cp_lib::post_eq::GraphEq>::new(sample_rate, mode);
-                let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq::BjtVoltage>::new("GraphEq");
-                // p.post_eq.model.set_active(false);
-                // p.post_eq.model.set_80_hz(1.0);
-                // p.post_eq.model.set_240_hz(1.0);
-                // p.post_eq.model.set_750_hz(1.0);
-                // p.post_eq.model.set_2200_hz(1.0);
-                // p.post_eq.model.set_6600_hz(1.0);
-                run_audio_file(&mut p, Some(recorder));
-            }
-            "audio2" => {
-                let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode);
-                let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
-                run_audio_file(&mut p, Some(recorder));
-            }
-            "audio3" => {
-                let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode);
-                if let Some(a) = args.get(2) && let Some(b) = args.get(3) {
-                    match a.as_str() {
-                        "-p" => {
-                            if let Some(val) = b.parse::<f64>().ok() {
-                                println!("setting pressence to: {val}");
-                                p.post_eq.model.set_presence(val);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                // p.preamp.model.lead_channel(false);
-                // p.preamp.model.treble_shift(false);
-                // p.preamp.model.bass_shift(true);
-                run_audio_file(&mut p, None::<mna::DeviceVoltages<5, mk2cp_lib::post_eq::BjtVoltage>>);
-            }
-            "sine" => {
-                let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode);
-                p.preamp.model.set_volume1(1.0);
-                p.preamp.model.set_bass(1.0);
-                p.preamp.model.set_middle(1.0);
-                p.preamp.model.set_treble(1.0);
-                p.preamp.model.set_lead_drive(1.0);
-                p.preamp.model.set_master(1.0);
-                p.preamp.model.set_lead_master(1.0);
-                let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
-                run_sine_wave(&mut p, Some(recorder));
-            }
-            "process" => {
-                let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode);
-                p.post_eq.model.set_presence(0.2);
-                // p.preamp.model.lead_channel(false);
-                // p.preamp.model.treble_shift(false);
-                // p.preamp.model.bass_shift(true);
-                process_audio_file(
-                    &mut p,
-                    None::<mna::DeviceVoltages<5, mk2cp_lib::post_eq::BjtVoltage>>,
-                    "presence_min.wav"
-                );
-            }
-            _ => eprintln!("specify `audio` or `sine`"),
+    let root = std::path::Path::new(&env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+
+    let commands = Commands::new();
+    let input_path = root.join(commands.input_path.as_ref().unwrap_or(&String::from("assets/input7.wav")));
+
+    match commands.process {
+        Process::Audio1 => {
+            println!("running audio1");
+            let mut p = Mk2cp::<mk2cp_lib::post_eq::GraphEq>::new(sample_rate, mode, &commands);
+            let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq::BjtVoltage>::new("GraphEq");
+            p.post_eq.model.set_active(commands.graph_eq);
+            run_audio_file(&mut p, Some(recorder), input_path);
         }
-        _ => eprintln!("specify `audio<1 or 2 or 3>` or `sine`")
+        Process::Audio2 => {
+            println!("running audio2");
+            let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
+            let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
+            p.post_eq.model.set_active(commands.graph_eq);
+            run_audio_file(&mut p, Some(recorder), input_path);
+        }
+        Process::Audio3 => {
+            println!("running audio3");
+            let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            if let Some(val) = commands.presence { p.post_eq.model.set_presence(val) }
+            p.post_eq.model.set_active(commands.graph_eq);
+            run_audio_file(
+                &mut p,
+                None::<mna::DeviceVoltages<0, mk2cp_lib::post_eq::BjtVoltage>>,
+                input_path,
+            );
+        }
+        Process::SineWave => {
+            println!("running sine wave");
+            let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
+            let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
+            p.post_eq.model.set_active(commands.graph_eq);
+            run_sine_wave(&mut p, Some(recorder));
+        }
+        Process::Process => {
+            let output_path = root.join(commands.output_path.as_ref().expect("please provide the output path"));
+            println!("running process");
+            let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            let _status = std::process::Command::new("rm").arg::<&PathBuf>(&output_path).status();
+            p.post_eq.model.set_active(commands.graph_eq);
+            process_audio_file(
+                &mut p,
+                None::<mna::DeviceVoltages<5, mk2cp_lib::post_eq::BjtVoltage>>,
+                input_path,
+                output_path,
+            );
+        }
+    }
+}
+
+enum Process {
+    Audio1,
+    Audio2,
+    Audio3,
+    SineWave,
+    Process,
+}
+
+impl From<&str> for Process {
+    fn from(value: &str) -> Self {
+        match value {
+            "audio1" => Self::Audio1,
+            "audio2" => Self::Audio2,
+            "audio3" => Self::Audio3,
+            "sine" => Self::SineWave,
+            "process" => Self::Process,
+            other => {
+                eprintln!("\x1B[31m[WARN]\x1B[0m {other:?} is invalid command");
+                Self::Audio3
+            }
+        }
+    }
+}
+
+struct Commands {
+    presence: Option<f64>,
+    input_path: Option<String>,
+    output_path: Option<String>,
+    master: Option<f64>,
+    lead_master: Option<f64>,
+    lead: bool,
+    deep: bool,
+    graph_eq: bool,
+    process: Process,
+}
+
+impl Commands {
+    fn new() -> Self {
+        let mut this = Self {
+            presence: None,
+            input_path: None,
+            output_path: None,
+            master: None,
+            lead_master: None,
+            lead: true,
+            deep: true,
+            graph_eq: true,
+            process: Process::Audio3,
+        };
+
+        let args = std::env::args().collect::<Vec<_>>();
+        if let Some(arg2) = args.get(1..) {
+            let mut i = 0;
+            while i < arg2.len() {
+                match arg2[i].as_str() {
+                    "-p" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set presence to: {val}");
+                            this.presence = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "-m" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set master to: {val}");
+                            this.master = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "-lm" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set lead master to: {val}");
+                            this.lead_master = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "-i" => {
+                        if let Some(path) = arg2.get(i + 1).map(|n| n.as_str()) {
+                            let input = format!("assets/{path}.wav");
+                            this.input_path = Some(input);
+                            i += 1;
+                        }
+                    }
+                    "-o" => {
+                        if let Some(path) = arg2.get(i + 1).map(|n| n.as_str()) {
+                            let output = format!("assets/{path}.wav");
+                            this.output_path = Some(output);
+                            i += 1;
+                        }
+                    }
+                    "--clean" => {
+                        this.lead = false;
+                        println!("clean channel");
+                    }
+                    "--doff" => {
+                        this.deep = false;
+                        println!("deep set to inactive");
+                    }
+                    "--eqoff" => {
+                        this.graph_eq = false;
+                        println!("graph eq set to inactive");
+                    }
+                    other => this.process = other.into(),
+                }
+                i += 1;
+            }
+        }
+
+        this
     }
 }

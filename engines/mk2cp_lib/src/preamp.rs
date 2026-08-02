@@ -80,15 +80,6 @@ pub struct Preamp {
     pub deep: bool,
 
     pub tubes: TubeDevices<6>,
-
-    // pub v1a: TriodeModel,
-    // pub v1b: TriodeModel,
-    // pub v3b: TriodeModel,
-    // pub v4a: TriodeModel,
-    // pub v2a: TriodeModel,
-    // pub v2b: TriodeModel,
-
-    // triode_params: DZMultiParams<6>,
 }
 
 const R_VOL1: f64 = 1e6;
@@ -98,6 +89,15 @@ const R_TREBLE: f64 = 250e3;
 const R_GAIN: f64 = 1e6;
 const R_MASTER: f64 = 100e3;
 const R_LEAD_MASTER: f64 = 250e3;
+
+const TRIODE_NODES: [NodeId; 18] = [
+    N000, N001, N002,
+    N013, N014, N015,
+    N019, N020, N021,
+    N023, N024, N025,
+    N030, N031, N032,
+    N037, N038, N039,
+];
 
 impl Preamp {
     fn init(sample_rate: f64) -> Self {
@@ -117,20 +117,6 @@ impl Preamp {
             bright_lead: true,
             deep: true,
             tubes: TubeDevices::new([TriodeModel::Rsd1; 6]),
-            // v1a: TriodeModel::Rsd1,
-            // v1b: TriodeModel::Rsd1,
-            // v3b: TriodeModel::Rsd1,
-            // v4a: TriodeModel::Rsd1,
-            // v2a: TriodeModel::Rsd1,
-            // v2b: TriodeModel::Rsd1,
-            // triode_params: DZMultiParams::new([
-            //     TriodeModel::Rsd1,
-            //     TriodeModel::Rsd1,
-            //     TriodeModel::Rsd1,
-            //     TriodeModel::Rsd1,
-            //     TriodeModel::Rsd1,
-            //     TriodeModel::Rsd1,
-            // ]),
         }
     }
 
@@ -192,38 +178,26 @@ impl Preamp {
 
     pub fn set_v1a(&mut self, model: TriodeModel) {
         self.tubes.update(model, 0);
-        // self.v1a = model;
-        // self.triode_params.update(model, 0);
     }
 
     pub fn set_v1b(&mut self, model: TriodeModel) {
         self.tubes.update(model, 1);
-        // self.v1b = model;
-        // self.triode_params.update(model, 1);
     }
 
     pub fn set_v3b(&mut self, model: TriodeModel) {
         self.tubes.update(model, 2);
-        // self.v3b = model;
-        // self.triode_params.update(model, 2);
     }
 
     pub fn set_v4a(&mut self, model: TriodeModel) {
         self.tubes.update(model, 3);
-        // self.v4a = model;
-        // self.triode_params.update(model, 3);
     }
 
     pub fn set_v2a(&mut self, model: TriodeModel) {
         self.tubes.update(model, 4);
-        // self.v2a = model;
-        // self.triode_params.update(model, 4);
     }
 
     pub fn set_v2b(&mut self, model: TriodeModel) {
         self.tubes.update(model, 5);
-        // self.v2b = model;
-        // self.triode_params.update(model, 5);
     }
 
     #[inline(always)]
@@ -242,19 +216,11 @@ impl Preamp {
             [state.next_x[N001 as usize], state.next_x[N014 as usize], state.next_x[N020 as usize], state.next_x[N024 as usize], state.next_x[N031 as usize], state.next_x[N038 as usize]],
             [state.next_x[N002 as usize], state.next_x[N015 as usize], state.next_x[N021 as usize], state.next_x[N025 as usize], state.next_x[N032 as usize], state.next_x[N039 as usize]],
         );
-        let nodes = [
-            N000, N001, N002,
-            N013, N014, N015,
-            N019, N020, N021,
-            N023, N024, N025,
-            N030, N031, N032,
-            N037, N038, N039,
-        ];
         for i in 0..6 {
             let offset = i * 3;
-            let ng = nodes[offset] as usize;
-            let np = nodes[offset + 1] as usize;
-            let nk = nodes[offset + 2] as usize;
+            let ng = TRIODE_NODES[offset] as usize;
+            let np = TRIODE_NODES[offset + 1] as usize;
+            let nk = TRIODE_NODES[offset + 2] as usize;
             state.stamp_current_source(ng, nk, ig_eq[i]);
             state.stamp_current_source(np, nk, ip_eq[i]);
             state.stamp_triode_conductance(ng, np, nk, g_grid[i], g_plate[i], g_m[i]);
@@ -263,26 +229,13 @@ impl Preamp {
 
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as Mna>::State) {
-        let nodes = [
-            N000, N001, N002,
-            N013, N014, N015,
-            N019, N020, N021,
-            N023, N024, N025,
-            N030, N031, N032,
-            N037, N038, N039,
-        ];
-        // let devices = [&self.v1a, &self.v1b, &self.v3b, &self.v4a, &self.v2a, &self.v2b];
         for i in 0..6 {
             let offset = i * 3;
-            let ng = nodes[offset] as usize;
-            let np = nodes[offset + 1] as usize;
-            let nk = nodes[offset + 2] as usize;
+            let ng = TRIODE_NODES[offset] as usize;
+            let np = TRIODE_NODES[offset + 1] as usize;
+            let nk = TRIODE_NODES[offset + 2] as usize;
 
             let output = self.tubes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
-            // let output = devices[i].dempwolf_zolzer(
-            //     state.next_x[ng as usize] - state.next_x[nk as usize],
-            //     state.next_x[np as usize] - state.next_x[nk as usize],
-            // );
 
             state.stamp_current_source(ng as usize, nk as usize, output.ig_eq);
             state.stamp_current_source(np as usize, nk as usize, output.ip_eq);

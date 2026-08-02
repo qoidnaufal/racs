@@ -76,13 +76,15 @@ impl<
         T: super::MnaCircuit<State = Self> {
         if self.is_dirty {
             self.a.a_inv.matrix.copy_data(&self.constant_state);
-            model.stamp_variables(self);
+            model.stamp_potentiometers(self);
+            model.update_switches(self);
 
             if !self.a.initialize() {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return false;
             }
+
             self.is_dirty = false;
         }
         true

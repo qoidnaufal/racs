@@ -394,15 +394,7 @@ impl MnaCircuit for Preamp {
             .finish();
     }
 
-    fn stamp_variables(&self, state: &mut Self::State) {
-        state.update_switch(N005 as usize, N017 as usize, 0, self.crunch & !self.od);
-        state.update_switch(N017 as usize, N018 as usize, 1, self.bright & !self.od);
-        state.update_switch(N019 as usize, N020 as usize, 2, !self.od);
-        state.update_switch_gnd(N013 as usize, 3, !self.od);
-        state.update_switch(N016 as usize, N025 as usize, 4, self.od);
-        state.update_switch(N043 as usize, N044 as usize, 5, !self.od);
-        state.update_switch(N042 as usize, N044 as usize, 6, self.od);
-
+    fn stamp_potentiometers(&self, state: &mut Self::State) {
         state.stamp_potentiometer_gnd(N019 as usize, N021 as usize, &self.gain1);
         state.stamp_potentiometer_gnd(N006 as usize, N007 as usize, &self.gain2);
         state.stamp_potentiometer(N036 as usize, N037 as usize, N038 as usize, &self.treble);
@@ -410,6 +402,16 @@ impl MnaCircuit for Preamp {
         state.stamp_potentiometer_gnd(N039 as usize, N040 as usize, &self.mid);
         state.stamp_potentiometer_gnd(N037 as usize, N043 as usize, &self.master1);
         state.stamp_potentiometer_gnd(N037 as usize, N042 as usize, &self.master2);
+    }
+
+    fn update_switches(&self, state: &mut Self::State) {
+        state.update_switch(N005 as usize, N017 as usize, 0, self.crunch & !self.od);
+        state.update_switch(N017 as usize, N018 as usize, 1, self.bright & !self.od);
+        state.update_switch(N019 as usize, N020 as usize, 2, !self.od);
+        state.update_switch_gnd(N013 as usize, 3, !self.od);
+        state.update_switch(N016 as usize, N025 as usize, 4, self.od);
+        state.update_switch(N043 as usize, N044 as usize, 5, !self.od);
+        state.update_switch(N042 as usize, N044 as usize, 6, self.od);
     }
 
     fn stamp_reactive_state(&self, state: &mut Self::State) {

@@ -174,7 +174,7 @@ fn main() {
     let mut args = std::env::args();
     match args.nth(1) {
         Some(arg) => match arg.as_str() {
-            "isolate" => {
+            "audio" => {
                 isolate(&mut p, input_path);
             }
             "process" => {

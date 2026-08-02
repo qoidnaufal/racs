@@ -30,6 +30,36 @@ impl<const N: usize> TubeDevices<N> {
 }
 
 // ==========================================================================
+// TubeTable
+// ==========================================================================
+
+// const SIZE: usize = 256;
+
+// struct Voltage {
+//     min: f64,
+//     max: f64,
+// }
+
+// pub struct TubeTable {
+//     i_g: Box<[f64; SIZE]>,
+//     i_p: Box<[f64; SIZE]>,
+//     g_grid: Box<[f64; SIZE]>,
+//     g_plate: Box<[f64; SIZE]>,
+//     g_m: Box<[f64; SIZE]>,
+//     vg: Voltage,
+//     vp: Voltage,
+//     vk: Voltage,
+// }
+
+// impl TubeTable {
+//     pub fn new() -> Self {
+//         let vg = Voltage { min: -130.0, max: 320.0 };
+
+//         todo!()
+//     }
+// }
+
+// ==========================================================================
 // TriodeOutput
 // ==========================================================================
 
@@ -43,8 +73,8 @@ pub struct TriodeOutput {
     pub ip_eq: f64,
     /// Grid conductance (dIg / dVgk)
     pub g_grid: f64,
-    /// Reverse transfer conductance (dIg / dVpk)
-    pub g_gp: f64,
+    // /// Reverse transfer conductance (dIg / dVpk)
+    // pub g_gp: f64,
     /// Transconductance (dIp / dVgk)
     pub g_m: f64,
     /// Plate conductance (dIp / dVpk)
@@ -221,7 +251,7 @@ impl DZSingleParams {
         let ip_eq = ip - g_plate.mul_add(v_pk, g_m * v_gk);
         let det_inv = 1.0 / (g_grid * g_plate);
 
-        TriodeOutput { ig_eq, ip_eq, g_grid, g_gp: 0.0, g_m, g_plate, det_inv }
+        TriodeOutput { ig_eq, ip_eq, g_grid, g_m, g_plate, det_inv }
     }
 }
 
@@ -696,14 +726,6 @@ impl TriodeOutput {
         let v_gk = v_g - v_k;
         let v_pk = v_p - v_k;
 
-        // let e1 = v_gk.clamp(-5.0, 0.0);
-        // let (g, dg_de1) = g_polynomial(e1);
-        // let (mu, dmu_de1) = mu_polynomial(e1);
-
-        // let de1_dvgk = ((v_gk >= -5.0) & (v_gk <= 0.0)) as u8 as f64;
-        // let dg_dvgk = dg_de1 * de1_dvgk;
-        // let dmu_dvgk = dmu_de1 * de1_dvgk;
-
         let (g, dg_dvgk) = g_polynomial_ext(v_gk);
         let (mu, dmu_dvgk) = mu_polynomial_ext(v_gk);
 
@@ -772,7 +794,7 @@ impl TriodeOutput {
             ig_eq,
             ip_eq,
             g_grid,
-            g_gp: dig_dvpk,
+            // g_gp: dig_dvpk,
             g_m: dip_dvgk,
             g_plate,
             det_inv,

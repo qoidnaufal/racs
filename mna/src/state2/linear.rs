@@ -29,7 +29,7 @@ pub struct LinearState2<const NODES: usize, const EXTRA: usize, const SWITCHES: 
     pub constant_state: HeapMatrix<NODES>,
 
     pub(crate) is_dirty: bool,
-    pub need_recompute_schur: bool,
+    pub switch_is_toggled: bool,
 
     #[cfg(feature = "stats")]
     pub stats: Stats
@@ -53,7 +53,7 @@ LinearState2<NODES, EXTRA, SWITCHES> {
             q: math::vecf!(),
             constant_state: HeapMatrix::zero(),
             is_dirty: true,
-            need_recompute_schur: true,
+            switch_is_toggled: true,
 
             #[cfg(feature = "stats")]
             stats: Stats::DEFAULT,
@@ -77,7 +77,7 @@ LinearState2<NODES, EXTRA, SWITCHES> {
     fn factorize_update(&mut self) -> bool {
         if !self.a.factorize() { return false }
         self.a.solve_mat_into(&self.b, &mut self.a_inv_b);
-        self.need_recompute_schur = true;
+        self.switch_is_toggled = true;
         true
     }
 
@@ -89,7 +89,7 @@ LinearState2<NODES, EXTRA, SWITCHES> {
     {
         if self.is_dirty {
             self.a.matrix.copy_data(&self.constant_state);
-            model.stamp_variables(self);
+            model.stamp_potentiometers(self);
             if !self.factorize_update() {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed1();
@@ -106,15 +106,15 @@ LinearState2<NODES, EXTRA, SWITCHES> {
     where
         T: super::MnaCircuit<State = Self>
     {
-        if self.need_recompute_schur {
-            model.stamp_non_linear(self);
+        if self.switch_is_toggled {
+            model.update_switches(self);
             self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
             if !self.s.factorize() {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed2();
                 return false;
             }
-            self.need_recompute_schur = false;
+            self.switch_is_toggled = false;
         }
         true
     }

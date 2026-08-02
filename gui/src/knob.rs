@@ -81,7 +81,7 @@ pub(crate) struct KnobRenderer<'a> {
 }
 
 impl<'a> KnobRenderer<'a> {
-    pub fn new(config: &'a KnobConfig, raw: f32, min: f32, max: f32) -> Self {
+    fn new(config: &'a KnobConfig, raw: f32, min: f32, max: f32) -> Self {
         Self {
             config,
             raw,
@@ -90,7 +90,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    pub fn compute_angle(&self) -> f32 {
+    fn compute_angle(&self) -> f32 {
         if self.min == self.max || self.raw.is_nan() {
             self.config.min_angle
         } else {
@@ -99,7 +99,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    pub fn render_knob(&self, painter: &Painter, center: Pos2, radius: f32, hovered: bool) {
+    fn render_knob(&self, painter: &Painter, center: Pos2, radius: f32, hovered: bool) {
         let knob_color = if hovered {
             GRAY.linear_multiply(1.15)
         } else {
@@ -174,7 +174,7 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    pub fn render_value_range(&self, painter: &Painter, center: Pos2, radius: f32) {
+    fn render_value_range(&self, painter: &Painter, center: Pos2, radius: f32) {
         let arc_start = self.config.min_angle;
         let arc_end = self.config.max_angle - arc_start;
 
@@ -183,7 +183,7 @@ impl<'a> KnobRenderer<'a> {
 
         for i in 0..=10 {
             let val = i.to_string();
-            let t = (i as f32 + (i as f32 / 11.0)) / 11.0;
+            let t = (i as f32 - (i as f32 / 11.0)) / 11.0;
             let angle = arc_start + arc_end * t;
             let pos = center + Vec2::angled(angle) * arc_radius;
     
@@ -205,32 +205,29 @@ impl<'a> KnobRenderer<'a> {
         }
     }
 
-    pub fn render_label(&self, ui: &Ui, center: Pos2, radius: f32) {
+    fn render_label(&self, ui: &Ui, center: Pos2, radius: f32) {
         if let Some(label) = &self.config.label {
-            let label_text = format!("{}", label);
-            let font_id = FontId::proportional(self.config.font_size);
             let label_margin = 8.0;
-
             let label_pos = Vec2::new(center.x, center.y + radius * 2.0 + label_margin);
 
             ui.painter().text(
                 label_pos.to_pos2(),
                 Align2::CENTER_BOTTOM,
-                label_text,
-                font_id,
+                format!("{}", label),
+                FontId::proportional(self.config.font_size),
                 FG1,
             );
         }
     }
 
-    pub fn calculate_size(&self) -> Vec2 {
+    fn calculate_size(&self) -> Vec2 {
         let s = self.config.size * 2.0;
         let knob_size = Vec2::new(s, s);
 
         knob_size
     }
 
-    pub fn calculate_knob_rect(&self, rect: Rect) -> Rect {
+    fn calculate_knob_rect(&self, rect: Rect) -> Rect {
         let knob_size = Vec2::splat(self.config.size);
 
         Rect::from_center_size(rect.center(), knob_size)
@@ -297,7 +294,7 @@ impl Widget for Knob<'_> {
 
         if self.config.label.is_some() && response.hovered() {
             response.clone()
-                .on_hover_text(format!("{:.3}", self.value));
+                .on_hover_text(format!("{:.2}", *self.value * 10.0));
         }
 
         response

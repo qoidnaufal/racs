@@ -28,7 +28,7 @@ mna::build_nodes!(
         N035,
         N036,
         N040,
-        N042, // voltage divider resistor
+        // N042, // drop the output voltage
         N043, // preamp output
 
         N000, // guitar signal in
@@ -272,6 +272,7 @@ mna::build_capacitors2!(
         c6: 250e-12       => (N001, N006),
         c7: 750e-12       => (N001, N005),
         c9: 15e-6         => (N015,),      // 15µ or 22µ
+        c9b: 0.47e-6      => (N015,),
         c_bright: 120e-12 => (N011, N013),
 
         v1a_cag: CAG      => (N001, N000),
@@ -286,15 +287,17 @@ mna::build_capacitors2!(
         c11: 20e-12       => (N016, N030),
         c12: 47e-12       => (N030,),
 
-        c14: 120e-12      => (N021, N019),
+        c14: 120e-12      => (N021, N019), // v3b feedback cap
         c15: 2.2e-6       => (N021,),
         c17: 0.022e-6     => (N020, N022),
         c18: 1000e-12     => (N023,),
-        c19: 1000e-12     => (N027, N024),
+        // c19: 1000e-12     => (N010, N024), // delete on simulclass (?)
+        // c19: 1000e-12     => (N027, N024), // delete on simulclass (?)
         c20: 0.22e-6      => (N025, N026), // lead bright cap
+        // c20b: 120e-12     => (N023, N025), // v4a feedback cap
         c21: 0.047e-6     => (N024, N028),
         c22: 250e-12      => (N028, N029),
-        c23: 500e-12      => (N029,),
+        c23: 500e-12      => (N029,),      // delete on simulclass (?)
 
         v3b_cag: CAG      => (N020, N019),
         v3b_cak: CAK      => (N020, N021),
@@ -304,11 +307,13 @@ mna::build_capacitors2!(
         v4a_cak: CAK      => (N024, N025),
         v4a_cgk: CGK      => (N023, N025),
 
-        c24: 15e-6        => (N032,),      // ADDITIONAL (C++ mod): bypass cap for v2a
+        // c24: 2.2e-6        => (N032,),      // ADDITIONAL bypass cap for v2a (15e-6 / 2.2e-6)
         c26: 0.047e-6     => (N031, N033),
-        c31: 15e-6        => (N039, N040), // 22e-6 or 15e-6
+        // c30: 120e-12      => (N037, N039), // v2b feedback cap
+        c31: 15e-6        => (N039, N040),
         c32: 0.47e-6      => (N039,),
-        c33: 0.047e-6     => (N038, N042), // output of v2b plate
+        c33: 0.047e-6     => (N038, N043), // output hi-pass
+        // c33: 0.047e-6     => (N038, N042), // output hi-pass
 
         v2a_cag: CAG      => (N031, N030),
         v2a_cak: CAK      => (N031, N032),
@@ -317,9 +322,6 @@ mna::build_capacitors2!(
         v2b_cag: CAG      => (N038, N037),
         v2b_cak: CAK      => (N038, N039),
         v2b_cgk: CGK      => (N037, N039),
-
-        // c86: 30e-6        => (N027,),
-        // c87: 30e-6        => (N010,),
     }
 );
 
@@ -328,7 +330,7 @@ const R_BASS: f64 = 250e3;
 const R_MID: f64 = 10e3;
 const R_TREBLE: f64 = 250e3;
 const R_GAIN: f64 = 1e6;
-const R_MASTER: f64 = 1e6;
+const R_MASTER: f64 = 100e3;
 const R_LEAD_MASTER: f64 = 100e3;
 
 impl MnaCircuit for Preamp {
@@ -378,10 +380,12 @@ impl MnaCircuit for Preamp {
                 r13: 680e3 => (N017, N018),
                 r14: 475e3 => (N019,),
                 r15: 1.5e3 => (N021,),
+                // r16: 82e3  => (N010, N020),
                 r16: 82e3  => (N027, N020),
                 r17: 270e3 => (N022, N023),
                 r18: 68e3  => (N023,),
-                r19: 274e3 => (N027, N024),
+                // r19: 270e3 => (N010, N024),
+                r19: 270e3 => (N027, N024),
                 r20: 15e3  => (N026,),       // 15e3 / 6.8e3 / (22e3) mark iv
                 r21: 3.3e3 => (N025,),
                 r22: 220e3 => (N028, N029),
@@ -395,9 +399,10 @@ impl MnaCircuit for Preamp {
                 r29: 4.7e3 => (N036,),
                 r30: 47e3  => (N037,),
                 r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
-                r32: 1.5e3 => (N039,),      // v2b cathode -> 1k or 1.5k
+                r32: 1e3   => (N039,),      // v2b cathode -> 1k or 1.5k
                 r33: 120e3 => (N027, N038),
-                r33: 22e3  => (N042, N043), // voltage divider resistor
+
+                // r34: 15e3  => (N042, N043), // drop the output voltage
             }
         );
     }
@@ -424,7 +429,7 @@ impl MnaCircuit for Preamp {
             .finish();
     }
 
-    fn stamp_variables(&self, state: &mut Self::State) {
+    fn stamp_potentiometers(&self, state: &mut Self::State) {
         state.stamp_potentiometer(N006 as usize, N007 as usize, N008 as usize, &self.treble);
         state.stamp_vari_resistor(N008 as usize, N009 as usize, &self.bass);
         state.stamp_vari_resistor_gnd(N009 as usize, &self.mid);
@@ -432,7 +437,9 @@ impl MnaCircuit for Preamp {
         state.stamp_potentiometer_gnd(N018 as usize, N019 as usize, &self.lead_drive);
         state.stamp_vari_resistor(N034 as usize, N035 as usize, &self.lead_master);
         state.stamp_vari_resistor_gnd(N043 as usize, &self.master);
+    }
 
+    fn update_switches(&self, state: &mut Self::State) {
         state.update_switch(N007 as usize, N011 as usize, 0, self.bright);
         state.update_switch_gnd(N003 as usize, 1, self.bass_shift);
         state.update_switch(N005 as usize, N006 as usize, 2, self.treble_shift);
