@@ -12,6 +12,12 @@ pub struct HeapMatrix<const ROW: usize, const COL: usize = ROW> {
 
 impl<const ROW: usize, const COL: usize>
 Container<ROW, COL> for HeapMatrix<ROW, COL> {
+    fn zero() -> Self {
+        Self {
+            data: vec![0f64; ROW * COL].into_boxed_slice(),
+        }
+    }
+
     fn ptr(&self, offset: usize) -> *const f64 {
         unsafe { self.data.as_ptr().add(offset) }
     }
@@ -44,13 +50,17 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         &mut self.data
     }
 
-    pub fn ptr(&self, offset: usize) -> *const f64 {
-        unsafe { self.data.as_ptr().add(offset) }
+    pub fn to_sparse(&self) -> crate::sparse::CSRMatrix<ROW, COL> {
+        crate::sparse::CSRMatrix::from_dense(self)
     }
 
-    pub fn ptr_mut(&mut self, offset: usize) -> *mut f64 {
-        unsafe { self.data.as_mut_ptr().add(offset) }
-    }
+    // pub fn ptr(&self, offset: usize) -> *const f64 {
+    //     unsafe { self.data.as_ptr().add(offset) }
+    // }
+
+    // pub fn ptr_mut(&mut self, offset: usize) -> *mut f64 {
+    //     unsafe { self.data.as_mut_ptr().add(offset) }
+    // }
 
     pub fn row_iter(&self) -> core::slice::ChunksExact<'_, f64> {
         self.data.chunks_exact(COL)

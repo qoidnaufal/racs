@@ -101,25 +101,19 @@ impl<const N: usize> HeapLU<N> {
                 let row_max_start = max_row * N;
                 let row_i = self.matrix.ptr_mut(i_offset);
                 let row_m = self.matrix.ptr_mut(row_max_start);
-                // let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
-                // let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
 
             let pivot = self.matrix[i_offset + i].recip();
-
             let i1 = i + 1;
             let i1_offset = i_offset + i1;
 
-            for j in i + 1..N {
+            for j in i1..N {
                 let (upper, lower) = self.matrix.split_at_mut(j * N);
-        
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
-
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-
                 let len = N - (i + 1);
                 let mut k = 0;
 
@@ -135,7 +129,7 @@ impl<const N: usize> HeapLU<N> {
                     k += 4;
                 }
 
-                while k + 2 <= len {
+                if k + 2 <= len {
                     unsafe {
                         let l_v = vld1q_f64(lower.as_ptr().add(i1 + k));
                         let u_v = vld1q_f64(upper.as_ptr().add(i1_offset + k));
@@ -185,14 +179,11 @@ impl<const N: usize> HeapLU<N> {
             }
 
             let pivot = self.matrix[i_offset + i].recip();
-
             let i1 = i + 1;
             let i1_offset = i_offset + i1;
             let len = N - i1;
 
-            for j in i1..N {
-                self[j * N + i] *= pivot;
-            }
+            for j in i1..N { self[j * N + i] *= pivot }
 
             let mut k = 0;
 
@@ -304,7 +295,7 @@ impl<const N: usize> HeapLU<N> {
 
             let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
 
-            while j + 2 <= N {
+            if j + 2 <= N {
                 let lu_v = unsafe { vld1q_f64(self.matrix.ptr(offset + j)) };
                 let x_v = unsafe { vld1q_f64(x.ptr(j)) };
                 unsafe { acc_v = vfmsq_f64(acc_v, lu_v, x_v) }
@@ -464,8 +455,6 @@ impl<const N: usize> HeapLU<N> {
                 let row_max_start = max_row * N;
                 let row_i = self.matrix.ptr_mut(i_offset);
                 let row_m = self.matrix.ptr_mut(row_max_start);
-                // let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
-                // let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
@@ -506,8 +495,6 @@ impl<const N: usize> HeapLU<N> {
                 let row_max_start = max_row * N;
                 let row_i = self.matrix.ptr_mut(i_offset);
                 let row_m = self.matrix.ptr_mut(row_max_start);
-                // let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
-                // let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }

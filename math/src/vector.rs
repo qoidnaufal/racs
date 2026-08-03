@@ -19,6 +19,10 @@ impl<const N: usize> VecF<N> {
         Self::ZERO
     }
 
+    pub const fn new(data: [f64; N]) -> Self {
+        Self { data }
+    }
+
     pub fn as_slice(&self) -> &[f64] {
         self.data.as_slice()
     }

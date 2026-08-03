@@ -340,6 +340,17 @@ fn main() {
                 output_path,
             );
         }
+        Process::Print => {
+            let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            p.preamp.state.a.a_inv.matrix.copy_data(&p.preamp.state.constant_state);
+            p.preamp.model.stamp_potentiometers(&mut p.preamp.state);
+            p.preamp.model.update_switches(&mut p.preamp.state);
+            p.preamp.state.a.initialize();
+
+            // println!("{:?}", p.preamp.state.a.a_inv.matrix);
+            let sparse = p.preamp.state.a.a_inv.matrix.to_sparse();
+            println!("{sparse:?}");
+        }
     }
 }
 
@@ -349,6 +360,7 @@ enum Process {
     Audio3,
     SineWave,
     Process,
+    Print,
 }
 
 impl From<&str> for Process {
@@ -359,9 +371,10 @@ impl From<&str> for Process {
             "audio3" => Self::Audio3,
             "sine" => Self::SineWave,
             "process" => Self::Process,
+            "print" => Self::Print,
             other => {
                 eprintln!("\x1B[31m[WARN]\x1B[0m {other:?} is invalid command");
-                Self::Audio3
+                Self::Print
             }
         }
     }

@@ -35,6 +35,10 @@ pub struct Matrix<const LEN: usize, const ROW: usize, const COL: usize = ROW> {
 
 impl<const LEN: usize, const ROW: usize, const COL: usize>
 Container<ROW, COL> for Matrix<LEN, ROW, COL> {
+    fn zero() -> Self {
+        Self::ZERO
+    }
+
     #[inline(always)]
     fn ptr(&self, offset: usize) -> *const f64 {
         unsafe { self.data.as_ptr().add(offset) }

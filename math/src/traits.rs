@@ -3,6 +3,7 @@ where Self:
     core::ops::Index<usize, Output = f64>
     + core::ops::IndexMut<usize, Output = f64>
 {
+    fn zero() -> Self;
     fn ptr(&self, offset: usize) -> *const f64;
     fn ptr_mut(&mut self, offset: usize) -> *mut f64;
     #[inline]
