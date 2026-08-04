@@ -1,4 +1,4 @@
-use math::matrix::Matrix;
+use math::stack::matrix::Matrix;
 use mna::circuit::*;
 use mna::state::NonLinearState;
 use mna::components::triode::*;

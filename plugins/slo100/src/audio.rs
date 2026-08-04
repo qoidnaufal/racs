@@ -11,6 +11,7 @@ use mna::{components::triode::TriodeModel, state2::Circuit2};
 use slo100_lib::preamp::Preamp;
 
 use crate::params::*;
+use crate::main_thread::Slo100MainThread;
 
 struct Slo100Preamp<'a> {
     preamp: Circuit2<Preamp>,
@@ -134,10 +135,6 @@ impl<'a> Slo100Preamp<'a> {
         set_v1a, v1a, 1, TubeV1A;
         set_v2a, v2a, 2, TubeV2A;
         set_v2b, v2b, 3, TubeV2B;
-        set_v3b, v3b, 4, TubeV3B;
-        set_v3a, v3a, 5, TubeV3A;
-        set_v4b, v4b, 6, TubeV4B;
-        set_v4a, v4a, 7, TubeV4A;
     );
 
     impl_switches!(
@@ -173,13 +170,9 @@ impl<'a> Slo100Preamp<'a> {
                 Some(10) => self.set_v1a(val.into()),
                 Some(11) => self.set_v2a(val.into()),
                 Some(12) => self.set_v2b(val.into()),
-                Some(13) => self.set_v3b(val.into()),
-                Some(14) => self.set_v3a(val.into()),
-                Some(15) => self.set_v4b(val.into()),
-                Some(16) => self.set_v4a(val.into()),
-                Some(17) => self.toggle_od(active),
-                Some(18) => self.toggle_crunch(active),
-                Some(19) => self.toggle_bright(active),
+                Some(13) => self.toggle_od(active),
+                Some(14) => self.toggle_crunch(active),
+                Some(15) => self.toggle_bright(active),
                 _ => {},
             }
         }
@@ -202,28 +195,168 @@ impl<'a> Slo100Preamp<'a> {
                 11 => send_event!(output, TubeV1A, self.preamp.model.channel_tubes.models[1] as u8),
                 12 => send_event!(output, TubeV2A, self.preamp.model.channel_tubes.models[2] as u8),
                 13 => send_event!(output, TubeV2B, self.preamp.model.channel_tubes.models[3] as u8),
-                14 => send_event!(output, TubeV3B, self.preamp.model.buffer_tubes.models[0] as u8),
-                15 => send_event!(output, TubeV3A, self.preamp.model.buffer_tubes.models[1] as u8),
-                16 => send_event!(output, TubeV4B, self.preamp.model.buffer_tubes.models[2] as u8),
-                17 => send_event!(output, TubeV4A, self.preamp.model.buffer_tubes.models[3] as u8),
-                18 => send_event!(output, Overdrive, self.preamp.model.od as u8),
-                19 => send_event!(output, Crunch, self.preamp.model.crunch as u8),
-                20 => send_event!(output, Bright, self.preamp.model.bright as u8),
+                14 => send_event!(output, Overdrive, self.preamp.model.od as u8),
+                15 => send_event!(output, Crunch, self.preamp.model.crunch as u8),
+                16 => send_event!(output, Bright, self.preamp.model.bright as u8),
                 _ => {}
             }
+            self.dirty_param_id &= !(1 << idx);
         }
     }
 
     fn process(&mut self, input: f32) -> f32 {
+        const SCALE: f64 = 1.0 / 150.0;
         self.sampler.process(input as f64, |v_in| {
-            self.preamp.process(v_in)
+            self.preamp.process(v_in) * SCALE
         }) as f32
     }
 }
 
-pub(crate) struct AudioProcessor<'a> {
+pub struct Slo100AudioProcessor<'a> {
     preamp: Slo100Preamp<'a>,
     host: HostAudioProcessorHandle<'a>,
 }
 
-// impl<'a> PluginAudioProcessor<'a, SharedParams>
+impl<'a> PluginAudioProcessor<'a, SharedParams, Slo100MainThread<'a>> for Slo100AudioProcessor<'a> {
+    fn activate(
+        host: HostAudioProcessorHandle<'a>,
+        _main_thread: &mut Slo100MainThread<'a>,
+        shared: &'a SharedParams,
+        audio_config: PluginAudioConfiguration,
+    ) -> Result<Self, PluginError>
+    {
+        Ok(Self {
+            preamp: Slo100Preamp::new(audio_config.sample_rate, shared),
+            host,
+        })
+    }
+
+    fn process(
+        &mut self,
+        _process: Process,
+        mut audio: Audio,
+        events: Events,
+    ) -> Result<ProcessStatus, PluginError>
+    {
+        let mut port_pair = audio
+            .port_pair(0)
+            .ok_or(PluginError::Message("No I/O port found"))?;
+
+        let mut paired_channels = port_pair
+            .channels()?
+            .into_f32()
+            .ok_or(PluginError::Message("Expected f32 I/O"))?;
+
+        self.preamp.update_state_if_necessary();
+
+        for batch in events.input.batch() {
+            for event in batch.events() {
+                self.preamp.handle_events(event);
+            }
+
+            let bounds = batch.sample_bounds();
+
+            let mut channels = paired_channels.iter_mut();
+            let ch0 = channels.next();
+            let ch1 = channels.next();
+
+            match (ch0, ch1) {
+                (Some(channel_pair), None) => {
+                    match channel_pair {
+                        ChannelPair::InputOutput(i, o) => {
+                            i[bounds].iter().zip(&mut o[bounds]).for_each(|(i, o)| {
+                                *o = self.preamp.process(*i);
+                            });
+                        },
+                        ChannelPair::InPlace(b) => {
+                            b[bounds].iter_mut().for_each(|s| {
+                                *s = self.preamp.process(*s);
+                            });
+                        },
+                        _ => {}
+                    }
+                },
+                (Some(left), Some(right)) => {
+                    match (left, right) {
+                        (ChannelPair::InputOutput(i_l, o_l), ChannelPair::InputOutput(i_r, o_r)) => {
+                            let i_l = &i_l[bounds];
+                            let i_r = &i_r[bounds];
+                            let o_l = &mut o_l[bounds];
+                            let o_r = &mut o_r[bounds];
+
+                            for i in 0..i_l.len() {
+                                let mono_in = (i_l[i] + i_r[i]) * 0.5;
+                                let processed = self.preamp.process(mono_in);
+                                o_l[i] = processed;
+                                o_r[i] = processed;
+                            }
+                        },
+                        (ChannelPair::InPlace(l), ChannelPair::InPlace(r)) => {
+                            l[bounds].iter_mut().zip(&mut r[bounds]).for_each(|(l, r)| {
+                                let sample = (*l + *r) * 0.5;
+                                let processed = self.preamp.process(sample);
+                                *l = processed;
+                                *r = processed;
+                            });
+                        },
+                        (ChannelPair::InPlace(io), ChannelPair::InputOutput(i, o))
+                        | (ChannelPair::InputOutput(i, o), ChannelPair::InPlace(io)) => {
+                            let i_0 = &i[bounds];
+                            let i_o = &mut io[bounds];
+                            let o_0 = &mut o[bounds];
+
+                            for n in 0..i_0.len() {
+                                let mono_in = (i_0[n] + i_o[n]) * 0.5;
+                                let processed = self.preamp.process(mono_in);
+                                i_o[n] = processed;
+                                o_0[n] = processed;
+                            }
+                        }
+                        (ChannelPair::OutputOnly(o0), ChannelPair::InputOutput(i0, o1))
+                        | (ChannelPair::InputOutput(i0, o1), ChannelPair::OutputOnly(o0)) => {
+                            let i0 = &i0[bounds];
+                            let o0 = &mut o0[bounds];
+                            let o1 = &mut o1[bounds];
+
+                            for i in 0..i0.len() {
+                                let processed = self.preamp.process(i0[i]);
+                                o0[i] = processed;
+                                o1[i] = processed;
+                            }
+                        }
+                        (ChannelPair::InPlace(io), ChannelPair::OutputOnly(o))
+                        | (ChannelPair::OutputOnly(o), ChannelPair::InPlace(io)) => {
+                            io[bounds].iter_mut().zip(&mut o[bounds]).for_each(|(io, o)| {
+                                let processed = self.preamp.process(*io);
+                                *io = processed;
+                                *o = processed;
+                            });
+                        }
+                        _ => {}
+                    }
+                },
+                _ => {}
+            }
+        }
+
+        if self.preamp.dirty_param_id != 0 {
+            self.preamp.send_param_events(events.output);
+            self.host.request_callback();
+        }
+
+        Ok(ProcessStatus::ContinueIfNotQuiet)
+    }
+}
+
+impl PluginAudioProcessorParams for Slo100AudioProcessor<'_> {
+    fn flush(
+        &mut self,
+        input_parameter_changes: &InputEvents,
+        _output_parameter_changes: &mut OutputEvents,
+    )
+    {
+        for event in input_parameter_changes {
+            self.preamp.handle_events(event);
+        }
+    }
+}

@@ -40,10 +40,10 @@ create_params!(
     TubeV1A,
     TubeV2A,
     TubeV2B,
-    TubeV3B,
-    TubeV3A,
-    TubeV4B,
-    TubeV4A,
+    // TubeV3B,
+    // TubeV3A,
+    // TubeV4B,
+    // TubeV4A,
     Overdrive,
     Crunch,
     Bright,
@@ -65,10 +65,10 @@ pub(crate) struct AtomicParams {
     pub(crate) v1a: AtomicF32,
     pub(crate) v2a: AtomicF32,
     pub(crate) v2b: AtomicF32,
-    pub(crate) v3b: AtomicF32,
-    pub(crate) v3a: AtomicF32,
-    pub(crate) v4b: AtomicF32,
-    pub(crate) v4a: AtomicF32,
+    // pub(crate) v3b: AtomicF32,
+    // pub(crate) v3a: AtomicF32,
+    // pub(crate) v4b: AtomicF32,
+    // pub(crate) v4a: AtomicF32,
 
     pub(crate) od: AtomicBool,
     pub(crate) crunch: AtomicBool,
@@ -96,10 +96,10 @@ impl AtomicParams {
             v1a: AtomicF32::new(0.0),
             v2a: AtomicF32::new(0.0),
             v2b: AtomicF32::new(0.0),
-            v3b: AtomicF32::new(0.0),
-            v3a: AtomicF32::new(0.0),
-            v4b: AtomicF32::new(0.0),
-            v4a: AtomicF32::new(0.0),
+            // v3b: AtomicF32::new(0.0),
+            // v3a: AtomicF32::new(0.0),
+            // v4b: AtomicF32::new(0.0),
+            // v4a: AtomicF32::new(0.0),
             od: AtomicBool::new(true),
             crunch: AtomicBool::new(false),
             bright: AtomicBool::new(false),
@@ -143,6 +143,10 @@ impl AtomicParams {
         self.presence.store(value);
     }
 
+    pub(crate) fn set_oversampling(&self, value: f32) {
+        self.oversampling.store(value);
+    }
+
     pub(crate) fn set_v1b(&self, value: f32) {
         self.v1b.store(value);
     }
@@ -159,21 +163,21 @@ impl AtomicParams {
         self.v2b.store(value);
     }
 
-    pub(crate) fn set_v3b(&self, value: f32) {
-        self.v3b.store(value);
-    }
+    // pub(crate) fn set_v3b(&self, value: f32) {
+    //     self.v3b.store(value);
+    // }
 
-    pub(crate) fn set_v3a(&self, value: f32) {
-        self.v3a.store(value);
-    }
+    // pub(crate) fn set_v3a(&self, value: f32) {
+    //     self.v3a.store(value);
+    // }
 
-    pub(crate) fn set_v4b(&self, value: f32) {
-        self.v4b.store(value);
-    }
+    // pub(crate) fn set_v4b(&self, value: f32) {
+    //     self.v4b.store(value);
+    // }
 
-    pub(crate) fn set_v4a(&self, value: f32) {
-        self.v4a.store(value);
-    }
+    // pub(crate) fn set_v4a(&self, value: f32) {
+    //     self.v4a.store(value);
+    // }
 
     pub(crate) fn toggle_overdrive(&self, active: bool) {
         self.od.store(active, Relaxed);
@@ -188,7 +192,7 @@ impl AtomicParams {
     }
 }
 
-pub(crate) struct SharedParams {
+pub struct SharedParams {
     pub(crate) inner: Arc<AtomicParams>,
 }
 
@@ -222,10 +226,10 @@ pub(crate) struct GUIParams {
     pub(crate) v1a: TriodeModel,
     pub(crate) v2a: TriodeModel,
     pub(crate) v2b: TriodeModel,
-    pub(crate) v3b: TriodeModel,
-    pub(crate) v3a: TriodeModel,
-    pub(crate) v4b: TriodeModel,
-    pub(crate) v4a: TriodeModel,
+    // pub(crate) v3b: TriodeModel,
+    // pub(crate) v3a: TriodeModel,
+    // pub(crate) v4b: TriodeModel,
+    // pub(crate) v4a: TriodeModel,
 
     pub(crate) od: bool,
     pub(crate) crunch: bool,
@@ -248,10 +252,10 @@ impl GUIParams {
             v1a: src.v1a.load().into(),
             v2a: src.v2a.load().into(),
             v2b: src.v2b.load().into(),
-            v3b: src.v3b.load().into(),
-            v3a: src.v3a.load().into(),
-            v4b: src.v4b.load().into(),
-            v4a: src.v4a.load().into(),
+            // v3b: src.v3b.load().into(),
+            // v3a: src.v3a.load().into(),
+            // v4b: src.v4b.load().into(),
+            // v4a: src.v4a.load().into(),
             od: src.od.load(Relaxed),
             crunch: src.crunch.load(Relaxed),
             bright: src.bright.load(Relaxed),
@@ -272,10 +276,10 @@ impl GUIParams {
         self.v1a = src.v1a.load().into();
         self.v2a = src.v2a.load().into();
         self.v2b = src.v2b.load().into();
-        self.v3b = src.v3b.load().into();
-        self.v3a = src.v3a.load().into();
-        self.v4b = src.v4b.load().into();
-        self.v4a = src.v4a.load().into();
+        // self.v3b = src.v3b.load().into();
+        // self.v3a = src.v3a.load().into();
+        // self.v4b = src.v4b.load().into();
+        // self.v4a = src.v4a.load().into();
         self.od = src.od.load(Relaxed);
         self.crunch = src.crunch.load(Relaxed);
         self.bright = src.bright.load(Relaxed);
@@ -295,10 +299,10 @@ impl GUIParams {
         dst.v1a.store(self.v1a as u32 as f32);
         dst.v2a.store(self.v2a as u32 as f32);
         dst.v2b.store(self.v2b as u32 as f32);
-        dst.v3b.store(self.v3b as u32 as f32);
-        dst.v3a.store(self.v3a as u32 as f32);
-        dst.v4b.store(self.v4b as u32 as f32);
-        dst.v4a.store(self.v4a as u32 as f32);
+        // dst.v3b.store(self.v3b as u32 as f32);
+        // dst.v3a.store(self.v3a as u32 as f32);
+        // dst.v4b.store(self.v4b as u32 as f32);
+        // dst.v4a.store(self.v4a as u32 as f32);
         dst.od.store(self.od, Relaxed);
         dst.crunch.store(self.crunch, Relaxed);
         dst.bright.store(self.bright, Relaxed);
@@ -323,13 +327,13 @@ impl GUIParams {
                 Some(10) => self.v1a = val.into(),
                 Some(11) => self.v2a = val.into(),
                 Some(12) => self.v2b = val.into(),
-                Some(13) => self.v3b = val.into(),
-                Some(14) => self.v3a = val.into(),
-                Some(15) => self.v4b = val.into(),
-                Some(16) => self.v4a = val.into(),
-                Some(17) => self.od = active,
-                Some(18) => self.crunch = active,
-                Some(19) => self.bright = active,
+                // Some(13) => self.v3b = val.into(),
+                // Some(14) => self.v3a = val.into(),
+                // Some(15) => self.v4b = val.into(),
+                // Some(16) => self.v4a = val.into(),
+                Some(13) => self.od = active,
+                Some(14) => self.crunch = active,
+                Some(15) => self.bright = active,
                 _ => {},
             }
         }

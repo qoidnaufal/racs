@@ -3,7 +3,7 @@ use core::ops::Range;
 use core::arch::aarch64::*;
 
 use crate::vector::VecF;
-use crate::traits::Container;
+use crate::utils::Container;
 
 #[repr(align(32))]
 pub struct HeapMatrix<const ROW: usize, const COL: usize = ROW> {
@@ -50,8 +50,8 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         &mut self.data
     }
 
-    pub fn to_sparse(&self) -> crate::sparse::CSRMatrix<ROW, COL> {
-        crate::sparse::CSRMatrix::from_dense(self)
+    pub fn to_sparse(&self) -> crate::sparse::matrix::CSRMatrix<ROW, COL> {
+        crate::sparse::matrix::CSRMatrix::from_dense(self)
     }
 
     // pub fn ptr(&self, offset: usize) -> *const f64 {

@@ -1,8 +1,8 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
-use crate::matrix::Matrix;
 use crate::vector::VecF;
-use crate::traits::Container;
+use crate::utils::Container;
+use super::matrix::Matrix;
 
 // =============================================================================
 // LU decomposition
@@ -116,7 +116,7 @@ impl<const LEN: usize, const ROW: usize, const COL: usize> LUMatrix<LEN, ROW, CO
     }
 
     pub fn reset(&mut self) {
-        self.matrix = crate::mat!();
+        self.matrix = Matrix::ZERO;
     }
 }
 

@@ -1,6 +1,6 @@
-use math::heap::heap_matrix::HeapMatrix;
-use math::heap::heap_woodbury::HeapWoodbury;
-use math::matrix::Matrix;
+use math::heap::matrix::HeapMatrix;
+use math::heap::woodbury::HeapWoodbury;
+use math::stack::matrix::Matrix;
 use math::vector::VecF;
 
 use crate::components::linear::{Potentiometer, VariResistor};

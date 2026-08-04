@@ -21,8 +21,8 @@
 //! x = A⁻¹(p - By)
 
 use crate::vector::VecF;
-use super::heap_matrix::HeapMatrix;
-use super::heap_lu::HeapLU;
+use super::matrix::HeapMatrix;
+use super::lu::HeapLU;
 
 pub struct HeapSchur<const M: usize, const N: usize> {
     pub a: HeapLU<M>,

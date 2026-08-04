@@ -1,19 +1,49 @@
 use egui::*;
 use crate::colors::*;
 
+#[derive(Clone, Copy)]
+pub enum LabelPosition {
+    Top,
+    Bottom,
+    Left,
+    Right
+}
+
+impl LabelPosition {
+    fn get_pos(self, rect: &Rect) -> Pos2 {
+        match self {
+            LabelPosition::Top => Vec2::new(rect.center().x, rect.min.y - 12.0).to_pos2(),
+            LabelPosition::Bottom => Vec2::new(rect.center().x, rect.max.y + 12.0).to_pos2(),
+            LabelPosition::Left => Vec2::new(rect.min.x - 12.0, rect.center().y).to_pos2(),
+            LabelPosition::Right => Vec2::new(rect.max.x + 12.0, rect.center().y).to_pos2(),
+        }
+    }
+
+    fn get_alignment(self) -> Align2 {
+        match self {
+            LabelPosition::Top => Align2::CENTER_BOTTOM,
+            LabelPosition::Bottom => Align2::CENTER_TOP,
+            LabelPosition::Left => Align2::RIGHT_CENTER,
+            LabelPosition::Right => Align2::LEFT_CENTER,
+        }
+    }
+}
+
 pub fn toggle<'a>(
     active: &'a mut bool,
     label: &'a str,
+    label_position: LabelPosition,
     active_color: Color32,
     active_stroke: Color32
 ) -> impl Widget + 'a {
-    move |ui: &mut Ui| toggle_ui(ui, active, label, active_color, active_stroke)
+    move |ui: &mut Ui| toggle_ui(ui, active, label, label_position, active_color, active_stroke)
 }
 
 fn toggle_ui(
     ui: &mut Ui,
     on: &mut bool,
     label: &str,
+    label_position: LabelPosition,
     active_color: Color32,
     active_stroke: Color32,
 ) -> Response {
@@ -47,8 +77,8 @@ fn toggle_ui(
         let center = pos2(circle_x, rect.center().y);
         ui.painter().circle(center, 0.75 * radius, fill, Stroke::new(1f32, stroke));
         ui.painter().text(
-            Vec2::new(rect.center().x, rect.max.y + 25.0).to_pos2(),
-            Align2::CENTER_BOTTOM,
+            label_position.get_pos(&rect),
+            label_position.get_alignment(),
             label,
             FontId::proportional(12.0),
             FG1

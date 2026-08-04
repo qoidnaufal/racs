@@ -13,14 +13,28 @@ pub struct Slo100 {
 }
 
 impl Slo100 {
-    fn new(sample_rate: f64, mode: OversamplingMode) -> Self {
+    fn new(sample_rate: f64, mode: OversamplingMode, commands: &Commands) -> Self {
         let sample_rate = sample_rate * mode.factor();
 
-        Self {
+        let mut this = Self {
             preamp: Circuit2::new(sample_rate),
             voltage_recorder: DeviceVoltages::new("PreampTubeVoltages"),
             sampler: Sampler::new(mode)
-        }
+        };
+
+        if let Some(val) = commands.gain1 { this.preamp.model.set_gain1(val) }
+        if let Some(val) = commands.gain2 { this.preamp.model.set_gain2(val) }
+        if let Some(val) = commands.bass { this.preamp.model.set_bass(val) }
+        if let Some(val) = commands.mid { this.preamp.model.set_mid(val) }
+        if let Some(val) = commands.treble { this.preamp.model.set_treble(val) }
+        if let Some(val) = commands.master1 { this.preamp.model.set_master1(val) }
+        if let Some(val) = commands.master2 { this.preamp.model.set_master2(val) }
+        if let Some(val) = commands.presence { this.preamp.model.set_presence(val) }
+        this.preamp.model.toggle_od(commands.od);
+        this.preamp.model.toggle_crunch(commands.crunch);
+        this.preamp.model.toggle_bright(commands.bright);
+
+        this
     }
 
     fn process(&mut self, input: f64) -> f64 {
@@ -162,31 +176,182 @@ fn process(p: &mut Slo100, input_path: impl AsRef<Path>, output_path: impl AsRef
 fn main() {
     let sample_rate = 48e3;
     let mode = OversamplingMode::None;
-    let mut p = Slo100::new(sample_rate, mode);
 
     let root = Path::new(&env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
         .unwrap();
-    let input_path = root.join("assets/input7.wav");
-    let output_path = root.join("assets/slo100.wav");
 
-    let mut args = std::env::args();
-    match args.nth(1) {
-        Some(arg) => match arg.as_str() {
-            "audio" => {
-                isolate(&mut p, input_path);
-            }
-            "process" => {
-                process(&mut p, input_path, output_path);
-            }
-            "print" => {
-                p.preamp.state.a.a_inv.matrix.copy_data(&p.preamp.state.constant_state);
-                p.preamp.model.stamp_non_linear(&mut p.preamp.state);
-                println!("{:?}", p.preamp.state.a)
-            }
-            _ => eprintln!("specify `audio` or `print`"),
+    let commands = Commands::new();
+    let mut p = Slo100::new(sample_rate, mode, &commands);
+    let input_path = root.join(commands.input_path.as_ref().unwrap_or(&String::from("assets/input7.wav")));
+
+    match commands.process {
+        Process::Audio => {
+            isolate(&mut p, input_path);
         }
-        _ => eprintln!("specify `audio` or `print`")
+        Process::Process => {
+            let output_path = root.join(commands.output_path.as_ref().expect("please provide the output path"));
+            process(&mut p, input_path, output_path);
+        }
+        Process::Print => {
+            p.preamp.state.a.a_inv.matrix.copy_data(&p.preamp.state.constant_state);
+            p.preamp.model.stamp_non_linear(&mut p.preamp.state);
+            println!("{:?}", p.preamp.state.a)
+        }
+    }
+}
+
+enum Process {
+    Audio,
+    Process,
+    Print,
+}
+
+impl From<&str> for Process {
+    fn from(value: &str) -> Self {
+        match value {
+            "audio" => Self::Audio,
+            "process" => Self::Process,
+            "print" => Self::Print,
+            other => {
+                eprintln!("\x1B[31m[WARN]\x1B[0m {other:?} is invalid command");
+                Self::Print
+            }
+        }
+    }
+}
+
+struct Commands {
+    presence: Option<f64>,
+    input_path: Option<String>,
+    output_path: Option<String>,
+    gain1: Option<f64>,
+    gain2: Option<f64>,
+    bass: Option<f64>,
+    mid: Option<f64>,
+    treble: Option<f64>,
+    master1: Option<f64>,
+    master2: Option<f64>,
+    od: bool,
+    crunch: bool,
+    bright: bool,
+    process: Process,
+}
+
+impl Commands {
+    fn new() -> Self {
+        let mut this = Self {
+            presence: None,
+            input_path: None,
+            output_path: None,
+            gain1: None,
+            gain2: None,
+            bass: None,
+            mid: None,
+            treble: None,
+            master1: None,
+            master2: None,
+            od: true,
+            crunch: true,
+            bright: true,
+            process: Process::Print,
+        };
+
+        let args = std::env::args().collect::<Vec<_>>();
+        if let Some(arg2) = args.get(1..) {
+            let mut i = 0;
+            while i < arg2.len() {
+                match arg2[i].as_str() {
+                    "--pres" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set presence to: {val}");
+                            this.presence = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "--gain1" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set gain1 to: {val}");
+                            this.gain1 = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "--gain2" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set gain2 to: {val}");
+                            this.gain2 = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "--bass" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set bass to: {val}");
+                            this.bass = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "--mid" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set mid to: {val}");
+                            this.mid = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "--treble" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set treble to: {val}");
+                            this.treble = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "--master1" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set master1 to: {val}");
+                            this.master1 = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "--master2" => {
+                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                            println!("set master2 to: {val}");
+                            this.master2 = Some(val);
+                            i += 1;
+                        }
+                    }
+                    "-i" => {
+                        if let Some(path) = arg2.get(i + 1).map(|n| n.as_str()) {
+                            let input = format!("assets/{path}.wav");
+                            this.input_path = Some(input);
+                            i += 1;
+                        }
+                    }
+                    "-o" => {
+                        if let Some(path) = arg2.get(i + 1).map(|n| n.as_str()) {
+                            let output = format!("assets/{path}.wav");
+                            this.output_path = Some(output);
+                            i += 1;
+                        }
+                    }
+                    "--clean" => {
+                        this.od = false;
+                        println!("on clean mode");
+                    }
+                    "--crunch" => {
+                        this.od = false;
+                        this.crunch = true;
+                        println!("on crunch mode");
+                    }
+                    "--bright" => {
+                        this.bright = true;
+                        println!("bright is on");
+                    }
+                    other => this.process = other.into(),
+                }
+                i += 1;
+            }
+        }
+
+        this
     }
 }

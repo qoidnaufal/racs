@@ -1,10 +1,11 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 
-use crate::matrix::Matrix;
+use crate::stack::matrix::Matrix;
 use crate::vector::VecF;
-use crate::traits::Container;
-use super::heap_matrix::HeapMatrix;
+use crate::utils::Container;
+use crate::utils::Perm;
+use super::matrix::HeapMatrix;
 
 pub struct HeapLU<const ROW: usize, const COL: usize = ROW> {
     pub matrix: HeapMatrix<ROW, COL>,
@@ -38,24 +39,52 @@ impl<const N: usize> HeapLU<N> {
     #[inline(always)]
     pub fn factorize(&mut self) -> bool {
         self.perm.reset();
-        self.factorize_full()
+        #[cfg(target_feature = "neon")]
+        {
+            self.factorize_full_neon()
+        }
+        #[cfg(not(target_feature = "neon"))]
+        {
+            self.factorize_full()
+        }
     }
 
     #[inline(always)]
     pub fn factorize_partial_until(&mut self, stop: usize) -> bool {
         self.perm.reset();
-        self.factorize_partial(0, stop)
+        #[cfg(target_feature = "neon")]
+        {
+            self.factorize_partial_neon(0, stop)
+        }
+        #[cfg(not(target_feature = "neon"))]
+        {
+            self.factorize_partial(0, stop)
+        }
     }
 
     #[inline(always)]
     pub fn factorize_partial_from(&mut self, start: usize) -> bool {
-        self.factorize_partial(start, N)
+        #[cfg(target_feature = "neon")]
+        {
+            self.factorize_partial_neon(start, N)
+        }
+        #[cfg(not(target_feature = "neon"))]
+        {
+            self.factorize_partial(start, N)
+        }
     }
 
     #[inline]
     pub fn solve_vec(&self, b: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
-        self.solve_vec_into(b, &mut x);
+        #[cfg(target_feature = "neon")]
+        {
+            self.solve_vec_into_neon(b, &mut x);
+        }
+        #[cfg(not(target_feature = "neon"))]
+        {
+            self.solve_vec_into(b, &mut x);
+        }
         x
     }
 
@@ -68,7 +97,14 @@ impl<const N: usize> HeapLU<N> {
         B: Container<N, COL2>,
     {
         let mut res = Matrix::ZERO;
-        self.solve_mat_into::<COL2, _, _>(b, &mut res);
+        #[cfg(target_feature = "neon")]
+        {
+            self.solve_mat_into_neon::<COL2, _, _>(b, &mut res);
+        }
+        #[cfg(not(target_feature = "neon"))]
+        {
+            self.solve_mat_into::<COL2, _, _>(b, &mut res);
+        }
         res
     }
 }
@@ -80,7 +116,7 @@ impl<const N: usize> HeapLU<N> {
 #[cfg(target_feature = "neon")]
 impl<const N: usize> HeapLU<N> {
     #[inline(always)]
-    fn factorize_partial(&mut self, start: usize, stop: usize) -> bool {
+    pub fn factorize_partial_neon(&mut self, start: usize, stop: usize) -> bool {
         for i in start..stop {
             let i_offset = i * N;
 
@@ -153,7 +189,7 @@ impl<const N: usize> HeapLU<N> {
     }
 
     #[inline(always)]
-    fn factorize_full(&mut self) -> bool {
+    pub fn factorize_full_neon(&mut self) -> bool {
         for i in 0..N {
             let i_offset = i * N;
 
@@ -236,7 +272,7 @@ impl<const N: usize> HeapLU<N> {
 
     /// x = A⁻¹b
     #[inline(always)]
-    pub fn solve_vec_into(&self, b: &VecF<N>, x: &mut VecF<N>) {
+    pub fn solve_vec_into_neon(&self, b: &VecF<N>, x: &mut VecF<N>) {
         for i in 0..N {
             let offset = i * N;
             let mut acc = b[self.perm[i]];
@@ -313,7 +349,7 @@ impl<const N: usize> HeapLU<N> {
     }
 
     #[inline(always)]
-    pub fn solve_mat_into<const COL2: usize, B, X>(
+    pub fn solve_mat_into_neon<const COL2: usize, B, X>(
         &self,
         b: &B,
         x: &mut X,
@@ -431,10 +467,10 @@ impl<const N: usize> HeapLU<N> {
 // Factorize square Non-Neon
 // =============================================================================
 
-#[cfg(not(target_feature = "neon"))]
+// #[cfg(not(target_feature = "neon"))]
 impl<const N: usize> HeapLU<N> {
     #[inline]
-    fn factorize_partial(&mut self, start: usize, stop: usize) -> bool {
+    pub fn factorize_partial(&mut self, start: usize, stop: usize) -> bool {
         for i in start..stop {
             let i_offset = i * N;
 
@@ -474,7 +510,7 @@ impl<const N: usize> HeapLU<N> {
     }
 
     #[inline]
-    fn factorize_full(&mut self) -> bool {
+    pub fn factorize_full(&mut self) -> bool {
         for i in 0..N {
             let i_offset = i * N;
 
@@ -586,53 +622,6 @@ impl<const N: usize> HeapLU<N> {
 }
 
 // =============================================================================
-// Perm
-// =============================================================================
-
-#[repr(align(32))]
-struct Perm<const N: usize> {
-    data: Box<[usize]>,
-}
-
-impl<const N: usize> Perm<N> {
-    const DATA: [usize; N] = {
-        let mut arr = [0usize; N];
-        let mut i = 0;
-        while i < N {
-            arr[i] = i;
-            i += 1;
-        }
-        arr
-    };
-
-    fn sequential() -> Self {
-        Self {
-            data: Box::new(Self::DATA),
-        }
-    }
-
-    #[inline]
-    fn reset(&mut self) {
-        self.data.copy_from_slice(&Self::DATA);
-    }
-
-    fn copy_data(&mut self, src: &Self, start: usize, end: usize) {
-        unsafe {
-            core::ptr::copy_nonoverlapping(
-                src.data.as_ptr().add(start),
-                self.data.as_mut_ptr().add(start),
-                end - start,
-            );
-        }
-    }
-
-    #[inline]
-    fn swap(&mut self, a: usize, b: usize) {
-        self.data.swap(a, b);
-    }
-}
-
-// =============================================================================
 // Index & IndexMut
 // =============================================================================
 
@@ -649,20 +638,6 @@ impl<const ROW: usize, const COL: usize> core::ops::IndexMut<usize>
 for HeapLU<ROW, COL> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         unsafe { self.matrix.data.get_unchecked_mut(index) }
-    }
-}
-
-impl<const N: usize> core::ops::Index<usize> for Perm<N> {
-    type Output = usize;
-
-    fn index(&self, index: usize) -> &Self::Output {
-        unsafe { self.data.get_unchecked(index) }
-    }
-}
-
-impl<const N: usize> core::ops::IndexMut<usize> for Perm<N> {
-    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        unsafe { self.data.get_unchecked_mut(index) }
     }
 }
 

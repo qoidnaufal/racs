@@ -1,10 +1,10 @@
 //! Woodbury: (A + UCV)⁻¹ = A⁻¹ - A⁻¹U(C⁻¹ + VA⁻¹U)⁻¹VA⁻¹
 
-use crate::lu::LUMatrix;
-use crate::matrix::Matrix;
 use crate::vector::VecF;
-use crate::traits::Container;
-use crate::heap::heap_matrix::HeapMatrix;
+use crate::utils::Container;
+use crate::heap::matrix::HeapMatrix;
+use super::lu::LUMatrix;
+use super::matrix::Matrix;
 
 // =============================================================================
 // WoodburyCache1

@@ -1,12 +1,9 @@
-pub mod matrix;
-pub mod heap;
 pub mod vector;
-pub mod macros;
-pub mod lu;
-pub mod woodbury;
 pub mod simd;
+pub mod heap;
 pub mod sparse;
-mod traits;
+pub mod stack;
+mod utils;
 
 pub const fn fast_exp_f32(x: f32) -> f32 {
     let i = (12102203.0 * x + 1064866805.0) as i32;

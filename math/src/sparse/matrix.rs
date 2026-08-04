@@ -1,42 +1,43 @@
-use crate::traits::Container;
+use crate::utils::Container;
 use crate::vector::VecF;
 
 pub struct CSRMatrix<const ROW: usize, const COL: usize = ROW> {
-    offsets: Box<[usize]>,
-    cols: Box<[usize]>,
-    data: Box<[f64]>,
+    pub(crate) offsets: Box<[usize]>,
+    pub(crate) cols: Box<[usize]>,
+    pub(crate) data: Box<[f64]>,
 }
 
 impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
-    fn triplets_validity_check(triplets: &[(usize, usize, f64)]) -> Result<(), SparseMatrixError> {
-        if triplets.len() > ROW * COL { return Err(SparseMatrixError::TripletsHaveTooManyElements) }
-        let overflow = triplets
-            .iter()
-            .any(|(row, col, _)| *row >= ROW || *col >= COL);
-        if overflow { return Err(SparseMatrixError::TripletsContainsOutOfBondIndex) }
+    fn triplets_validity_check(triplets: &[(usize, usize, f64)]) -> Result<(), CSRError> {
+        if triplets.len() > ROW * COL { return Err(CSRError::TooManyElements) }
+        if triplets.iter()
+            .any(|(row, col, _)| *row >= ROW || *col >= COL)
+        {
+            return Err(CSRError::OutOfBondIndex)
+        }
         Ok(())
     }
 
-    fn check_duplicates(triplets: &[(usize, usize, f64)]) -> Result<(), SparseMatrixError> {
-        if triplets.windows(2).any(|w| (w[0].0, w[0].1) == (w[1].0, w[1].1)) {
-            return Err(SparseMatrixError::TripletsContainsDuplicates)
+    fn check_duplicates(triplets: &[(usize, usize, f64)]) -> Result<(), CSRError> {
+        if triplets.windows(2).any(|w| w[0] == w[1]) {
+            return Err(CSRError::DuplicateEntry)
         }
 
         Ok(())
     }
 
-    pub fn from_triplets_slice(triplets: &[(usize, usize, f64)]) -> Result<Self, SparseMatrixError> {
+    pub fn from_triplets_slice(triplets: &[(usize, usize, f64)]) -> Result<Self, CSRError> {
         Self::from_triplets_vec(triplets.to_vec())
     }
 
-    pub fn from_triplets_vec(mut triplets: Vec<(usize, usize, f64)>) -> Result<Self, SparseMatrixError> {
+    pub fn from_triplets_vec(mut triplets: Vec<(usize, usize, f64)>) -> Result<Self, CSRError> {
         Self::triplets_validity_check(&triplets)?;
         triplets.sort_by(|t1, t2| t1.0.cmp(&t2.0).then(t1.1.cmp(&t2.1)));
         Self::check_duplicates(&triplets)?;
         Ok(unsafe { Self::new_unchecked(&triplets) })
     }
 
-    pub fn from_stamp(stamp: &[(usize, Option<usize>, f64)]) -> Result<Self, SparseMatrixError> {
+    pub fn from_stamp(stamp: &[(usize, Option<usize>, f64)]) -> Result<Self, CSRError> {
         use std::collections::HashMap;
 
         let add = |hm: &mut HashMap<(usize, usize), f64>, idx: (usize, usize), val: f64| {
@@ -47,7 +48,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         for &(row, col, val) in stamp {
             add(&mut mapped_stamp, (row, row), val);
             if let Some(col) = col {
-                if col == row { return Err(SparseMatrixError::InvalidStampNode) }
+                if col == row { return Err(CSRError::InvalidStampNode) }
                 add(&mut mapped_stamp, (col, col), val);
                 add(&mut mapped_stamp, (row, col), -val);
                 add(&mut mapped_stamp, (col, row), -val);
@@ -117,14 +118,14 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
     }
 
     #[inline]
-    fn start_end(&self, row: usize) -> Option<(usize, usize)> {
+    pub(crate) fn start_end(&self, row: usize) -> Option<(usize, usize)> {
         let start = *self.offsets.get(row)?;
         let end = *self.offsets.get(row + 1)?;
         Some((start, end))
     }
 
     #[inline]
-    unsafe fn start_end_unchecked(&self, row: usize) -> (usize, usize) {
+    pub(crate) unsafe fn start_end_unchecked(&self, row: usize) -> (usize, usize) {
         unsafe {
             let start = *self.offsets.get_unchecked(row);
             let end = *self.offsets.get_unchecked(row + 1);
@@ -133,7 +134,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
     }
 
     #[inline]
-    fn index_checked(&self, row: usize, col: usize) -> Option<usize> {
+    pub(crate) fn index_checked(&self, row: usize, col: usize) -> Option<usize> {
         let (start, end) = self.start_end(row)?;
         let cols = self.cols.get(start..end)?;
         // use iter().position here because the matrix being used is mostly small (20x20-50x50)
@@ -142,7 +143,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
     }
 
     #[inline]
-    unsafe fn index_unchecked(&self, row: usize, col: usize) -> usize {
+    pub(crate) unsafe fn index_unchecked(&self, row: usize, col: usize) -> usize {
         unsafe {
             let (start, end) = self.start_end_unchecked(row);
             let cols = self.cols.get_unchecked(start..end);
@@ -152,11 +153,13 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         }
     }
 
+    #[inline]
     pub fn get(&self, row: usize, col: usize) -> Option<f64> {
         let idx = self.index_checked(row, col)?;
         self.data.get(idx).copied()
     }
 
+    #[inline]
     /// # Safety
     /// Make sure there's a contained value indexed at row & col, otherwise you'll get UB
     pub unsafe fn get_unchecked(&self, row: usize, col: usize) -> f64 {
@@ -166,11 +169,13 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         }
     }
 
+    #[inline]
     pub fn get_mut(&mut self, row: usize, col: usize) -> Option<&mut f64> {
         let idx = self.index_checked(row, col)?;
         self.data.get_mut(idx)
     }
 
+    #[inline]
     /// # Safety
     /// Make sure there's a contained value indexed at row & col, otherwise you'll get UB
     pub unsafe fn get_unchecked_mut(&mut self, row: usize, col: usize) -> &mut f64 {
@@ -179,6 +184,16 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
             self.data.get_unchecked_mut(idx)
         }
     }
+
+    // #[inline]
+    // pub fn swap_row(&mut self, a: usize, b: usize) {
+    //     unsafe {
+    //         let (start_a, end_a) = self.start_end_unchecked(a);
+    //         let (start_b, end_b) = self.start_end_unchecked(b);
+    //         let cols_a = self.cols.get_unchecked_mut(start_a..end_a);
+    //         let cols_b = self.cols.get_unchecked_mut(start_b..end_b);
+    //     }
+    // }
 
     pub fn copy_to_container<C: Container<ROW, COL>>(&self, dst: &mut C) {
         for row in 0..ROW {
@@ -215,10 +230,9 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
     }
 }
 
-pub struct CSRFactorized<const ROW: usize, const COL: usize> {
-    matrix: CSRMatrix<ROW, COL>,
-    perm: Box<[usize]>
-}
+// =============================================================================
+// Utils
+// =============================================================================
 
 impl<const ROW: usize, const COL: usize> PartialEq for CSRMatrix<ROW, COL> {
     fn eq(&self, other: &Self) -> bool {
@@ -241,21 +255,29 @@ impl<const ROW: usize, const COL: usize> core::fmt::Debug for CSRMatrix<ROW, COL
     }
 }
 
+// =============================================================================
+// Errors
+// =============================================================================
+
 #[derive(Debug)]
-pub enum SparseMatrixError {
-    TripletsContainsOutOfBondIndex,
-    TripletsContainsDuplicates,
-    TripletsHaveTooManyElements,
+pub enum CSRError {
+    OutOfBondIndex,
+    DuplicateEntry,
+    TooManyElements,
     InvalidStampNode,
 }
 
-impl core::fmt::Display for SparseMatrixError {
+impl core::fmt::Display for CSRError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "{self:?}")
     }
 }
 
-impl core::error::Error for SparseMatrixError {}
+impl core::error::Error for CSRError {}
+
+// =============================================================================
+// Test
+// =============================================================================
 
 #[cfg(test)]
 mod sparse_test {
@@ -275,8 +297,8 @@ mod sparse_test {
         let sparse = sparse.unwrap();
         println!("{sparse:?}");
 
-        let dense1 = sparse.to_dense::<crate::heap::heap_matrix::HeapMatrix<3, 3>>();
-        let dense2 = sparse.to_dense::<crate::matrix::Matrix<9, 3, 3>>();
+        let dense1 = sparse.to_dense::<crate::heap::matrix::HeapMatrix<3, 3>>();
+        let dense2 = sparse.to_dense::<crate::stack::matrix::Matrix<9, 3, 3>>();
 
         let slice1 = dense1.as_slice();
         let slice2 = dense2.as_slice();
@@ -304,7 +326,7 @@ mod sparse_test {
         let mut dst1 = VecF::zero();
         sparse.mat_vec_mul(&rhs, &mut dst1);
 
-        let dense = sparse.to_dense::<crate::heap::heap_matrix::HeapMatrix<3, 3>>();
+        let dense = sparse.to_dense::<crate::heap::matrix::HeapMatrix<3, 3>>();
         let mut dst2 = VecF::zero();
         dense.mat_vec_mul_into(&rhs, &mut dst2);
 
@@ -341,7 +363,7 @@ mod sparse_test {
 
         assert!(sparse.is_ok());
         println!("{sparse:?}");
-        let dense = sparse.unwrap().to_dense::<crate::heap::heap_matrix::HeapMatrix<3>>();
+        let dense = sparse.unwrap().to_dense::<crate::heap::matrix::HeapMatrix<3>>();
         println!("{dense:?}");
     }
 }

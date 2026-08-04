@@ -124,7 +124,7 @@ impl<'a> PluginGuiImpl for Mk2cpMainThread<'a> {
     }
 
     fn show(&mut self) -> Result<(), PluginError> {
-        if let Some(gui) = &self.gui {
+        if let Some(gui) = &self.gui && gui.handle.is_open() {
             gui.request_redraw();
         }
 
@@ -132,8 +132,8 @@ impl<'a> PluginGuiImpl for Mk2cpMainThread<'a> {
     }
 
     fn hide(&mut self) -> Result<(), PluginError> {
-        if let Some(gui) = &self.gui {
-            gui.request_redraw();
+        if let Some(gui) = self.gui.as_mut() && gui.handle.is_open() {
+            gui.handle.close();
         }
 
         Ok(())
@@ -396,17 +396,17 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     ) -> core::fmt::Result {
         let active = if value == 1.0 { "on" } else { "off" };
         match param_id.get() {
-            0 | 1 | 2 | 3 | 4 | 5 | 6 | 26 => write!(writer, "{:.3}", value),
+            0..=6 => write!(writer, "{:.3}", value),
 
-            7 | 8 | 9 | 10 | 11 | 12 | 13 => write!(writer, "{active}"),
+            7..=13 => write!(writer, "{active}"),
 
-            14 | 15 | 16 | 17 | 18 => write!(writer, "{:.2}", value),
+            14..=18 => write!(writer, "{:.2}", value),
 
-            19 => write!(writer, "{:.1}", value),
+            19..=25 => write!(writer, "{:.1}", value),
 
-            20 | 21 | 22 | 23 | 24 | 25 => write!(writer, "{:.1}", value),
+            26 => write!(writer, "{:.3}", value),
 
-            _ => Err(std::fmt::Error)
+            _ => Err(core::fmt::Error)
         }
     }
 
@@ -414,11 +414,11 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
         let text = text.to_str().ok()?;
 
         match param_id.get() {
-            0 | 1 | 2 | 3 | 4 | 5 | 6
-            | 14 | 15 | 16 | 17 | 18
-            | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 => { text.parse::<f64>().ok() }
+            0..=6 => text.parse::<f64>().ok(),
 
-            7 | 8 | 9 | 10 | 11 | 12 | 13 => match text {
+            14..=26 => text.parse::<f64>().ok(),
+
+            7..=13 => match text {
                 "on" => Some(1.0),
                 "off" => Some(0.0),
                 _ => None

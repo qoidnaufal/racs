@@ -1,5 +1,5 @@
-use math::matrix::Matrix;
-use math::lu::LUMatrix;
+use math::stack::matrix::Matrix;
+use math::stack::lu::LUMatrix;
 use math::vector::VecF;
 use math::vecf;
 
@@ -39,7 +39,7 @@ NonLinearState<NODES, ELEM, LEN> {
             b: vecf!(),
             prev_x: vecf!(),
             next_x: vecf!(),
-            resistors: math::mat!(),
+            resistors: Matrix::ZERO,
             is_dirty: true,
 
             #[cfg(feature = "stats")]

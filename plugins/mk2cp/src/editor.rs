@@ -12,7 +12,7 @@ use mna::components::triode::TriodeModel;
 
 use gui::colors::*;
 use gui::knob::knob;
-use gui::toggle::toggle;
+use gui::toggle::{toggle, LabelPosition};
 
 use crate::params::{Mk2cpSharedParams, GUIParams, SharedParams};
 
@@ -101,7 +101,7 @@ fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
                 post_eq(ui, state);
 
                 ui.add_space(8.0);
-                let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", GREEN, YELLOW2));
+                let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", LabelPosition::Bottom, GREEN, YELLOW2));
                 let post_eq_changed = post_eq.changed();
                 if post_eq_changed {
                     state.shared_params.toggle_post_eq(state.local_params.post_eq);
@@ -158,7 +158,7 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
 
 macro_rules! green_switch {
     ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
-        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, GREEN, YELLOW2));
+        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, LabelPosition::Bottom, GREEN, YELLOW2));
         if response.changed() {
             $state.shared_params.$update($state.local_params.$param);
             $dirty = true;
@@ -168,7 +168,7 @@ macro_rules! green_switch {
 
 macro_rules! red_switch {
     ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
-        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, ORANGE, RED1));
+        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, LabelPosition::Bottom, ORANGE, RED1));
         if response.changed() {
             $state.shared_params.$update($state.local_params.$param);
             $dirty = true;

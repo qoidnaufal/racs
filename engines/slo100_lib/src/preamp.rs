@@ -129,8 +129,8 @@ impl Preamp {
 
     pub fn set_tube(&mut self, model: TriodeModel, idx: usize) {
         match idx {
-            channel if (0..4).contains(&channel) => self.channel_tubes.update(model, channel),
-            buffer if (4..8).contains(&buffer) => self.buffer_tubes.update(model, buffer - 4),
+            0..4 => self.channel_tubes.update(model, idx),
+            4..8 => self.buffer_tubes.update(model, idx - 4),
             _ => {}
         }
     }

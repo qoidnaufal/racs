@@ -1,5 +1,5 @@
-use math::matrix::Matrix;
-use math::lu::LUMatrix;
+use math::stack::matrix::Matrix;
+use math::stack::lu::LUMatrix;
 use math::vector::VecF;
 use math::vecf;
 
@@ -30,7 +30,7 @@ LinearState<NODES, ELEM, LEN> {
             a: LUMatrix::INIT,
             b: vecf!(),
             x: vecf!(),
-            resistors: math::mat!(),
+            resistors: Matrix::ZERO,
             is_dirty: true,
 
             #[cfg(feature = "stats")]

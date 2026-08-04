@@ -1,7 +1,7 @@
 use crate::vector::VecF;
-use crate::traits::Container;
-use super::heap_matrix::HeapMatrix;
-use super::heap_lu::HeapLU;
+use crate::utils::Container;
+use super::matrix::HeapMatrix;
+use super::lu::HeapLU;
 
 // =============================================================================
 // Woodbury:
