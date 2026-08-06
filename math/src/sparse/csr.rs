@@ -19,7 +19,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
     }
 
     fn check_duplicates(triplets: &[(usize, usize, f64)]) -> Result<(), CSRError> {
-        if triplets.windows(2).any(|w| w[0] == w[1]) {
+        if triplets.windows(2).any(|w| (w[0].0, w[0].1) == (w[1].0, w[1].1)) {
             return Err(CSRError::DuplicateEntry)
         }
 

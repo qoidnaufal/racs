@@ -174,9 +174,9 @@ impl Preamp {
             det_inv,
         } = TriodeSimdOutput::calc_x6(
             &self.tubes,
-            v_g(&state.x),
-            v_p(&state.x),
-            v_k(&state.x),
+            v_g(&state.next_x),
+            v_p(&state.next_x),
+            v_k(&state.next_x),
         );
         for i in 0..6 {
             let offset = i * 3;
@@ -190,7 +190,6 @@ impl Preamp {
                 g_m[i],
                 g_plate[i],
                 det_inv[i],
-                i
             );
         }
     }
@@ -212,7 +211,6 @@ impl Preamp {
                 output.g_m,
                 output.g_plate,
                 output.det_inv,
-                i
             );
         }
     }
@@ -272,7 +270,7 @@ mna::build_capacitors2!(
         c6: 250e-12       => (N001, N006),
         c7: 750e-12       => (N001, N005),
         c9: 15e-6         => (N015,),      // 15µ or 22µ
-        c9b: 0.47e-6      => (N015,),
+        // c9b: 0.47e-6      => (N015,),
         c_bright: 120e-12 => (N011, N013),
 
         v1a_cag: CAG      => (N001, N000),
@@ -490,7 +488,7 @@ impl TubeVoltage {
         }
     }
 
-    pub fn record<const ELEM: usize>(&mut self, v: &math::vector::VecF<ELEM>, idx: usize) {
+    pub fn record(&mut self, v: &[f64], idx: usize) {
         debug_assert!(idx < 6);
 
         let v_g = v[TRIODE_NODES[idx * 3] as usize];
@@ -513,7 +511,7 @@ impl<const N: usize> PreampTubeVoltages<N> {
         }
     }
 
-    pub fn record<const ELEM: usize>(&mut self, v: &math::vector::VecF<ELEM>) {
+    pub fn record(&mut self, v: &[f64]) {
         self.inner.iter_mut().enumerate().for_each(|(idx, tube)| {
             tube.record(v, idx);
         });

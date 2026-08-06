@@ -5,15 +5,6 @@ use mna::components::linear::*;
 mna::build_nodes!(
     NodeId {
         N043,
-        N051,
-        N053,
-
-        N054, N055, N056,
-        N057, N058, N059,
-        N060, N061, N062,
-        N063, N064, N065,
-        N066, N067, N068,
-        N069,
 
         N044,
         N045,
@@ -22,7 +13,17 @@ mna::build_nodes!(
         N048,
         N049,
         N050,
+        N051,
+
         N052,
+        N053,
+
+        N054, N055, N056,
+        N057, N058, N059,
+        N060, N061, N062,
+        N063, N064, N065,
+        N066, N067, N068,
+        N069,
     }
 );
 
@@ -51,10 +52,10 @@ pub struct GraphEq {
 
 /// nb, nc, ne
 const BJT_NODES: [NodeId; 12] = [
-    N044, N050, N045,
+    N044, N051, N045,
     N046, N049, N047,
-    N048, N050, N047,
-    N049, N052, N050,
+    N048, N051, N047,
+    N049, N050, N051,
 ];
 
 #[inline]
@@ -129,7 +130,6 @@ impl GraphEq {
                 g_m[i],
                 g_mr[i],
                 det_inv[i],
-                i
             );
         }
     }
@@ -156,7 +156,6 @@ impl GraphEq {
                 output.g_m,
                 output.g_mr,
                 output.det_inv,
-                i
             );
         }
     }
@@ -165,10 +164,10 @@ impl GraphEq {
 mna::build_capacitors2!(
     Capacitors, <GraphEq as MnaCircuit>::State, ELEM, NODES, {
         c1: 0.1e-6    => (N043, N044),
-        c2: 3.3e-6    => (N051,),
-        c3: 47e-12    => (N049, N052),
-        c4: 47e-12    => (N048, N052),
-        c_output: 10e-6   => (N052, N053), // output cap -> 10e-6 or 0.22e-6
+        c2: 3.3e-6    => (N052,),
+        c3: 47e-12    => (N049, N050),
+        c4: 47e-12    => (N048, N050),
+        c_output: 10e-6   => (N050, N053), // output cap -> 10e-6 or 0.22e-6
 
         c55: 3.3e-6   => (N056, N069),
         c56: 0.47e-6  => (N059, N069),
@@ -232,21 +231,22 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             ELEM, NODES, state, {
-                r2: 1e6         => (N044,),
-                r3: 470e3       => (N044, N051),
-                r4: 22e3        => (N050, N051),
-                r5: 3.3e3       => (N045,),
-                r6: 3.3e3       => (N045, N046),
-                r7: 22e3        => (N047,),
-                r8: 3.3e3       => (N048, N052),
-                r9: 3.3e3       => (N052,),
-                r_output: 100e3  => (N053,),      // use 10e3 (on 10e-6 output cap) or 100e3 (on 0.22e-6 output cap)
+                r2: 1e6          => (N044,),
+                r3: 470e3        => (N044, N052),
+                r4: 22e3         => (N051, N052),
+                r5: 3.3e3        => (N045,),
+                r6: 3.3e3        => (N045, N046),
+                r7: 22e3         => (N047,),
+                r8: 3.3e3        => (N048, N050),
+                r9: 3.3e3        => (N050,),
+                r_output: 10e3   => (N053,),      // use 10e3 or 100e3
+                r_active: 1e6    => (N069,),
 
-                r55: 470.0      => (N054, N055),
-                r56: 470.0      => (N057, N058),
-                r57: 470.0      => (N060, N061),
-                r58: 1e3        => (N063, N064),
-                r59: 1e3        => (N066, N067),
+                r55: 470.0       => (N054, N055),
+                r56: 470.0       => (N057, N058),
+                r57: 470.0       => (N060, N061),
+                r58: 1e3         => (N063, N064),
+                r59: 1e3         => (N066, N067),
             }
         );
     }
@@ -259,11 +259,11 @@ impl MnaCircuit for GraphEq {
     fn register_constant_state(&self, state: &mut Self::State) {
         state.constant_state_builder()
             .set_input_signal(N043 as usize)
-            .set_power_supply(N050 as usize, VCC)
-            .stamp_bjt_incident(N044 as usize, N050 as usize, N045 as usize)
+            .set_power_supply(N051 as usize, VCC)
+            .stamp_bjt_incident(N044 as usize, N051 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
-            .stamp_bjt_incident(N048 as usize, N050 as usize, N047 as usize)
-            .stamp_bjt_incident(N049 as usize, N052 as usize, N050 as usize)
+            .stamp_bjt_incident(N048 as usize, N051 as usize, N047 as usize)
+            .stamp_bjt_incident(N049 as usize, N050 as usize, N051 as usize)
             .stamp_switch_incident_gnd(N069 as usize)
             .finish();
     }
@@ -296,7 +296,7 @@ impl MnaCircuit for GraphEq {
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.x[N053 as usize]
+        state.get_voltage(N053 as usize)
     }
 }
 
@@ -378,10 +378,10 @@ mod peq2 {
                 | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}
                 | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e}
                 | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
-                c.state.x[N044 as usize], c.state.x[N050 as usize], c.state.x[N045 as usize],
-                c.state.x[N046 as usize], c.state.x[N049 as usize], c.state.x[N047 as usize],
-                c.state.x[N048 as usize], c.state.x[N050 as usize], c.state.x[N047 as usize],
-                c.state.x[N049 as usize], c.state.x[N052 as usize], c.state.x[N050 as usize],
+                c.state.get_voltage(N044 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N045 as usize),
+                c.state.get_voltage(N046 as usize), c.state.get_voltage(N049 as usize), c.state.get_voltage(N047 as usize),
+                c.state.get_voltage(N048 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N047 as usize),
+                c.state.get_voltage(N049 as usize), c.state.get_voltage(N050 as usize), c.state.get_voltage(N051 as usize),
             );
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);

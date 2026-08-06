@@ -368,8 +368,8 @@ pub struct TriodeSimdOutput<const N: usize> {
 impl TriodeSimdOutput<2> {
     #[inline(always)]
     #[cfg(target_feature = "neon")]
-    pub fn dempwolf_zolzer_x2(
-        params: &DZMultiParams<2>,
+    pub fn calc_x2(
+        devices: &TubeDevices<2>,
         v_g: [f64; 2],
         v_p: [f64; 2],
         v_k: [f64; 2],
@@ -379,7 +379,7 @@ impl TriodeSimdOutput<2> {
             let v_p = vld1q_f64(v_p.as_ptr());
             let v_k = vld1q_f64(v_k.as_ptr());
             dempwolf_zolzer_x2_inner(
-                params.as_neon_params(),
+                devices.params.as_neon_params(),
                 vsubq_f64(v_g, v_k),
                 vsubq_f64(v_p, v_k),
             )

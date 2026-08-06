@@ -148,9 +148,9 @@ impl Preamp {
                 det_inv,
             } = TriodeSimdOutput::calc_x4(
                 &self.channel_tubes,
-                v_g1(&state.x),
-                v_p1(&state.x),
-                v_k1(&state.x),
+                v_g1(&state.next_x),
+                v_p1(&state.next_x),
+                v_k1(&state.next_x),
             );
             for i in 0..4 {
                 let offset = i * 3;
@@ -164,7 +164,6 @@ impl Preamp {
                     g_m[i],
                     g_plate[i],
                     det_inv[i],
-                    i
                 );
             }
         }
@@ -178,9 +177,9 @@ impl Preamp {
                 det_inv,
             } = TriodeSimdOutput::calc_x4(
                 &self.buffer_tubes,
-                v_g2(&state.x),
-                v_p2(&state.x),
-                v_k2(&state.x),
+                v_g2(&state.next_x),
+                v_p2(&state.next_x),
+                v_k2(&state.next_x),
             );
             for i in 0..4 {
                 let offset = (i + 4) * 3;
@@ -194,7 +193,6 @@ impl Preamp {
                     g_m[i],
                     g_plate[i],
                     det_inv[i],
-                    i + 4
                 );
             }
         }
@@ -217,7 +215,6 @@ impl Preamp {
                 output.g_m,
                 output.g_plate,
                 output.det_inv,
-                i
             );
         }
         for i in 0..4 {
@@ -235,7 +232,6 @@ impl Preamp {
                 output.g_m,
                 output.g_plate,
                 output.det_inv,
-                i + 4
             );
         }
     }

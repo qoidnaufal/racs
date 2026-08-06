@@ -50,8 +50,8 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         &mut self.data
     }
 
-    pub fn to_sparse(&self) -> crate::sparse::matrix::CSRMatrix<ROW, COL> {
-        crate::sparse::matrix::CSRMatrix::from_dense(self)
+    pub fn to_sparse(&self) -> crate::sparse::csr::CSRMatrix<ROW, COL> {
+        crate::sparse::csr::CSRMatrix::from_dense(self)
     }
 
     // pub fn ptr(&self, offset: usize) -> *const f64 {

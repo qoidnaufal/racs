@@ -104,6 +104,7 @@ impl<
         for _i in 0..MAX_ITER {
             #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
             self.b_nl = self.b;
+            self.nl_offset = 0;
             model.stamp_non_linear(self);
             if !self.a.factorize_update() {
                 self.reset();
@@ -132,8 +133,19 @@ const ABS_TOL: f64 = 1e-6;
 const REL_TOL: f64 = 1e-3;
 
 #[inline(always)]
-#[cfg(not(target_feature = "neon"))]
 pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
+    #[cfg(target_feature = "neon")]
+    {
+        convergence_check_neon(prev, next)
+    }
+    #[cfg(not(target_feature = "neon"))]
+    {
+        convergence_check_scalar(prev, next)
+    }
+}
+
+#[inline(always)]
+pub fn convergence_check_scalar<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
     let mut delta_norm: f64 = 0.0;
     let mut prev_norm: f64 = 0.0;
 
@@ -149,7 +161,7 @@ pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
-pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
+pub fn convergence_check_neon<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
     let mut dv0 = unsafe { vdupq_n_f64(0.0) };
     let mut dv1 = unsafe { vdupq_n_f64(0.0) };
     let mut pv0 = unsafe { vdupq_n_f64(0.0) };

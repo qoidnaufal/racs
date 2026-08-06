@@ -69,6 +69,11 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         &mut self.p
     }
 
+    #[inline]
+    pub fn get_voltage(&self, node: usize) -> f64 {
+        self.x[node]
+    }
+
     pub fn set_resistor_state<const LEN: usize>(&mut self, resistors: Matrix<LEN, NODES>) {
         self.constant_state.mat_add_assign(&resistors);
     }

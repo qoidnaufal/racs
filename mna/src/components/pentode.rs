@@ -1,10 +1,3 @@
-//! # Linearized plate Current
-//! Ia-linear = Ia0 + gm1(Vg1(1) - Vg1(0)) + gds(Va(1) - Va(0)) + gm2(Vg2(1) - Vg2(0))
-//! I-offset = Ia(0) - (gm * Vg1(0)) - (gds * Va(0)) - (gm2 * Vg2(0))
-//!
-//! # Transformer Equations
-//! Vprimary - (n * Vsecondary) = 0 => (VN021 - VN013) - (n * (VN014 - VGND)) = 0
-
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 #[cfg(target_feature = "neon")]
@@ -14,15 +7,59 @@ use super::diode::*;
 
 pub struct Pentode {
     pub model: ValveModel,
-    pub diode: Diode,
+    // dxa: Diode,
+    // dxs: Diode,
+    dgk: Diode,
+    // dks: Diode,
+    // dka: Diode,
 }
 
 impl Pentode {
     pub fn new(model: ValveModel) -> Self {
         Self {
             model,
-            diode: Diode::new(DiodeModel::PentodeGrid)
+            // dxa: Diode::new(DiodeModel::DX1),
+            // dxs: Diode::new(DiodeModel::DX1),
+            dgk: Diode::new(DiodeModel::DX1),
+            // dks: Diode::new(DiodeModel::DX2),
+            // dka: Diode::new(DiodeModel::DX2),
         }
+    }
+}
+
+pub struct ValveDevices<const N: usize> {
+    pub models: [ValveModel; N],
+    params: PentodeParams<N>,
+    // dxa: DiodeDevices<N>, // dx1
+    // dxs: DiodeDevices<N>, // dx1
+    dgk: DiodeDevices<N>, // dx1
+    // dks: DiodeDevices<N>, // dx2
+    // dka: DiodeDevices<N>, // dx2
+}
+
+impl<const N: usize> ValveDevices<N> {
+    pub fn new(models: [ValveModel; N]) -> Self {
+        Self {
+            models,
+            params: PentodeParams::new(models),
+            // dxa: DiodeDevices::dx1(),
+            // dxs: DiodeDevices::dx1(),
+            dgk: DiodeDevices::dx1(),
+            // dks: DiodeDevices::dx2(),
+            // dka: DiodeDevices::dx2(),
+        }
+    }
+
+    pub fn koren(&self, voltages: ValveNodeVoltages, idx: usize) -> (PentodeOuput, DiodeOutput) {
+        let pentode_ouput = self.models[idx].koren(voltages);
+        let diode_output = self.dgk.calc(voltages.v_g, voltages.v_k, idx);
+        (pentode_ouput, diode_output)
+    }
+
+    pub fn reefman_simplified(&self, voltages: ValveNodeVoltages, idx: usize) -> (PentodeOuput, DiodeOutput) {
+        let pentode_ouput = self.models[idx].reefman_simplified(voltages);
+        let diode_output = self.dgk.calc(voltages.v_g, voltages.v_k, idx);
+        (pentode_ouput, diode_output)
     }
 }
 
@@ -37,6 +74,22 @@ pub enum ValveModel {
 }
 
 impl ValveModel {
+    pub fn koren(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
+        let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
+        match self {
+            ValveModel::GC6L6 => Params::GC6L6.koren(v_g - v_k, v_s - v_k, v_p - v_k),
+            ValveModel::EL34 => Params::EL34.koren(v_g - v_k, v_s - v_k, v_p - v_k),
+        }
+    }
+
+    pub fn reefman_simplified(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
+        let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
+        match self {
+            ValveModel::GC6L6 => Params::GC6L6.reefman_simplified(v_g - v_k, v_s - v_k, v_p - v_k),
+            ValveModel::EL34 => Params::EL34.reefman_simplified(v_g - v_k, v_s - v_k, v_p - v_k),
+        }
+    }
+
     pub const fn cgk(self) -> f64 {
         match self {
             Self::GC6L6 => 14e-12,
@@ -58,7 +111,7 @@ impl ValveModel {
         }
     }
 
-    /// needs to be stamped between n_g1 & n_aux
+    /// needs to be stamped between grid & cathode
     pub const fn rg1(self) -> f64 {
         match self {
             Self::GC6L6 => 1e3,
@@ -81,27 +134,31 @@ pub struct Params {
 }
 
 impl Params {
-    // *Vacuum Tube Tetrode (Audio freq.)
-    // *Connections:
-    // *             Plate
-    // *             | Screen
-    // *             | | Grid
-    // *             | | | Cathode
-    // *             | | | |
-    // .SUBCKT 6L6GC 1 6 3 4
+    // Vacuum Tube Tetrode (Audio freq.)
+    // Connections:
+    // * 1: Plate
+    // * 6: Screen
+    // * 3: Grid
+    // * 4: Cathode
+    // 
+    // * 2: Plate Current Source
+    // * 7: Screen Current Source
+    // * 5: Grid Diode
+    // 
     // B1 2 4 I=(((URAMP((V(7,4)/8)+V(3,4)))^1.5)/1456)*ATAN(V(1,4)/10)
     // B2 7 4 I=((URAMP((V(7,4)/8)+V(3,4)))^1.5)/9270
-    // C1 3 4 10P
-    // C2 3 1 0.6P
-    // C3 1 4 6.5P
+    // CGK 3 4 10P
+    // CAG 3 1 0.6P
+    // CAK 1 4 6.5P
     // R1 3 5 1.5K
     // R2 2 4 100K
-    // D1 1 2 DX
+    // D1 1 2 DX1
     // D2 4 2 DX2
-    // D3 5 4 DX
-    // D4 6 7 DX
+    // D3 5 4 DX1
+    // D4 6 7 DX1
     // D5 4 7 DX2
-    // .MODEL DX D(IS=1.0P RS=1.0)
+    // 
+    // .MODEL DX1 D(IS=1.0P RS=1.0)
     // .MODEL DX2 D(IS=1.0N RS=1.0)
     // .ENDS 6L6GC
     pub const GC6L6: Self = Self {
@@ -124,56 +181,6 @@ impl Params {
     };
 }
 
-pub struct ReefmanParams {
-    pub mu: f64,
-    pub ex: f64,
-    pub kg1: f64,
-    pub kg2: f64,
-    pub kp: f64,
-    pub kvb: f64,
-    pub lambda: f64,
-    pub a: f64,
-    pub alpha: f64,
-    pub alpha_p: f64,
-    pub alpha_s: f64,
-    pub beta: f64,
-    pub ccg: f64,
-}
-
-impl ReefmanParams {
-    pub const EL34_E: Self = Self {
-        mu: 16.325553,
-        ex: 2.087653,
-        kg1: 964.863771,
-        kg2: 6533.200478,
-        kp: 3724.467555,
-        kvb: 145007.090115,
-        lambda: 12919475513948.419922,
-        a: 0.001020,
-        alpha: 0.288168,
-        alpha_p: 0.023244,
-        alpha_s: 3.819895,
-        beta: 0.174775,
-        ccg: 1.3e-12,
-    };
-
-    pub const EL34: Self = Self {
-        mu: 12.897604,
-        ex: 1.852178,
-        kg1: 741.653486,
-        kg2: 7402.005918,
-        kp: 119.375567,
-        kvb: 50601.832279,
-        a: 0.000678,
-        alpha: 0.317813,
-        alpha_s: 5.808506,
-        beta: 0.060150,
-        ccg: 1.3e-12,
-        lambda: 0.0,
-        alpha_p: 0.0,
-    };
-}
-
 pub struct PentodeOuput {
     /// Screen current
     pub is_eq: f64,
@@ -181,7 +188,7 @@ pub struct PentodeOuput {
     pub ip_eq: f64,
     /// dIs/dVs
     pub g_screen: f64,
-    pub g_screen_grid: f64,
+    pub g_sg: f64,
     /// dIp/dVp
     pub g_plate: f64,
     /// dIp/dVg
@@ -190,6 +197,7 @@ pub struct PentodeOuput {
     pub g_m2: f64,
 }
 
+#[derive(Clone, Copy)]
 pub struct ValveNodeVoltages {
     pub v_g: f64,
     pub v_s: f64,
@@ -199,41 +207,25 @@ pub struct ValveNodeVoltages {
 
 impl Pentode {
     /// Usage: generic
-    pub fn koren(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
+    pub fn koren(&self, node_voltages: ValveNodeVoltages, v_x: f64) -> (PentodeOuput, DiodeOutput) {
         let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        // let _grid_diode = self.diode.calc(v_x - v_k);
-
-        match self.model {
+        let pentode_output = match self.model {
             ValveModel::GC6L6 => Params::GC6L6.koren(v_g - v_k, v_s - v_k, v_p - v_k),
             ValveModel::EL34 => Params::EL34.koren(v_g - v_k, v_s - v_k, v_p - v_k),
-        }
+        };
+        let dgk = self.dgk.calc(v_x, v_k);
+        (pentode_output, dgk)
     }
 
     /// Usage: generic
-    pub fn reefman_simplified(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
+    pub fn reefman_simplified(&self, node_voltages: ValveNodeVoltages, v_x: f64) -> (PentodeOuput, DiodeOutput) {
         let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        match self.model {
+        let pentode_output = match self.model {
             ValveModel::GC6L6 => Params::GC6L6.reefman_simplified(v_g - v_k, v_s - v_k, v_p - v_k),
             ValveModel::EL34 => Params::EL34.reefman_simplified(v_g - v_k, v_s - v_k, v_p - v_k),
-        }
-    }
-
-    /// Usage: beam tetrode (eg: 6L6GC)
-    pub fn reefman_enhanced(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
-        let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        match self.model {
-            ValveModel::GC6L6 => todo!(),
-            ValveModel::EL34 => ReefmanParams::EL34_E.reefman_enhanced(v_g - v_k, v_s - v_k, v_p - v_k),
-        }
-    }
-
-    /// Usage: power pentode (eg: EL34)
-    pub fn reefman(&self, node_voltages: ValveNodeVoltages) -> PentodeOuput {
-        let ValveNodeVoltages { v_g, v_s, v_p, v_k } = node_voltages;
-        match self.model {
-            ValveModel::GC6L6 => todo!(),
-            ValveModel::EL34 => ReefmanParams::EL34.reefman(v_g - v_k, v_s - v_k, v_p - v_k),
-        }
+        };
+        let dgk = self.dgk.calc(v_x, v_k);
+        (pentode_output, dgk)
     }
 }
 
@@ -269,24 +261,24 @@ impl Params {
 
         let mut i_s = 0.0;
         let mut g_screen = 0.0;
-        let mut g_screen_grid = 0.0;
+        let mut g_sg = 0.0;
 
         let screen_arg = v_sk.mul_add(mu_inv, v_gk);
         if screen_arg > 0.0 && v_sk > 0.0 {
             let g_base = self.ex * screen_arg.powf(self.ex - 1.0) / self.kg2;
             i_s = screen_arg.powf(self.ex) / self.kg2;
-            g_screen_grid = g_base;
+            g_sg = g_base;
             g_screen = g_base * mu_inv;
         }
 
         let ip_eq = i_p - g_plate.mul_add(v_pk, g_m1.mul_add(v_gk, g_m2 * v_sk));
-        let is_eq = i_s - g_screen.mul_add(v_sk, g_screen_grid * v_gk);
+        let is_eq = i_s - g_screen.mul_add(v_sk, g_sg * v_gk);
 
         PentodeOuput {
             is_eq,
             ip_eq,
             g_screen,
-            g_screen_grid,
+            g_sg: g_sg.max(1e-12),
             g_plate,
             g_m1,
             g_m2,
@@ -306,6 +298,7 @@ impl Params {
         let arg = self.kp * (mu_inv + v_eff);
         let (softplus, sigmoid) = math::softplus_sigmoid(arg, EXP_LIMIT);
         let e1 = v_sk_safe * softplus / self.kp;
+        let s = v_sk_safe.mul_add(v_sk_safe, self.kvb).sqrt();
 
         let mut i_p = 0.0;
         let mut i_s = 0.0;
@@ -313,21 +306,20 @@ impl Params {
         let mut g_m1 = 0.0;
         let mut g_m2 = 0.0;
         let mut g_screen = 0.0;
-        let g_screen_grid = 0.0;
-
 
         if e1 > 0.0 {
             let frac_2_kg1 = 2.0 / self.kg1;
             let e1px = e1.powf(self.ex);
             let d_e1px = self.ex * e1.powf(self.ex - 1.0);
+            let dvgk_factor = v_sk_safe / self.kp;
             let arg = (v_pk / self.kvb).atan() * frac_2_kg1;
-            let de1_dvs = softplus / self.kp - sigmoid * v_eff;
+            let de1_dvs = softplus / self.kp - sigmoid * v_eff * v_sk_safe * v_sk_safe / (s * s);
             let g_base = d_e1px * arg;
 
             i_p = e1px * arg;
             i_s = e1px / self.kg2;
             g_plate = frac_2_kg1 * e1px * self.kvb / self.kvb.mul_add(self.kvb, v_pk * v_pk);
-            g_m1 = g_base * sigmoid;
+            g_m1 = g_base * sigmoid * dvgk_factor;
             g_m2 = if v_sk > 1e-6 { g_base * de1_dvs } else { 0.0 };
             g_screen = d_e1px / self.kg2;
         }
@@ -339,76 +331,11 @@ impl Params {
             is_eq,
             ip_eq,
             g_screen,
-            g_screen_grid,
+            g_sg: 1e-12,
             g_plate,
             g_m1,
             g_m2,
         }
-    }
-}
-
-impl ReefmanParams {
-    /// # Enchanced Derk Reefman model
-    /// 
-    /// E1  = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
-    /// Ipk = E1 > 0 ? E1.powf(Ex) : 0
-    /// 
-    /// Is(Vpk)           = Ipk/Kg2 * (1 + ⍺s * exp(-(βVpk).powf(3/2)) + Psec)
-    /// Ip(Vpk) + Is(Vpk) = Ipk/Kg1 * (1 + A * Vpk - ⍺ * exp(-(βVpk).powf(3/2)))
-    /// Ip(Vpk)           = Ipk(Kg1⁻¹ - Kg2⁻¹ + A*Vpk/Kg1 - Psec/Kg2 - ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2))
-    /// Ip(Vpk)           = Ipk((1+A*Vpk)/Kg1 - (1+Psec)/Kg2 - { ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2) })
-    /// 
-    /// Psec = sc * Vpk * (1 + tanh(-⍺p * { Vpk - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
-    ///
-    /// ### Params
-    /// 
-    /// sc -> secondary emission coeff
-    /// a  -> plate voltage coeff
-    /// as -> screen modulation factor
-    /// ⍺p -> cross-over sharpness parameter, ≈ 0.2
-    /// β  -> voltage dependency parameter
-    /// λ  -> screen effectivenes factor ≈ 1-20
-    /// 𝓌  -> geometric offset
-    /// 𝓋  -> space charge influence: how grid voltage affect secondary emission suppression: ≈ 1-4
-    ///
-    /// ### Usage
-    ///
-    /// Use this to calculate beam-tetrode (eg: 6L6GC)
-    pub fn reefman_enhanced(&self, v_gk: f64, v_sk: f64, v_pk: f64) -> PentodeOuput {
-        let _ = v_gk;
-        let _ = v_sk;
-        let _ = v_pk;
-        todo!()
-    }
-
-    /// # Derk Reefman model
-    /// 
-    /// E1  = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
-    /// Ipk = E1 > 0 ? E1^Ex : 0
-    /// SE  = sc * Vpk * (1 + tanh(-⍺p * { Vp - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
-    /// ⍺   = 1 - Kg1 * (1 + ⍺s) / Kg2
-    /// Ip  = Ipk * ((1+a*Vpk)/Kg1 - (1+SE)/Kg2 - { (⍺/Kg1 + ⍺s/Kg2)/(1+β*Vpk) })
-    /// Is  = Ipk * (1 + ⍺s/(1 + β*Vpk) + SE) / Kg2
-    ///
-    /// ### params
-    /// 
-    /// sc -> secondary emission coeff
-    /// a  -> plate voltage coeff
-    /// as -> screen modulation factor
-    /// ⍺p -> cross-over sharpness parameter, ≈ 0.2
-    /// β  -> voltage dependency parameter
-    /// λ  -> screen effectivenes factor ≈ 1-20
-    /// 𝓌  -> geometric offset
-    /// 𝓋  -> space charge influence: how grid voltage affect secondary emission suppression: ≈ 1-4
-    ///
-    /// ### Usage
-    ///
-    /// Use this to calculate power pentode (eg: EL34)
-    pub fn reefman(&self, v_gk: f64, v_sk: f64, v_pk: f64) -> PentodeOuput {
-        let _ = v_gk;
-        let _ = v_sk;
-        let _ = v_pk;
-        todo!()
     }
 }
 
@@ -479,14 +406,14 @@ pub struct NeonParams<T: NeonContainer> {
     pub rgi: T,
 }
 
-pub struct SimdPentode<const N: usize> {
+pub struct SimdPentodeOutput<const N: usize> {
     /// Screen current
     pub is_eq: [f64; N],
     /// Plate current
     pub ip_eq: [f64; N],
     /// dIs/dVs
     pub g_screen: [f64; N],
-    pub g_screen_grid: [f64; N],
+    pub g_sg: [f64; N],
     /// dIp/dVp
     pub g_plate: [f64; N],
     /// dIp/dVg
@@ -536,16 +463,23 @@ impl SimdValveNodeVoltages<4> {
 }
 
 #[cfg(target_feature = "neon")]
-impl SimdPentode<4> {
+impl SimdPentodeOutput<4> {
     #[inline]
     pub fn koren_x4(
-        params: &PentodeParams<4>,
+        devices: &ValveDevices<4>,
         node_voltages: SimdValveNodeVoltages<4>,
-    ) -> Self {
-        Self::koren_x4_inner(
-            params.as_neon_params(),
+        // v_x: [f64; 4],
+    ) -> (Self, SimdDiodeOutput<4>) {
+        let pentode_output = Self::koren_x4_inner(
+            devices.params.as_neon_params(),
             node_voltages.as_neon_voltages()
-        )
+        );
+        let diode_output = SimdDiodeOutput::calc_x4(
+            &devices.dgk,
+            node_voltages.v_g,
+            node_voltages.v_k
+        );
+        (pentode_output, diode_output)
     }
 
     #[inline]
@@ -620,7 +554,7 @@ impl SimdPentode<4> {
             math::simd::vcgtq_f64x4x2(screen_arg, zero),
             math::simd::vcgtq_f64x4x2(v_sk, zero)
         );
-        let g_screen_grid = math::simd::vbslq_f64x4x2(
+        let g_sg = math::simd::vbslq_f64x4x2(
             screen_mask,
             math::simd::vmulq_f64x4(
                 math::simd::vdivq_f64x4(params.ex, params.kg2),
@@ -628,7 +562,7 @@ impl SimdPentode<4> {
             ),
             zero
         );
-        let g_screen = math::simd::vmulq_f64x4(g_screen_grid, mu_inv);
+        let g_screen = math::simd::vmulq_f64x4(g_sg, mu_inv);
 
         let i_s = math::simd::vbslq_f64x4x2(
             screen_mask,
@@ -652,7 +586,7 @@ impl SimdPentode<4> {
         let is_eq = math::simd::vsubq_f64x4(
             i_s,
             math::simd::vfmaq_f64x4(
-                math::simd::vmulq_f64x4(g_screen_grid, v_gk),
+                math::simd::vmulq_f64x4(g_sg, v_gk),
                 g_screen,
                 v_sk
             )
@@ -662,7 +596,7 @@ impl SimdPentode<4> {
             is_eq: math::simd::transmute_f64x4(is_eq),
             ip_eq: math::simd::transmute_f64x4(ip_eq),
             g_screen: math::simd::transmute_f64x4(g_screen),
-            g_screen_grid: math::simd::transmute_f64x4(g_screen_grid),
+            g_sg: math::simd::transmute_f64x4(g_sg),
             g_plate: math::simd::transmute_f64x4(g_plate),
             g_m1: math::simd::transmute_f64x4(g_m1),
             g_m2: math::simd::transmute_f64x4(g_m2),
@@ -676,13 +610,20 @@ impl SimdPentode<4> {
     /// Ip   = E1px * atan(Vp / Kvb)
     /// Is   = E1px / Kg2
     pub fn reefman_simplified_x4(
-        params: &PentodeParams<4>,
+        devices: &ValveDevices<4>,
         node_voltages: SimdValveNodeVoltages<4>,
-    ) -> Self {
-        Self::reefman_simplified_x4_inner(
-            params.as_neon_params(),
+        // v_x: [f64; 4],
+    ) -> (Self, SimdDiodeOutput<4>) {
+        let pentode_output = Self::reefman_simplified_x4_inner(
+            devices.params.as_neon_params(),
             node_voltages.as_neon_voltages(),
-        )
+        );
+        let diode_output = SimdDiodeOutput::calc_x4(
+            &devices.dgk,
+            node_voltages.v_g,
+            node_voltages.v_k
+        );
+        (pentode_output, diode_output)
     }
 
     #[inline]
@@ -697,6 +638,7 @@ impl SimdPentode<4> {
         let guard = unsafe { vdupq_n_f64(1e-6) };
 
         let v_sk_safe = math::simd::vmaxq_f64x4x2(v_sk, guard);
+        let v_sk_safe_sq = math::simd::vmulq_f64x4(v_sk_safe, v_sk_safe);
         let v_eff = math::simd::vdivq_f64x4(
             v_gk,
             math::simd::vsqrtq_f64x4(
@@ -708,6 +650,9 @@ impl SimdPentode<4> {
         let arg = math::simd::vmulq_f64x4(params.kp, math::simd::vaddq_f64x4(mu_inv, v_eff));
         let (ln1p, de1_dvg) = math::simd::softplus_sigmoid_x4(arg, floor, EXP_LIMIT);
         let e1 = math::simd::vdivq_f64x4(math::simd::vmulq_f64x4(v_sk_safe, ln1p), params.kp);
+        let s = math::simd::vsqrtq_f64x4(
+            math::simd::vaddq_f64x4(params.kvb, v_sk_safe_sq)
+        );
 
         let frac_2_kg1 = math::simd::vdivq_f64x2x4(unsafe { vdupq_n_f64(2.0) }, params.kg1);
         let mask = math::simd::vcgtq_f64x4x2(e1, zero);
@@ -725,6 +670,7 @@ impl SimdPentode<4> {
             ),
             zero
         );
+        let dvgk_factor = math::simd::vdivq_f64x4(v_sk_safe, params.kp);
         let arg = math::simd::vmulq_f64x4(
             math::simd::atan_f64x4(math::simd::vdivq_f64x4(v_pk, params.kvb)),
             frac_2_kg1
@@ -732,7 +678,10 @@ impl SimdPentode<4> {
         let de1_dvs = math::simd::vfmsq_f64x4(
             math::simd::vdivq_f64x4(ln1p, params.kp),
             de1_dvg,
-            v_eff
+            math::simd::vdivq_f64x4(
+                math::simd::vmulq_f64x4(v_eff, v_sk_safe_sq),
+                math::simd::vmulq_f64x4(s, s)
+            )
         );
 
         let i_p = math::simd::vmulq_f64x4(e1px, arg);
@@ -749,7 +698,10 @@ impl SimdPentode<4> {
             )
         );
 
-        let g_m1 = math::simd::vmulq_f64x4(g_base, de1_dvg);
+        let g_m1 = math::simd::vmulq_f64x4(
+            math::simd::vmulq_f64x4(g_base, de1_dvg),
+            dvgk_factor
+        );
         let g_m2_mask = math::simd::vcgtq_f64x4x2(v_sk, guard);
         let g_m2 = math::simd::vbslq_f64x4x2(
             g_m2_mask,
@@ -777,10 +729,61 @@ impl SimdPentode<4> {
             is_eq: math::simd::transmute_f64x4(is_eq),
             ip_eq: math::simd::transmute_f64x4(ip_eq),
             g_screen: math::simd::transmute_f64x4(g_screen),
-            g_screen_grid: math::simd::transmute_f64x4(float64x2x2_t(zero, zero)),
+            g_sg: [1e-12; 4],
             g_plate: math::simd::transmute_f64x4(g_plate),
             g_m1: math::simd::transmute_f64x4(g_m1),
             g_m2: math::simd::transmute_f64x4(g_m2),
         }
     }
 }
+
+// # Derk Reefman model
+// 
+// E1  = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
+// Ipk = E1 > 0 ? E1^Ex : 0
+// SE  = sc * Vpk * (1 + tanh(-⍺p * { Vp - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
+// ⍺   = 1 - Kg1 * (1 + ⍺s) / Kg2
+// Ip  = Ipk * ((1+a*Vpk)/Kg1 - (1+SE)/Kg2 - { (⍺/Kg1 + ⍺s/Kg2)/(1+β*Vpk) })
+// Is  = Ipk * (1 + ⍺s/(1 + β*Vpk) + SE) / Kg2
+//
+// ### params
+// 
+// sc -> secondary emission coeff
+// a  -> plate voltage coeff
+// as -> screen modulation factor
+// ⍺p -> cross-over sharpness parameter, ≈ 0.2
+// β  -> voltage dependency parameter
+// λ  -> screen effectivenes factor ≈ 1-20
+// 𝓌  -> geometric offset
+// 𝓋  -> space charge influence: how grid voltage affect secondary emission suppression: ≈ 1-4
+//
+// ### Usage
+//
+// Use this to calculate power pentode (eg: EL34)
+
+// # Enchanced Derk Reefman model
+// 
+// E1  = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
+// Ipk = E1 > 0 ? E1.powf(Ex) : 0
+// 
+// Is(Vpk)           = Ipk/Kg2 * (1 + ⍺s * exp(-(βVpk).powf(3/2)) + Psec)
+// Ip(Vpk) + Is(Vpk) = Ipk/Kg1 * (1 + A * Vpk - ⍺ * exp(-(βVpk).powf(3/2)))
+// Ip(Vpk)           = Ipk(Kg1⁻¹ - Kg2⁻¹ + A*Vpk/Kg1 - Psec/Kg2 - ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2))
+// Ip(Vpk)           = Ipk((1+A*Vpk)/Kg1 - (1+Psec)/Kg2 - { ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2) })
+// 
+// Psec = sc * Vpk * (1 + tanh(-⍺p * { Vpk - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
+//
+// ### Params
+// 
+// sc -> secondary emission coeff
+// a  -> plate voltage coeff
+// as -> screen modulation factor
+// ⍺p -> cross-over sharpness parameter, ≈ 0.2
+// β  -> voltage dependency parameter
+// λ  -> screen effectivenes factor ≈ 1-20
+// 𝓌  -> geometric offset
+// 𝓋  -> space charge influence: how grid voltage affect secondary emission suppression: ≈ 1-4
+//
+// ### Usage
+//
+// Use this to calculate beam-tetrode (eg: 6L6GC)

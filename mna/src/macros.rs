@@ -285,7 +285,11 @@ macro_rules! build_capacitors2 {
 
             #[inline]
             fn update_z_state(&mut self, state: &$state) {
-                $(self.$field.1 = 2.0 * self.$field.0 * (state.x[$n1 as usize] $(- state.x[$n2 as usize])?) - self.$field.1;)*
+                $(
+                    self.$field.1 = 2.0 * self.$field.0
+                    * (state.get_voltage($n1 as usize) $(- state.get_voltage($n2 as usize))?)
+                    - self.$field.1;
+                )*
             }
         }
     };
@@ -353,7 +357,10 @@ macro_rules! build_inductors2 {
 
             #[inline]
             fn update_z_state(&mut self, state: &$state) {
-                $(self.$field.1 += 2.0 * self.$field.0 * (state.x[$n1 as usize] $(- state.x[$n2 as usize])?);)*
+                $(
+                    self.$field.1 += 2.0 * self.$field.0
+                    * (state.get_voltage($n1 as usize) $(- state.get_voltage($n2 as usize))?);
+                )*
             }
         }
     };

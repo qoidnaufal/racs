@@ -6,6 +6,7 @@ mna::build_nodes!(
     NodeId {
         N043,
         N044,
+        N046,
         N047,
         N048,
         N049,
@@ -17,12 +18,6 @@ mna::build_nodes!(
         N060, N061, N062,
         N063, N064, N065,
         N066,
-
-        N067, // to emulate presence
-        N068, // to emulate presence
-        N069, // to emulate presence
-        N070, // to emulate presence
-        N071, // to emulate presence
     }
 );
 
@@ -36,16 +31,16 @@ pub struct GraphEq {
     pub pot2200: Potentiometer,
     pub pot6600: Potentiometer,
 
-    pub presence: Potentiometer,
+    // pub presence: Potentiometer,
+
+    pub active: bool,
 
     // u1a: OpAmpKind,
     // u1b: OpAmpKind,
-
-    pub active: bool,
 }
 
 const R_POT: f64 = 50e3;
-const PRESENCE: f64 = 50e3;
+// const PRESENCE: f64 = 50e3;
 
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
@@ -86,11 +81,8 @@ impl GraphEq {
     }
 
     pub fn set_presence(&mut self, scale: f64) {
-        self.presence.update(PRESENCE, scale);
-    }
-
-    pub const fn debug_node() -> usize {
-        N067 as usize
+        let _ = scale;
+        // self.presence.update(PRESENCE, scale);
     }
 }
 
@@ -110,7 +102,7 @@ mna::build_capacitors2!(
         c41: 0.1e-6   => (N043, N044),
         c47: 10e-6    => (N049, N050),
 
-        c50: 0.047e-6 => (N070, N071), // presence cap
+        // c50: 0.047e-6 => (N070, N071), // presence cap
 
         c60: 3.3e-6   => (N053, N066),
         c61: 0.47e-6  => (N056, N066),
@@ -144,12 +136,12 @@ impl MnaCircuit for GraphEq {
             pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
             pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
 
-            presence: Potentiometer::new(PRESENCE, 0.5),
+            // presence: Potentiometer::new(PRESENCE, 0.5),
+
+            active: true,
 
             // u1a: OpAmpKind::TL072,
             // u1b: OpAmpKind::TL072,
-
-            active: true,
         }
     }
 
@@ -158,21 +150,17 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             NODES, NODES, state, {
-                r41: 1e6    => (N044,),
-                r44: 3.32e3 => (N044, N047),
-                r46: 3.32e3 => (N049, N048),
-                r47: 1e6    => (N050,),
-                r48: 1.5e3  => (N050, N067),
-                // r_active: 1e6 => (N066,),
+                r41: 1e6        => (N044,),
+                r42: 3.32e3     => (N046, N047),
+                r45: 3.32e3     => (N049, N048),
+                r_output: 10e3  => (N050,),
+                r_active: 1e6   => (N066,),
 
-                r_f: 470.0  => (N069, N068), // maybe use a 840 resistor + 0.047u cap?
-                r_p: 1e3    => (N071,),
-
-                r60: 470.0  => (N051, N052),
-                r61: 470.0  => (N054, N055),
-                r62: 470.0  => (N057, N058),
-                r63: 1e3    => (N060, N061),
-                r64: 1e3    => (N063, N064),
+                r60: 470.0      => (N051, N052),
+                r61: 470.0      => (N054, N055),
+                r62: 470.0      => (N057, N058),
+                r63: 1e3        => (N060, N061),
+                r64: 1e3        => (N063, N064),
             }
         );
     }
@@ -185,8 +173,8 @@ impl MnaCircuit for GraphEq {
     fn register_constant_state(&self, state: &mut Self::State) {
         state.constant_state_builder(0)
             .set_input_signal(N043 as usize)
+            .stamp_op_amp_vcvs(N044 as usize, N046 as usize, N046 as usize)
             .stamp_op_amp_vcvs(N047 as usize, N048 as usize, N049 as usize)
-            .stamp_op_amp_vcvs(N067 as usize, N068 as usize, N069 as usize)
             .stamp_switch_incident_gnd(N066 as usize)
             .finish();
     }
@@ -198,7 +186,7 @@ impl MnaCircuit for GraphEq {
         state.stamp_potentiometer(N048 as usize, N060 as usize, N047 as usize, &self.pot2200);
         state.stamp_potentiometer(N048 as usize, N063 as usize, N047 as usize, &self.pot6600);
 
-        state.stamp_potentiometer_gnd(N068 as usize, N070 as usize, &self.presence);
+        // state.stamp_potentiometer_gnd(N068 as usize, N070 as usize, &self.presence);
     }
 
     fn update_switches(&self, state: &mut Self::State) {
@@ -214,10 +202,10 @@ impl MnaCircuit for GraphEq {
 
     #[inline]
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        const SCALE: f64 = 1.0 / crate::VC;
+        const SCALE: f64 = 1.0 / 150.0;
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.x[N069 as usize] * SCALE
+        state.get_voltage(N050 as usize) * SCALE
     }
 }

@@ -1,4 +1,4 @@
-use mna::state2::Circuit2;
+use mna::state2::{Circuit2, MnaState2};
 use mk2cp_lib::{
     preamp2::{Preamp, PreampTubeVoltages},
     post_eq_2::GraphEq,
@@ -26,7 +26,7 @@ impl Mk2cp {
     fn process(&mut self, input: f64, tube_voltages: &mut PreampTubeVoltages<6>) -> f64 {
         self.sampler.process(input, |v_in| {
             let preamp_out = self.preamp.process(v_in);
-            tube_voltages.record(&self.preamp.state.x);
+            tube_voltages.record(self.preamp.state.voltages());
 
             self.post_eq.process(preamp_out)
         })

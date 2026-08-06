@@ -15,7 +15,7 @@ use gui::toggle::{toggle, LabelPosition};
 
 use crate::params::*;
 
-pub(crate) const WIDTH: f64 = 1080.0;
+pub(crate) const WIDTH: f64 = 970.0;
 pub(crate) const HEIGHT: f64 = 300.0;
 pub(crate) const TITLE: &'static str = "slo100";
 
@@ -129,8 +129,8 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
 }
 
 macro_rules! create_knob {
-    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
-        let response = $ui.add(knob(&mut $state.local_params.$param, $label, ORANGE));
+    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident, $color:ident) => {
+        let response = $ui.add(knob(&mut $state.local_params.$param, $label, $color));
         if response.changed() {
             $state.shared_params.$update($state.local_params.$param);
             $dirty = true;
@@ -155,14 +155,14 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
 
                 let mut dirty = false;
 
-                create_knob!(gain1, set_gain1, "Gain1", ui, state, dirty);
-                create_knob!(gain2, set_gain2, "Gain2", ui, state, dirty);
-                create_knob!(bass, set_bass, "Bass", ui, state, dirty);
-                create_knob!(mid, set_mid, "Middle", ui, state, dirty);
-                create_knob!(treble, set_treble, "Treble", ui, state, dirty);
-                create_knob!(master1, set_master1, "Master1", ui, state, dirty);
-                create_knob!(master2, set_master2, "Master2", ui, state, dirty);
-                create_knob!(presence, set_presence, "Presence", ui, state, dirty);
+                create_knob!(gain1, set_gain1, "Gain1", ui, state, dirty, GREEN);
+                create_knob!(gain2, set_gain2, "Gain2", ui, state, dirty, RED1);
+                create_knob!(bass, set_bass, "Bass", ui, state, dirty, FG1);
+                create_knob!(mid, set_mid, "Middle", ui, state, dirty, FG1);
+                create_knob!(treble, set_treble, "Treble", ui, state, dirty, FG1);
+                create_knob!(master1, set_master1, "Master1", ui, state, dirty, GREEN);
+                create_knob!(master2, set_master2, "Master2", ui, state, dirty, RED1);
+                create_knob!(presence, set_presence, "Presence", ui, state, dirty, FG1);
 
                 if dirty { state.shared_params.set_dirty() }
             })

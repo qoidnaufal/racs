@@ -43,7 +43,7 @@ impl<T: MnaCircuit> Mk2cp<T> {
         // const DEBUG_NODE: usize = GraphEq::debug_node();
         self.sampler.process(input, |v_in| {
             let preamp_out = self.preamp.process(v_in);
-            tubes.record(&self.preamp.state.x);
+            tubes.record(self.preamp.state.voltages());
             if let Some(recorder) = recorder.as_mut() {
                 recorder.record(&self.post_eq.state.voltages());
             }

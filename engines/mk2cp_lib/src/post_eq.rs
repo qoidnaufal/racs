@@ -145,7 +145,6 @@ impl GraphEq {
                 g_m[i],
                 g_mr[i],
                 det_inv[i],
-                i
             );
         }
     }
@@ -172,7 +171,6 @@ impl GraphEq {
                 output.g_m,
                 output.g_mr,
                 output.det_inv,
-                i
             );
         }
     }
@@ -326,7 +324,7 @@ impl MnaCircuit for GraphEq {
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.x[N053 as usize] * SCALE
+        state.get_voltage(N053 as usize) * SCALE
     }
 }
 
@@ -408,10 +406,10 @@ mod peq1 {
                 | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}
                 | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e}
                 | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
-                c.state.x[N044 as usize], c.state.x[N050 as usize], c.state.x[N045 as usize],
-                c.state.x[N046 as usize], c.state.x[N049 as usize], c.state.x[N047 as usize],
-                c.state.x[N048 as usize], c.state.x[N050 as usize], c.state.x[N047 as usize],
-                c.state.x[N049 as usize], c.state.x[N052 as usize], c.state.x[N050 as usize],
+                c.state.get_voltage(N044 as usize), c.state.get_voltage(N050 as usize), c.state.get_voltage(N045 as usize),
+                c.state.get_voltage(N046 as usize), c.state.get_voltage(N049 as usize), c.state.get_voltage(N047 as usize),
+                c.state.get_voltage(N048 as usize), c.state.get_voltage(N050 as usize), c.state.get_voltage(N047 as usize),
+                c.state.get_voltage(N049 as usize), c.state.get_voltage(N052 as usize), c.state.get_voltage(N050 as usize),
             );
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
