@@ -210,8 +210,10 @@ impl<
 > NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     #[inline]
     pub fn stamp_diode_conductance(&mut self, g: f64) {
-        let offset = self.nl_offset;
-        self.a.c_inv[offset * NUM_NL + offset] = g.recip();
+        // let offset = self.nl_offset;
+        // self.a.c_inv[offset * NUM_NL + offset] = g.recip();
+
+        self.a.c_inv[(self.nl_offset, 0)] = g.recip();
         self.nl_offset += 1;
     }
 
@@ -222,19 +224,22 @@ impl<
         g_m: f64,
         g_plate: f64,
         det_inv: f64,
-        // idx: usize,
     ) {
         // jacobian:
         //       ng      np
         //  ng │ g_grid  0       │
         //  np │ g_m     g_plate │
 
-        let offset0 = self.nl_offset;
-        let offset1 = offset0 + 1;
+        // let offset0 = self.nl_offset;
+        // let offset1 = offset0 + 1;
 
-        self.a.c_inv[offset0 * NUM_NL + offset0] = g_plate * det_inv;
-        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * det_inv;
-        self.a.c_inv[offset1 * NUM_NL + offset1] = g_grid * det_inv;
+        // self.a.c_inv[offset0 * NUM_NL + offset0] = g_plate * det_inv;
+        // self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * det_inv;
+        // self.a.c_inv[offset1 * NUM_NL + offset1] = g_grid * det_inv;
+
+        self.a.c_inv[(self.nl_offset, 0)] = g_plate * det_inv;
+        self.a.c_inv[(self.nl_offset + 1, 0)] = -g_m * det_inv;
+        self.a.c_inv[(self.nl_offset + 1, 1)] = g_grid * det_inv;
 
         self.nl_offset += 2;
     }
@@ -247,7 +252,6 @@ impl<
         g_m: f64,
         g_mr: f64,
         det_inv: f64,
-        // idx: usize
     ) {
         // jacobian:
         //       nb        nc
@@ -258,13 +262,18 @@ impl<
         //  det_inv * │ dic_dvbc -dib_dvbc │
         //            │-dic_dvbe  dib_dvbe │
 
-        let offset0 = self.nl_offset;
-        let offset1 = offset0 + 1;
+        // let offset0 = self.nl_offset;
+        // let offset1 = offset0 + 1;
 
-        self.a.c_inv[offset0 * NUM_NL + offset0] = g_mr * det_inv;
-        self.a.c_inv[offset0 * NUM_NL + offset1] = -g_mu * det_inv;
-        self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * det_inv;
-        self.a.c_inv[offset1 * NUM_NL + offset1] = g_pi * det_inv;
+        // self.a.c_inv[offset0 * NUM_NL + offset0] = g_mr * det_inv;
+        // self.a.c_inv[offset0 * NUM_NL + offset1] = -g_mu * det_inv;
+        // self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * det_inv;
+        // self.a.c_inv[offset1 * NUM_NL + offset1] = g_pi * det_inv;
+
+        self.a.c_inv[(self.nl_offset, 0)] = g_mr * det_inv;
+        self.a.c_inv[(self.nl_offset, 1)] = -g_mu * det_inv;
+        self.a.c_inv[(self.nl_offset + 1, 0)] = -g_m * det_inv;
+        self.a.c_inv[(self.nl_offset + 1, 1)] = g_pi * det_inv;
 
         self.nl_offset += 2;
     }
@@ -272,39 +281,43 @@ impl<
     #[inline]
     pub fn stamp_pentode_conductance(
         &mut self,
-        g_grid: f64,
         g_screen: f64,
         g_sg: f64,
         g_plate: f64,
         g_m1: f64,
         g_m2: f64,
-        // idx: usize,
     ) {
         // jacobian:
         //       ng       ns         np
-        //  ng │ g_grid   0          0       │
+        //  ng │ g_min    0          0       │
         //  ns │ g_sg     g_screen   0       │
         //  np │ g_m1     g_m2       g_plate │
         //
         // det = g_grid * g_screen * g_plate
 
-        let offset0 = self.nl_offset; 
-        let offset1 = offset0 + 1;
-        let offset2 = offset0 + 2;
+        // let offset0 = self.nl_offset; 
+        // let offset1 = offset0 + 1;
+        // let offset2 = offset0 + 2;
 
-        // let g_min_inv = 1e12;
-        let g_grid_inv = 1.0 / g_grid;
+        let g_min_inv = 1e12;
         let g_screen_inv = 1.0 / g_screen;
         let g_plate_inv = 1.0 / g_plate;
 
-        let g10 = -g_sg * g_grid_inv * g_screen_inv;
+        let g10 = -g_sg * g_min_inv * g_screen_inv;
 
-        self.a.c_inv[offset0 * NUM_NL + offset0] = g_grid_inv;
-        self.a.c_inv[offset1 * NUM_NL + offset0] = g10;
-        self.a.c_inv[offset1 * NUM_NL + offset1] = g_screen_inv;
-        self.a.c_inv[offset2 * NUM_NL + offset0] = g_plate_inv * (-g_m1 * g_grid_inv - g_m2 * g10);
-        self.a.c_inv[offset2 * NUM_NL + offset1] = -g_m2 * g_screen_inv * g_plate_inv;
-        self.a.c_inv[offset2 * NUM_NL + offset2] = g_plate_inv;
+        // self.a.c_inv[offset0 * NUM_NL + offset0] = g_min_inv;
+        // self.a.c_inv[offset1 * NUM_NL + offset0] = g10;
+        // self.a.c_inv[offset1 * NUM_NL + offset1] = g_screen_inv;
+        // self.a.c_inv[offset2 * NUM_NL + offset0] = g_plate_inv * (-g_m1 * g_min_inv - g_m2 * g10);
+        // self.a.c_inv[offset2 * NUM_NL + offset1] = -g_m2 * g_screen_inv * g_plate_inv;
+        // self.a.c_inv[offset2 * NUM_NL + offset2] = g_plate_inv;
+
+        self.a.c_inv[(self.nl_offset, 0)] = g_min_inv;
+        self.a.c_inv[(self.nl_offset + 1, 0)] = g10;
+        self.a.c_inv[(self.nl_offset + 1, 1)] = g_screen_inv;
+        self.a.c_inv[(self.nl_offset + 2, 0)] = g_plate_inv * (-g_m1 * g_min_inv - g_m2 * g10);
+        self.a.c_inv[(self.nl_offset + 2, 1)] = -g_m2 * g_screen_inv * g_plate_inv;
+        self.a.c_inv[(self.nl_offset + 2, 2)] = g_plate_inv;
 
         self.nl_offset += 3;
     }
@@ -347,6 +360,7 @@ impl<
             a: &mut self.a,
             b: &mut self.b,
             constant_state: &mut self.constant_state,
+            csr_builder: math::sparse::csr::CSRBuilder::new(),
             num_nl: 0,
             num_switch: NODES,
             input_offset: NODES + SWITCHES,
@@ -363,6 +377,7 @@ pub struct ConstantStateBuilder<
     a: &'a mut HeapWoodbury<ELEM, NUM_NL>,
     b: &'a mut VecF<ELEM>,
     constant_state: &'a mut HeapMatrix<ELEM>,
+    csr_builder: math::sparse::csr::CSRBuilder<NUM_NL>,
     num_nl: usize,
     num_switch: usize,
     input_offset: usize,
@@ -447,6 +462,7 @@ impl<
         self.a.u[n_a * NUM_NL + self.num_nl] = 1.0;
         self.a.u[n_c * NUM_NL + self.num_nl] = -1.0;
 
+        self.csr_builder.add(self.num_nl, self.num_nl);
         self.num_nl += 1;
 
         self
@@ -469,6 +485,10 @@ impl<
         self.a.u[n_p * NUM_NL + idx_1] = 1.0;
         self.a.u[n_k * NUM_NL + idx_1] = -1.0;
 
+        self.csr_builder.add(self.num_nl, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
+
         self.num_nl += 2;
         self
     }
@@ -485,6 +505,10 @@ impl<
 
         self.a.u[n_g * NUM_NL + idx_0] = 1.0;
         self.a.u[n_p * NUM_NL + idx_1] = 1.0;
+
+        self.csr_builder.add(self.num_nl, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
 
         self.num_nl += 2;
         self
@@ -505,6 +529,11 @@ impl<
         self.a.u[n_e * NUM_NL + idx_0] = -1.0;
         self.a.u[n_e * NUM_NL + idx_1] = -1.0;
         self.a.u[n_c * NUM_NL + idx_1] = 1.0;
+
+        self.csr_builder.add(self.num_nl, self.num_nl);
+        self.csr_builder.add(self.num_nl, self.num_nl + 1);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
 
         self.num_nl += 2;
         self
@@ -539,6 +568,13 @@ impl<
         self.a.u[n_p * NUM_NL + idx_2] = 1.0;
         self.a.u[n_k * NUM_NL + idx_2] = -1.0;
 
+        self.csr_builder.add(self.num_nl, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.csr_builder.add(self.num_nl + 2, self.num_nl);
+        self.csr_builder.add(self.num_nl + 2, self.num_nl + 1);
+        self.csr_builder.add(self.num_nl + 2, self.num_nl + 2);
+
         self.num_nl += 3;
         self
     }
@@ -566,6 +602,13 @@ impl<
         self.a.u[n_s * NUM_NL + idx_1] = 1.0;
         self.a.u[n_p * NUM_NL + idx_2] = 1.0;
 
+        self.csr_builder.add(self.num_nl, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl);
+        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.csr_builder.add(self.num_nl + 2, self.num_nl);
+        self.csr_builder.add(self.num_nl + 2, self.num_nl + 1);
+        self.csr_builder.add(self.num_nl + 2, self.num_nl + 2);
+
         self.num_nl += 3;
         self
     }
@@ -583,7 +626,9 @@ impl<
         self
     }
 
-    pub fn finish(&mut self) {
+    pub fn finish(self) {
         assert_eq!(self.num_nl, NUM_NL);
+        let csr = self.csr_builder.build().unwrap();
+        self.a.c_inv = csr;
     }
 }

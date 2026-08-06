@@ -3,11 +3,21 @@ use crate::vector::VecF;
 
 pub struct CSRMatrix<const ROW: usize, const COL: usize = ROW> {
     pub(crate) offsets: Box<[usize]>,
+    // pub(crate) flat: Box<[usize]>,
     pub(crate) cols: Box<[usize]>,
     pub(crate) data: Box<[f64]>,
 }
 
 impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
+    pub fn zero() -> Self {
+        Self {
+            offsets: Box::new([]),
+            // flat: Box::new([]),
+            cols: Box::new([]),
+            data: Box::new([]),
+        }
+    }
+
     fn triplets_validity_check(triplets: &[(usize, usize, f64)]) -> Result<(), CSRError> {
         if triplets.len() > ROW * COL { return Err(CSRError::TooManyElements) }
         if triplets.iter()
@@ -69,6 +79,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         let len = triplets.len();
         let mut offsets = vec![0; ROW + 1];
         let mut cols = Vec::with_capacity(len);
+        // let mut flat = Vec::with_capacity(len);
         let mut data = Vec::with_capacity(len);
         let mut current_row = 0;
         for &(row, col, val) in triplets {
@@ -76,6 +87,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
                 current_row += 1;
                 offsets[current_row] = cols.len();
             }
+            // flat.push(row * COL + col);
             cols.push(col);
             data.push(val);
         }
@@ -85,6 +97,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         }
         Self {
             offsets: offsets.into_boxed_slice(),
+            // flat: flat.into_boxed_slice(),
             cols: cols.into_boxed_slice(),
             data: data.into_boxed_slice(),
         }
@@ -94,6 +107,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
     pub fn from_dense<C: Container<ROW, COL>>(src: &C) -> Self {
         let mut offsets = vec![0; ROW + 1];
         let mut cols = Vec::new();
+        // let mut flat = Vec::new();
         let mut data = Vec::new();
 
         for row in 0..ROW {
@@ -102,6 +116,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
             for col in 0..COL {
                 let val = unsafe { *row_ptr.add(col) };
                 if val != 0.0 {
+                    // flat.push(row * COL + col);
                     cols.push(col);
                     data.push(val);
                 }
@@ -112,6 +127,7 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
 
         Self {
             offsets: offsets.into_boxed_slice(),
+            // flat: flat.into_boxed_slice(),
             cols: cols.into_boxed_slice(),
             data: data.into_boxed_slice(),
         }
@@ -185,16 +201,6 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         }
     }
 
-    // #[inline]
-    // pub fn swap_row(&mut self, a: usize, b: usize) {
-    //     unsafe {
-    //         let (start_a, end_a) = self.start_end_unchecked(a);
-    //         let (start_b, end_b) = self.start_end_unchecked(b);
-    //         let cols_a = self.cols.get_unchecked_mut(start_a..end_a);
-    //         let cols_b = self.cols.get_unchecked_mut(start_b..end_b);
-    //     }
-    // }
-
     pub fn copy_to_container<C: Container<ROW, COL>>(&self, dst: &mut C) {
         for row in 0..ROW {
             unsafe {
@@ -228,6 +234,50 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
             }
         }
     }
+
+    #[inline]
+    pub fn mat_add_into<RHS, DST>(&self, rhs: &RHS, dst: &mut DST)
+    where
+        RHS: Container<ROW, COL>,
+        DST: Container<ROW, COL>,
+    {
+        dst.copy_from_container(rhs);
+        for row in 0..ROW {
+            unsafe {
+                let row_offset = row * COL;
+                let (start, end) = self.start_end_unchecked(row);
+                for i in start..end {
+                    let col = *self.cols.get_unchecked(i);
+                    let val = *self.data.get_unchecked(i);
+                    dst[row_offset + col] += val;
+                }
+            }
+        }
+    }
+}
+
+// =============================================================================
+// Builder
+// =============================================================================
+
+pub struct CSRBuilder<const ROW: usize, const COL: usize = ROW> {
+    triplets: Vec<(usize, usize, f64)>,
+}
+
+impl<const ROW: usize, const COL: usize> CSRBuilder<ROW, COL> {
+    pub fn new() -> Self {
+        Self {
+            triplets: Vec::new(),
+        }
+    }
+
+    pub fn add(&mut self, row: usize, col: usize) {
+        self.triplets.push((row, col, 0.0));
+    }
+
+    pub fn build(self) -> Result<CSRMatrix<ROW, COL>, CSRError> {
+        CSRMatrix::from_triplets_vec(self.triplets)
+    }
 }
 
 // =============================================================================
@@ -239,6 +289,25 @@ impl<const ROW: usize, const COL: usize> PartialEq for CSRMatrix<ROW, COL> {
         self.offsets.eq(&other.offsets)
         && self.cols.eq(&other.cols)
         && self.data.eq(&other.data)
+    }
+}
+
+impl<const ROW: usize, const COL: usize> core::ops::Index<(usize, usize)> for CSRMatrix<ROW, COL> {
+    type Output = f64;
+    fn index(&self, index: (usize, usize)) -> &Self::Output {
+        unsafe {
+            let start = *self.offsets.get_unchecked(index.0);
+            self.data.get_unchecked(start + index.1)
+        }
+    }
+}
+
+impl<const ROW: usize, const COL: usize> core::ops::IndexMut<(usize, usize)> for CSRMatrix<ROW, COL> {
+    fn index_mut(&mut self, index: (usize, usize)) -> &mut Self::Output {
+        unsafe {
+            let start = *self.offsets.get_unchecked(index.0);
+            self.data.get_unchecked_mut(start + index.1)
+        }
     }
 }
 
@@ -334,6 +403,25 @@ mod sparse_test {
 
         println!("{dst1:?}");
         println!("{dst2:?}");
+    }
+
+    #[test]
+    fn mat_add() {
+        let sparse = unsafe { CSRMatrix::<3, 3>::new_unchecked(&[
+            (0, 0, 1.0),
+            (0, 1, 2.0),
+            (0, 2, 3.0),
+            (1, 1, 5.0),
+            (2, 2, 9.0)
+        ])};
+
+        let rhs = crate::heap::matrix::HeapMatrix::zero();
+        let mut dst = crate::heap::matrix::HeapMatrix::zero();
+        sparse.mat_add_into(&rhs, &mut dst);
+        let dense = sparse.to_dense::<crate::heap::matrix::HeapMatrix<3>>();
+        assert_eq!(dense, dst);
+        println!("{dense:?}");
+        println!("{dst:?}");
     }
 
     #[test]

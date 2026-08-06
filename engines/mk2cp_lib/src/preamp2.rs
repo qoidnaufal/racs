@@ -406,8 +406,9 @@ impl MnaCircuit for Preamp {
     }
 
     fn register_constant_state(&self, state: &mut Self::State) {
-        state.constant_state_builder()
-            .set_input_signal(N000 as usize)
+        let mut builder = state.constant_state_builder();
+        // state.constant_state_builder()
+        builder.set_input_signal(N000 as usize)
             .stamp_triode_incident(N000 as usize, N001 as usize, N002 as usize)
             .stamp_triode_incident(N013 as usize, N014 as usize, N015 as usize)
             .stamp_triode_incident(N019 as usize, N020 as usize, N021 as usize)
@@ -423,8 +424,9 @@ impl MnaCircuit for Preamp {
             .stamp_switch_incident(N029 as usize, N030 as usize)
             .stamp_switch_incident_gnd(N035 as usize)
             .stamp_switch_incident_gnd(N026 as usize)
-            .stamp_switch_incident_gnd(N040 as usize)
-            .finish();
+            .stamp_switch_incident_gnd(N040 as usize);
+        builder.finish();
+            // .finish();
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {

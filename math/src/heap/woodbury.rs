@@ -1,5 +1,6 @@
 use crate::vector::VecF;
 use crate::utils::Container;
+use crate::sparse::csr::CSRMatrix;
 use super::matrix::HeapMatrix;
 use super::lu::HeapLU;
 
@@ -13,7 +14,8 @@ pub struct HeapWoodbury<const NUM_A: usize, const NUM_C: usize> {
     pub a_inv: HeapLU<NUM_A>,
     pub u: HeapMatrix<NUM_A, NUM_C>,
     pub v: HeapMatrix<NUM_C, NUM_A>,
-    pub c_inv: HeapMatrix<NUM_C>,
+    // pub c_inv: HeapMatrix<NUM_C>,
+    pub c_inv: CSRMatrix<NUM_C>,
 
     a_u: HeapMatrix<NUM_A, NUM_C>,
     v_au: HeapMatrix<NUM_C>,
@@ -26,7 +28,8 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
             a_inv: HeapLU::new(),
             u: HeapMatrix::zero(),
             v: HeapMatrix::zero(),
-            c_inv: HeapMatrix::zero(),
+            // c_inv: HeapMatrix::zero(),
+            c_inv: CSRMatrix::zero(),
 
             a_u: HeapMatrix::zero(),
             v_au: HeapMatrix::zero(),
@@ -53,9 +56,9 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
         true
     }
 
-    pub fn update<C: Container<NUM_C, NUM_C>>(&mut self, c_inv: &C) {
-        self.c_inv.copy_from_container(c_inv);
-    }
+    // pub fn update<C: Container<NUM_C, NUM_C>>(&mut self, c_inv: &C) {
+    //     self.c_inv.copy_from_container(c_inv);
+    // }
 
     #[inline]
     pub fn factorize_update(&mut self) -> bool {
