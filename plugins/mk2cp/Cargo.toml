@@ -8,6 +8,7 @@ description.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+# math = { path = "../../math" }
 mna = { path = "../../mna" }
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }
 sampler = { path = "../../sampler" }

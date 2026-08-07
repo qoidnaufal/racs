@@ -5,6 +5,7 @@ edition.workspace = true
 description.workspace = true
 
 [dependencies]
+math = { path = "../../math" }
 wav = { path = "../../wav" }
 mna = { path = "../../mna" }
 mk2cp_lib = { path = "../../engines/mk2cp_lib" }

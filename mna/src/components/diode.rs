@@ -74,13 +74,14 @@ impl DiodeModel {
 
 pub struct Params {
     pub i_s: f64,
-    pub n_vt: f64,
     pub rs: f64,
-    // pub cjo: f64,
-    // pub m: f64,
-    // pub tt: f64,
+    pub n_vt: f64,
     // pub bv: f64,
     // pub ibv: f64,
+    // pub cjo: f64,
+    // pub vj: f64,
+    // pub m: f64,
+    // pub tt: f64,
 }
 
 impl Params {
@@ -91,13 +92,14 @@ impl Params {
     // + CJO=1.74P VJ=0.75 M=0.333 TT=4.32N)
     pub const D1N4149: Self = Self {
         i_s: 14.2e-12,
-        n_vt: 1.7 * VT,
         rs: 4.2,
-        // cjo: 1.74e-12,
-        // m: 0.333,
-        // tt: 4.32e-9,
+        n_vt: 1.7 * VT,
         // bv: 75.0,
         // ibv: 5e-6,
+        // cjo: 1.74e-12,
+        // vj: 0.75,
+        // m: 0.333,
+        // tt: 4.32e-9,
     };
 
     // *1N4006 MCE 8-16-95
@@ -108,11 +110,12 @@ impl Params {
         i_s: 2.55e-9,
         n_vt: 1.75 * VT,
         rs: 0.042,
-        // cjo: 1.85e-11,
-        // m: 0.333,
-        // tt: 5.76e-6,
         // bv: 800.0,
         // ibv: 7.89e-5,
+        // cjo: 1.85e-11,
+        // vj: 0.75,
+        // m: 0.333,
+        // tt: 5.76e-6,
     };
 
     // *1N4007 MCE 8-16-95
@@ -128,6 +131,7 @@ impl Params {
         // tt: 5.76e-6,
         // bv: 1e3,
         // ibv: 9.86e-5,
+        // vj: 0.75,
     };
 
     pub const DX1: Self = Self {
@@ -139,6 +143,7 @@ impl Params {
         // tt: 1e-9,
         // bv: 0.0,
         // ibv: 0.0,
+        // vj: 0.7,
     };
 
     pub const DX2: Self = Self {
@@ -150,6 +155,7 @@ impl Params {
         // tt: 1e-9,
         // bv: 0.0,
         // ibv: 0.0,
+        // vj: 0.0,
     };
 }
 

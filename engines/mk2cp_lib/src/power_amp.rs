@@ -353,18 +353,18 @@ mod power_amp_test {
         // c.model.update_switches(&mut c.state);
         // c.state.a.initialize();
         // println!("{:?}", c.state.a.a_inv.matrix);
-        c.model.stamp_nl_neon(&mut c.state);
-        println!("{:?}", c.state.a.c_inv.to_dense::<math::heap::matrix::HeapMatrix<NUM_NL, NUM_NL>>());
+        // c.model.stamp_nl_neon(&mut c.state);
+        // println!("{:?}", c.state.a.c_inv.to_dense::<math::heap::matrix::HeapMatrix<NUM_NL, NUM_NL>>());
 
-        // for _ in 0..48000 { c.process(0.0); }
-        // #[cfg(feature = "stats")] c.state.stats.reset_stats();
+        for _ in 0..48000 { c.process(0.0); }
+        #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        // let input = sine_wave();
-        // for i in 0..NUM_SAMPLE {
-        //     // let v_in = 0.0;
-        //     let v_in = input[i];
-        //     let out = c.process(v_in);
-        // }
-        // #[cfg(feature = "stats")] c.state.stats.print_stats("power-amp", NUM_SAMPLE as f64);
+        let input = sine_wave();
+        for i in 0..NUM_SAMPLE {
+            // let v_in = 0.0;
+            let v_in = input[i];
+            let out = c.process(v_in);
+        }
+        #[cfg(feature = "stats")] c.state.stats.print_stats("power-amp", NUM_SAMPLE as f64);
     }
 }

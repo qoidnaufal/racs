@@ -101,3 +101,59 @@ macro_rules! vecf {
         VecF { data: $arr }
     };
 }
+
+// =============================================================================
+// Denormal Guard
+// =============================================================================
+
+#[cfg(all(target_arch = "aarch64", not(target_feature = "fp16")))]
+const MASK: u64 = 1 << 24;
+
+#[cfg(all(target_arch = "aarch64", target_feature = "fp16"))]
+const MASK: u64 = (1 << 24) | (1 << 19);
+
+struct Guard {
+    #[cfg(target_arch = "aarch64")]
+    fpcr: u64,
+    marker: core::marker::PhantomData<*const ()>,
+}
+
+impl Guard {
+    fn new() -> Self {
+        #[cfg(target_arch = "aarch64")]
+        {
+            let fpcr: u64;
+            unsafe { core::arch::asm!("mrs {}, fpcr", out(reg) fpcr) };
+            unsafe { core::arch::asm!("msr fpcr, {}", "isb", in(reg) fpcr | MASK) };
+            Guard {
+                fpcr,
+                marker: core::marker::PhantomData
+            }
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        {
+            Self {
+                marker: core::marker::PhantomData
+            }
+        }
+    }
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        #[cfg(target_arch = "aarch64")]
+        {
+            unsafe { core::arch::asm!("msr fpcr, {}", "isb", in(reg) self.fpcr) }
+        }
+    }
+}
+
+#[inline]
+pub fn no_denormals<F: FnOnce() -> R, R>(f: F) -> R {
+    use core::sync::atomic::{compiler_fence, Ordering::SeqCst};
+    let _guard = Guard::new();
+    compiler_fence(SeqCst);
+    let r = f();
+    compiler_fence(SeqCst);
+    r
+}

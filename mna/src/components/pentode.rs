@@ -28,9 +28,9 @@ impl<const N: usize> ValveDevices<N> {
         }
     }
 
-    pub fn koren(&self, voltages: ValveNodeVoltages, idx: usize) -> (PentodeOuput, DiodeOutput) {
+    pub fn koren(&self, voltages: ValveNodeVoltages, v_x: f64, idx: usize) -> (PentodeOuput, DiodeOutput) {
         let pentode_ouput = self.models[idx].koren(voltages);
-        let diode_output = self.dgk.calc(voltages.v_g, voltages.v_k, idx);
+        let diode_output = self.dgk.calc(v_x, voltages.v_k, idx);
         (pentode_ouput, diode_output)
     }
 
@@ -149,6 +149,53 @@ impl Params {
     };
 
     /// grid diode params: is=1n rs=1 cjo=10pf tt=1n
+    // .SUBCKT EL34 P G K S
+    // * EL34 DerkE Model (Derk Reefman)
+    // * Root Mean Square Error: 2.1438 mA
+    // * Parameters calculated on: 12/31/25, 1:45 AM (https://audio-projects.us/tube-models/#/tube/LYjPjy2lnJBWQpZARbt1)
+    // X1 P G K S DerkE_SE PARAMS:
+    // * MU=16.325553
+    // * EX=2.087653
+    // * KG1=964.863771
+    // * KP=3724.467555
+    // * KVB=145007.090115
+    // * KG2=6533.200478
+    // * A=0.001020
+    // * ALPHAS=3.819895
+    // * BETA=0.174775
+    // * ALPHA=0.288168
+    // * S=2.346049
+    // * ALPHAP=0.023244
+    // * LAMBDA=12919475513948.419922
+    // * V=1.059637
+    // * W=76.306789
+    // * CCG=1.3pF
+    // .ENDS
+    // 
+    // .SUBCKT DerkE_SE
+    // PARAMS:
+    // * MU=0 EX=0 KG1=0 KP=0 KVB=0 KG2=0 A=0 ALPHAS=0 BETA=0 ALPHA=0
+    // * S=0 ALPHAP=0 LAMBDA=0 V=0 W=0 CCG=0 CCS=0 CGS=0 CGP=0 CCP=0
+    // * RGI=2000
+    //                  1 2 3 4
+    // *                P G K S
+    // .MODEL DX D(IS=1N RS=1 CJO=10PF TT=1N)
+    // E1 7 0 VALUE={V(4,3)*LOG(1+EXP(KP*(1/MU+V(2,3)/SQRT(KVB+V(4,3)*V(4,3)))))/KP}
+    // R1 7 0 1G
+    // E2 8 0 VALUE={S*V(1,3)*(1+(EXP(-2*ALPHAP*(V(1,3)-(V(4,3)/LAMBDA-V*V(2,3)-W)))-1)/(EXP(-2*ALPHAP*(V(1,3)-(V(4,3)/LAMBDA-V*V(2,3)-W)))+1))}
+    // R2 8 0 1G
+    // G1 1 3 VALUE={(0.5*PWR(V(7),EX)*(1+SGN(V(7))))*(1/KG1-1/KG2+A*V(1,3)/KG1-V(8)/KG2-EXP(-PWR(BETA*V(1,3),1.5))*(ALPHA/KG1+ALPHAS/KG2))}
+    // R3 1 3 1G
+    // G2 4 3 VALUE={(0.5*PWR(V(7),EX)*(1+SGN(V(7))))*(1+ALPHAS*EXP(-PWR(BETA*V(1,3),1.5))+V(8))/KG2}
+    // R4 4 3 1G
+    // C1 3 2 {CCG}
+    // C2 3 4 {CCS}
+    // C3 2 4 {CGS}
+    // C4 2 1 {CGP}
+    // C5 3 1 {CCP}
+    // R5 2 5 {RGI}
+    // D3 5 3 DX
+    // .ENDS
     pub const EL34: Params = Params {
         mu: 11.0,
         ex: 1.35,
@@ -231,11 +278,11 @@ impl Params {
         PentodeOuput {
             is_eq,
             ip_eq,
-            g_screen,
+            g_screen: g_screen.max(1e-12),
             g_sg: g_sg.max(1e-12),
-            g_plate,
-            g_m1,
-            g_m2,
+            g_plate: g_plate.max(1e-12),
+            g_m1: g_m1.max(1e-12),
+            g_m2: g_m2.max(1e-12),
         }
     }
 
@@ -251,7 +298,7 @@ impl Params {
         let mu_inv = self.mu.recip();
         let arg = self.kp * (mu_inv + v_eff);
         let (softplus, sigmoid) = math::softplus_sigmoid(arg, EXP_LIMIT);
-        let e1 = v_sk_safe * softplus / self.kp;
+        let e1 = v_sk_safe / self.kp * softplus;
         let s = v_sk_safe.mul_add(v_sk_safe, self.kvb).sqrt();
 
         let mut i_p = 0.0;
@@ -264,8 +311,8 @@ impl Params {
 
         if e1 > 0.0 {
             let kg1_inv = 1.0 / self.kg1;
-            let e1px = e1.powf(self.ex);
-            let d_e1px = self.ex * e1.powf(self.ex - 1.0);
+            let e1px = 0.5 * e1.powf(self.ex);
+            let d_e1px = 0.5 * self.ex * e1.powf(self.ex - 1.0);
             let dvgk_factor = v_sk_safe / s;
             let inner_arg = (v_pk / self.kvb).atan() * kg1_inv;
             let de1_dvs = softplus / self.kp - sigmoid * v_eff * v_sk_safe * v_sk_safe / (s * s);
@@ -425,7 +472,7 @@ impl SimdPentodeOutput<4> {
     pub fn koren_x4(
         devices: &ValveDevices<4>,
         node_voltages: SimdValveNodeVoltages<4>,
-        // v_x: [f64; 4],
+        v_x: [f64; 4],
     ) -> (Self, SimdDiodeOutput<4>) {
         let pentode_output = Self::koren_x4_inner(
             devices.params.as_neon_params(),
@@ -433,7 +480,7 @@ impl SimdPentodeOutput<4> {
         );
         let diode_output = SimdDiodeOutput::calc_x4(
             &devices.dgk,
-            node_voltages.v_g,
+            v_x,
             node_voltages.v_k
         );
         (pentode_output, diode_output)
@@ -552,11 +599,11 @@ impl SimdPentodeOutput<4> {
         Self {
             is_eq: math::simd::transmute_f64x4(is_eq),
             ip_eq: math::simd::transmute_f64x4(ip_eq),
-            g_screen: math::simd::transmute_f64x4(g_screen),
+            g_screen: math::simd::transmute_f64x4(math::simd::vmaxq_f64x4x2(g_screen, floor)),
             g_sg: math::simd::transmute_f64x4(math::simd::vmaxq_f64x4x2(g_sg, floor)),
-            g_plate: math::simd::transmute_f64x4(g_plate),
-            g_m1: math::simd::transmute_f64x4(g_m1),
-            g_m2: math::simd::transmute_f64x4(g_m2),
+            g_plate: math::simd::transmute_f64x4(math::simd::vmaxq_f64x4x2(g_plate, floor)),
+            g_m1: math::simd::transmute_f64x4(math::simd::vmaxq_f64x4x2(g_m1, floor)),
+            g_m2: math::simd::transmute_f64x4(math::simd::vmaxq_f64x4x2(g_m2, floor)),
         }
     }
 
@@ -612,15 +659,16 @@ impl SimdPentodeOutput<4> {
         let kg1_inv = math::simd::vdivq_f64x2x4(one, params.kg1);
         let mask = math::simd::vcgtq_f64x4x2(e1, zero);
 
+        let half = unsafe { vdupq_n_f64(0.5) };
         let e1px = math::simd::vbslq_f64x4x2(
             mask,
-            math::simd::powf_x4(e1, params.ex),
+            math::simd::vmulq_f64x4x2(math::simd::powf_x4(e1, params.ex), half),
             zero
         );
         let d_e1px = math::simd::vbslq_f64x4x2(
             mask,
             math::simd::vmulq_f64x4(
-                params.ex,
+                math::simd::vmulq_f64x4x2(params.ex, half),
                 math::simd::powf_x4(e1, math::simd::vsubq_f64x4x2(params.ex, one))
             ),
             zero
@@ -705,12 +753,12 @@ impl SimdPentodeOutput<4> {
 // TODO:
 // # Derk Reefman model
 // 
-// E1  = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
-// Ipk = E1 > 0 ? E1^Ex : 0
-// SE  = sc * Vpk * (1 + tanh(-⍺p * { Vp - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
-// ⍺   = 1 - Kg1 * (1 + ⍺s) / Kg2
-// Ip  = Ipk * ((1+a*Vpk)/Kg1 - (1+SE)/Kg2 - { (⍺/Kg1 + ⍺s/Kg2)/(1+β*Vpk) })
-// Is  = Ipk * (1 + ⍺s/(1 + β*Vpk) + SE) / Kg2
+// E1   = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
+// E1Px = E1 > 0 ? E1^Ex : 0
+// SE   = sc * Vpk * (1 + tanh(-⍺p * { Vp - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
+// ⍺    = 1 - Kg1 * (1 + ⍺s) / Kg2
+// Ip   = E1Px * ((1+a*Vpk)/Kg1 - (1+SE)/Kg2 - { (⍺/Kg1 + ⍺s/Kg2)/(1+β*Vpk) })
+// Is   = E1Px * (1 + ⍺s/(1 + β*Vpk) + SE) / Kg2
 //
 // ### params
 // 
@@ -729,13 +777,13 @@ impl SimdPentodeOutput<4> {
 
 // # Enchanced Derk Reefman model
 // 
-// E1  = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
-// Ipk = E1 > 0 ? E1.powf(Ex) : 0
+// E1   = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
+// E1Px = E1 > 0 ? E1.powf(Ex) : 0
 // 
-// Is(Vpk)           = Ipk/Kg2 * (1 + ⍺s * exp(-(βVpk).powf(3/2)) + Psec)
-// Ip(Vpk) + Is(Vpk) = Ipk/Kg1 * (1 + A * Vpk - ⍺ * exp(-(βVpk).powf(3/2)))
-// Ip(Vpk)           = Ipk(Kg1⁻¹ - Kg2⁻¹ + A*Vpk/Kg1 - Psec/Kg2 - ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2))
-// Ip(Vpk)           = Ipk((1+A*Vpk)/Kg1 - (1+Psec)/Kg2 - { ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2) })
+// Is(Vpk)           = E1Px/Kg2 * (1 + ⍺s * exp(-(βVpk).powf(3/2)) + Psec)
+// Ip(Vpk) + Is(Vpk) = E1Px/Kg1 * (1 + A * Vpk - ⍺ * exp(-(βVpk).powf(3/2)))
+// Ip(Vpk)           = E1Px * (Kg1⁻¹ - Kg2⁻¹ + A*Vpk/Kg1 - Psec/Kg2 - ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2))
+// Ip(Vpk)           = E1Px * ((1+A*Vpk)/Kg1 - (1+Psec)/Kg2 - { ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2) })
 // 
 // Psec = sc * Vpk * (1 + tanh(-⍺p * { Vpk - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
 //
@@ -753,3 +801,53 @@ impl SimdPentodeOutput<4> {
 // ### Usage
 //
 // Use this to calculate beam-tetrode (eg: 6L6GC)
+
+// pub struct ReefmanParams {
+//     pub mu: f64,
+//     pub ex: f64,
+//     pub kg1: f64,
+//     pub kg2: f64,
+//     pub kp: f64,
+//     pub kvb: f64,
+//     pub lambda: f64,
+//     pub a: f64,
+//     pub alpha: f64,
+//     pub alpha_p: f64,
+//     pub alpha_s: f64,
+//     pub beta: f64,
+//     pub ccg: f64,
+// }
+
+// impl ReefmanParams {
+//     pub const EL34_E: Self = Self {
+//         mu: 16.325553,
+//         ex: 2.087653,
+//         kg1: 964.863771,
+//         kg2: 6533.200478,
+//         kp: 3724.467555,
+//         kvb: 145007.090115,
+//         lambda: 12919475513948.419922,
+//         a: 0.001020,
+//         alpha: 0.288168,
+//         alpha_p: 0.023244,
+//         alpha_s: 3.819895,
+//         beta: 0.174775,
+//         ccg: 1.3e-12,
+//     };
+
+//     pub const EL34: Self = Self {
+//         mu: 12.897604,
+//         ex: 1.852178,
+//         kg1: 741.653486,
+//         kg2: 7402.005918,
+//         kp: 119.375567,
+//         kvb: 50601.832279,
+//         a: 0.000678,
+//         alpha: 0.317813,
+//         alpha_s: 5.808506,
+//         beta: 0.060150,
+//         ccg: 1.3e-12,
+//         lambda: 0.0,
+//         alpha_p: 0.0,
+//     };
+// }

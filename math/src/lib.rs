@@ -3,7 +3,7 @@ pub mod simd;
 pub mod heap;
 pub mod sparse;
 pub mod stack;
-mod utils;
+pub mod utils;
 
 pub const fn fast_exp_f32(x: f32) -> f32 {
     let i = (12102203.0 * x + 1064866805.0) as i32;

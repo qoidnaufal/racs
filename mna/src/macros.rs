@@ -225,15 +225,25 @@ macro_rules! build_inductors {
 #[macro_export]
 /// Capacitor name, Mna State, stride, nodes
 macro_rules! build_capacitors2 {
-    ($name:ident, $state:ty, $stride:expr, $nodes:expr, {
-        $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
-    }) => {
+    (
+        $(#[doc = $doc:literal])?
+        $name:ident, $state:ty, $stride:expr, $nodes:expr, {
+            $(
+                $(#[doc = $field_doc:literal])?
+                $field:ident: $val:expr => ($n1:expr, $($n2:expr)?)
+            ),* $(,)?
+        }
+    ) => {
         const _: () = debug_assert!($stride >= $nodes);
         $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
         $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
 
+        $(#[doc = $doc])?
         struct $name {
-            $($field: (f64, f64),)*
+            $(
+                $(#[doc = $field_doc])?
+                $field: (f64, f64),
+            )*
         }
 
         impl $name {
@@ -298,12 +308,16 @@ macro_rules! build_capacitors2 {
 #[macro_export]
 /// Capacitor name, Mna State, stride, nodes
 macro_rules! build_inductors2 {
-    ($name:ident, $state:ty, $stride:expr, $nodes:expr, {
-        $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
-    }) => {
+    (
+        $(#[doc = $doc:literal])?
+        $name:ident, $state:ty, $stride:expr, $nodes:expr, {
+            $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
+        }
+    ) => {
         $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
         $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
 
+        $(#[doc = $doc])?
         struct $name {
             $($field: (f64, f64),)*
         }

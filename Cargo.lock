@@ -700,6 +700,7 @@ dependencies = [
 name = "isolate_mk2cp"
 version = "0.1.0"
 dependencies = [
+ "math",
  "mk2cp_lib",
  "mna",
  "sampler",

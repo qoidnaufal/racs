@@ -249,95 +249,7 @@ impl<'a> PluginAudioProcessor<'a, SharedParams, Slo100MainThread<'a>> for Slo100
 
         self.preamp.update_state_if_necessary();
 
-        for batch in events.input.batch() {
-            for event in batch.events() {
-                self.preamp.handle_events(event);
-            }
-
-            let bounds = batch.sample_bounds();
-
-            let mut channels = paired_channels.iter_mut();
-            let ch0 = channels.next();
-            let ch1 = channels.next();
-
-            match (ch0, ch1) {
-                (Some(channel_pair), None) => {
-                    match channel_pair {
-                        ChannelPair::InputOutput(i, o) => {
-                            i[bounds].iter().zip(&mut o[bounds]).for_each(|(i, o)| {
-                                *o = self.preamp.process(*i);
-                            });
-                        },
-                        ChannelPair::InPlace(b) => {
-                            b[bounds].iter_mut().for_each(|s| {
-                                *s = self.preamp.process(*s);
-                            });
-                        },
-                        _ => {}
-                    }
-                },
-                (Some(left), Some(right)) => {
-                    match (left, right) {
-                        (ChannelPair::InputOutput(i_l, o_l), ChannelPair::InputOutput(i_r, o_r)) => {
-                            let i_l = &i_l[bounds];
-                            let i_r = &i_r[bounds];
-                            let o_l = &mut o_l[bounds];
-                            let o_r = &mut o_r[bounds];
-
-                            for i in 0..i_l.len() {
-                                let mono_in = (i_l[i] + i_r[i]) * 0.5;
-                                let processed = self.preamp.process(mono_in);
-                                o_l[i] = processed;
-                                o_r[i] = processed;
-                            }
-                        },
-                        (ChannelPair::InPlace(l), ChannelPair::InPlace(r)) => {
-                            l[bounds].iter_mut().zip(&mut r[bounds]).for_each(|(l, r)| {
-                                let sample = (*l + *r) * 0.5;
-                                let processed = self.preamp.process(sample);
-                                *l = processed;
-                                *r = processed;
-                            });
-                        },
-                        (ChannelPair::InPlace(io), ChannelPair::InputOutput(i, o))
-                        | (ChannelPair::InputOutput(i, o), ChannelPair::InPlace(io)) => {
-                            let i_0 = &i[bounds];
-                            let i_o = &mut io[bounds];
-                            let o_0 = &mut o[bounds];
-
-                            for n in 0..i_0.len() {
-                                let mono_in = (i_0[n] + i_o[n]) * 0.5;
-                                let processed = self.preamp.process(mono_in);
-                                i_o[n] = processed;
-                                o_0[n] = processed;
-                            }
-                        }
-                        (ChannelPair::OutputOnly(o0), ChannelPair::InputOutput(i0, o1))
-                        | (ChannelPair::InputOutput(i0, o1), ChannelPair::OutputOnly(o0)) => {
-                            let i0 = &i0[bounds];
-                            let o0 = &mut o0[bounds];
-                            let o1 = &mut o1[bounds];
-
-                            for i in 0..i0.len() {
-                                let processed = self.preamp.process(i0[i]);
-                                o0[i] = processed;
-                                o1[i] = processed;
-                            }
-                        }
-                        (ChannelPair::InPlace(io), ChannelPair::OutputOnly(o))
-                        | (ChannelPair::OutputOnly(o), ChannelPair::InPlace(io)) => {
-                            io[bounds].iter_mut().zip(&mut o[bounds]).for_each(|(io, o)| {
-                                let processed = self.preamp.process(*io);
-                                *io = processed;
-                                *o = processed;
-                            });
-                        }
-                        _ => {}
-                    }
-                },
-                _ => {}
-            }
-        }
+        process(&events, &mut self.preamp, &mut paired_channels);
 
         if self.preamp.dirty_param_id != 0 {
             self.preamp.send_param_events(events.output);
@@ -345,6 +257,101 @@ impl<'a> PluginAudioProcessor<'a, SharedParams, Slo100MainThread<'a>> for Slo100
         }
 
         Ok(ProcessStatus::ContinueIfNotQuiet)
+    }
+}
+
+use clack_plugin::process::audio::PairedChannels;
+
+#[inline(always)]
+fn process(events: &Events, preamp: &mut Slo100Preamp<'_>, paired_channels: &mut PairedChannels<'_, f32>) {
+    for batch in events.input.batch() {
+        for event in batch.events() {
+            preamp.handle_events(event);
+        }
+
+        let bounds = batch.sample_bounds();
+
+        let mut channels = paired_channels.iter_mut();
+        let ch0 = channels.next();
+        let ch1 = channels.next();
+
+        match (ch0, ch1) {
+            (Some(channel_pair), None) => {
+                match channel_pair {
+                    ChannelPair::InputOutput(i, o) => {
+                        i[bounds].iter().zip(&mut o[bounds]).for_each(|(i, o)| {
+                            *o = preamp.process(*i);
+                        });
+                    },
+                    ChannelPair::InPlace(b) => {
+                        b[bounds].iter_mut().for_each(|s| {
+                            *s = preamp.process(*s);
+                        });
+                    },
+                    _ => {}
+                }
+            },
+            (Some(left), Some(right)) => {
+                match (left, right) {
+                    (ChannelPair::InputOutput(i_l, o_l), ChannelPair::InputOutput(i_r, o_r)) => {
+                        let i_l = &i_l[bounds];
+                        let i_r = &i_r[bounds];
+                        let o_l = &mut o_l[bounds];
+                        let o_r = &mut o_r[bounds];
+
+                        for i in 0..i_l.len() {
+                            let mono_in = (i_l[i] + i_r[i]) * 0.5;
+                            let processed = preamp.process(mono_in);
+                            o_l[i] = processed;
+                            o_r[i] = processed;
+                        }
+                    },
+                    (ChannelPair::InPlace(l), ChannelPair::InPlace(r)) => {
+                        l[bounds].iter_mut().zip(&mut r[bounds]).for_each(|(l, r)| {
+                            let sample = (*l + *r) * 0.5;
+                            let processed = preamp.process(sample);
+                            *l = processed;
+                            *r = processed;
+                        });
+                    },
+                    (ChannelPair::InPlace(io), ChannelPair::InputOutput(i, o))
+                    | (ChannelPair::InputOutput(i, o), ChannelPair::InPlace(io)) => {
+                        let i_0 = &i[bounds];
+                        let i_o = &mut io[bounds];
+                        let o_0 = &mut o[bounds];
+
+                        for n in 0..i_0.len() {
+                            let mono_in = (i_0[n] + i_o[n]) * 0.5;
+                            let processed = preamp.process(mono_in);
+                            i_o[n] = processed;
+                            o_0[n] = processed;
+                        }
+                    }
+                    (ChannelPair::OutputOnly(o0), ChannelPair::InputOutput(i0, o1))
+                    | (ChannelPair::InputOutput(i0, o1), ChannelPair::OutputOnly(o0)) => {
+                        let i0 = &i0[bounds];
+                        let o0 = &mut o0[bounds];
+                        let o1 = &mut o1[bounds];
+
+                        for i in 0..i0.len() {
+                            let processed = preamp.process(i0[i]);
+                            o0[i] = processed;
+                            o1[i] = processed;
+                        }
+                    }
+                    (ChannelPair::InPlace(io), ChannelPair::OutputOnly(o))
+                    | (ChannelPair::OutputOnly(o), ChannelPair::InPlace(io)) => {
+                        io[bounds].iter_mut().zip(&mut o[bounds]).for_each(|(io, o)| {
+                            let processed = preamp.process(*io);
+                            *io = processed;
+                            *o = processed;
+                        });
+                    }
+                    _ => {}
+                }
+            },
+            _ => {}
+        }
     }
 }
 
