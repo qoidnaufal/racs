@@ -17,8 +17,8 @@ pub struct HeapWoodbury<const NUM_A: usize, const NUM_C: usize> {
     // pub c_inv: HeapMatrix<NUM_C>,
     pub c_inv: CSRMatrix<NUM_C>,
 
-    a_u: HeapMatrix<NUM_A, NUM_C>,
     v_au: HeapMatrix<NUM_C>,
+    a_u: HeapMatrix<NUM_A, NUM_C>,
     c_vau: HeapLU<NUM_C>,
 }
 
@@ -31,8 +31,8 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
             // c_inv: HeapMatrix::zero(),
             c_inv: CSRMatrix::zero(),
 
-            a_u: HeapMatrix::zero(),
             v_au: HeapMatrix::zero(),
+            a_u: HeapMatrix::zero(),
             c_vau: HeapLU::new(),
         }
     }

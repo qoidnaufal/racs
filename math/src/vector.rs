@@ -284,6 +284,20 @@ impl<const N: usize> core::ops::IndexMut<core::ops::Range<usize>> for VecF<N> {
     }
 }
 
+impl<const N: usize> core::ops::Index<core::ops::RangeInclusive<usize>> for VecF<N> {
+    type Output = [f64];
+
+    fn index(&self, index: core::ops::RangeInclusive<usize>) -> &Self::Output {
+        unsafe { self.data.get_unchecked(index) }
+    }
+}
+
+impl<const N: usize> core::ops::IndexMut<core::ops::RangeInclusive<usize>> for VecF<N> {
+    fn index_mut(&mut self, index: core::ops::RangeInclusive<usize>) -> &mut Self::Output {
+        unsafe { self.data.get_unchecked_mut(index) }
+    }
+}
+
 // =============================================================================
 // IntoIterator
 // =============================================================================

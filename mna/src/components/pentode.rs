@@ -750,57 +750,107 @@ impl SimdPentodeOutput<4> {
     }
 }
 
-// TODO:
-// # Derk Reefman model
-// 
-// E1   = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
-// E1Px = E1 > 0 ? E1^Ex : 0
-// SE   = sc * Vpk * (1 + tanh(-⍺p * { Vp - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
-// ⍺    = 1 - Kg1 * (1 + ⍺s) / Kg2
-// Ip   = E1Px * ((1+a*Vpk)/Kg1 - (1+SE)/Kg2 - { (⍺/Kg1 + ⍺s/Kg2)/(1+β*Vpk) })
-// Is   = E1Px * (1 + ⍺s/(1 + β*Vpk) + SE) / Kg2
-//
-// ### params
-// 
-// sc -> secondary emission coeff
-// a  -> plate voltage coeff
-// as -> screen modulation factor
-// ⍺p -> cross-over sharpness parameter, ≈ 0.2
-// β  -> voltage dependency parameter
-// λ  -> screen effectivenes factor ≈ 1-20
-// 𝓌  -> geometric offset
-// 𝓋  -> space charge influence: how grid voltage affect secondary emission suppression: ≈ 1-4
-//
-// ### Usage
-//
-// Use this to calculate power pentode (eg: EL34)
+// =========================================================================
+// Adrian Immler Model
+// =========================================================================
 
-// # Enchanced Derk Reefman model
-// 
-// E1   = Vsk * ln_1p(exp(Kp * { mu_inv + Vgk / sqrt(Kvb + Vsk²) })) / Kp
-// E1Px = E1 > 0 ? E1.powf(Ex) : 0
-// 
-// Is(Vpk)           = E1Px/Kg2 * (1 + ⍺s * exp(-(βVpk).powf(3/2)) + Psec)
-// Ip(Vpk) + Is(Vpk) = E1Px/Kg1 * (1 + A * Vpk - ⍺ * exp(-(βVpk).powf(3/2)))
-// Ip(Vpk)           = E1Px * (Kg1⁻¹ - Kg2⁻¹ + A*Vpk/Kg1 - Psec/Kg2 - ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2))
-// Ip(Vpk)           = E1Px * ((1+A*Vpk)/Kg1 - (1+Psec)/Kg2 - { ⍺ * exp(-(βVpk).powf(3/2)) * (Kg1⁻¹ + ⍺s/Kg2) })
-// 
-// Psec = sc * Vpk * (1 + tanh(-⍺p * { Vpk - (Vsk/λ - 𝓋 * Vgk - 𝓌) }))
-//
-// ### Params
-// 
-// sc -> secondary emission coeff
-// a  -> plate voltage coeff
-// as -> screen modulation factor
-// ⍺p -> cross-over sharpness parameter, ≈ 0.2
-// β  -> voltage dependency parameter
-// λ  -> screen effectivenes factor ≈ 1-20
-// 𝓌  -> geometric offset
-// 𝓋  -> space charge influence: how grid voltage affect secondary emission suppression: ≈ 1-4
-//
-// ### Usage
-//
-// Use this to calculate beam-tetrode (eg: 6L6GC)
+pub struct AdrianImmlerParams {
+    // Parameters for the space charge current at Vg <= 0
+    pub mu1: f64,
+    pub rad: f64,
+    pub vct: f64,
+    pub kp: f64,
+    pub xs: f64,
+
+    // Parameters for assigning the space current to Ia and Ig at Vg > 0 and small Va
+    pub kb1: f64,
+    pub radl: f64,
+    pub tsh: f64,
+    pub xl: f64,
+
+    // Parameters of the grid-cathode vacuum diode
+    pub rg1i: f64,
+    pub kg1: f64,
+    pub vctg1: f64,
+    pub xg1: f64,
+    pub vt: f64,
+
+    // Parameters to enhance the triode model to a pentode model
+    pub mu2: f64,
+    pub kb2: f64,
+    pub rg2i: f64,
+    pub fr2: f64,
+    pub ftfr2: f64,
+
+    // Parameters to mimic the secondary emission (inspired from Derk Reefman)
+    pub co: f64,
+    pub vse: f64,
+    pub ise0: f64,
+    pub vg2ref: f64,
+    pub a: f64,
+    pub b: f64,
+    pub c: f64,
+    pub d: f64,
+    pub e: f64,
+}
+
+pub const CG1P: f64 = 0.6e-12;
+pub const CG1_ALL: f64 = 10e-12; // cg1s, cg1k
+pub const CP_ALL: f64 = 6.5e-12; // cps, cpk
+
+/// stamp this between screen and internal screen node
+pub const RG2I: f64 = 1.0;
+/// stamp this between anode and internal anode node
+pub const RP: f64 = 1.0;
+
+impl AdrianImmlerParams {
+    pub const GC6L6: Self = Self {
+        mu1: 10.0,
+        rad: 1.21e3,
+        vct: 0.97,
+        kp: 38.0,
+        xs: 1.4,
+        kb1: 0.1,
+        radl: 340.0,
+        tsh: 8.0,
+        xl: 1.4,
+        rg1i: 40.0,
+        kg1: 930.0,
+        vctg1: 1.2,
+        xg1: 1.0,
+        vt: 0.1,
+        mu2: 24.0,
+        kb2: 0.25,
+        rg2i: 200.0,
+        fr2: 51.5e-3,
+        ftfr2: 1.2e-3,
+        co: 0.0,
+        vse: 65.0,
+        ise0: 2.2e-3,
+        vg2ref: 250.0,
+        a: 0.0,
+        b: 0.22e-3,
+        c: 4e-3,
+        d: 7.7e-3,
+        e: -0.8e-6,
+    };
+}
+
+pub struct AdrianImmlerOutput {
+    pub bgg1: f64,
+    pub bahc: f64,
+    pub bst: f64,
+    pub bs: f64,
+    pub bpl: f64,
+    pub bg1vd: f64,
+    pub bg1r: f64,
+    pub bs0: f64,
+    pub bg2r: f64,
+    pub bg2f: f64,
+    pub bsee: f64,
+}
+
+// TODO: Derk Reefman model
 
 // pub struct ReefmanParams {
 //     pub mu: f64,

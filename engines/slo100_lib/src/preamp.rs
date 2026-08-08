@@ -2,16 +2,28 @@ use mna::state2::*;
 use mna::components::triode::*;
 use mna::components::linear::{Potentiometer, VariResistor};
 
+const VA: f64 = 339.0;
+const VB: f64 = 347.0;
+const VC: f64 = 366.0;
+// const VD: f64 = 478.0;
+// const VE: f64 = 480.0;
+
 mna::build_nodes!(
     NodeId {
-        N000, N001, N002, N003, N004,
-        N005, N006, N007, N008, N009,
-        N010, N011, N012, N013, N014,
-        N015, N016, N017, N018, N019,
-        N020, N021, N022, N023, N024,
-        N025, N026, N027, N028, N029,
-        N030, N031, N032, N033, N034,
-        N035, N036, N037, N038, N039,
+        G01B, G01A, G02A, G02B,
+        P01B, P01A, P02A, P02B,
+        K01B, K01A, K02A, K02B,
+
+        G03B, G03A, G04B, G04A,
+        P03A,
+        K03B, K03A, K04B, K04A,
+
+        N000,
+        N004, N005, N006, N007,
+        N011, N012, N016, N017,
+        N018, N019, N020, N024,
+        N025,
+        N031, N036, N037, N038, N039,
         N040, N041, N042, N043, N044,
         N045,
     }
@@ -38,48 +50,24 @@ pub struct Preamp {
 
     pub od: bool,
     pub crunch: bool,
+    // pub clean: bool,
     pub bright: bool,
 }
 
 const TRIODE_NODES: [NodeId; 24] = [
-    N001, N002, N003, // v1b
-    N021, N022, N023, // v1a
-    N008, N009, N010, // v2a
-    N013, N014, N015, // v2b
-    N026, N027, N028, // v3b
-    N027, N029, N030, // v3a
-    N032, N033, N034, // v4b
-    N033, N029, N035, // v4a
+    G01B, P01B, K01B, // v1b
+    G01A, P01A, K01A, // v1a
+    G02A, P02A, K02A, // v2a
+    G02B, P02B, K02B, // v2b
+    G03B, G03A, K03B, // v3b
+    G03A, P03A, K03A, // v3a
+    G04B, G04A, K04B, // v4b
+    G04A, P03A, K04A, // v4a
 ];
 
 #[inline]
-fn v_g1<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [x[N001 as usize], x[N021 as usize], x[N008 as usize], x[N013 as usize]]
-}
-
-#[inline]
-fn v_g2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [x[N026 as usize], x[N027 as usize], x[N032 as usize], x[N033 as usize]]
-}
-
-#[inline]
-fn v_p1<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [x[N002 as usize], x[N022 as usize], x[N009 as usize], x[N014 as usize]]
-}
-
-#[inline]
 fn v_p2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [x[N027 as usize], x[N029 as usize], x[N033 as usize], x[N029 as usize]]
-}
-
-#[inline]
-fn v_k1<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [x[N003 as usize], x[N023 as usize], x[N010 as usize], x[N015 as usize]]
-}
-
-#[inline]
-fn v_k2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
-    [x[N028 as usize], x[N030 as usize], x[N034 as usize], x[N035 as usize]]
+    [x[G03A as usize], x[P03A as usize], x[G04A as usize], x[P03A as usize]]
 }
 
 impl Preamp {
@@ -146,17 +134,16 @@ impl Preamp {
                 g_m,
                 g_plate,
                 det_inv,
-            } = TriodeSimdOutput::calc_x4(
+            } = TriodeSimdOutput::calc_x4_ptr(
                 &self.channel_tubes,
-                v_g1(&state.next_x),
-                v_p1(&state.next_x),
-                v_k1(&state.next_x),
+                state.next_x.ptr(G01B as usize),
+                state.next_x.ptr(P01B as usize),
+                state.next_x.ptr(K01B as usize),
             );
             for i in 0..4 {
-                let offset = i * 3;
-                let ng = TRIODE_NODES[offset] as usize;
-                let np = TRIODE_NODES[offset + 1] as usize;
-                let nk = TRIODE_NODES[offset + 2] as usize;
+                let ng = i;
+                let np = i + 4;
+                let nk = i + 8;
                 state.stamp_current_source(ng, nk, ig_eq[i]);
                 state.stamp_current_source(np, nk, ip_eq[i]);
                 state.stamp_triode_conductance(
@@ -175,17 +162,16 @@ impl Preamp {
                 g_m,
                 g_plate,
                 det_inv,
-            } = TriodeSimdOutput::calc_x4(
+            } = TriodeSimdOutput::calc_x4_ptr(
                 &self.buffer_tubes,
-                v_g2(&state.next_x),
-                v_p2(&state.next_x),
-                v_k2(&state.next_x),
+                state.next_x.ptr(G03B as usize),
+                v_p2(&state.next_x).as_ptr(),
+                state.next_x.ptr(K03B as usize),
             );
             for i in 0..4 {
-                let offset = (i + 4) * 3;
-                let ng = TRIODE_NODES[offset] as usize;
-                let np = TRIODE_NODES[offset + 1] as usize;
-                let nk = TRIODE_NODES[offset + 2] as usize;
+                let ng = i + 12;
+                let np = TRIODE_NODES[(i + 4) * 3 + 1] as usize;
+                let nk = i + 17;
                 state.stamp_current_source(ng, nk, ig_eq[i]);
                 state.stamp_current_source(np, nk, ip_eq[i]);
                 state.stamp_triode_conductance(
@@ -201,10 +187,9 @@ impl Preamp {
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
         for i in 0..4 {
-            let offset = i * 3;
-            let ng = TRIODE_NODES[offset] as usize;
-            let np = TRIODE_NODES[offset + 1] as usize;
-            let nk = TRIODE_NODES[offset + 2] as usize;
+            let ng = i;
+            let np = i + 4;
+            let nk = i + 8;
 
             let output = self.channel_tubes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
 
@@ -218,10 +203,9 @@ impl Preamp {
             );
         }
         for i in 0..4 {
-            let offset = (i + 4) * 3;
-            let ng = TRIODE_NODES[offset] as usize;
-            let np = TRIODE_NODES[offset + 1] as usize;
-            let nk = TRIODE_NODES[offset + 2] as usize;
+            let ng = i + 12;
+            let np = TRIODE_NODES[(i + 4) * 3 + 1] as usize;
+            let nk = i + 17;
 
             let output = self.buffer_tubes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
 
@@ -238,61 +222,59 @@ impl Preamp {
 }
 
 mna::build_capacitors2!(
+    #[doc = "On some schematics [`c13`](Self::c13) is omitted, or use 1e-6"]
     Capacitors, <Preamp as MnaCircuit>::State, ELEM, NODES, {
-        c1: 1e-6           => (N003,),
-        c2: 0.02e-6        => (N002, N005),
-        c3: 0.002e-6       => (N005, N006),
-        c_bright: 0.001e-6 => (N006, N007),
-        c4: 1e-6           => (N010,),
+        c1: 1e-6           => (K01B,),
+        c2: 0.022e-6       => (P01B, N005),
+        c3: 2.2e-9         => (N005, N006),
+        c_gain2: 1e-9      => (N006, N007),
+        c4: 1e-6           => (K02A,),
         c5: 470e-12        => (N018, N019),
-        c6: 0.02e-6        => (N009, N012),
-        c7: 0.02e-6        => (N022, N024),
+        c6: 0.022e-6       => (P02A, N012),
+        c7: 0.022e-6       => (P01A, N024),
         c8: 120e-12        => (N024, N025),
-        c9: 0.001e-6       => (N011, N014),
-        c10: 0.02e-6       => (N014, N016),
-        c11: 1e-6          => (N028,),
-        c12: 1e-6          => (N031, N032),
-        c13: 25e-6         => (N034,),
-        c14: 470e-12       => (N035, N036),
-        c15: 0.02e-6       => (N038, N041), // 0.02e-6
-        c16: 0.02e-6       => (N040, N041), // 0.02e-6
-        c17: 0.02e-6       => (N044, N045),
+        c9: 1e-9           => (N011, P02B),
+        c10: 0.022e-6      => (P02B, N016),
+        c11: 1e-6          => (K03B,),
+        c12: 1e-6          => (N031, G04B),
+        #[doc = "use 25e-6 or 1e-6"]
+        c13: 1e-6          => (K04B,),
+        c14: 470e-12       => (K04A, N036),
+        c15: 0.022e-6      => (N038, N041), // 0.02e-6
+        c16: 0.022e-6      => (N040, N041), // 0.02e-6
+        c17: 0.022e-6      => (N044, N045),
 
-        v1b_cag: CAG       => (N002, N001),
-        v1b_cak: CAK       => (N002, N003),
-        v1b_cgk: CGK       => (N001, N003),
+        v1b_cag: CAG       => (P01B, G01B),
+        v1b_cak: CAK       => (P01B, K01B),
+        v1b_cgk: CGK       => (G01B, K01B),
 
-        v1a_cag: CAG       => (N022, N021),
-        v1a_cak: CAK       => (N022, N023),
-        v1a_cgk: CGK       => (N021, N023),
+        v1a_cag: CAG       => (P01A, G01A),
+        v1a_cak: CAK       => (P01A, K01A),
+        v1a_cgk: CGK       => (G01A, K01A),
 
-        v2a_cag: CAG       => (N009, N008),
-        v2a_cak: CAK       => (N009, N010),
-        v2a_cgk: CGK       => (N008, N010),
+        v2a_cag: CAG       => (P02A, G02A),
+        v2a_cak: CAK       => (P02A, K02A),
+        v2a_cgk: CGK       => (G02A, K02A),
 
-        v2b_cag: CAG       => (N014, N013),
-        v2b_cak: CAK       => (N014, N015),
-        v2b_cgk: CGK       => (N013, N015),
+        v2b_cag: CAG       => (P02B, G02B),
+        v2b_cak: CAK       => (P02B, K02B),
+        v2b_cgk: CGK       => (G02B, K02B),
 
-        v3b_cag: CAG       => (N027, N026),
-        v3b_cak: CAK       => (N027, N028),
-        v3b_cgk: CGK       => (N026, N028),
+        v3b_cag: CAG       => (G03A, G03B),
+        v3b_cak: CAK       => (G03A, K03B),
+        v3b_cgk: CGK       => (G03B, K03B),
 
-        v3a_cag: CAG       => (N029, N027),
-        v3a_cak: CAK       => (N029, N030),
-        v3a_cgk: CGK       => (N027, N030),
+        v3a_cag: CAG       => (P03A, G03A),
+        v3a_cak: CAK       => (P03A, K03A),
+        v3a_cgk: CGK       => (G03A, K03A),
 
-        v4b_cag: CAG       => (N033, N032),
-        v4b_cak: CAK       => (N033, N034),
-        v4b_cgk: CGK       => (N032, N034),
+        v4b_cag: CAG       => (G04A, G04B),
+        v4b_cak: CAK       => (G04A, K04B),
+        v4b_cgk: CGK       => (G04B, K04B),
 
-        v4a_cag: CAG       => (N029, N033),
-        v4a_cak: CAK       => (N029, N035),
-        v4a_cgk: CGK       => (N033, N035),
-
-        // c36: 40e-6         => (N029,),
-        // c37: 10e-6         => (N004,),
-        // c38: 10e-6         => (N011,),
+        v4a_cag: CAG       => (P03A, G04A),
+        v4a_cak: CAK       => (P03A, K04A),
+        v4a_cgk: CGK       => (G04A, K04A),
     }
 );
 
@@ -333,35 +315,35 @@ impl MnaCircuit for Preamp {
         mna::build_resistor!(
             ELEM, NODES, state, {
                 r1: 1e6     => (N000,),
-                r2: 68e3    => (N000, N001),
-                r3: 1.8e3   => (N003,),
-                r4: 220e3   => (N002, N004),
+                r2: 68e3    => (N000, G01B),
+                r3: 1.8e3   => (K01B,),
+                r4: 220e3   => (P01B, N004),
                 r5: 470e3   => (N005, N006),
                 r6: 470e3   => (N005, N017),
                 r7: 39e3    => (N020,),
-                r8: 470e3   => (N007, N008),
-                r9: 1.8e3   => (N010,),
+                r8: 470e3   => (N007, G02A),
+                r9: 1.8e3   => (K02A,),
                 r10: 470e3  => (N017, N019),
-                r11: 100e3  => (N009, N011),
-                r12: 470e3  => (N012, N013),
-                r13: 1e6    => (N013,),
-                r14: 39e3   => (N015,),
-                r15: 100e3  => (N004, N022),
-                r16: 2.2e3  => (N023,),
+                r11: 100e3  => (P02A, N011),
+                r12: 470e3  => (N012, G02B),
+                r13: 1e6    => (G02B,),
+                r14: 39e3   => (K02B,),
+                r15: 100e3  => (N004, P01A),
+                r16: 2.2e3  => (K01A,),
                 r17: 2.2e6  => (N024, N025),
-                r18: 330e3  => (N025,),
-                r19: 100e3  => (N011, N014),
+                r18: 330e3  => (N025,),      // on some schematic, this doesn't exist?
+                r19: 100e3  => (N011, P02B),
                 r20: 2.2e6  => (N016,),
-                r21: 220e3  => (N025, N026),
-                r22: 220e3  => (N027, N029),
-                r23: 1.8e3  => (N028,),
-                r24: 2.2e3  => (N031,),
-                r25: 100e3  => (N030, N031),
-                r26: 1e6    => (N032,),
-                r27: 2.2e3  => (N034,),
-                r28: 220e3  => (N029, N033),
-                r29: 100e3  => (N035,),
-                r30: 47e3   => (N035, N041),
+                r21: 220e3  => (N025, G03B),
+                r22: 220e3  => (G03A, P03A),
+                r23: 1.8e3  => (K03B,),
+                r24: 1e3    => (N031,),      // 2.2e3 or 680.0
+                r25: 100e3  => (K03A, N031),
+                r26: 1e6    => (G04B,),
+                r27: 2.2e3  => (K04B,),
+                r28: 220e3  => (P03A, G04A),
+                r29: 100e3  => (K04A,),
+                r30: 47e3   => (K04A, N041),
             }
         );
     }
@@ -370,21 +352,21 @@ impl MnaCircuit for Preamp {
         let mut builder = state.constant_state_builder();
         // state.constant_state_builder()
         builder.set_input_signal(N000 as usize)
-            .set_power_supply(N004 as usize, 359.0)
-            .set_power_supply(N011 as usize, 350.0)
-            .set_power_supply(N029 as usize, 378.0)
-            .stamp_triode_incident(N001 as usize, N002 as usize, N003 as usize) // v1b
-            .stamp_triode_incident(N021 as usize, N022 as usize, N023 as usize) // v1a
-            .stamp_triode_incident(N008 as usize, N009 as usize, N010 as usize) // v2a
-            .stamp_triode_incident(N013 as usize, N014 as usize, N015 as usize) // v2b
-            .stamp_triode_incident(N026 as usize, N027 as usize, N028 as usize) // v3b
-            .stamp_triode_incident(N027 as usize, N029 as usize, N030 as usize) // v3a
-            .stamp_triode_incident(N032 as usize, N033 as usize, N034 as usize) // v4b
-            .stamp_triode_incident(N033 as usize, N029 as usize, N035 as usize) // v4a
+            .set_power_supply(N004 as usize, VA)
+            .set_power_supply(N011 as usize, VB)
+            .set_power_supply(P03A as usize, VC)
+            .stamp_triode_incident(G01B as usize, P01B as usize, K01B as usize) // v1b
+            .stamp_triode_incident(G01A as usize, P01A as usize, K01A as usize) // v1a
+            .stamp_triode_incident(G02A as usize, P02A as usize, K02A as usize) // v2a
+            .stamp_triode_incident(G02B as usize, P02B as usize, K02B as usize) // v2b
+            .stamp_triode_incident(G03B as usize, G03A as usize, K03B as usize) // v3b
+            .stamp_triode_incident(G03A as usize, P03A as usize, K03A as usize) // v3a
+            .stamp_triode_incident(G04B as usize, G04A as usize, K04B as usize) // v4b
+            .stamp_triode_incident(G04A as usize, P03A as usize, K04A as usize) // v4a
             .stamp_switch_incident(N005 as usize, N017 as usize) // crunch
             .stamp_switch_incident(N017 as usize, N018 as usize) // bright
             .stamp_switch_incident(N019 as usize, N020 as usize) // clean
-            .stamp_switch_incident_gnd(N013 as usize)            // clean
+            .stamp_switch_incident_gnd(G02B as usize)            // clean
             .stamp_switch_incident(N016 as usize, N025 as usize) // od
             .stamp_switch_incident(N043 as usize, N044 as usize) // master normal
             .stamp_switch_incident(N042 as usize, N044 as usize); // master od
@@ -392,7 +374,7 @@ impl MnaCircuit for Preamp {
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {
-        state.stamp_potentiometer_gnd(N019 as usize, N021 as usize, &self.gain1);
+        state.stamp_potentiometer_gnd(N019 as usize, G01A as usize, &self.gain1);
         state.stamp_potentiometer_gnd(N006 as usize, N007 as usize, &self.gain2);
         state.stamp_potentiometer(N036 as usize, N037 as usize, N038 as usize, &self.treble);
         state.stamp_vari_resistor(N038 as usize, N039 as usize, &self.bass);
@@ -404,8 +386,8 @@ impl MnaCircuit for Preamp {
     fn update_switches(&self, state: &mut Self::State) {
         state.update_switch(N005 as usize, N017 as usize, 0, self.crunch & !self.od);
         state.update_switch(N017 as usize, N018 as usize, 1, self.bright & !self.od);
-        state.update_switch(N019 as usize, N020 as usize, 2, !self.od);
-        state.update_switch_gnd(N013 as usize, 3, !self.od);
+        state.update_switch(N019 as usize, N020 as usize, 2, (!self.crunch ^ self.od) | self.od);
+        state.update_switch_gnd(G02B as usize, 3, !self.od);
         state.update_switch(N016 as usize, N025 as usize, 4, self.od);
         state.update_switch(N043 as usize, N044 as usize, 5, !self.od);
         state.update_switch(N042 as usize, N044 as usize, 6, self.od);
@@ -447,6 +429,10 @@ impl mna::VoltageRecorder for TubeVoltage {
         }
     }
 
+    fn variable_counts() -> usize {
+        3
+    }
+
     fn record(&mut self, v: &[f64], idx: usize) {
         let v_g = v[TRIODE_NODES[idx * 3] as usize];
         let v_p = v[TRIODE_NODES[idx * 3 + 1] as usize];
@@ -460,8 +446,17 @@ impl mna::VoltageRecorder for TubeVoltage {
         if v_k > self.v_k[1] { self.v_k[1] = v_k }
     }
 
-    fn write(&self, f: &mut core::fmt::Formatter<'_>, idx: usize) -> core::fmt::Result {
-        let idx = match idx {
+    fn fmt_width(&self, widths: &mut [usize]) {
+        let v_g = self.v_g.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_p = self.v_p.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_k = self.v_k.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        widths[0] = widths[0].max(v_g);
+        widths[1] = widths[1].max(v_p);
+        widths[2] = widths[2].max(v_k);
+    }
+
+    fn write(&self, f: &mut core::fmt::Formatter<'_>, widths: &[usize], idx: usize) -> core::fmt::Result {
+        let suffix = match idx {
             0 => "1b",
             1 => "1a",
             2 => "2a",
@@ -473,9 +468,10 @@ impl mna::VoltageRecorder for TubeVoltage {
             _ => "00",
         };
 
-        write!(f, "vg_{idx}_min: {:.2}, vg_{idx}_max: {:.2} ", self.v_g[0], self.v_g[1])?;
-        write!(f, " | vp_{idx}_min: {:.2}, vp_{idx}_max: {:.2} ", self.v_p[0], self.v_p[1])?;
-        write!(f, " | vk_{idx}_min: {:.2}, vk_{idx}_max: {:.2},", self.v_k[0], self.v_k[1])?;
-        Ok(())
+        let v_g = self.fmt_string(self.v_g[0], self.v_g[1], widths[0], "vg", suffix);
+        let v_p = self.fmt_string(self.v_p[0], self.v_p[1], widths[1], "vp", suffix);
+        let v_k = self.fmt_string(self.v_k[0], self.v_k[1], widths[2], "vk", suffix);
+
+        write!(f, "{v_g}, {v_p}, {v_k},")
     }
 }

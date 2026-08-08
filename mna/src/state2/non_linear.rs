@@ -15,6 +15,8 @@ pub struct NonLinearState2<
     const SWITCHES: usize,
     const NUM_NL: usize,
 > {
+    pub constant_state: HeapMatrix<ELEM>,
+
     pub a: HeapWoodbury<ELEM, NUM_NL>,
     pub(crate) x: VecF<ELEM>,
     pub b: VecF<ELEM>,
@@ -22,8 +24,6 @@ pub struct NonLinearState2<
 
     pub(crate) prev_x: VecF<ELEM>,
     pub next_x: VecF<ELEM>,
-
-    pub constant_state: HeapMatrix<ELEM>,
 
     pub(crate) is_dirty: bool,
     pub(crate) nl_offset: usize,
@@ -44,13 +44,13 @@ impl<
 > NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     pub fn init() -> Self {
         Self {
+            constant_state: HeapMatrix::zero(),
             a: HeapWoodbury::new(),
             x: VecF::zero(),
             b: VecF::zero(),
             b_nl: VecF::zero(),
             prev_x: VecF::zero(),
             next_x: VecF::zero(),
-            constant_state: HeapMatrix::zero(),
             is_dirty: true,
             nl_offset: 0,
 
@@ -360,7 +360,7 @@ impl<
             a: &mut self.a,
             b: &mut self.b,
             constant_state: &mut self.constant_state,
-            csr_builder: math::sparse::csr::CSRBuilder::new(),
+            c_inv_builder: math::sparse::csr::CSRBuilder::new(),
             num_nl: 0,
             num_switch: NODES,
             input_offset: NODES + SWITCHES,
@@ -377,7 +377,7 @@ pub struct ConstantStateBuilder<
     a: &'a mut HeapWoodbury<ELEM, NUM_NL>,
     b: &'a mut VecF<ELEM>,
     constant_state: &'a mut HeapMatrix<ELEM>,
-    csr_builder: math::sparse::csr::CSRBuilder<NUM_NL>,
+    c_inv_builder: math::sparse::csr::CSRBuilder<NUM_NL>,
     num_nl: usize,
     num_switch: usize,
     input_offset: usize,
@@ -462,7 +462,7 @@ impl<
         self.a.u[n_a * NUM_NL + self.num_nl] = 1.0;
         self.a.u[n_c * NUM_NL + self.num_nl] = -1.0;
 
-        self.csr_builder.add(self.num_nl, self.num_nl);
+        self.c_inv_builder.add(self.num_nl, self.num_nl);
         self.num_nl += 1;
 
         self
@@ -485,9 +485,9 @@ impl<
         self.a.u[n_p * NUM_NL + idx_1] = 1.0;
         self.a.u[n_k * NUM_NL + idx_1] = -1.0;
 
-        self.csr_builder.add(self.num_nl, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.add(self.num_nl, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
 
         self.num_nl += 2;
         self
@@ -506,9 +506,9 @@ impl<
         self.a.u[n_g * NUM_NL + idx_0] = 1.0;
         self.a.u[n_p * NUM_NL + idx_1] = 1.0;
 
-        self.csr_builder.add(self.num_nl, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.add(self.num_nl, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
 
         self.num_nl += 2;
         self
@@ -530,10 +530,10 @@ impl<
         self.a.u[n_e * NUM_NL + idx_1] = -1.0;
         self.a.u[n_c * NUM_NL + idx_1] = 1.0;
 
-        self.csr_builder.add(self.num_nl, self.num_nl);
-        self.csr_builder.add(self.num_nl, self.num_nl + 1);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.add(self.num_nl, self.num_nl);
+        self.c_inv_builder.add(self.num_nl, self.num_nl + 1);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
 
         self.num_nl += 2;
         self
@@ -568,12 +568,12 @@ impl<
         self.a.u[n_p * NUM_NL + idx_2] = 1.0;
         self.a.u[n_k * NUM_NL + idx_2] = -1.0;
 
-        self.csr_builder.add(self.num_nl, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
-        self.csr_builder.add(self.num_nl + 2, self.num_nl);
-        self.csr_builder.add(self.num_nl + 2, self.num_nl + 1);
-        self.csr_builder.add(self.num_nl + 2, self.num_nl + 2);
+        self.c_inv_builder.add(self.num_nl, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.add(self.num_nl + 2, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 1);
+        self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 2);
 
         self.num_nl += 3;
         self
@@ -602,12 +602,12 @@ impl<
         self.a.u[n_s * NUM_NL + idx_1] = 1.0;
         self.a.u[n_p * NUM_NL + idx_2] = 1.0;
 
-        self.csr_builder.add(self.num_nl, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl);
-        self.csr_builder.add(self.num_nl + 1, self.num_nl + 1);
-        self.csr_builder.add(self.num_nl + 2, self.num_nl);
-        self.csr_builder.add(self.num_nl + 2, self.num_nl + 1);
-        self.csr_builder.add(self.num_nl + 2, self.num_nl + 2);
+        self.c_inv_builder.add(self.num_nl, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.add(self.num_nl + 2, self.num_nl);
+        self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 1);
+        self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 2);
 
         self.num_nl += 3;
         self
@@ -628,7 +628,7 @@ impl<
 
     pub fn finish(self) {
         assert_eq!(self.num_nl, NUM_NL);
-        let csr = self.csr_builder.build().unwrap();
+        let csr = self.c_inv_builder.build().unwrap();
         self.a.c_inv = csr;
     }
 }

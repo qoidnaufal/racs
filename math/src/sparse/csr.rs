@@ -275,6 +275,10 @@ impl<const ROW: usize, const COL: usize> CSRBuilder<ROW, COL> {
         self.triplets.push((row, col, 0.0));
     }
 
+    pub fn add_value(&mut self, row: usize, col: usize, val: f64) {
+        self.triplets.push((row, col, val));
+    }
+
     pub fn build(self) -> Result<CSRMatrix<ROW, COL>, CSRError> {
         CSRMatrix::from_triplets_vec(self.triplets)
     }

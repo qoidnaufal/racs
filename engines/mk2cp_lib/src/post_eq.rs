@@ -9,21 +9,11 @@ mna::build_nodes!(
         N051,
         N053,
 
-        N054,
-        N055,
-        N056,
-        N057,
-        N058,
-        N059,
-        N060,
-        N061,
-        N062,
-        N063,
-        N064,
-        N065,
-        N066,
-        N067,
-        N068,
+        N054, N055, N056,
+        N057, N058, N059,
+        N060, N061, N062,
+        N063, N064, N065,
+        N066, N067, N068,
         N069,
 
         N044,
@@ -346,6 +336,10 @@ impl mna::VoltageRecorder for BjtVoltage {
         }
     }
 
+    fn variable_counts() -> usize {
+        3
+    }
+
     fn record(&mut self, v: &[f64], idx: usize) {
         let v_b = v[BJT_NODES[idx * 3] as usize];
         let v_c = v[BJT_NODES[idx * 3 + 1] as usize];
@@ -359,11 +353,21 @@ impl mna::VoltageRecorder for BjtVoltage {
         if v_e > self.v_e[1] { self.v_e[1] = v_e }
     }
 
-    fn write(&self, f: &mut core::fmt::Formatter<'_>, idx: usize) -> core::fmt::Result {
-        write!(f, "vb_{idx}_min: {:.2}, vb_{idx}_max: {:.2} ", self.v_b[0], self.v_b[1])?;
-        write!(f, " | vc_{idx}_min: {:.2}, vc_{idx}_max: {:.2} ", self.v_c[0], self.v_c[1])?;
-        write!(f, " | ve_{idx}_min: {:.2}, ve_{idx}_max: {:.2},", self.v_e[0], self.v_e[1])?;
-        Ok(())
+    fn fmt_width(&self, widths: &mut [usize]) {
+        let v_b = self.v_b.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_c = self.v_c.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_e = self.v_e.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        widths[0] = v_b;
+        widths[1] = v_c;
+        widths[2] = v_e;
+    }
+
+    fn write(&self, f: &mut core::fmt::Formatter<'_>, widths: &[usize], idx: usize) -> core::fmt::Result {
+        let v_b = self.fmt_string(self.v_b[0], self.v_b[1], widths[0], "v_b", idx);
+        let v_c = self.fmt_string(self.v_c[0], self.v_c[1], widths[1], "v_c", idx);
+        let v_e = self.fmt_string(self.v_e[0], self.v_e[1], widths[2], "v_e", idx);
+
+        write!(f, "{v_b}  |  {v_c}  |  {v_e},")
     }
 }
 

@@ -9,8 +9,33 @@ pub mod stats;
 
 pub trait VoltageRecorder: Clone + Copy {
     fn new() -> Self;
+    fn variable_counts() -> usize;
     fn record(&mut self, x: &[f64], idx: usize);
-    fn write(&self, f: &mut core::fmt::Formatter<'_>, idx: usize) -> core::fmt::Result;
+    fn fmt_width(&self, widths: &mut [usize]);
+
+    fn fmt_space(&self, val: f64) -> usize {
+        let s = val.is_sign_negative() as usize;
+        let vabs = val.abs() as usize;
+        let digits = if vabs != 0 { vabs.ilog10() } else { 0 };
+        digits as usize + s
+    }
+
+    fn fmt_string(
+        &self,
+        min: f64,
+        max: f64,
+        width: usize,
+        prefix: impl core::fmt::Display,
+        suffix: impl core::fmt::Display,
+    ) -> String {
+        let min_space = self.fmt_space(min);
+        let max_space = self.fmt_space(max);
+        let min_width = width - min_space;
+        let max_width = width - max_space;
+        format!("\x1B[1;32m[{prefix}_{suffix}]\x1B[0m min: {:min_width$}\x1B[1;34m{min:.2}\x1B[0m, max: {:max_width$}\x1B[1;34m{max:.2}\x1B[0m", "", "")
+    }
+
+    fn write(&self, f: &mut core::fmt::Formatter<'_>, width: &[usize], idx: usize) -> core::fmt::Result;
 }
 
 pub struct DeviceVoltages<const N: usize, T: VoltageRecorder> {
@@ -36,10 +61,14 @@ impl<const N: usize, T: VoltageRecorder> DeviceVoltages<N, T> {
 
 impl<const N: usize, T: VoltageRecorder> core::fmt::Debug for DeviceVoltages<N, T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "{} {{", self.name)?;
+        writeln!(f, "\x1B[1;33m{}\x1B[0m {{", self.name)?;
+        let mut widths = vec![0usize; T::variable_counts()];
         for i in 0..N {
-            write!(f, "    ")?;
-            self.inner[i].write(f, i)?;
+            self.inner[i].fmt_width(&mut widths);
+        }
+        for i in 0..N {
+            write!(f, "{:>4}", "")?;
+            self.inner[i].write(f, &widths, i)?;
             writeln!(f, "")?;
         }
         write!(f, "}}")

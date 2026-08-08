@@ -2,7 +2,7 @@ use std::path::Path;
 
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
 use mna::{DeviceVoltages, VoltageRecorder};
-use mk2cp_lib::preamp2::{Preamp, PreampTubeVoltages};
+use mk2cp_lib::preamp2::{Preamp, TubeVoltage};
 
 use sampler::*;
 
@@ -10,8 +10,12 @@ struct Commands {
     presence: Option<f64>,
     input_path: Option<String>,
     output_path: Option<String>,
+    vol1: Option<f64>,
+    lead_drive: Option<f64>,
     master: Option<f64>,
     lead_master: Option<f64>,
+    treble_shift: bool,
+    bass_shift: bool,
     lead: bool,
     deep: bool,
     graph_eq: bool,
@@ -25,8 +29,12 @@ impl Commands {
             presence: None,
             input_path: None,
             output_path: None,
+            vol1: None,
+            lead_drive: None,
             master: None,
             lead_master: None,
+            treble_shift: true,
+            bass_shift: false,
             lead: true,
             deep: true,
             graph_eq: true,
@@ -35,48 +43,46 @@ impl Commands {
         };
 
         let args = std::env::args().collect::<Vec<_>>();
+
         if let Some(arg2) = args.get(1..) {
+            let parse = |msg: &str, i: &mut usize, field: &mut Option<f64>| {
+                if let Some(val) = arg2.get(*i + 1).and_then(|n| n.parse::<f64>().ok()) {
+                    println!("set {msg} to: {val}");
+                    *field = Some(val);
+                    *i += 1;
+                }
+            };
+
+            let set_path = |i: &mut usize, field: &mut Option<String>| {
+                if let Some(s) = arg2.get(*i + 1).map(String::as_str) {
+                    let path = format!("assets/{s}.wav");
+                    *field = Some(path);
+                    *i += 1;
+                }
+            };
+
             let mut i = 0;
+
             while i < arg2.len() {
                 match arg2[i].as_str() {
-                    "-p" => {
-                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
-                            println!("set presence to: {val}");
-                            this.presence = Some(val);
-                            i += 1;
-                        }
-                    }
-                    "-m" => {
-                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
-                            println!("set master to: {val}");
-                            this.master = Some(val);
-                            i += 1;
-                        }
-                    }
-                    "-lm" => {
-                        if let Some(val) = arg2.get(i + 1).and_then(|n| n.parse::<f64>().ok()) {
-                            println!("set lead master to: {val}");
-                            this.lead_master = Some(val);
-                            i += 1;
-                        }
-                    }
-                    "-i" => {
-                        if let Some(path) = arg2.get(i + 1).map(|n| n.as_str()) {
-                            let input = format!("assets/{path}.wav");
-                            this.input_path = Some(input);
-                            i += 1;
-                        }
-                    }
-                    "-o" => {
-                        if let Some(path) = arg2.get(i + 1).map(|n| n.as_str()) {
-                            let output = format!("assets/{path}.wav");
-                            this.output_path = Some(output);
-                            i += 1;
-                        }
-                    }
+                    "-p" => parse("Presence", &mut i, &mut this.presence),
+                    "--vol1" => parse("Vol1", &mut i, &mut this.vol1),
+                    "-ld" => parse("Lead Drive", &mut i, &mut this.lead_drive),
+                    "-m" => parse("Master", &mut i, &mut this.master),
+                    "-lm" => parse("Lead Master", &mut i, &mut this.lead_master),
+                    "-i" => set_path(&mut i, &mut this.input_path),
+                    "-o" => set_path(&mut i, &mut this.output_path),
                     "--clean" => {
                         this.lead = false;
                         println!("clean channel");
+                    }
+                    "--toff" => {
+                        this.treble_shift = false;
+                        println!("treble shift set to off")
+                    }
+                    "--bshift" => {
+                        this.bass_shift = true;
+                        println!("bass shift set to on")
                     }
                     "--doff" => {
                         this.deep = false;
@@ -103,6 +109,7 @@ impl Commands {
 pub struct Mk2cp<T: MnaCircuit> {
     preamp: Circuit2<Preamp>,
     post_eq: Circuit2<T>,
+    recorder: DeviceVoltages<6, TubeVoltage>,
     preamp_out_max: f64,
     preamp_out_min: f64,
     sampler: Sampler,
@@ -115,15 +122,20 @@ impl<T: MnaCircuit> Mk2cp<T> {
         let mut this = Self {
             preamp: Circuit2::new(sample_rate),
             post_eq: Circuit2::new(sample_rate),
+            recorder: DeviceVoltages::new("PreampTubeVoltages"),
             preamp_out_max: -300.0,
             preamp_out_min: 300.0,
             sampler: Sampler::new(mode)
         };
 
+        if let Some(val) = commands.vol1 { this.preamp.model.set_volume1(val) }
+        if let Some(val) = commands.lead_drive { this.preamp.model.set_lead_drive(val) }
         if let Some(val) = commands.master { this.preamp.model.set_master(val) }
         if let Some(val) = commands.lead_master { this.preamp.model.set_lead_master(val) }
         this.preamp.model.lead_channel(commands.lead);
         this.preamp.model.deep(commands.deep);
+        this.preamp.model.treble_shift(commands.treble_shift);
+        this.preamp.model.bass_shift(commands.bass_shift);
 
         this
     }
@@ -131,12 +143,11 @@ impl<T: MnaCircuit> Mk2cp<T> {
     fn process<const N: usize, R: VoltageRecorder>(
         &mut self,
         input: f64,
-        tubes: &mut PreampTubeVoltages<6>,
         recorder: &mut Option<mna::DeviceVoltages<N, R>>
     ) -> f64 {
         self.sampler.process(input, |v_in| {
             let preamp_out = self.preamp.process(v_in);
-            tubes.record(self.preamp.state.voltages());
+            self.recorder.record(self.preamp.state.voltages());
             if let Some(recorder) = recorder.as_mut() {
                 recorder.record(&self.post_eq.state.voltages());
             }
@@ -172,11 +183,10 @@ impl<T: MnaCircuit> Mk2cp<T> {
 
 #[cold]
 #[inline(never)]
-fn print_result<T, R, const V: usize, const N: usize>(
+fn print_result<T, R, const N: usize>(
     #[cfg(feature = "stats")] now: std::time::Instant,
     p: &mut Mk2cp<T>,
     num_sample: usize,
-    tube_voltages: PreampTubeVoltages<V>,
     recorder: Option<DeviceVoltages<N, R>>,
     min_max: [f64; 4]
 )
@@ -202,7 +212,7 @@ where
     }
     println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
     println!(" > input_min: {:.2} input_max: {:.2}", min_max[0], min_max[1]);
-    println!("{tube_voltages:?}");
+    println!("{:?}", p.recorder);
     println!(" > preamp out min: {:.2}, preamp out max {:.2}", p.preamp_out_min, p.preamp_out_max);
     if let Some(recorder) = recorder.as_ref() {
         println!("{recorder:?}");
@@ -234,11 +244,9 @@ where
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
-    let mut tube_voltages = PreampTubeVoltages::<6>::new();
-
     match wav::test_wav_file(
         input_path, |v_in, pct| {
-            let out = p.process(v_in, &mut tube_voltages, &mut recorder);
+            let out = p.process(v_in, &mut recorder);
             if v_in > in_max { in_max = v_in }
             if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
@@ -250,7 +258,6 @@ where
             #[cfg(feature = "stats")] now,
             p,
             num_sample,
-            tube_voltages,
             recorder,
             [in_min, in_max, out_min, out_max]
         ),
@@ -290,13 +297,11 @@ where
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
-    let mut tube_voltages = PreampTubeVoltages::<6>::new();
-
     let num_sample = 48000 * 4;
     let sine_wave = generate_sine_wave(num_sample, 1.0);
     for i in 0..num_sample {
         let input = sine_wave[i];
-        let out = p.process(input, &mut tube_voltages, &mut recorder);
+        let out = p.process(input, &mut recorder);
         if input > in_max { in_max = input }
         if input < in_min { in_min = input }
         if out > out_max { out_max = out }
@@ -309,7 +314,6 @@ where
         #[cfg(feature = "stats")] now,
         p,
         num_sample,
-        tube_voltages,
         recorder,
         [in_min, in_max, out_min, out_max]
     );
@@ -339,11 +343,9 @@ where
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
-    let mut tube_voltages = PreampTubeVoltages::<6>::new();
-
     match wav::process_wav_file(
         input_path, &output_path, |v_in, pct| {
-            let out = p.process(v_in, &mut tube_voltages, &mut recorder);
+            let out = p.process(v_in, &mut recorder);
             if v_in > in_max { in_max = v_in }
             if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
@@ -356,7 +358,6 @@ where
             #[cfg(feature = "stats")] now,
             p,
             num_sample,
-            tube_voltages,
             recorder,
             [in_min, in_max, out_min, out_max]
         ),
@@ -378,14 +379,14 @@ fn process<P: AsRef<Path>>(
         Process::Audio1 => {
             println!("running audio1");
             let mut p = Mk2cp::<mk2cp_lib::post_eq::GraphEq>::new(sample_rate, mode, &commands);
-            let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq::BjtVoltage>::new("GraphEq");
+            let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
             run_audio_file(&mut p, Some(recorder), input_path);
         }
         Process::Audio2 => {
             println!("running audio2");
             let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
-            let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
+            let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
             run_audio_file(&mut p, Some(recorder), input_path);
         }
@@ -403,7 +404,7 @@ fn process<P: AsRef<Path>>(
         Process::SineWave => {
             println!("running sine wave");
             let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
-            let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("GraphEq");
+            let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
             run_sine_wave(&mut p, Some(recorder));
         }

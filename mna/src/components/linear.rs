@@ -119,3 +119,62 @@ impl Inductor {
         self.z_state += 2.0 * self.g * v
     }
 }
+
+// ================================================================
+// Switch
+// ================================================================
+
+// pub struct Switch {
+//     closed: bool,
+//     idx: core::cell::Cell<usize>,
+// }
+
+// impl Switch {
+//     pub fn new(closed: bool) -> Self {
+//         Self {
+//             closed,
+//             idx: core::cell::Cell::new(0),
+//         }
+//     }
+
+//     pub(crate) fn set_idx(&self, idx: usize) {
+//         self.idx.set(idx);
+//     }
+
+//     #[inline]
+//     pub(crate) const fn get_idx(&self) -> usize {
+//         self.idx.get()
+//     }
+
+//     #[inline]
+//     pub const fn is_closed(&self) -> bool {
+//         self.closed
+//     }
+
+//     #[inline]
+//     pub const fn is_closed_f64(&self) -> f64 {
+//         self.closed as u8 as f64
+//     }
+
+//     pub fn set(&mut self, closed: bool) {
+//         self.closed = closed
+//     }
+// }
+
+// impl PartialEq<bool> for Switch {
+//     fn eq(&self, other: &bool) -> bool {
+//         self.closed.eq(other)
+//     }
+// }
+
+// impl PartialEq<Switch> for bool {
+//     fn eq(&self, other: &Switch) -> bool {
+//         self.eq(&other.closed)
+//     }
+// }
+
+// impl From<bool> for Switch {
+//     fn from(value: bool) -> Self {
+//         Self::new(value)
+//     }
+// }

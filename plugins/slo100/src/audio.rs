@@ -205,7 +205,7 @@ impl<'a> Slo100Preamp<'a> {
     }
 
     fn process(&mut self, input: f32) -> f32 {
-        const SCALE: f64 = 1.0 / 150.0;
+        const SCALE: f64 = 1.0 / 100.0;
         self.sampler.process(input as f64, |v_in| {
             self.preamp.process(v_in) * SCALE
         }) as f32

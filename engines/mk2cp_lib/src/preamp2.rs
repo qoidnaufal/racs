@@ -4,53 +4,24 @@ use mna::components::linear::{Potentiometer, VariResistor};
 
 mna::build_nodes!(
     NodeId {
-        N003,
-        N004,
-        N005,
-        N006,
-        N007,
-        N008,
-        N009,
+        // 1a   1b    3b    4a    2a    2b
+        N000, N013, N019, N023, N030, N037, // grids
+        N001, N014, N020, N024, N031, N038, // anodes
+        N002, N015, N021, N025, N032, N039, // cathodes
+
+        N003, N004, N005,
+        N006, N007, N008,
+        N009, N011,
+
         N010, // ve
-        N011,
-
-        N016,
-        N017,
-        N018,
-        N022,
-        N026,
         N027, // vc
-        N028,
-        N029,
-
-        N033,
-        N034,
-        N035,
-        N036,
-        N040,
-        // N042, // drop the output voltage
         N043, // preamp output
 
-        N000, // guitar signal in
-        N001,
-        N002,
-        N013,
-        N014, // output of stage 1
-        N015,
-
-        N019,
-        N020,
-        N021,
-        N023,
-        N024,
-        N025,
-
-        N030, // output of stage 2
-        N031,
-        N032,
-        N037,
-        N038,
-        N039,
+        N016, N017, N018,
+        N022, N026, N028,
+        N029, N033, N034,
+        N035, N036, N040,
+        // N042, // drop the output voltage
     }
 );
 
@@ -172,17 +143,16 @@ impl Preamp {
             g_m,
             g_plate,
             det_inv,
-        } = TriodeSimdOutput::calc_x6(
+        } = TriodeSimdOutput::calc_x6_ptr(
             &self.tubes,
-            v_g(&state.next_x),
-            v_p(&state.next_x),
-            v_k(&state.next_x),
+            state.next_x.ptr(N000 as usize),
+            state.next_x.ptr(N001 as usize),
+            state.next_x.ptr(N002 as usize),
         );
         for i in 0..6 {
-            let offset = i * 3;
-            let ng = TRIODE_NODES[offset] as usize;
-            let np = TRIODE_NODES[offset + 1] as usize;
-            let nk = TRIODE_NODES[offset + 2] as usize;
+            let ng = i;
+            let np = ng + 6;
+            let nk = ng + 12;
             state.stamp_current_source(ng, nk, ig_eq[i]);
             state.stamp_current_source(np, nk, ip_eq[i]);
             state.stamp_triode_conductance(
@@ -197,10 +167,9 @@ impl Preamp {
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
         for i in 0..6 {
-            let offset = i * 3;
-            let ng = TRIODE_NODES[offset] as usize;
-            let np = TRIODE_NODES[offset + 1] as usize;
-            let nk = TRIODE_NODES[offset + 2] as usize;
+            let ng = i;
+            let np = ng + 6;
+            let nk = ng + 12;
 
             let output = self.tubes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
 
@@ -216,54 +185,9 @@ impl Preamp {
     }
 }
 
-const TRIODE_NODES: [NodeId; 18] = [
-    N000, N001, N002,
-    N013, N014, N015,
-    N019, N020, N021,
-    N023, N024, N025,
-    N030, N031, N032,
-    N037, N038, N039,
-];
-
-#[inline]
-fn v_g<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 6] {
-    [
-        x[N000 as usize],
-        x[N013 as usize],
-        x[N019 as usize],
-        x[N023 as usize],
-        x[N030 as usize],
-        x[N037 as usize],
-    ]
-}
-
-#[inline]
-fn v_p<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 6] {
-    [
-        x[N001 as usize],
-        x[N014 as usize],
-        x[N020 as usize],
-        x[N024 as usize],
-        x[N031 as usize],
-        x[N038 as usize],
-    ]
-}
-
-#[inline]
-fn v_k<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 6] {
-    [
-        x[N002 as usize],
-        x[N015 as usize],
-        x[N021 as usize],
-        x[N025 as usize],
-        x[N032 as usize],
-        x[N039 as usize],
-    ]
-}
-
 mna::build_capacitors2!(
     #[doc = "Feedback capacitors on v4a (c20b) & v2b (c30) would make the sounds darker,
-        since the high-end are rolled off.
+        since they would roll off high end.
         Bypass capacitors for v1a (c3), v1b (c9), and v2b (c31) should use 22e-6.
         15e-6 capacitors would make the sound too thin"
     ]
@@ -275,7 +199,7 @@ mna::build_capacitors2!(
         c5: 0.1e-6        => (N004, N008),
         c6: 250e-12       => (N001, N006),
         c7: 750e-12       => (N001, N005),
-        #[doc = "use 15e-6 or 22e-6"]
+        #[doc = "use 15e-6 or 22e-6. On mark V, 15e-6 is used and in parallel with 0.47e-6"]
         c9: 22e-6         => (N015,),
         // c9b: 0.47e-6      => (N015,),
         c_bright: 120e-12 => (N011, N013),
@@ -292,14 +216,15 @@ mna::build_capacitors2!(
         c11: 20e-12       => (N016, N030),
         c12: 47e-12       => (N030,),
 
-        /// v3b feedback cap
+        #[doc = "v3b feedback cap"]
         c14: 120e-12      => (N021, N019),
         c15: 2.2e-6       => (N021,),
         c17: 0.022e-6     => (N020, N022),
-        c18: 1000e-12     => (N023,),
+        c8: 1000e-12     => (N023,),
         // c19: 1000e-12     => (N010, N024), // delete on simulclass (?)
         // c19: 1000e-12     => (N027, N024), // delete on simulclass (?)
-        c20: 0.22e-6      => (N025, N026), // lead bright cap
+        #[doc = "Lead Bright capacitor"]
+        c20: 0.22e-6      => (N025, N026),
         // /// v4a feedback cap (exist on mark v)
         // c20b: 120e-12     => (N023, N025),
         c21: 0.047e-6     => (N024, N028),
@@ -314,15 +239,17 @@ mna::build_capacitors2!(
         v4a_cak: CAK      => (N024, N025),
         v4a_cgk: CGK      => (N023, N025),
 
-        // c24: 15e-6        => (N032,),      // ADDITIONAL bypass cap for v2a (15e-6 / 2.2e-6)
+        // /// ADDITIONAL bypass cap for v2a (15e-6 / 2.2e-6)
+        // c24: 15e-6        => (N032,),
         c26: 0.047e-6     => (N031, N033),
-        // c30: 120e-12      => (N037, N039), // v2b feedback cap
-        #[doc = "use 15e-6 or 22e-6"]
+        // /// v2b feedback cap
+        // c30: 120e-12      => (N037, N039),
+        #[doc = "Pull Deep capacitor. Use 15e-6 or 22e-6"]
         c31: 22e-6        => (N039, N040),
         c32: 0.47e-6      => (N039,),
-        /// output cap
+        #[doc = "output capacitor"]
         c33: 0.047e-6     => (N038, N043),
-        // c33: 0.047e-6     => (N038, N042), // output hi-pass
+        // c33: 0.047e-6     => (N038, N042),
 
         v2a_cag: CAG      => (N031, N030),
         v2a_cak: CAK      => (N031, N032),
@@ -407,7 +334,7 @@ impl MnaCircuit for Preamp {
                 r28: 3.3e3 => (N036, N037), // 2.2k or 3.3k
                 r29: 4.7e3 => (N036,),
                 r30: 47e3  => (N037,),
-                r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
+                r31: 68e3  => (N040,),      // r_deep -> 68k or 15k
                 r32: 1e3   => (N039,),      // v2b cathode -> 1k or 680
                 r33: 120e3 => (N027, N038),
 
@@ -479,18 +406,14 @@ impl MnaCircuit for Preamp {
 }
 
 #[derive(Clone, Copy)]
-struct TubeVoltage {
+pub struct TubeVoltage {
     v_g: [f64; 2],
     v_p: [f64; 2],
     v_k: [f64; 2],
 }
 
-pub struct PreampTubeVoltages<const N: usize> {
-    inner: [TubeVoltage; N]
-}
-
-impl TubeVoltage {
-    pub fn new() -> Self {
+impl mna::VoltageRecorder for TubeVoltage {
+    fn new() -> Self {
         Self {
             // min, max
             v_g: [300.0, -300.0],
@@ -499,12 +422,16 @@ impl TubeVoltage {
         }
     }
 
-    pub fn record(&mut self, v: &[f64], idx: usize) {
+    fn variable_counts() -> usize {
+        3
+    }
+
+    fn record(&mut self, v: &[f64], idx: usize) {
         debug_assert!(idx < 6);
 
-        let v_g = v[TRIODE_NODES[idx * 3] as usize];
-        let v_p = v[TRIODE_NODES[idx * 3 + 1] as usize];
-        let v_k = v[TRIODE_NODES[idx * 3 + 2] as usize];
+        let v_g = v[idx];
+        let v_p = v[idx + 6];
+        let v_k = v[idx + 12];
 
         if v_g < self.v_g[0] { self.v_g[0] = v_g }
         if v_g > self.v_g[1] { self.v_g[1] = v_g }
@@ -513,34 +440,31 @@ impl TubeVoltage {
         if v_k < self.v_k[0] { self.v_k[0] = v_k }
         if v_k > self.v_k[1] { self.v_k[1] = v_k }
     }
-}
 
-impl<const N: usize> PreampTubeVoltages<N> {
-    pub fn new() -> Self {
-        Self {
-            inner: [TubeVoltage::new(); N]
-        }
+    fn fmt_width(&self, widths: &mut [usize]) {
+        let v_g = self.v_g.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_p = self.v_p.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_k = self.v_k.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        widths[0] = widths[0].max(v_g);
+        widths[1] = widths[1].max(v_p);
+        widths[2] = widths[2].max(v_k);
     }
 
-    pub fn record(&mut self, v: &[f64]) {
-        self.inner.iter_mut().enumerate().for_each(|(idx, tube)| {
-            tube.record(v, idx);
-        });
-    }
-}
+    fn write(&self, f: &mut core::fmt::Formatter<'_>, widths: &[usize], idx: usize) -> core::fmt::Result {
+        let suffix = match idx {
+            0 => "1a",
+            1 => "1b",
+            2 => "4a",
+            3 => "3b",
+            4 => "2b",
+            5 => "2a",
+            _ => "00",
+        };
 
-impl<const N: usize> core::fmt::Debug for PreampTubeVoltages<N> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        writeln!(f, "PreampTubeVoltages {{")?;
-        for i in 0..N {
-            let voltages = &self.inner[i];
-            let v_g = format!("vg_{i}_min: {:.2}, vg_{i}_max: {:.2}", voltages.v_g[0], voltages.v_g[1]);
-            let v_p = format!("vp_{i}_min: {:.2}, vp_{i}_max: {:.2}", voltages.v_p[0], voltages.v_p[1]);
-            let v_k = format!("vk_{i}_min: {:.2}, vk_{i}_max: {:.2}", voltages.v_k[0], voltages.v_k[1]);
+        let v_g = self.fmt_string(self.v_g[0], self.v_g[1], widths[0], "vg", suffix);
+        let v_p = self.fmt_string(self.v_p[0], self.v_p[1], widths[1], "vp", suffix);
+        let v_k = self.fmt_string(self.v_k[0], self.v_k[1], widths[2], "vk", suffix);
 
-            writeln!(f, "    {v_g}  |  {v_p}  |  {v_k},")?;
-        }
-
-        write!(f, "}}")
+        write!(f, "{v_g}, {v_p}, {v_k},")
     }
 }
