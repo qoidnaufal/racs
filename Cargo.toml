@@ -20,7 +20,6 @@ members = [
   "plugins/slo100",
   "examples/isolate_mk2cp",
   "examples/isolate_slo100",
-  "examples/process3",
 ]
 
 [profile.release]

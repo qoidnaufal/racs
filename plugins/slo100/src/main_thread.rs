@@ -126,7 +126,6 @@ impl<'a> PluginGuiImpl for Slo100MainThread<'a> {
     fn hide(&mut self) -> Result<(), PluginError> {
         if let Some(gui) = self.gui.as_mut() && gui.handle.is_open() {
             gui.handle.close();
-            // gui.request_redraw();
         }
 
         Ok(())
@@ -167,10 +166,6 @@ impl PluginStateImpl for Slo100MainThread<'_> {
             f32::from(self.params.v1a),
             f32::from(self.params.v2a),
             f32::from(self.params.v2b),
-            // f32::from(self.params.v3b),
-            // f32::from(self.params.v3a),
-            // f32::from(self.params.v4b),
-            // f32::from(self.params.v4a),
             self.params.od as u8 as f32,
             self.params.crunch as u8 as f32,
             self.params.bright as u8 as f32,
@@ -197,10 +192,6 @@ impl PluginStateImpl for Slo100MainThread<'_> {
             self.params.v1a => into,
             self.params.v2a => into,
             self.params.v2b => into,
-            // self.params.v3b => into,
-            // self.params.v3a => into,
-            // self.params.v4b => into,
-            // self.params.v4a => into,
             self.params.od => 1.0,
             self.params.crunch => 1.0,
             self.params.bright => 1.0,
@@ -271,10 +262,6 @@ impl PluginMainThreadParams for Slo100MainThread<'_> {
             10 => info.set(tube_info!(TubeV1A, b"v1a")),
             11 => info.set(tube_info!(TubeV2A, b"v2a")),
             12 => info.set(tube_info!(TubeV2B, b"v2b")),
-            // 13 => info.set(tube_info!(TubeV3B, b"v3b")),
-            // 14 => info.set(tube_info!(TubeV3A, b"v3a")),
-            // 15 => info.set(tube_info!(TubeV4B, b"v4b")),
-            // 16 => info.set(tube_info!(TubeV4A, b"v4a")),
             13 => info.set(param_info!(Overdrive, b"Overdrive", 1.0)),
             14 => info.set(param_info!(Crunch, b"Crunch", 0.0)),
             15 => info.set(param_info!(Bright, b"Bright", 0.0)),
@@ -297,10 +284,6 @@ impl PluginMainThreadParams for Slo100MainThread<'_> {
             10 => Some(self.params.v1a as u8 as f64),
             11 => Some(self.params.v2a as u8 as f64),
             12 => Some(self.params.v2b as u8 as f64),
-            // 13 => Some(self.params.v3b as u8 as f64),
-            // 14 => Some(self.params.v3a as u8 as f64),
-            // 15 => Some(self.params.v4b as u8 as f64),
-            // 16 => Some(self.params.v4a as u8 as f64),
             13 => Some(self.params.od as u8 as f64),
             14 => Some(self.params.crunch as u8 as f64),
             15 => Some(self.params.bright as u8 as f64),

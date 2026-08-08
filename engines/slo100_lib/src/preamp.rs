@@ -327,7 +327,7 @@ impl MnaCircuit for Preamp {
                 r11: 100e3  => (P02A, N011),
                 r12: 470e3  => (N012, G02B),
                 r13: 1e6    => (G02B,),
-                r14: 39e3   => (K02B,),
+                r14: 39e3   => (K02B,),      // JCM800 uses 10k instead of 39k
                 r15: 100e3  => (N004, P01A),
                 r16: 2.2e3  => (K01A,),
                 r17: 2.2e6  => (N024, N025),
@@ -337,7 +337,7 @@ impl MnaCircuit for Preamp {
                 r21: 220e3  => (N025, G03B),
                 r22: 220e3  => (G03A, P03A),
                 r23: 1.8e3  => (K03B,),
-                r24: 1e3    => (N031,),      // 2.2e3 or 680.0
+                r24: 1e3    => (N031,),      // 2.2e3 or 1e3 or 680.0
                 r25: 100e3  => (K03A, N031),
                 r26: 1e6    => (G04B,),
                 r27: 2.2e3  => (K04B,),

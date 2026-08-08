@@ -1446,16 +1446,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "process3"
-version = "0.1.0"
-dependencies = [
- "mk2cp_lib",
- "mna",
- "sampler",
- "wav",
-]
-
-[[package]]
 name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"

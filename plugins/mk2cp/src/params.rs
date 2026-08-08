@@ -11,6 +11,51 @@ use mna::components::triode::TriodeModel;
 use sampler::OversamplingMode;
 use gui::atomic::AtomicF32;
 
+// macro_rules! create_params {
+//     ($($param:ident),* $(,)?) => {
+//         #[derive(Clone, Copy, PartialEq, Eq)]
+//         pub(crate) enum Params {
+//             $($param,)*
+//         }
+
+//         impl Params {
+//             pub(crate) const fn id(self) -> ClapId {
+//                 ClapId::new(self as u32)
+//             }
+//         }
+//     };
+// }
+
+// create_params!(
+//     Volume1,
+//     Treble,
+//     Bass,
+//     Middle,
+//     Master,
+//     LeadDrive,
+//     LeadMaster,
+//     Hz80,
+//     Hz240,
+//     Hz750,
+//     Hz22k,
+//     Hz66k,
+//     Presence,
+//     Oversampling,
+//     TubeV1A,
+//     TubeV1B,
+//     TubeV4A,
+//     TubeV3B,
+//     TubeV2B,
+//     TubeV2A,
+//     TrebleShift,
+//     BassShift,
+//     Bright,
+//     LeadBright,
+//     Deep,
+//     Lead,
+//     PostEq,
+// );
+
 pub const VOLUME_ID: ClapId = ClapId::new(0);
 pub const TREBLE_ID: ClapId = ClapId::new(1);
 pub const BASS_ID: ClapId = ClapId::new(2);
@@ -86,30 +131,28 @@ pub struct SharedParams {
 unsafe impl Send for SharedParams {}
 unsafe impl Sync for SharedParams {}
 
-pub const DEFAULT_VOLUME1: f64 = 0.75;
-pub const DEFAULT_TREBLE: f64 = 0.80;
-pub const DEFAULT_BASS: f64 = 0.25;
-pub const DEFAULT_MIDDLE: f64 = 0.33;
-pub const DEFAULT_MASTER: f64 = 0.50;
-pub const DEFAULT_LEAD_DRIVE: f64 = 0.50;
-pub const DEFAULT_LEAD_MASTER: f64 = 0.50;
+pub const DEFAULT_VOLUME1: f64 = 0.702;
+pub const DEFAULT_TREBLE: f64 = 0.743;
+pub const DEFAULT_BASS: f64 = 0.197;
+pub const DEFAULT_MIDDLE: f64 = 0.331;
+pub const DEFAULT_MASTER: f64 = 0.318;
+pub const DEFAULT_LEAD_DRIVE: f64 = 0.63;
+pub const DEFAULT_LEAD_MASTER: f64 = 0.291;
 
 pub const DEFAULT_BASS_SHIFT: bool = false;
 pub const DEFAULT_TREBLE_SHIFT: bool = true;
 pub const DEFAULT_RHYTHM_BRIGHT: bool = true;
 pub const DEFAULT_LEAD_BRIGHT: bool = true;
 pub const DEFAULT_DEEP: bool = true;
-
 pub const DEFAULT_LEAD: bool = true;
+
 pub const DEFAULT_POST_EQ: bool = true;
 
-use mk2cp_lib::post_eq_2::{
-    DEFAULT_EQ80,
-    DEFAULT_EQ240,
-    DEFAULT_EQ750,
-    DEFAULT_EQ2200,
-    DEFAULT_EQ6600
-};
+pub const DEFAULT_EQ80: f64 = 0.87;
+pub const DEFAULT_EQ240: f64 = 0.6;
+pub const DEFAULT_EQ750: f64 = 0.06;
+pub const DEFAULT_EQ2200: f64 = 0.52;
+pub const DEFAULT_EQ6600: f64 = 0.73;
 
 impl SharedParams {
     pub const DEFAULT: Self = Self {

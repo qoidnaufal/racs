@@ -146,6 +146,7 @@ impl<'a> Slo100Preamp<'a> {
     fn update_state_if_necessary(&mut self) {
         if !self.shared.is_dirty() { return }
 
+        self.set_sampling_mode(self.shared.inner.oversampling.load().into());
         self.update_audio_params_if_necessary();
         self.update_tubes_if_necessary();
         self.update_switches_if_necessary();

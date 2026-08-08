@@ -92,7 +92,13 @@ fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
 
 macro_rules! switch {
     ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
-        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, LabelPosition::Right, ORANGE, RED1));
+        let response = $ui.add(toggle(
+            &mut $state.local_params.$param,
+            $label,
+            LabelPosition::Right,
+            ORANGE,
+            RED1
+        ));
         if response.changed() {
             $state.shared_params.$update($state.local_params.$param);
             $dirty = true;
@@ -198,17 +204,13 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
                 ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::X4, "x4");
             });
         if before != state.local_params.oversampling {
-            state.shared_params.set_oversampling(state.local_params.oversampling.into());
+            state.shared_params.set_oversampling(state.local_params.oversampling.factor() as f32);
             dirty = true;
         }
         select_tube!(ui, state, v1b, set_v1b, dirty, "V1B");
         select_tube!(ui, state, v1a, set_v1a, dirty, "V1A");
         select_tube!(ui, state, v2a, set_v2a, dirty, "V2A");
         select_tube!(ui, state, v2b, set_v2b, dirty, "V2B");
-        // select_tube!(ui, state, v3b, set_v3b, dirty, "V3B");
-        // select_tube!(ui, state, v3a, set_v3a, dirty, "V3A");
-        // select_tube!(ui, state, v4b, set_v4b, dirty, "V4B");
-        // select_tube!(ui, state, v4a, set_v4a, dirty, "V4A");
 
         if dirty { state.shared_params.set_dirty() }
     });
