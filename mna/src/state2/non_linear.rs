@@ -120,7 +120,6 @@ impl<
         self.a[idx * ELEM + node] += 1.0;
     }
 
-    /// Update switch state happens on c & d
     pub fn update_switch(
         &mut self,
         n_1: usize,
@@ -130,21 +129,48 @@ impl<
     ) {
         let p = closed as u8 as f64;
         let idx = NODES + idx;
-        self.a[idx * ELEM + n_1] = p;
-        self.a[idx * ELEM + n_2] = -p;
-        self.a[idx * ELEM + idx] = 1.0 - p;
+        let row = idx * ELEM;
+
+        self.a[n_1 * ELEM + idx] = 1.0;
+        self.a[n_2 * ELEM + idx] = -1.0;
+
+        self.a[row + n_1] = p;
+        self.a[row + n_2] = -p;
+        self.a[row + idx] = 1.0 - p;
     }
 
     pub fn update_switch_gnd(
         &mut self,
-        n_0: usize,
+        n_s: usize,
         idx: usize,
         closed: bool
     ) {
         let p = closed as u8 as f64;
         let idx = NODES + idx;
-        self.a[idx * ELEM + n_0] = p;
-        self.a[idx * ELEM + idx] = 1.0 - p;
+        let row = idx * ELEM;
+
+        self.a[n_s * ELEM + idx] = 1.0;
+        self.a[row + n_s] = p;
+        self.a[row + idx] = 1.0 - p;
+    }
+
+    pub fn update_switch_spdt(
+        &mut self,
+        n_1: usize,
+        n_c: usize,
+        n_d: usize,
+        idx: usize,
+    ) {
+        let idx = NODES + idx;
+        let row = idx * ELEM;
+
+        self.a[n_1 * ELEM + idx] = 1.0;
+        self.a[n_c * ELEM + idx] = -1.0;
+        self.a[n_d * ELEM + idx] = 0.0;
+
+        self.a[row + n_1] = 1.0;
+        self.a[row + n_c] = -1.0;
+        self.a[row + n_d] = 0.0;
     }
 
     pub fn stamp_potentiometer(
@@ -362,7 +388,6 @@ impl<
             constant_state: &mut self.constant_state,
             c_inv_builder: math::sparse::csr::CSRBuilder::new(),
             num_nl: 0,
-            num_switch: NODES,
             input_offset: NODES + SWITCHES,
             num_vs: NODES + SWITCHES + 1,
         }
@@ -379,7 +404,6 @@ pub struct ConstantStateBuilder<
     constant_state: &'a mut HeapMatrix<ELEM>,
     c_inv_builder: math::sparse::csr::CSRBuilder<NUM_NL>,
     num_nl: usize,
-    num_switch: usize,
     input_offset: usize,
     num_vs: usize,
 }
@@ -610,19 +634,6 @@ impl<
         self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 2);
 
         self.num_nl += 3;
-        self
-    }
-
-    pub fn stamp_switch_incident(&mut self, n1: usize, n2: usize) -> &mut Self {
-        self.constant_state[n1 * ELEM + self.num_switch] = 1.0;
-        self.constant_state[n2 * ELEM + self.num_switch] = -1.0;
-        self.num_switch += 1;
-        self
-    }
-
-    pub fn stamp_switch_incident_gnd(&mut self, node: usize) -> &mut Self {
-        self.constant_state[node * ELEM + self.num_switch] = 1.0;
-        self.num_switch += 1;
         self
     }
 

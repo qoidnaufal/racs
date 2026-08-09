@@ -8,7 +8,7 @@ use clack_plugin::utils::Cookie;
 
 use sampler::{Sampler, OversamplingMode};
 use mna::{components::triode::TriodeModel, state2::Circuit2};
-use slo100_lib::preamp2::Preamp;
+use slo100_lib::preamp::Preamp;
 use slo100_lib::PreampTrait;
 
 use crate::params::*;

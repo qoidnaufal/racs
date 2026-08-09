@@ -17,7 +17,8 @@ mna::build_nodes!(
         N027, // vc
         N043, // preamp output
 
-        N016, N017, N018,
+        N016, N017, N17B,
+        N018,
         N022, N026, N028,
         N029, N033, N034,
         N035, N036, N040,
@@ -216,7 +217,9 @@ mna::build_capacitors2!(
         v1b_cak: CAK      => (N014, N015),
         v1b_cgk: CGK      => (N013, N015),
 
-        c10: 0.047e-6     => (N014, N016),
+        c10: 0.1e-6       => (N014, N016),
+        c10b: 0.022e-6    => (N017, N17B),
+        // c10: 0.047e-6     => (N014, N016),
         c11: 20e-12       => (N016, N030),
         c12: 47e-12       => (N030,),
 
@@ -224,7 +227,7 @@ mna::build_capacitors2!(
         c14: 120e-12      => (N021, N019),
         c15: 2.2e-6       => (N021,),
         c17: 0.022e-6     => (N020, N022),
-        c8: 1000e-12     => (N023,),
+        c8: 1000e-12      => (N023,),
         // c19: 1000e-12     => (N010, N024), // delete on simulclass (?)
         // c19: 1000e-12     => (N027, N024), // delete on simulclass (?)
         #[doc = "Lead Bright capacitor"]
@@ -317,7 +320,8 @@ impl MnaCircuit for Preamp {
                 r11: 3.3e6 => (N016, N030),
                 r12: 680e3 => (N030,),
 
-                r13: 680e3 => (N017, N018),
+                // r13: 680e3 => (N017, N018),
+                r13: 680e3 => (N17B, N018),
                 r14: 475e3 => (N019,),
                 r15: 1.5e3 => (N021,),
                 r16: 82e3  => (N010, N020),
@@ -357,15 +361,7 @@ impl MnaCircuit for Preamp {
             .stamp_triode_incident(N030 as usize, N031 as usize, N032 as usize)
             .stamp_triode_incident(N037 as usize, N038 as usize, N039 as usize)
             .set_power_supply(N010 as usize, crate::VE)
-            .set_power_supply(N027 as usize, crate::VC)
-            .stamp_switch_incident(N007 as usize, N011 as usize)
-            .stamp_switch_incident_gnd(N003 as usize)
-            .stamp_switch_incident(N005 as usize, N006 as usize)
-            .stamp_switch_incident(N016 as usize, N017 as usize)
-            .stamp_switch_incident(N029 as usize, N030 as usize)
-            .stamp_switch_incident_gnd(N035 as usize)
-            .stamp_switch_incident_gnd(N026 as usize)
-            .stamp_switch_incident_gnd(N040 as usize);
+            .set_power_supply(N027 as usize, crate::VC);
         builder.finish();
     }
 

@@ -21,7 +21,7 @@ mna::build_nodes!(
         N025,
         N031, N036, N037, N038, N039,
         N040, N041, N042, N043, N044,
-        N045,
+        // N045,
     }
 );
 
@@ -46,7 +46,6 @@ pub struct Preamp {
 
     pub od: bool,
     pub crunch: bool,
-    // pub clean: bool,
     pub bright: bool,
 }
 
@@ -68,11 +67,7 @@ fn v_p2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
 
 impl Preamp {
     pub fn set_tube(&mut self, model: TriodeModel, idx: usize) {
-        match idx {
-            0..4 => self.tubes.update(model, idx),
-            4..8 => self.buffer_tubes.update(model, idx - 4),
-            _ => {}
-        }
+        self.tubes.update(model, idx);
     }
 
     #[inline(always)]
@@ -194,7 +189,7 @@ mna::build_capacitors2!(
         c14: 470e-12       => (K04A, N036),
         c15: 0.022e-6      => (N038, N041), // 0.02e-6
         c16: 0.022e-6      => (N040, N041), // 0.02e-6
-        c17: 0.022e-6      => (N044, N045),
+        // c17: 0.022e-6      => (N044, N045),
 
         v1b_cag: CAG       => (P01B, G01B),
         v1b_cak: CAK       => (P01B, K01B),
@@ -296,26 +291,18 @@ impl MnaCircuit for Preamp {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
-        // state.constant_state_builder()
         builder.set_input_signal(N000 as usize)
             .set_power_supply(N004 as usize, VA)
             .set_power_supply(N011 as usize, VB)
             .set_power_supply(P03A as usize, VC)
-            .stamp_triode_incident(G01B as usize, P01B as usize, K01B as usize) // v1b
-            .stamp_triode_incident(G01A as usize, P01A as usize, K01A as usize) // v1a
-            .stamp_triode_incident(G02A as usize, P02A as usize, K02A as usize) // v2a
-            .stamp_triode_incident(G02B as usize, P02B as usize, K02B as usize) // v2b
-            .stamp_triode_incident(G03B as usize, G03A as usize, K03B as usize) // v3b
-            .stamp_triode_incident(G03A as usize, P03A as usize, K03A as usize) // v3a
-            .stamp_triode_incident(G04B as usize, G04A as usize, K04B as usize) // v4b
-            .stamp_triode_incident(G04A as usize, P03A as usize, K04A as usize) // v4a
-            .stamp_switch_incident(N005 as usize, N017 as usize) // crunch
-            .stamp_switch_incident(N017 as usize, N018 as usize) // bright
-            .stamp_switch_incident(N019 as usize, N020 as usize) // clean
-            .stamp_switch_incident_gnd(G02B as usize)            // clean
-            .stamp_switch_incident(N016 as usize, N025 as usize) // od
-            .stamp_switch_incident(N043 as usize, N044 as usize) // master normal
-            .stamp_switch_incident(N042 as usize, N044 as usize); // master od
+            .stamp_triode_incident(G01B as usize, P01B as usize, K01B as usize)  // v1b
+            .stamp_triode_incident(G01A as usize, P01A as usize, K01A as usize)  // v1a
+            .stamp_triode_incident(G02A as usize, P02A as usize, K02A as usize)  // v2a
+            .stamp_triode_incident(G02B as usize, P02B as usize, K02B as usize)  // v2b
+            .stamp_triode_incident(G03B as usize, G03A as usize, K03B as usize)  // v3b
+            .stamp_triode_incident(G03A as usize, P03A as usize, K03A as usize)  // v3a
+            .stamp_triode_incident(G04B as usize, G04A as usize, K04B as usize)  // v4b
+            .stamp_triode_incident(G04A as usize, P03A as usize, K04A as usize); // v4a
         builder.finish();
     }
 
@@ -354,7 +341,7 @@ impl MnaCircuit for Preamp {
     fn process(&mut self, state: &mut Self::State) -> f64 {
         state.solve(self);
         self.capacitors.update_z_state(state);
-        state.get_voltage(N045 as usize)
+        state.get_voltage(N044 as usize)
     }
 }
 

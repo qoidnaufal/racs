@@ -280,7 +280,6 @@ impl MnaCircuit for PowerAmp {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
-        // state.constant_state_builder()
         builder.set_input_signal(N000 as usize)
             .set_power_supply(N011 as usize, crate::VC)
             .set_power_supply(N013 as usize, -52.0)
@@ -296,8 +295,7 @@ impl MnaCircuit for PowerAmp {
             .stamp_pentode_incident(N027 as usize, N028 as usize, N040 as usize, N024 as usize)
             .stamp_diode_incident(N030 as usize, N024 as usize)
             .stamp_pentode_incident(N032 as usize, N033 as usize, N040 as usize, N035 as usize)
-            .stamp_diode_incident(N036 as usize, N035 as usize)
-            .stamp_switch_incident_gnd(N024 as usize);
+            .stamp_diode_incident(N036 as usize, N035 as usize);
         builder.finish();
     }
 

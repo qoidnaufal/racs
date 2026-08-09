@@ -258,14 +258,12 @@ impl MnaCircuit for GraphEq {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
-        // state.constant_state_builder()
         builder.set_input_signal(N043 as usize)
             .set_power_supply(N051 as usize, VCC)
             .stamp_bjt_incident(N044 as usize, N051 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
             .stamp_bjt_incident(N048 as usize, N051 as usize, N047 as usize)
-            .stamp_bjt_incident(N049 as usize, N050 as usize, N051 as usize)
-            .stamp_switch_incident_gnd(N069 as usize);
+            .stamp_bjt_incident(N049 as usize, N050 as usize, N051 as usize);
         builder.finish();
     }
 

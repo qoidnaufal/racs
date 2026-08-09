@@ -138,7 +138,6 @@ mna::build_capacitors2!(
         c14: 470e-12       => (N031, N032),
         c15: 0.022e-6      => (N034, N037),
         c16: 0.022e-6      => (N036, N037),
-        // c17: 0.022e-6      => (N040, N041),
 
         v1b_cag: CAG       => (N002, N001),
         v1b_cak: CAK       => (N002, N003),
@@ -213,6 +212,7 @@ impl MnaCircuit for Preamp {
                 r16: 2.2e3  => (N023,),
                 r17: 2.2e6  => (N024, N025),
                 r18: 330e3  => (N025,),
+                r18b: 330e3 => (N026,),
                 r19: 100e3  => (N011, N014),
                 r20: 2.2e6  => (N016,),
                 r21: 220e3  => (N025, N026),
@@ -227,24 +227,16 @@ impl MnaCircuit for Preamp {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
-        // state.constant_state_builder()
         builder.set_input_signal(N000 as usize)
             .set_power_supply(N004 as usize, VA)
             .set_power_supply(N011 as usize, VB)
             .set_power_supply(N029 as usize, VC)
-            .stamp_triode_incident(N001 as usize, N002 as usize, N003 as usize) // v1b
-            .stamp_triode_incident(N021 as usize, N022 as usize, N023 as usize) // v1a
-            .stamp_triode_incident(N008 as usize, N009 as usize, N010 as usize) // v2a
-            .stamp_triode_incident(N013 as usize, N014 as usize, N015 as usize) // v2b
-            .stamp_triode_incident(N026 as usize, N027 as usize, N028 as usize) // v3b
-            .stamp_triode_incident(N027 as usize, N029 as usize, N030 as usize) // v3a
-            .stamp_switch_incident(N005 as usize, N017 as usize)  // crunch
-            .stamp_switch_incident(N017 as usize, N018 as usize)  // bright
-            .stamp_switch_incident(N019 as usize, N020 as usize)  // clean
-            .stamp_switch_incident_gnd(N013 as usize)             // clean
-            .stamp_switch_incident(N016 as usize, N025 as usize)  // od
-            .stamp_switch_incident(N039 as usize, N040 as usize)  // master normal
-            .stamp_switch_incident(N038 as usize, N040 as usize); // master od
+            .stamp_triode_incident(N001 as usize, N002 as usize, N003 as usize)  // v1b
+            .stamp_triode_incident(N021 as usize, N022 as usize, N023 as usize)  // v1a
+            .stamp_triode_incident(N008 as usize, N009 as usize, N010 as usize)  // v2a
+            .stamp_triode_incident(N013 as usize, N014 as usize, N015 as usize)  // v2b
+            .stamp_triode_incident(N026 as usize, N027 as usize, N028 as usize)  // v3b
+            .stamp_triode_incident(N027 as usize, N029 as usize, N030 as usize); // v3a
         builder.finish();
     }
 
