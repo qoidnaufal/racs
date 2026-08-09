@@ -1,10 +1,37 @@
 use std::path::Path;
+use std::io::Write;
 
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
 use mna::{DeviceVoltages, VoltageRecorder};
 use mk2cp_lib::preamp2::{Preamp, TubeVoltage};
 
 use sampler::*;
+
+enum Process {
+    Audio1,
+    Audio2,
+    Audio3,
+    SineWave,
+    Process,
+    Print,
+}
+
+impl From<&str> for Process {
+    fn from(value: &str) -> Self {
+        match value {
+            "audio1" => Self::Audio1,
+            "audio2" => Self::Audio2,
+            "audio3" => Self::Audio3,
+            "sine" => Self::SineWave,
+            "process" => Self::Process,
+            "print" => Self::Print,
+            other => {
+                eprintln!("\x1B[31m[WARN]\x1B[0m {other:?} is invalid command");
+                Self::Print
+            }
+        }
+    }
+}
 
 struct Commands {
     presence: Option<f64>,
@@ -160,10 +187,17 @@ impl<T: MnaCircuit> Mk2cp<T> {
     }
 
     fn warm_up(&mut self) {
-        self.sampler.process(0.0, |input| {
-            let preamp_out = self.preamp.process(input);
-            self.post_eq.process(preamp_out)
-        });
+        println!("--- \x1B[1;32mWarming up\x1B[0m ---");
+        for i in 0..48000 {
+            self.sampler.process(0.0, |input| {
+                let preamp_out = self.preamp.process(input);
+                self.post_eq.process(preamp_out)
+            });
+            let pct = i as f64 / 48e3 * 100.0;
+            print_progress(pct);
+        }
+        #[cfg(feature = "stats")] self.reset_stats();
+        clear_row();
     }
 
     #[cfg(feature = "stats")]
@@ -194,9 +228,10 @@ where
     T: MnaCircuit,
     R: VoltageRecorder,
 {
+    clear_row();
     #[cfg(feature = "stats")] let end = now.elapsed();
 
-    println!("\n--- \x1B[1;32mFINISHED\x1B[0m ---");
+    println!("--- \x1B[1;32mFINISHED\x1B[0m ---");
     let _ = num_sample;
 
     #[cfg(feature = "stats")]
@@ -212,13 +247,30 @@ where
     }
     println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
     println!(" > input_min: {:.2} input_max: {:.2}", min_max[0], min_max[1]);
-    println!("{:?}", p.recorder);
     println!(" > preamp out min: {:.2}, preamp out max {:.2}", p.preamp_out_min, p.preamp_out_max);
+    println!(" > output_min: {:.2} output_max: {:.2}", min_max[2], min_max[3]);
+    println!("{:?}", p.recorder);
     if let Some(recorder) = recorder.as_ref() {
         println!("{recorder:?}");
     }
-    println!(" > output_min: {:.2} output_max: {:.2}", min_max[2], min_max[3]);
 }
+
+fn print_progress(pct: f64) {
+    const DONE: &str = "████████████████████████████████████████████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░";
+    let i = pct as usize;
+    print!("\rprogress: \x1B[1;32m{}\x1B[0m{} {pct:.2}%", &DONE[..i * 3], &DONE[300..(200-i) * 3 - 3]);
+    std::io::stdout().flush().unwrap();
+}
+
+fn clear_row() {
+    print!("\r\x1B[2K");
+    std::io::stdout().flush().unwrap();
+}
+
+// fn clear_screen() {
+//     print!("\x1B[2J\x1B[1;1H");
+//     std::io::stdout().flush().unwrap();
+// }
 
 #[inline]
 fn run_audio_file<T, const N: usize, R>(
@@ -230,10 +282,7 @@ where
     T: MnaCircuit,
     R: VoltageRecorder,
 {
-
-    println!("--- \x1B[1;32mWarming up\x1B[0m ---");
-    for _ in 0..48000 { p.warm_up() }
-    #[cfg(feature = "stats")] p.reset_stats();
+    p.warm_up();
     println!("--- \x1B[1;32mWorking on:\x1B[0m {:?} ---", input_path.as_ref());
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
@@ -251,7 +300,8 @@ where
             if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
-            print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
+
+            print_progress(pct);
         })
     {
         Ok(num_sample) => print_result(
@@ -284,9 +334,7 @@ where
     T: MnaCircuit,
     R: VoltageRecorder,
 {
-    println!("--- \x1B[1;32mWarming up\x1B[0m ---");
-    for _ in 0..48000 { p.warm_up() }
-    #[cfg(feature = "stats")] p.reset_stats();
+    p.warm_up();
     println!("--- \x1B[1;32mWorking on:\x1B[0m sine_wave ---");
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
@@ -298,7 +346,7 @@ where
     let mut out_max = -1.0;
 
     let num_sample = 48000 * 4;
-    let sine_wave = generate_sine_wave(num_sample, 1.0);
+    let sine_wave = generate_sine_wave(num_sample, 0.5);
     for i in 0..num_sample {
         let input = sine_wave[i];
         let out = p.process(input, &mut recorder);
@@ -307,7 +355,7 @@ where
         if out > out_max { out_max = out }
         if out < out_min { out_min = out }
         let pct = i as f64 / num_sample as f64 * 100.0;
-        print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
+        print_progress(pct);
     }
 
     print_result(
@@ -330,9 +378,7 @@ where
     T: MnaCircuit,
     R: VoltageRecorder,
 {
-    println!("--- \x1B[1;32mWarming up\x1B[0m ---");
-    for _ in 0..48000 { p.warm_up() }
-    #[cfg(feature = "stats")] p.reset_stats();
+    p.warm_up();
     println!("--- \x1B[1;32mWorking on:\x1B[0m {:?} ---", input_path.as_ref());
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
@@ -350,7 +396,7 @@ where
             if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
-            print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
+            print_progress(pct);
             out
         })
     {
@@ -403,10 +449,11 @@ fn process<P: AsRef<Path>>(
         }
         Process::SineWave => {
             println!("running sine wave");
-            let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
-            let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
+            // let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
+            let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            // let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
-            run_sine_wave(&mut p, Some(recorder));
+            run_sine_wave(&mut p, None::<mna::DeviceVoltages<0, mk2cp_lib::post_eq_2::BjtVoltage>>);
         }
         Process::Process => {
             let output_path = output_path.expect("Please provide the output path");
@@ -463,31 +510,5 @@ fn main() {
         math::utils::no_denormals(|| process(&commands, sample_rate, mode, input_path, output_path));
     } else {
         process(&commands, sample_rate, mode, input_path, output_path)
-    }
-}
-
-enum Process {
-    Audio1,
-    Audio2,
-    Audio3,
-    SineWave,
-    Process,
-    Print,
-}
-
-impl From<&str> for Process {
-    fn from(value: &str) -> Self {
-        match value {
-            "audio1" => Self::Audio1,
-            "audio2" => Self::Audio2,
-            "audio3" => Self::Audio3,
-            "sine" => Self::SineWave,
-            "process" => Self::Process,
-            "print" => Self::Print,
-            other => {
-                eprintln!("\x1B[31m[WARN]\x1B[0m {other:?} is invalid command");
-                Self::Print
-            }
-        }
     }
 }

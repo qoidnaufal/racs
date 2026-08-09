@@ -178,6 +178,8 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
 
         output.write_all(&self.params.presence.to_le_bytes())?;
 
+        output.flush()?;
+
         Ok(())
     }
 
@@ -296,6 +298,19 @@ macro_rules! tube_info {
     };
 }
 
+fn oversampling_info<'a>() -> ParamInfo<'a> {
+    ParamInfo {
+        id: OVERSAMPLING_ID,
+        flags: ParamInfoFlags::IS_AUTOMATABLE,
+        cookie: Default::default(),
+        name: b"Oversampling",
+        module: b"",
+        min_value: 0.0,
+        max_value: 4.0,
+        default_value: 0.0,
+    }
+}
+
 impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     fn count(&mut self) -> u32 {
         27
@@ -326,16 +341,7 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
             17 => info.set(pot_info!(POST_EQ2200_ID, b"2200 hz", DEFAULT_EQ2200)),
             18 => info.set(pot_info!(POST_EQ6600_ID, b"6600 hz", DEFAULT_EQ6600)),
 
-            19 => info.set(&ParamInfo {
-                id: OVERSAMPLING_ID,
-                flags: ParamInfoFlags::IS_AUTOMATABLE,
-                cookie: Default::default(),
-                name: b"Oversampling",
-                module: b"",
-                min_value: 0.0,
-                max_value: 4.0,
-                default_value: 0.0,
-            }),
+            19 => info.set(&oversampling_info()),
 
             20 => info.set(tube_info!(TUBE_SWAP_V1A, b"v1a")),
             21 => info.set(tube_info!(TUBE_SWAP_V1B, b"v1b")),

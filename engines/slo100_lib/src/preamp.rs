@@ -2,11 +2,7 @@ use mna::state2::*;
 use mna::components::triode::*;
 use mna::components::linear::{Potentiometer, VariResistor};
 
-const VA: f64 = 339.0;
-const VB: f64 = 347.0;
-const VC: f64 = 366.0;
-// const VD: f64 = 478.0;
-// const VE: f64 = 480.0;
+use crate::consts::*;
 
 mna::build_nodes!(
     NodeId {
@@ -37,16 +33,16 @@ const ELEM: usize = NODES + SWITCHES + VS;
 
 pub struct Preamp {
     capacitors: Box<Capacitors>,
-    pub channel_tubes: TubeDevices<4>,
-    pub buffer_tubes: TubeDevices<4>,
+    pub tubes: TubeDevices<4>,
+    buffer_tubes: TubeDevices<4>,
 
-    gain1: Potentiometer,
-    gain2: Potentiometer,
-    treble: Potentiometer,
-    bass: VariResistor,
-    mid: Potentiometer,
-    master1: Potentiometer,
-    master2: Potentiometer,
+    pub(crate) gain1: Potentiometer,
+    pub(crate) gain2: Potentiometer,
+    pub(crate) treble: Potentiometer,
+    pub(crate) bass: VariResistor,
+    pub(crate) mid: Potentiometer,
+    pub(crate) master1: Potentiometer,
+    pub(crate) master2: Potentiometer,
 
     pub od: bool,
     pub crunch: bool,
@@ -71,53 +67,9 @@ fn v_p2<const N: usize>(x: &math::vector::VecF<N>) -> [f64; 4] {
 }
 
 impl Preamp {
-    pub fn set_gain1(&mut self, scale: f64) {
-        self.gain1.update(GAIN, scale);
-    }
-
-    pub fn set_gain2(&mut self, scale: f64) {
-        self.gain2.update(GAIN, scale);
-    }
-
-    pub fn set_bass(&mut self, scale: f64) {
-        self.bass.update(BASS, scale);
-    }
-
-    pub fn set_mid(&mut self, scale: f64) {
-        self.mid.update(MID, scale);
-    }
-
-    pub fn set_treble(&mut self, scale: f64) {
-        self.treble.update(TREBLE, scale);
-    }
-
-    pub fn set_master1(&mut self, scale: f64) {
-        self.master1.update(MASTER, scale);
-    }
-
-    pub fn set_master2(&mut self, scale: f64) {
-        self.master2.update(MASTER, scale);
-    }
-
-    pub fn set_presence(&mut self, scale: f64) {
-        let _ = scale;
-    }
-
-    pub fn toggle_od(&mut self, active: bool) {
-        self.od = active;
-    }
-
-    pub fn toggle_crunch(&mut self, active: bool) {
-        self.crunch = active;
-    }
-
-    pub fn toggle_bright(&mut self, active: bool) {
-        self.bright = active;
-    }
-
     pub fn set_tube(&mut self, model: TriodeModel, idx: usize) {
         match idx {
-            0..4 => self.channel_tubes.update(model, idx),
+            0..4 => self.tubes.update(model, idx),
             4..8 => self.buffer_tubes.update(model, idx - 4),
             _ => {}
         }
@@ -135,7 +87,7 @@ impl Preamp {
                 g_plate,
                 det_inv,
             } = TriodeSimdOutput::calc_x4_ptr(
-                &self.channel_tubes,
+                &self.tubes,
                 state.next_x.ptr(G01B as usize),
                 state.next_x.ptr(P01B as usize),
                 state.next_x.ptr(K01B as usize),
@@ -191,7 +143,7 @@ impl Preamp {
             let np = i + 4;
             let nk = i + 8;
 
-            let output = self.channel_tubes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
+            let output = self.tubes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
 
             state.stamp_current_source(ng, nk, output.ig_eq);
             state.stamp_current_source(np, nk, output.ip_eq);
@@ -278,19 +230,13 @@ mna::build_capacitors2!(
     }
 );
 
-const GAIN: f64 = 500e3;
-const TREBLE: f64 = 250e3;
-const BASS: f64 = 1e6;
-const MID: f64 = 25e3;
-const MASTER: f64 = 1e6;
-
 impl MnaCircuit for Preamp {
     type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
 
     fn new(sample_rate: f64) -> Self {
         Self {
             capacitors: Box::new(Capacitors::new(sample_rate)),
-            channel_tubes: TubeDevices::new([TriodeModel::Rsd1; 4]),
+            tubes: TubeDevices::new([TriodeModel::Rsd1; 4]),
             buffer_tubes: TubeDevices::new([TriodeModel::Rsd1; 4]),
 
             gain1: Potentiometer::new(GAIN, 0.65),

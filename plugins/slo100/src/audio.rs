@@ -8,7 +8,8 @@ use clack_plugin::utils::Cookie;
 
 use sampler::{Sampler, OversamplingMode};
 use mna::{components::triode::TriodeModel, state2::Circuit2};
-use slo100_lib::preamp::Preamp;
+use slo100_lib::preamp2::Preamp;
+use slo100_lib::PreampTrait;
 
 use crate::params::*;
 use crate::main_thread::Slo100MainThread;
@@ -192,10 +193,10 @@ impl<'a> Slo100Preamp<'a> {
                 7 => send_event!(output, Master2, self.params.master2),
                 8 => send_event!(output, Presence, self.params.presence),
                 9 => send_event!(output, Oversampling, self.sampler.mode as u8),
-                10 => send_event!(output, TubeV1B, self.preamp.model.channel_tubes.models[0] as u8),
-                11 => send_event!(output, TubeV1A, self.preamp.model.channel_tubes.models[1] as u8),
-                12 => send_event!(output, TubeV2A, self.preamp.model.channel_tubes.models[2] as u8),
-                13 => send_event!(output, TubeV2B, self.preamp.model.channel_tubes.models[3] as u8),
+                10 => send_event!(output, TubeV1B, self.preamp.model.tubes.models[0] as u8),
+                11 => send_event!(output, TubeV1A, self.preamp.model.tubes.models[1] as u8),
+                12 => send_event!(output, TubeV2A, self.preamp.model.tubes.models[2] as u8),
+                13 => send_event!(output, TubeV2B, self.preamp.model.tubes.models[3] as u8),
                 14 => send_event!(output, Overdrive, self.preamp.model.od as u8),
                 15 => send_event!(output, Crunch, self.preamp.model.crunch as u8),
                 16 => send_event!(output, Bright, self.preamp.model.bright as u8),

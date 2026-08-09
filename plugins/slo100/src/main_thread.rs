@@ -171,6 +171,8 @@ impl PluginStateImpl for Slo100MainThread<'_> {
             self.params.bright as u8 as f32,
         );
 
+        output.flush()?;
+
         Ok(())
     }
 
@@ -233,6 +235,19 @@ macro_rules! tube_info {
     };
 }
 
+fn oversampling_info<'a>() -> ParamInfo<'a> {
+    ParamInfo {
+        id: Params::Oversampling.id(),
+        flags: ParamInfoFlags::IS_AUTOMATABLE,
+        cookie: Default::default(),
+        name: b"Oversampling",
+        module: b"",
+        min_value: 0.0,
+        max_value: 4.0,
+        default_value: 0.0,
+    }
+}
+
 impl PluginMainThreadParams for Slo100MainThread<'_> {
     fn count(&mut self) -> u32 {
         16
@@ -248,16 +263,7 @@ impl PluginMainThreadParams for Slo100MainThread<'_> {
             5 => info.set(param_info!(Master1, b"Master1", 0.5)),
             6 => info.set(param_info!(Master2, b"Master2", 0.5)),
             7 => info.set(param_info!(Presence, b"Presence", 0.5)),
-            8 => info.set(&ParamInfo {
-                id: Params::Oversampling.id(),
-                flags: ParamInfoFlags::IS_AUTOMATABLE,
-                cookie: Default::default(),
-                name: b"Oversampling",
-                module: b"",
-                min_value: 0.0,
-                max_value: 4.0,
-                default_value: 0.0,
-            }),
+            8 => info.set(&oversampling_info()),
             9 => info.set(tube_info!(TubeV1B, b"v1b")),
             10 => info.set(tube_info!(TubeV1A, b"v1a")),
             11 => info.set(tube_info!(TubeV2A, b"v2a")),

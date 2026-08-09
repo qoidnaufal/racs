@@ -109,6 +109,10 @@ impl Preamp {
         self.deep = active
     }
 
+    pub fn set_tube(&mut self, model: TriodeModel, idx: usize) {
+        self.tubes.update(model, idx);
+    }
+
     pub fn set_v1a(&mut self, model: TriodeModel) {
         self.tubes.update(model, 0);
     }
@@ -125,11 +129,11 @@ impl Preamp {
         self.tubes.update(model, 3);
     }
 
-    pub fn set_v2a(&mut self, model: TriodeModel) {
+    pub fn set_v2b(&mut self, model: TriodeModel) {
         self.tubes.update(model, 4);
     }
 
-    pub fn set_v2b(&mut self, model: TriodeModel) {
+    pub fn set_v2a(&mut self, model: TriodeModel) {
         self.tubes.update(model, 5);
     }
 
@@ -334,7 +338,7 @@ impl MnaCircuit for Preamp {
                 r28: 3.3e3 => (N036, N037), // 2.2k or 3.3k
                 r29: 4.7e3 => (N036,),
                 r30: 47e3  => (N037,),
-                r31: 68e3  => (N040,),      // r_deep -> 68k or 15k
+                r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
                 r32: 1e3   => (N039,),      // v2b cathode -> 1k or 680
                 r33: 120e3 => (N027, N038),
 

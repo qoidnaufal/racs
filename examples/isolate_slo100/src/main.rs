@@ -1,13 +1,16 @@
 use std::path::Path;
+use std::io::Write;
 
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
 use mna::DeviceVoltages;
-use slo100_lib::preamp::{Preamp, TubeVoltage};
+use slo100_lib::PreampTrait;
+use slo100_lib::preamp::TubeVoltage;
 
 use sampler::*;
 
 enum Process {
-    Audio,
+    Audio1,
+    Audio2,
     Process,
     Print,
 }
@@ -15,7 +18,8 @@ enum Process {
 impl From<&str> for Process {
     fn from(value: &str) -> Self {
         match value {
-            "audio" => Self::Audio,
+            "audio1" => Self::Audio1,
+            "audio2" => Self::Audio2,
             "process" => Self::Process,
             "print" => Self::Print,
             other => {
@@ -160,13 +164,13 @@ impl Commands {
     }
 }
 
-pub struct Slo100 {
-    preamp: Circuit2<Preamp>,
-    voltage_recorder: DeviceVoltages<8, TubeVoltage>,
+pub struct Slo100<T: PreampTrait, const N: usize> {
+    preamp: Circuit2<T>,
+    voltage_recorder: DeviceVoltages<N, TubeVoltage>,
     sampler: Sampler,
 }
 
-impl Slo100 {
+impl<T: PreampTrait, const N: usize> Slo100<T, N> {
     fn new(sample_rate: f64, mode: OversamplingMode, commands: &Commands) -> Self {
         let sample_rate = sample_rate * mode.factor();
 
@@ -200,9 +204,16 @@ impl Slo100 {
     }
 
     fn warm_up(&mut self) {
-        self.sampler.process(0.0, |input| {
-            self.preamp.process(input)
-        });
+        println!("--- \x1B[1;32mWarming up\x1B[0m ---");
+        for i in 0..48000 {
+            self.sampler.process(0.0, |input| {
+                self.preamp.process(input)
+            });
+            let pct = i as f64 / 48e3 * 100.0;
+            print_progress(pct);
+        }
+        #[cfg(feature = "stats")] self.reset_stats();
+        clear_row();
     }
 
     #[cfg(feature = "stats")]
@@ -220,12 +231,13 @@ impl Slo100 {
 
 #[cold]
 #[inline(never)]
-fn print_result(
+fn print_result<T: PreampTrait, const N: usize>(
     #[cfg(feature = "stats")] now: std::time::Instant,
-    p: &Slo100,
+    p: &Slo100<T, N>,
     num_sample: usize,
     min_max: [f64; 4]
 ) {
+    clear_row();
     #[cfg(feature = "stats")] let end = now.elapsed();
 
     println!("\n--- \x1B[1;32mFINISHED\x1B[0m ---");
@@ -244,15 +256,13 @@ fn print_result(
     }
     println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
     println!(" > input_min: {:.2} input_max: {:.2}", min_max[0], min_max[1]);
-    println!("{:?}", p.voltage_recorder);
     println!(" > output_min: {:.2} output_max: {:.2}", min_max[2], min_max[3]);
+    println!("{:?}", p.voltage_recorder);
 }
 
 #[inline]
-fn isolate(p: &mut Slo100, input_path: impl AsRef<Path>) {
-    println!("--- \x1B[1;32mWarming up\x1B[0m ---");
-    for _ in 0..48000 { p.warm_up() }
-    #[cfg(feature = "stats")] p.reset_stats();
+fn isolate<T: PreampTrait, const N: usize>(p: &mut Slo100<T, N>, input_path: impl AsRef<Path>) {
+    p.warm_up();
     println!("--- \x1B[1;32mWorking on:\x1B[0m {:?} ---", input_path.as_ref());
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
@@ -270,7 +280,7 @@ fn isolate(p: &mut Slo100, input_path: impl AsRef<Path>) {
             if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
-            print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
+            print_progress(pct);
         })
     {
         Ok(num_sample) => print_result(
@@ -286,11 +296,25 @@ fn isolate(p: &mut Slo100, input_path: impl AsRef<Path>) {
     }
 }
 
+fn print_progress(pct: f64) {
+    const DONE: &str = "████████████████████████████████████████████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░";
+    let i = pct as usize;
+    print!("\rprogress: \x1B[1;32m{}\x1B[0m{} {pct:.2}%", &DONE[..i * 3], &DONE[300..(200-i) * 3 - 3]);
+    std::io::stdout().flush().unwrap();
+}
+
+fn clear_row() {
+    print!("\r\x1B[2K");
+    std::io::stdout().flush().unwrap();
+}
+
 #[inline]
-fn process(p: &mut Slo100, input_path: impl AsRef<Path>, output_path: impl AsRef<Path>) {
-    println!("--- \x1B[1;32mWarming up\x1B[0m ---");
-    for _ in 0..48000 { p.warm_up() }
-    #[cfg(feature = "stats")] p.reset_stats();
+fn process<T: PreampTrait, const N: usize>(
+    p: &mut Slo100<T, N>,
+    input_path: impl AsRef<Path>,
+    output_path: impl AsRef<Path>,
+) {
+    p.warm_up();
     println!("--- \x1B[1;32mWorking on:\x1B[0m {:?} ---", input_path.as_ref());
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
@@ -308,7 +332,7 @@ fn process(p: &mut Slo100, input_path: impl AsRef<Path>, output_path: impl AsRef
             if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
-            print!("\rprogress: {} {pct:.2} %", "#".repeat(pct as usize));
+            print_progress(pct);
             out / 160.0
         })
     {
@@ -335,16 +359,24 @@ fn main() {
         .unwrap();
 
     let commands = Commands::new();
-    let mut p = Slo100::new(sample_rate, mode, &commands);
     let input_path = root.join(commands.input_path.as_ref().unwrap_or(&String::from("assets/input7.wav")));
 
     match commands.process {
-        Process::Audio => isolate(&mut p, input_path),
+        Process::Audio1 => {
+            let mut p = Slo100::<slo100_lib::preamp::Preamp, 8>::new(sample_rate, mode, &commands);
+            isolate(&mut p, input_path);
+        }
+        Process::Audio2 => {
+            let mut p = Slo100::<slo100_lib::preamp2::Preamp, 6>::new(sample_rate, mode, &commands);
+            isolate(&mut p, input_path);
+        }
         Process::Process => {
+            let mut p = Slo100::<slo100_lib::preamp::Preamp, 8>::new(sample_rate, mode, &commands);
             let output_path = root.join(commands.output_path.as_ref().expect("please provide the output path"));
             process(&mut p, input_path, output_path);
         }
         Process::Print => {
+            let mut p = Slo100::<slo100_lib::preamp::Preamp, 8>::new(sample_rate, mode, &commands);
             p.preamp.state.a.a_inv.matrix.copy_data(&p.preamp.state.constant_state);
             p.preamp.model.stamp_non_linear(&mut p.preamp.state);
             println!("{:?}", p.preamp.state.a)
