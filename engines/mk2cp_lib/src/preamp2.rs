@@ -207,8 +207,8 @@ mna::build_capacitors2!(
         c15: 2.2e-6       => (N021,),
         c17: 0.022e-6     => (N020, N022),
         c8: 1000e-12      => (N023,),
-        #[doc = "Reduce the brightness on lead stage"]
-        c19: 1000e-12     => (N010, N024),
+        #[doc = "Reduce the brightness on lead stage, either use 1000p or 500p"]
+        c19: 500e-12      => (N010, N024),
         #[doc = "Lead Bright capacitor"]
         c20: 0.22e-6      => (N025, N026),
         // /// v4a feedback cap (exist on mark v)

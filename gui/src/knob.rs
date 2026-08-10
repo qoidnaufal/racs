@@ -21,6 +21,8 @@ pub struct KnobConfig<'a> {
     pub(crate) max_angle: f32,
     pub(crate) value_min_angle: f32,
     pub(crate) value_max_angle: f32,
+    pub(crate) last_value_min_angle: f32,
+    pub(crate) last_value_max_angle: f32,
     pub(crate) reset_value: Option<f32>,
     pub(crate) color: Color32,
 }
@@ -39,6 +41,8 @@ impl<'a> KnobConfig<'a> {
             max_angle: end.to_radians(),
             value_min_angle: (start - 6.0).to_radians(),
             value_max_angle: (end - 6.0).to_radians(),
+            last_value_min_angle: (start - 12.0).to_radians(),
+            last_value_max_angle: (end - 12.0).to_radians(),
             reset_value: None,
             color
         }
@@ -67,6 +71,8 @@ impl<'a> Knob<'a> {
         self.config.max_angle = end.to_radians();
         self.config.value_min_angle = (start - 6.0).to_radians();
         self.config.value_max_angle = (end - 6.0).to_radians();
+        self.config.last_value_min_angle = (start - 12.0).to_radians();
+        self.config.last_value_max_angle = (end - 12.0).to_radians();
         self
     }
 
@@ -189,14 +195,13 @@ impl<'a> KnobRenderer<'a> {
         let font_id = FontId::proportional(self.config.font_size * 0.7);
         let arc_radius = radius * 1.6;
 
-        for i in 0..=10 {
-            let val = i.to_string();
+        for i in 0..10 {
             let t = i as f32 / 10.0;
             let angle = arc_start + arc_end * t;
             let pos = center + Vec2::angled(angle) * arc_radius;
     
             let galley = painter.fonts_mut(|f| f.layout_no_wrap(
-                val,
+                i.to_string(),
                 font_id.clone(),
                 FG1
             ));
@@ -211,6 +216,28 @@ impl<'a> KnobRenderer<'a> {
                 opacity_factor: 1.0,
             }));
         }
+
+        let arc_start = self.config.last_value_min_angle;
+        let arc_end = self.config.last_value_max_angle - arc_start;
+        let t = 1.0;
+        let angle = arc_start + arc_end * t;
+        let pos = center + Vec2::angled(angle) * arc_radius;
+
+        let galley = painter.fonts_mut(|f| f.layout_no_wrap(
+            10.to_string(),
+            font_id.clone(),
+            FG1
+        ));
+
+        painter.add(Shape::Text(TextShape {
+            pos,
+            galley,
+            override_text_color: None,
+            angle: angle + FRAC_PI_2,
+            underline: Stroke::NONE,
+            fallback_color: YELLOW,
+            opacity_factor: 1.0,
+        }));
     }
 
     fn render_label(&self, ui: &Ui, center: Pos2, radius: f32) {

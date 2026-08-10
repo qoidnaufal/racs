@@ -45,7 +45,7 @@ macro_rules! impl_eq_params {
                 if val != self.params.$field {
                     self.params.$field = val;
                     self.post_eq.model.$update(val as f64);
-                    self.preamp.set_dirty();
+                    self.post_eq.set_dirty();
                     self.push_dirty_params(Params::$dirty);
                 }
             }
@@ -187,7 +187,7 @@ impl<'a> Mk2cpPreamp<'a> {
         toggle_lead, lead, Lead;
     );
 
-    fn post_eq(&mut self, active: bool) {
+    fn toggle_post_eq(&mut self, active: bool) {
         if active != self.post_eq.model.active {
             self.post_eq.model.set_active(active);
             self.post_eq.switch_is_toggled();
@@ -201,7 +201,7 @@ impl<'a> Mk2cpPreamp<'a> {
         self.update_eq_params_if_necessary();
         self.update_switches_if_necessary();
         self.update_tubes_if_necessary();
-        self.post_eq(self.shared.params.post_eq.load(Relaxed));
+        self.toggle_post_eq(self.shared.params.post_eq.load(Relaxed));
         self.set_sampling_mode(self.shared.params.oversampling.load().into());
     }
 
@@ -239,7 +239,7 @@ impl<'a> Mk2cpPreamp<'a> {
                     Some(23) => self.toggle_deep(active),
                     Some(24) => self.toggle_lead(active),
                     Some(25) => self.toggle_lead_bright(active),
-                    Some(26) => self.post_eq(active),
+                    Some(26) => self.toggle_post_eq(active),
 
                     _ => {}
                 }

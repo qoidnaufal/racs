@@ -285,20 +285,20 @@ pub struct GUIParams {
 }
 
 impl GUIParams {
-    pub(crate) const DEFAULT: Self = Self {
-        volume1: DEFAULT_VOLUME1 as f32,
-        treble: DEFAULT_TREBLE as f32,
-        bass: DEFAULT_BASS as f32,
-        middle: DEFAULT_MIDDLE as f32,
-        master: DEFAULT_MASTER as f32,
-        lead_drive: DEFAULT_LEAD_DRIVE as f32,
-        lead_master: DEFAULT_LEAD_MASTER as f32,
+    pub(crate) const RHYTHM: Self = Self {
+        volume1: 0.65,
+        treble: 0.65,
+        bass: 0.15,
+        middle: 0.2,
+        master: 0.3,
+        lead_drive: 0.7,
+        lead_master: 0.3,
 
-        post_eq_80: DEFAULT_EQ80 as f32,
-        post_eq_240: DEFAULT_EQ240 as f32,
-        post_eq_750: DEFAULT_EQ750 as f32,
-        post_eq_2200: DEFAULT_EQ2200 as f32,
-        post_eq_6600: DEFAULT_EQ6600 as f32,
+        post_eq_80: 0.8,
+        post_eq_240: 0.73,
+        post_eq_750: 0.06,
+        post_eq_2200: 0.5,
+        post_eq_6600: 0.57,
 
         presence: 0.5,
 
@@ -311,28 +311,28 @@ impl GUIParams {
         v2b: TriodeModel::Rsd1,
         v2a: TriodeModel::Rsd1,
 
-        bright: DEFAULT_RHYTHM_BRIGHT,
-        treble_shift: DEFAULT_TREBLE_SHIFT,
-        bass_shift: DEFAULT_BASS_SHIFT,
-        deep: DEFAULT_DEEP,
-        lead: DEFAULT_LEAD,
-        lead_bright: DEFAULT_LEAD_BRIGHT,
-        post_eq: DEFAULT_POST_EQ,
+        bright: true,
+        treble_shift: true,
+        bass_shift: false,
+        deep: true,
+        lead: true,
+        lead_bright: true,
+        post_eq: true,
     };
 
     pub(crate) const LEAD: Self = Self {
-        volume1: 0.79,
+        volume1: 0.8,
         treble: 0.55,
         bass: 0.3,
         middle: 0.3,
         master: 0.3,
         lead_drive: 0.6,
-        lead_master: 0.25,
+        lead_master: 0.3,
 
         post_eq_80: 0.8,
         post_eq_240: 0.6,
         post_eq_750: 0.12,
-        post_eq_2200: 0.5,
+        post_eq_2200: 0.6,
         post_eq_6600: 0.72,
 
         presence: 0.5,
@@ -612,5 +612,56 @@ impl AudioParams {
             post_eq_6600: shared.post_eq_6600.load(),
             presence: shared.presence.load(),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Preset {
+    User,
+    Clean,
+    Blues,
+    Rhythm,
+    Lead,
+}
+
+impl Preset {
+    pub(crate) fn as_str<'a>(&'a self) -> &'a str {
+        match self {
+            Preset::User => "User",
+            Preset::Clean => "Clean",
+            Preset::Blues => "Blues",
+            Preset::Rhythm => "Rhythm",
+            Preset::Lead => "Lead",
+        }
+    }
+
+    pub(crate) fn get_params<'a>(&'a self) -> Option<&'a GUIParams> {
+        match self {
+            Preset::User => None,
+            Preset::Clean => Some(&GUIParams::CLEAN),
+            Preset::Blues => Some(&GUIParams::BLUES),
+            Preset::Rhythm => Some(&GUIParams::RHYTHM),
+            Preset::Lead => Some(&GUIParams::LEAD),
+        }
+    }
+}
+
+impl From<f32> for Preset {
+    fn from(value: f32) -> Self {
+        let value = value as u8;
+        match value {
+            0 => Self::User,
+            1 => Self::Clean,
+            2 => Self::Blues,
+            3 => Self::Rhythm,
+            4 => Self::Lead,
+            _ => Self::Rhythm,
+        }
+    }
+}
+
+impl core::fmt::Display for Preset {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", self.as_str())
     }
 }
