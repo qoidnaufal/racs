@@ -1,4 +1,4 @@
-use core::f32::consts::{PI, FRAC_PI_2};
+use core::f32::consts::FRAC_PI_2;
 
 use egui::*;
 use egui::epaint::TextShape;
@@ -19,20 +19,26 @@ pub struct KnobConfig<'a> {
     pub(crate) step: f32,
     pub(crate) min_angle: f32,
     pub(crate) max_angle: f32,
+    pub(crate) value_min_angle: f32,
+    pub(crate) value_max_angle: f32,
     pub(crate) reset_value: Option<f32>,
     pub(crate) color: Color32,
 }
 
 impl<'a> KnobConfig<'a> {
     pub fn new(color: Color32) -> Self {
+        let start = 120f32;
+        let end = 420f32;
         Self {
             size: 40.0,
             font_size: 12.0,
             stroke_width: 2.0,
             label: None,
             step: 0.001,
-            min_angle: -PI,
-            max_angle: PI * 0.5,
+            min_angle: start.to_radians(),
+            max_angle: end.to_radians(),
+            value_min_angle: (start - 6.0).to_radians(),
+            value_max_angle: (end - 6.0).to_radians(),
             reset_value: None,
             color
         }
@@ -59,6 +65,8 @@ impl<'a> Knob<'a> {
     pub fn with_angle(mut self, start: f32, end: f32) -> Self {
         self.config.min_angle = start.to_radians();
         self.config.max_angle = end.to_radians();
+        self.config.value_min_angle = (start - 6.0).to_radians();
+        self.config.value_max_angle = (end - 6.0).to_radians();
         self
     }
 
@@ -175,8 +183,8 @@ impl<'a> KnobRenderer<'a> {
     }
 
     fn render_value_range(&self, painter: &Painter, center: Pos2, radius: f32) {
-        let arc_start = self.config.min_angle;
-        let arc_end = self.config.max_angle - arc_start;
+        let arc_start = self.config.value_min_angle;
+        let arc_end = self.config.value_max_angle - arc_start;
 
         let font_id = FontId::proportional(self.config.font_size * 0.7);
         let arc_radius = radius * 1.6;

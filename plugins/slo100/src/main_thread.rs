@@ -179,8 +179,7 @@ impl PluginStateImpl for Slo100MainThread<'_> {
     fn load(&mut self, input: &mut InputStream) -> Result<(), PluginError> {
         let mut buf = [0u8; 4];
         read_params!(
-            input,
-            buf,
+            input, buf,
             self.params.gain1,
             self.params.gain2,
             self.params.bass,

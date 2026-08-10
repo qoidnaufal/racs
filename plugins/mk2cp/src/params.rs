@@ -11,84 +11,60 @@ use mna::components::triode::TriodeModel;
 use sampler::OversamplingMode;
 use gui::atomic::AtomicF32;
 
-// macro_rules! create_params {
-//     ($($param:ident),* $(,)?) => {
-//         #[derive(Clone, Copy, PartialEq, Eq)]
-//         pub(crate) enum Params {
-//             $($param,)*
-//         }
+macro_rules! create_params {
+    ($($param:ident),* $(,)?) => {
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        pub(crate) enum Params {
+            $($param,)*
+        }
 
-//         impl Params {
-//             pub(crate) const fn id(self) -> ClapId {
-//                 ClapId::new(self as u32)
-//             }
-//         }
-//     };
-// }
+        impl Params {
+            pub(crate) const MAX_COUNT: u32 = {{
+                use Params::*;
+                let mut i = 0;
+                $(
+                    let _ = $param;
+                    i += 1;
+                )*
+                i
+            }};
 
-// create_params!(
-//     Volume1,
-//     Treble,
-//     Bass,
-//     Middle,
-//     Master,
-//     LeadDrive,
-//     LeadMaster,
-//     Hz80,
-//     Hz240,
-//     Hz750,
-//     Hz22k,
-//     Hz66k,
-//     Presence,
-//     Oversampling,
-//     TubeV1A,
-//     TubeV1B,
-//     TubeV4A,
-//     TubeV3B,
-//     TubeV2B,
-//     TubeV2A,
-//     TrebleShift,
-//     BassShift,
-//     Bright,
-//     LeadBright,
-//     Deep,
-//     Lead,
-//     PostEq,
-// );
+            pub(crate) const fn id(self) -> ClapId {
+                ClapId::new(self as u32)
+            }
+        }
+    };
+}
 
-pub const VOLUME_ID: ClapId = ClapId::new(0);
-pub const TREBLE_ID: ClapId = ClapId::new(1);
-pub const BASS_ID: ClapId = ClapId::new(2);
-pub const MIDDLE_ID: ClapId = ClapId::new(3);
-pub const MASTER1_ID: ClapId = ClapId::new(4);
-pub const LEAD_DRIVE_ID: ClapId = ClapId::new(5);
-pub const LEAD_MASTER_ID: ClapId = ClapId::new(6);
-
-pub const BASS_SHIFT_ID: ClapId = ClapId::new(7);
-pub const TREBLE_SHIFT_ID: ClapId = ClapId::new(8);
-pub const RHYTHM_BRIGHT_ID: ClapId = ClapId::new(9);
-pub const LEAD_BRIGHT_ID: ClapId = ClapId::new(10);
-pub const DEEP_ID: ClapId = ClapId::new(11);
-
-pub const LEAD_ID: ClapId = ClapId::new(12);
-pub const POST_EQ_ID: ClapId = ClapId::new(13);
-
-pub const POST_EQ80_ID: ClapId = ClapId::new(14);
-pub const POST_EQ240_ID: ClapId = ClapId::new(15);
-pub const POST_EQ750_ID: ClapId = ClapId::new(16);
-pub const POST_EQ2200_ID: ClapId = ClapId::new(17);
-pub const POST_EQ6600_ID: ClapId = ClapId::new(18);
-
-pub const OVERSAMPLING_ID: ClapId = ClapId::new(19);
-
-pub const TUBE_SWAP_V1A: ClapId = ClapId::new(20);
-pub const TUBE_SWAP_V1B: ClapId = ClapId::new(21);
-pub const TUBE_SWAP_V3B: ClapId = ClapId::new(22);
-pub const TUBE_SWAP_V4A: ClapId = ClapId::new(23);
-pub const TUBE_SWAP_V2A: ClapId = ClapId::new(24);
-pub const TUBE_SWAP_V2B: ClapId = ClapId::new(25);
-
-pub const PRESENCE: ClapId = ClapId::new(26);
+create_params!(
+    Volume1,
+    Treble,
+    Bass,
+    Middle,
+    Master,
+    LeadDrive,
+    LeadMaster,
+    Hz80,
+    Hz240,
+    Hz750,
+    Hz22k,
+    Hz66k,
+    Presence,
+    Oversampling,
+    TubeV1A,
+    TubeV1B,
+    TubeV3B,
+    TubeV4A,
+    TubeV2B,
+    TubeV2A,
+    Bright,
+    TrebleShift,
+    BassShift,
+    Deep,
+    Lead,
+    LeadBright,
+    PostEq,
+);
 
 pub struct SharedParams {
     pub volume1: AtomicF32,
@@ -99,31 +75,30 @@ pub struct SharedParams {
     pub lead_drive: AtomicF32,
     pub lead_master: AtomicF32,
 
-    pub bass_shift: AtomicBool,
-    pub treble_shift: AtomicBool,
-    pub rhythm_bright: AtomicBool,
-    pub lead_bright: AtomicBool,
-    pub deep: AtomicBool,
-
-    pub lead: AtomicBool,
-    pub post_eq: AtomicBool,
-
     pub post_eq_80: AtomicF32,
     pub post_eq_240: AtomicF32,
     pub post_eq_750: AtomicF32,
     pub post_eq_2200: AtomicF32,
     pub post_eq_6600: AtomicF32,
 
+    pub presence: AtomicF32,
+
     pub oversampling: AtomicF32,
 
     pub v1a: AtomicF32,
     pub v1b: AtomicF32,
-    pub v3b: AtomicF32,
     pub v4a: AtomicF32,
-    pub v2a: AtomicF32,
+    pub v3b: AtomicF32,
     pub v2b: AtomicF32,
+    pub v2a: AtomicF32,
 
-    pub presence: AtomicF32,
+    pub treble_shift: AtomicBool,
+    pub bass_shift: AtomicBool,
+    pub bright: AtomicBool,
+    pub lead_bright: AtomicBool,
+    pub deep: AtomicBool,
+    pub lead: AtomicBool,
+    pub post_eq: AtomicBool,
 
     pub dirty: AtomicBool,
 }
@@ -154,6 +129,26 @@ pub const DEFAULT_EQ750: f64 = 0.06;
 pub const DEFAULT_EQ2200: f64 = 0.52;
 pub const DEFAULT_EQ6600: f64 = 0.73;
 
+macro_rules! impl_shared_f32 {
+    ($($update:ident, $param:ident);* $(;)?) => {
+        $(
+            pub(crate) fn $update(&self, value: f32) {
+                self.$param.store(value);
+            }
+        )*
+    };
+}
+
+macro_rules! impl_shared_bool {
+    ($($update:ident, $param:ident);* $(;)?) => {
+        $(
+            pub(crate) fn $update(&self, value: bool) {
+                self.$param.store(value, Relaxed);
+            }
+        )*
+    };
+}
+
 impl SharedParams {
     pub const DEFAULT: Self = Self {
         volume1: AtomicF32::new(DEFAULT_VOLUME1 as f32),
@@ -164,20 +159,13 @@ impl SharedParams {
         lead_drive: AtomicF32::new(DEFAULT_LEAD_DRIVE as f32),
         lead_master: AtomicF32::new(DEFAULT_LEAD_MASTER as f32),
 
-        bass_shift: AtomicBool::new(DEFAULT_BASS_SHIFT),
-        treble_shift: AtomicBool::new(DEFAULT_TREBLE_SHIFT),
-        rhythm_bright: AtomicBool::new(DEFAULT_RHYTHM_BRIGHT),
-        lead_bright: AtomicBool::new(DEFAULT_LEAD_BRIGHT),
-        deep: AtomicBool::new(DEFAULT_DEEP),
-
-        lead: AtomicBool::new(DEFAULT_LEAD),
-        post_eq: AtomicBool::new(DEFAULT_POST_EQ),
-
         post_eq_80: AtomicF32::new(DEFAULT_EQ80 as f32),
         post_eq_240: AtomicF32::new(DEFAULT_EQ240 as f32),
         post_eq_750: AtomicF32::new(DEFAULT_EQ750 as f32),
         post_eq_2200: AtomicF32::new(DEFAULT_EQ2200 as f32),
         post_eq_6600: AtomicF32::new(DEFAULT_EQ6600 as f32),
+
+        presence: AtomicF32::new(0.5),
 
         oversampling: AtomicF32::new(0.0),
 
@@ -185,10 +173,16 @@ impl SharedParams {
         v1b: AtomicF32::new(0.0),
         v3b: AtomicF32::new(0.0),
         v4a: AtomicF32::new(0.0),
-        v2a: AtomicF32::new(0.0),
         v2b: AtomicF32::new(0.0),
+        v2a: AtomicF32::new(0.0),
 
-        presence: AtomicF32::new(0.5),
+        bright: AtomicBool::new(DEFAULT_RHYTHM_BRIGHT),
+        treble_shift: AtomicBool::new(DEFAULT_TREBLE_SHIFT),
+        bass_shift: AtomicBool::new(DEFAULT_BASS_SHIFT),
+        deep: AtomicBool::new(DEFAULT_DEEP),
+        lead: AtomicBool::new(DEFAULT_LEAD),
+        lead_bright: AtomicBool::new(DEFAULT_LEAD_BRIGHT),
+        post_eq: AtomicBool::new(DEFAULT_POST_EQ),
 
         dirty: AtomicBool::new(true)
     };
@@ -197,113 +191,41 @@ impl SharedParams {
         self.dirty.store(true, Relaxed);
     }
 
-    pub fn set_oversampling(&self, value: f32) {
-        self.oversampling.store(value);
-    }
+    impl_shared_f32!(
+        set_volume1, volume1;
+        set_treble, treble;
+        set_bass, bass;
+        set_middle, middle;
+        set_master, master;
+        set_lead_drive, lead_drive;
+        set_lead_master, lead_master;
 
-    pub fn set_volume1(&self, value: f32) {
-        self.volume1.store(value);
-    }
+        set_80hz, post_eq_80;
+        set_240hz, post_eq_240;
+        set_750hz, post_eq_750;
+        set_2200hz, post_eq_2200;
+        set_6600hz, post_eq_6600;
 
-    pub fn set_treble(&self, value: f32) {
-        self.treble.store(value);
-    }
+        set_presence, presence;
+        set_oversampling, oversampling;
 
-    pub fn set_bass(&self, value: f32) {
-        self.bass.store(value);
-    }
+        set_v1a, v1a;
+        set_v1b, v1b;
+        set_v3b, v3b;
+        set_v4a, v4a;
+        set_v2b, v2b;
+        set_v2a, v2a;
+    );
 
-    pub fn set_middle(&self, value: f32) {
-        self.middle.store(value);
-    }
-
-    pub fn set_master(&self, value: f32) {
-        self.master.store(value);
-    }
-
-    pub fn set_lead_drive(&self, value: f32) {
-        self.lead_drive.store(value);
-    }
-
-    pub fn set_lead_master(&self, value: f32) {
-        self.lead_master.store(value);
-    }
-
-    pub fn toggle_post_eq(&self, active: bool) {
-        self.post_eq.store(active, Relaxed);
-    }
-
-    pub fn toggle_bass_shift(&self, active: bool) {
-        self.bass_shift.store(active, Relaxed);
-    }
-
-    pub fn toggle_treble_shift(&self, active: bool) {
-        self.treble_shift.store(active, Relaxed);
-    }
-
-    pub fn toggle_rhythm_bright(&self, active: bool) {
-        self.rhythm_bright.store(active, Relaxed);
-    }
-
-    pub fn toggle_lead_bright(&self, active: bool) {
-        self.lead_bright.store(active, Relaxed);
-    }
-
-    pub fn toggle_lead(&self, active: bool) {
-        self.lead.store(active, Relaxed);
-    }
-
-    pub fn toggle_deep(&self, active: bool) {
-        self.deep.store(active, Relaxed);
-    }
-
-    pub fn set_80hz(&self, value: f32) {
-        self.post_eq_80.store(value);
-    }
-
-    pub fn set_240hz(&self, value: f32) {
-        self.post_eq_240.store(value);
-    }
-
-    pub fn set_750hz(&self, value: f32) {
-        self.post_eq_750.store(value);
-    }
-
-    pub fn set_2200hz(&self, value: f32) {
-        self.post_eq_2200.store(value);
-    }
-
-    pub fn set_6600hz(&self, value: f32) {
-        self.post_eq_6600.store(value);
-    }
-
-    pub fn set_v1a(&self, value: f32) {
-        self.v1a.store(value);
-    }
-
-    pub fn set_v1b(&self, value: f32) {
-        self.v1b.store(value);
-    }
-
-    pub fn set_v3b(&self, value: f32) {
-        self.v3b.store(value);
-    }
-
-    pub fn set_v4a(&self, value: f32) {
-        self.v4a.store(value);
-    }
-
-    pub fn set_v2a(&self, value: f32) {
-        self.v2a.store(value);
-    }
-
-    pub fn set_v2b(&self, value: f32) {
-        self.v2b.store(value);
-    }
-
-    pub fn set_presence(&self, value: f32) {
-        self.presence.store(value);
-    }
+    impl_shared_bool!(
+        toggle_bright, bright;
+        toggle_treble_shift, treble_shift;
+        toggle_bass_shift, bass_shift;
+        toggle_deep, deep;
+        toggle_lead, lead;
+        toggle_lead_bright, lead_bright;
+        toggle_post_eq, post_eq;
+    );
 }
 
 impl Default for SharedParams {
@@ -336,20 +258,13 @@ pub struct GUIParams {
     pub lead_drive: f32,
     pub lead_master: f32,
 
-    pub bass_shift: bool,
-    pub treble_shift: bool,
-    pub rhythm_bright: bool,
-    pub lead_bright: bool,
-    pub deep: bool,
-
-    pub lead: bool,
-    pub post_eq: bool,
-
     pub post_eq_80: f32,
     pub post_eq_240: f32,
     pub post_eq_750: f32,
     pub post_eq_2200: f32,
     pub post_eq_6600: f32,
+
+    pub presence: f32,
 
     pub oversampling: OversamplingMode,
 
@@ -357,13 +272,159 @@ pub struct GUIParams {
     pub v1b: TriodeModel,
     pub v3b: TriodeModel,
     pub v4a: TriodeModel,
-    pub v2a: TriodeModel,
     pub v2b: TriodeModel,
+    pub v2a: TriodeModel,
 
-    pub presence: f32,
+    pub bass_shift: bool,
+    pub treble_shift: bool,
+    pub bright: bool,
+    pub lead_bright: bool,
+    pub deep: bool,
+    pub lead: bool,
+    pub post_eq: bool,
 }
 
 impl GUIParams {
+    pub(crate) const DEFAULT: Self = Self {
+        volume1: DEFAULT_VOLUME1 as f32,
+        treble: DEFAULT_TREBLE as f32,
+        bass: DEFAULT_BASS as f32,
+        middle: DEFAULT_MIDDLE as f32,
+        master: DEFAULT_MASTER as f32,
+        lead_drive: DEFAULT_LEAD_DRIVE as f32,
+        lead_master: DEFAULT_LEAD_MASTER as f32,
+
+        post_eq_80: DEFAULT_EQ80 as f32,
+        post_eq_240: DEFAULT_EQ240 as f32,
+        post_eq_750: DEFAULT_EQ750 as f32,
+        post_eq_2200: DEFAULT_EQ2200 as f32,
+        post_eq_6600: DEFAULT_EQ6600 as f32,
+
+        presence: 0.5,
+
+        oversampling: OversamplingMode::None,
+
+        v1a: TriodeModel::Rsd1,
+        v1b: TriodeModel::Rsd1,
+        v3b: TriodeModel::Rsd1,
+        v4a: TriodeModel::Rsd1,
+        v2b: TriodeModel::Rsd1,
+        v2a: TriodeModel::Rsd1,
+
+        bright: DEFAULT_RHYTHM_BRIGHT,
+        treble_shift: DEFAULT_TREBLE_SHIFT,
+        bass_shift: DEFAULT_BASS_SHIFT,
+        deep: DEFAULT_DEEP,
+        lead: DEFAULT_LEAD,
+        lead_bright: DEFAULT_LEAD_BRIGHT,
+        post_eq: DEFAULT_POST_EQ,
+    };
+
+    pub(crate) const LEAD: Self = Self {
+        volume1: 0.79,
+        treble: 0.55,
+        bass: 0.3,
+        middle: 0.3,
+        master: 0.3,
+        lead_drive: 0.6,
+        lead_master: 0.25,
+
+        post_eq_80: 0.8,
+        post_eq_240: 0.6,
+        post_eq_750: 0.12,
+        post_eq_2200: 0.5,
+        post_eq_6600: 0.72,
+
+        presence: 0.5,
+
+        oversampling: OversamplingMode::None,
+
+        v1a: TriodeModel::Rsd1,
+        v1b: TriodeModel::Rsd1,
+        v3b: TriodeModel::Rsd1,
+        v4a: TriodeModel::Rsd1,
+        v2b: TriodeModel::Rsd1,
+        v2a: TriodeModel::Rsd1,
+
+        bright: true,
+        treble_shift: true,
+        bass_shift: false,
+        deep: true,
+        lead: true,
+        lead_bright: true,
+        post_eq: true,
+    };
+
+    pub(crate) const BLUES: Self = Self {
+        volume1: 0.65,
+        treble: 0.55,
+        bass: 0.5,
+        middle: 0.3,
+        master: 0.3,
+        lead_drive: 0.35,
+        lead_master: 0.25,
+
+        post_eq_80: 0.5,
+        post_eq_240: 0.5,
+        post_eq_750: 0.5,
+        post_eq_2200: 0.5,
+        post_eq_6600: 0.5,
+
+        presence: 0.5,
+
+        oversampling: OversamplingMode::None,
+
+        v1a: TriodeModel::Ehx,
+        v1b: TriodeModel::Ehx,
+        v3b: TriodeModel::Rsd1,
+        v4a: TriodeModel::Rsd1,
+        v2b: TriodeModel::Ehx,
+        v2a: TriodeModel::Ehx,
+
+        bright: true,
+        treble_shift: false,
+        bass_shift: false,
+        deep: true,
+        lead: true,
+        lead_bright: false,
+        post_eq: false,
+    };
+
+    pub(crate) const CLEAN: Self = Self {
+        volume1: 0.55,
+        treble: 0.55,
+        bass: 0.4,
+        middle: 0.35,
+        master: 0.3,
+        lead_drive: 0.5,
+        lead_master: 0.5,
+
+        post_eq_80: 0.7,
+        post_eq_240: 0.55,
+        post_eq_750: 0.06,
+        post_eq_2200: 0.6,
+        post_eq_6600: 0.8,
+
+        presence: 0.5,
+
+        oversampling: OversamplingMode::None,
+
+        v1a: TriodeModel::Ehx,
+        v1b: TriodeModel::Ehx,
+        v3b: TriodeModel::Rsd1,
+        v4a: TriodeModel::Rsd1,
+        v2b: TriodeModel::Ehx,
+        v2a: TriodeModel::Ehx,
+
+        bright: true,
+        treble_shift: false,
+        bass_shift: true,
+        deep: true,
+        lead: false,
+        lead_bright: false,
+        post_eq: true,
+    };
+
     pub fn from_shared_params(shared: &SharedParams) -> Self {
         Self {
             volume1: shared.volume1.load(),
@@ -373,14 +434,6 @@ impl GUIParams {
             master: shared.master.load(),
             lead_drive: shared.lead_drive.load(),
             lead_master: shared.lead_master.load(),
-            bass_shift: shared.bass_shift.load(Relaxed),
-            treble_shift: shared.treble_shift.load(Relaxed),
-            rhythm_bright: shared.rhythm_bright.load(Relaxed),
-            lead_bright: shared.lead_bright.load(Relaxed),
-            deep: shared.deep.load(Relaxed),
-
-            lead: shared.lead.load(Relaxed),
-            post_eq: shared.post_eq.load(Relaxed),
 
             post_eq_80: shared.post_eq_80.load(),
             post_eq_240: shared.post_eq_240.load(),
@@ -388,16 +441,24 @@ impl GUIParams {
             post_eq_2200: shared.post_eq_2200.load(),
             post_eq_6600: shared.post_eq_6600.load(),
 
+            presence: shared.presence.load(),
+
             oversampling: shared.oversampling.load().into(),
 
             v1a: shared.v1a.load().into(),
             v1b: shared.v1b.load().into(),
             v3b: shared.v3b.load().into(),
             v4a: shared.v4a.load().into(),
-            v2a: shared.v2a.load().into(),
             v2b: shared.v2b.load().into(),
+            v2a: shared.v2a.load().into(),
 
-            presence: shared.presence.load(),
+            bright: shared.bright.load(Relaxed),
+            treble_shift: shared.treble_shift.load(Relaxed),
+            bass_shift: shared.bass_shift.load(Relaxed),
+            deep: shared.deep.load(Relaxed),
+            lead: shared.lead.load(Relaxed),
+            lead_bright: shared.lead_bright.load(Relaxed),
+            post_eq: shared.post_eq.load(Relaxed),
         }
     }
 
@@ -410,20 +471,13 @@ impl GUIParams {
         self.lead_drive = shared.lead_drive.load();
         self.lead_master = shared.lead_master.load();
 
-        self.bass_shift = shared.bass_shift.load(Relaxed);
-        self.treble_shift = shared.treble_shift.load(Relaxed);
-        self.rhythm_bright = shared.rhythm_bright.load(Relaxed);
-        self.lead_bright = shared.lead_bright.load(Relaxed);
-        self.deep = shared.deep.load(Relaxed);
-
-        self.lead = shared.lead.load(Relaxed);
-        self.post_eq = shared.post_eq.load(Relaxed);
-
         self.post_eq_80 = shared.post_eq_80.load();
         self.post_eq_240 = shared.post_eq_240.load();
         self.post_eq_750 = shared.post_eq_750.load();
         self.post_eq_2200 = shared.post_eq_2200.load();
         self.post_eq_6600 = shared.post_eq_6600.load();
+
+        self.presence = shared.presence.load();
 
         self.oversampling = shared.oversampling.load().into();
 
@@ -431,10 +485,16 @@ impl GUIParams {
         self.v1b = shared.v1b.load().into();
         self.v3b = shared.v3b.load().into();
         self.v4a = shared.v4a.load().into();
-        self.v2a = shared.v2a.load().into();
         self.v2b = shared.v2b.load().into();
+        self.v2a = shared.v2a.load().into();
 
-        self.presence = shared.presence.load();
+        self.bright = shared.bright.load(Relaxed);
+        self.treble_shift = shared.treble_shift.load(Relaxed);
+        self.bass_shift = shared.bass_shift.load(Relaxed);
+        self.deep = shared.deep.load(Relaxed);
+        self.lead = shared.lead.load(Relaxed);
+        self.lead_bright = shared.lead_bright.load(Relaxed);
+        self.post_eq = shared.post_eq.load(Relaxed);
     }
 
     pub fn push_updates(&self, shared: &SharedParams) {
@@ -446,20 +506,13 @@ impl GUIParams {
         shared.lead_drive.store(self.lead_drive);
         shared.lead_master.store(self.lead_master);
 
-        shared.bass_shift.store(self.bass_shift, Relaxed);
-        shared.treble_shift.store(self.treble_shift, Relaxed);
-        shared.rhythm_bright.store(self.rhythm_bright, Relaxed);
-        shared.lead_bright.store(self.lead_bright, Relaxed);
-        shared.deep.store(self.deep, Relaxed);
-
-        shared.lead.store(self.lead, Relaxed);
-        shared.post_eq.store(self.post_eq, Relaxed);
-
         shared.post_eq_80.store(self.post_eq_80);
         shared.post_eq_240.store(self.post_eq_240);
         shared.post_eq_750.store(self.post_eq_750);
         shared.post_eq_2200.store(self.post_eq_2200);
         shared.post_eq_6600.store(self.post_eq_6600);
+
+        shared.presence.store(self.presence);
 
         shared.oversampling.store(self.oversampling.into());
 
@@ -467,10 +520,16 @@ impl GUIParams {
         shared.v1b.store(self.v1b as u32 as f32);
         shared.v3b.store(self.v3b as u32 as f32);
         shared.v4a.store(self.v4a as u32 as f32);
-        shared.v2a.store(self.v2a as u32 as f32);
         shared.v2b.store(self.v2b as u32 as f32);
+        shared.v2a.store(self.v2a as u32 as f32);
 
-        shared.presence.store(self.presence);
+        shared.bright.store(self.bright, Relaxed);
+        shared.treble_shift.store(self.treble_shift, Relaxed);
+        shared.bass_shift.store(self.bass_shift, Relaxed);
+        shared.deep.store(self.deep, Relaxed);
+        shared.lead.store(self.lead, Relaxed);
+        shared.lead_bright.store(self.lead_bright, Relaxed);
+        shared.post_eq.store(self.post_eq, Relaxed);
     }
 
     pub fn handle_events(&mut self, event: &UnknownEvent) {
@@ -487,31 +546,30 @@ impl GUIParams {
                 Some(5) => self.lead_drive = val,
                 Some(6) => self.lead_master = val,
 
-                Some(7) => self.bass_shift = active,
-                Some(8) => self.treble_shift = active,
-                Some(9) => self.rhythm_bright = active,
-                Some(10) => self.lead_bright = active,
-                Some(11) => self.deep = active,
+                Some(7) => self.post_eq_80 = val,
+                Some(8) => self.post_eq_240 = val,
+                Some(9) => self.post_eq_750 = val,
+                Some(10) => self.post_eq_2200 = val,
+                Some(11) => self.post_eq_6600 = val,
 
-                Some(12) => self.lead = active,
-                Some(13) => self.post_eq = active,
+                Some(12) => self.presence = val,
 
-                Some(14) => self.post_eq_80 = val,
-                Some(15) => self.post_eq_240 = val,
-                Some(16) => self.post_eq_750 = val,
-                Some(17) => self.post_eq_2200 = val,
-                Some(18) => self.post_eq_6600 = val,
+                Some(13) => self.oversampling = val.into(),
 
-                Some(19) => self.oversampling = val.into(),
+                Some(14) => self.v1a = val.into(),
+                Some(15) => self.v1b = val.into(),
+                Some(16) => self.v3b = val.into(),
+                Some(17) => self.v4a = val.into(),
+                Some(18) => self.v2b = val.into(),
+                Some(19) => self.v2a = val.into(),
 
-                Some(20) => self.v1a = val.into(),
-                Some(21) => self.v1b = val.into(),
-                Some(22) => self.v3b = val.into(),
-                Some(23) => self.v4a = val.into(),
-                Some(24) => self.v2a = val.into(),
-                Some(25) => self.v2b = val.into(),
-
-                Some(26) => self.presence = val,
+                Some(20) => self.bright = active,
+                Some(21) => self.treble_shift = active,
+                Some(22) => self.bass_shift = active,
+                Some(23) => self.deep = active,
+                Some(24) => self.lead = active,
+                Some(25) => self.lead_bright = active,
+                Some(26) => self.post_eq = active,
 
                 _ => {}
             }

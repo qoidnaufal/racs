@@ -47,9 +47,10 @@ pub struct Preamp {
     pub treble_shift: bool,
     pub bright: bool,
     pub lead: bool,
-    pub bright_lead: bool,
+    pub lead_bright: bool,
     pub deep: bool,
 
+    /// v1a, v1b, v3b, v4a, v2b, v2a
     pub tubes: TubeDevices<6>,
 }
 
@@ -86,56 +87,32 @@ impl Preamp {
         self.lead_master.update(R_LEAD_MASTER, val);
     }
 
-    pub fn bass_shift(&mut self, active: bool) {
+    pub fn toggle_bass_shift(&mut self, active: bool) {
         self.bass_shift = active
     }
 
-    pub fn treble_shift(&mut self, active: bool) {
+    pub fn toggle_treble_shift(&mut self, active: bool) {
         self.treble_shift = active
     }
 
-    pub fn rhythm_bright(&mut self, active: bool) {
+    pub fn toggle_bright(&mut self, active: bool) {
         self.bright = active
     }
 
-    pub fn lead_channel(&mut self, active: bool) {
+    pub fn toggle_lead(&mut self, active: bool) {
         self.lead = active;
     }
 
-    pub fn lead_bright(&mut self, active: bool) {
-        self.bright_lead = active;
+    pub fn toggle_lead_bright(&mut self, active: bool) {
+        self.lead_bright = active;
     }
 
-    pub fn deep(&mut self, active: bool) {
+    pub fn toggle_deep(&mut self, active: bool) {
         self.deep = active
     }
 
     pub fn set_tube(&mut self, model: TriodeModel, idx: usize) {
         self.tubes.update(model, idx);
-    }
-
-    pub fn set_v1a(&mut self, model: TriodeModel) {
-        self.tubes.update(model, 0);
-    }
-
-    pub fn set_v1b(&mut self, model: TriodeModel) {
-        self.tubes.update(model, 1);
-    }
-
-    pub fn set_v3b(&mut self, model: TriodeModel) {
-        self.tubes.update(model, 2);
-    }
-
-    pub fn set_v4a(&mut self, model: TriodeModel) {
-        self.tubes.update(model, 3);
-    }
-
-    pub fn set_v2b(&mut self, model: TriodeModel) {
-        self.tubes.update(model, 4);
-    }
-
-    pub fn set_v2a(&mut self, model: TriodeModel) {
-        self.tubes.update(model, 5);
     }
 
     #[inline(always)]
@@ -217,7 +194,9 @@ mna::build_capacitors2!(
         v1b_cak: CAK      => (N014, N015),
         v1b_cgk: CGK      => (N013, N015),
 
+        #[doc = "this one use 0.1u to keep the bottom end for the clean channel"]
         c10: 0.1e-6       => (N014, N016),
+        #[doc = "high-pass filter to drive the lead-stage"]
         c10b: 0.022e-6    => (N017, N17B),
         // c10: 0.047e-6     => (N014, N016),
         c11: 20e-12       => (N016, N030),
@@ -228,8 +207,8 @@ mna::build_capacitors2!(
         c15: 2.2e-6       => (N021,),
         c17: 0.022e-6     => (N020, N022),
         c8: 1000e-12      => (N023,),
-        // c19: 1000e-12     => (N010, N024), // delete on simulclass (?)
-        // c19: 1000e-12     => (N027, N024), // delete on simulclass (?)
+        #[doc = "Reduce the brightness on lead stage"]
+        c19: 1000e-12     => (N010, N024),
         #[doc = "Lead Bright capacitor"]
         c20: 0.22e-6      => (N025, N026),
         // /// v4a feedback cap (exist on mark v)
@@ -293,7 +272,7 @@ impl MnaCircuit for Preamp {
             treble_shift: true,
             bright: true,
             lead: true,
-            bright_lead: true,
+            lead_bright: true,
             deep: true,
             tubes: TubeDevices::new([TriodeModel::Rsd1; 6]),
         }
@@ -342,7 +321,7 @@ impl MnaCircuit for Preamp {
                 r28: 3.3e3 => (N036, N037), // 2.2k or 3.3k
                 r29: 4.7e3 => (N036,),
                 r30: 47e3  => (N037,),
-                r31: 15e3  => (N040,),      // r_deep -> 68k or 15k
+                r31: 68e3  => (N040,),      // r_deep -> 68k or 15k
                 r32: 1e3   => (N039,),      // v2b cathode -> 1k or 680
                 r33: 120e3 => (N027, N038),
 
@@ -382,7 +361,7 @@ impl MnaCircuit for Preamp {
         state.update_switch(N016 as usize, N017 as usize, 3, self.lead);
         state.update_switch(N029 as usize, N030 as usize, 4, self.lead);
         state.update_switch_gnd(N035 as usize, 5, self.lead);
-        state.update_switch_gnd(N026 as usize, 6, self.bright_lead);
+        state.update_switch_gnd(N026 as usize, 6, self.lead_bright);
         state.update_switch_gnd(N040 as usize, 7, self.deep);
     }
 

@@ -4,7 +4,7 @@ use clack_extensions::audio_ports::PluginAudioPorts;
 use clack_extensions::gui::PluginGui;
 use clack_extensions::params::PluginParams;
 use clack_extensions::state::PluginState;
-use clack_plugin::entry::{DefaultPluginFactory, SinglePluginEntry};
+use clack_plugin::entry::DefaultPluginFactory;
 use clack_plugin::host::HostSharedHandle;
 use clack_plugin::prelude::{PluginExtensions, HostMainThreadHandle};
 use clack_plugin::{clack_export_entry, plugin::*};
@@ -13,8 +13,6 @@ use clack_plugin::plugin::features::*;
 mod audio;
 mod main_thread;
 mod params;
-// mod preset;
-
 mod editor;
 
 use crate::params::{GUIParams, Mk2cpSharedParams, SharedParams};
@@ -68,6 +66,6 @@ impl DefaultPluginFactory for Mk2cp {
     }
 }
 
-clack_export_entry!(SinglePluginEntry<Mk2cp>);
+clack_export_entry!(clack_plugin::entry::SinglePluginEntry<Mk2cp>);
 clap_wrapper::export_vst3!();
 clap_wrapper::export_auv2!();

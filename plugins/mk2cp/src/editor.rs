@@ -16,13 +16,54 @@ use gui::toggle::{toggle, LabelPosition};
 
 use crate::params::{Mk2cpSharedParams, GUIParams, SharedParams};
 
-pub const WIDTH: f64 = 1160.0;
+pub const WIDTH: f64 = 1200.0;
 pub const HEIGHT: f64 = 300.0;
 pub const TITLE: &'static str = "mk2cp";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Preset {
+    Default,
+    Clean,
+    Blues,
+    Lead,
+}
+
+impl Preset {
+    fn as_str<'a>(&'a self) -> &'a str {
+        match self {
+            Preset::Default => "Default",
+            Preset::Clean => "Clean",
+            Preset::Blues => "Blues",
+            Preset::Lead => "Lead",
+        }
+    }
+
+    fn get_params<'a>(&'a self) -> &'a GUIParams {
+        match self {
+            Preset::Default => &GUIParams::DEFAULT,
+            Preset::Clean => &GUIParams::CLEAN,
+            Preset::Blues => &GUIParams::BLUES,
+            Preset::Lead => &GUIParams::LEAD,
+        }
+    }
+}
+
+impl core::fmt::Display for Preset {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let txt = match self {
+            Preset::Default => "Default",
+            Preset::Clean => "Clean",
+            Preset::Blues => "Blues",
+            Preset::Lead => "Lead",
+        };
+        write!(f, "{txt}")
+    }
+}
 
 pub struct AppState {
     pub local_params: GUIParams,
     pub shared_params: Arc<SharedParams>,
+    preset: Preset,
 }
 
 unsafe impl Send for AppState {}
@@ -32,6 +73,7 @@ impl AppState {
         Self {
             local_params: GUIParams::from_shared_params(shared),
             shared_params: Arc::clone(shared),
+            preset: Preset::Lead,
         }
     }
 }
@@ -196,7 +238,7 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
 
                 let mut dirty = true;
 
-                green_switch!(rhythm_bright, toggle_rhythm_bright, "Bright1", ui, state, dirty);
+                green_switch!(bright, toggle_bright, "Bright1", ui, state, dirty);
                 green_switch!(treble_shift, toggle_treble_shift, "Treble Shift", ui, state, dirty);
                 green_switch!(bass_shift, toggle_bass_shift, "Bass Shift", ui, state, dirty);
                 ui.add_space(100.0);
@@ -211,12 +253,22 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
 
 macro_rules! eq_slider {
     ($hz:ident, $update:ident, $ui:ident, $state:ident, $dirty:ident, $label:literal) => {
-        let response = $ui.add(slider(&mut $state.local_params.$hz));
+        let mut response = $ui.add(slider(&mut $state.local_params.$hz));
+        if response.hovered() && let Some(scroll) = $ui.input(|input| {
+            input.events.iter().find_map(|e| match e {
+                Event::MouseWheel { delta, .. } => Some(*delta),
+                _ => None,
+            })
+        }) {
+            $state.local_params.$hz += scroll.y * 1e-3;
+            response.mark_changed();
+        }
         if response.changed() {
             $dirty = true;
             $state.shared_params.$update($state.local_params.$hz)
         }
-        response.clone().on_hover_text(format!("{:.2}", $state.local_params.$hz));
+
+        response.clone().on_hover_text(format!("{:.2}", $state.local_params.$hz * 10.0));
         let rect = response.rect;
         $ui.painter().text(
             pos2(rect.center().x, rect.max.y + 30.0),
@@ -277,9 +329,11 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
 }
 
 macro_rules! select_tube {
-    ($ui:ident, $state:ident, $tube:ident, $set_tube:ident, $dirty:ident, $label:literal) => {
+    ($ui:ident, $state:ident, $tube:ident, $set_tube:ident, $dirty:ident, $label:literal $(, $separator:ident)?) => {
         let $tube = $state.local_params.$tube;
-        ComboBox::from_label($label)
+        $($ui.$separator();)?
+        $ui.label($label);
+        ComboBox::from_id_salt(stringify!($set_tube))
             .selected_text($state.local_params.$tube.to_string())
             .show_ui($ui, |ui| {
                 ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "Hard");
@@ -297,8 +351,10 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal(|ui| {
         let mut dirty = false;
         let before = state.local_params.oversampling;
-        ComboBox::from_label("Oversampling Mode")
+        ui.label("Oversampling");
+        ComboBox::from_id_salt("OversamplingMode")
             .selected_text(state.local_params.oversampling.to_string())
+            .width(0.0)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::None, "x1");
                 ui.selectable_value(&mut state.local_params.oversampling, OversamplingMode::X2, "x2");
@@ -308,12 +364,29 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
             state.shared_params.set_oversampling(state.local_params.oversampling.into());
             dirty = true;
         }
-        select_tube!(ui, state, v1a, set_v1a, dirty, "V1A");
+        select_tube!(ui, state, v1a, set_v1a, dirty, "V1A", separator);
         select_tube!(ui, state, v1b, set_v1b, dirty, "V1B");
-        select_tube!(ui, state, v3b, set_v3b, dirty, "V3B");
+        select_tube!(ui, state, v3b, set_v3b, dirty, "V3B", separator);
         select_tube!(ui, state, v4a, set_v4a, dirty, "V4A");
+        select_tube!(ui, state, v2b, set_v2b, dirty, "V2B", separator);
         select_tube!(ui, state, v2a, set_v2a, dirty, "V2A");
-        select_tube!(ui, state, v2b, set_v2b, dirty, "V2B");
+
+        ui.separator();
+        let before = state.preset;
+        ui.label("Preset");
+        ComboBox::from_id_salt("PresetSelector")
+            .selected_text(state.preset.as_str())
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut state.preset, Preset::Default, "Default");
+                ui.selectable_value(&mut state.preset, Preset::Clean, "Clean");
+                ui.selectable_value(&mut state.preset, Preset::Blues, "Blues");
+                ui.selectable_value(&mut state.preset, Preset::Lead, "Lead");
+            });
+        if before != state.preset {
+            let params = state.preset.get_params();
+            params.push_updates(&state.shared_params);
+            dirty = true;
+        }
 
         if dirty { state.shared_params.set_dirty() }
     });
@@ -323,5 +396,5 @@ fn slider<'a>(value: &'a mut f32) -> Slider<'a> {
     Slider::new(value, 0.0..=1.0)
         .vertical()
         .show_value(false)
-        .handle_shape(HandleShape::Rect { aspect_ratio: 1.0 })
+        .handle_shape(HandleShape::Rect { aspect_ratio: 0.65 })
 }

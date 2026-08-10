@@ -159,10 +159,10 @@ impl<T: MnaCircuit> Mk2cp<T> {
         if let Some(val) = commands.lead_drive { this.preamp.model.set_lead_drive(val) }
         if let Some(val) = commands.master { this.preamp.model.set_master(val) }
         if let Some(val) = commands.lead_master { this.preamp.model.set_lead_master(val) }
-        this.preamp.model.lead_channel(commands.lead);
-        this.preamp.model.deep(commands.deep);
-        this.preamp.model.treble_shift(commands.treble_shift);
-        this.preamp.model.bass_shift(commands.bass_shift);
+        this.preamp.model.toggle_lead(commands.lead);
+        this.preamp.model.toggle_deep(commands.deep);
+        this.preamp.model.toggle_treble_shift(commands.treble_shift);
+        this.preamp.model.toggle_bass_shift(commands.bass_shift);
 
         this
     }

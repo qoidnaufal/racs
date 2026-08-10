@@ -19,54 +19,83 @@ use mk2cp_lib::{
 use crate::params::*;
 use crate::Mk2cpMainThread;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum DirtyParams {
-    Volume1 = 1,
-    Treble,
-    Bass,
-    Middle,
-    Master1,
-    LeadDrive,
-    LeadMaster,
-    BassShift,
-    TrebleShift,
-    RhythmBright,
-    LeadBright,
-    Deep,
-    Lead,
-    PostEq,
-    PostEq80,
-    PostEq240,
-    PostEq750,
-    PostEq2200,
-    PostEq6600,
-    Oversampling,
-    TubeSwapV1A,
-    TubeSwapV1B,
-    TubeSwapV3B,
-    TubeSwapV4A,
-    TubeSwapV2A,
-    TubeSwapV2B,
-    Presence,
+macro_rules! impl_audio_params {
+    ($($update:ident, $field:ident, $dirty:ident);* $(;)?) => {
+        $(
+            fn $update(&mut self, val: f32) {
+                if val != self.params.$field {
+                    self.params.$field = val;
+                    self.preamp.model.$update(val as f64);
+                    self.preamp.set_dirty();
+                    self.push_dirty_params(Params::$dirty);
+                }
+            }
+        )*
+
+        fn update_audio_params_if_necessary(&mut self) {
+            $(self.$update(self.shared.params.$field.load());)*
+        }
+    };
 }
 
-macro_rules! param_value_event {
-    ($id:ident, $value:expr) => {
-        ParamValueEvent::new(
-            0,
-            $id,
-            Pckn::match_all(),
-            $value,
-            Cookie::empty()
-        )
+macro_rules! impl_eq_params {
+    ($($update:ident, $field:ident, $dirty:ident);* $(;)?) => {
+        $(
+            fn $update(&mut self, val: f32) {
+                if val != self.params.$field {
+                    self.params.$field = val;
+                    self.post_eq.model.$update(val as f64);
+                    self.preamp.set_dirty();
+                    self.push_dirty_params(Params::$dirty);
+                }
+            }
+        )*
+
+        fn update_eq_params_if_necessary(&mut self) {
+            $(self.$update(self.shared.params.$field.load());)*
+        }
+    };
+}
+
+macro_rules! impl_tube {
+    ($($update:ident, $field:ident, $idx:literal, $dirty:ident);* $(;)?) => {
+        $(
+            fn $update(&mut self, val: TriodeModel) {
+                self.preamp.model.set_tube(val, $idx);
+                self.push_dirty_params(Params::$dirty);
+            }
+        )*
+
+        fn update_tubes_if_necessary(&mut self) {
+            $(self.$update(self.shared.params.$field.load().into());)*
+        }
+    };
+}
+
+macro_rules! impl_switches {
+    ($($update:ident, $field:ident, $dirty:ident);* $(;)?) => {
+        $(
+            fn $update(&mut self, active: bool) {
+                if active != self.preamp.model.$field {
+                    self.preamp.model.$update(active);
+                    self.preamp.switch_is_toggled();
+                    self.push_dirty_params(Params::$dirty);
+                }
+            }
+        )*
+
+        fn update_switches_if_necessary(&mut self) {
+            $(self.$update(self.shared.params.$field.load(core::sync::atomic::Ordering::Relaxed));)*
+        }
     };
 }
 
 macro_rules! send_event {
-    ($output:ident, $id:ident, $value:expr) => {{
-        let _ = $output.try_push(ParamGestureBeginEvent::new(0, $id));
-        let _ = $output.try_push(param_value_event!($id, $value as f64));
-        let _ = $output.try_push(ParamGestureEndEvent::new(0, $id));
+    ($output:ident, $param:ident, $value:expr) => {{
+        let id = Params::$param.id();
+        let _ = $output.try_push(ParamGestureBeginEvent::new(0, id));
+        let _ = $output.try_push(ParamValueEvent::new(0, id, Pckn::match_all(), $value as f64, Cookie::empty()));
+        let _ = $output.try_push(ParamGestureEndEvent::new(0, id));
     }};
 }
 
@@ -99,8 +128,8 @@ impl<'a> Mk2cpPreamp<'a> {
         }
     }
 
-    fn push_dirty_params(&mut self, dirty: DirtyParams) {
-        self.dirty_param_id |= 1 << (dirty as u32);
+    fn push_dirty_params(&mut self, dirty: Params) {
+        self.dirty_param_id |= 1 << (dirty as u32 + 1);
     }
 
     fn set_sampling_mode(&mut self, mode: OversamplingMode) {
@@ -117,249 +146,63 @@ impl<'a> Mk2cpPreamp<'a> {
             self.preamp.set_dirty();
             self.post_eq.set_dirty();
 
-            self.push_dirty_params(DirtyParams::Oversampling);
+            self.push_dirty_params(Params::Oversampling);
         }
     }
 
-    fn set_volume1(&mut self, val: f32) {
-        if val != self.params.volume1 {
-            self.params.volume1 = val;
-            self.preamp.model.set_volume1(val as f64);
-            self.preamp.set_dirty();
-            self.push_dirty_params(DirtyParams::Volume1);
-        }
-    }
+    impl_audio_params!(
+        set_volume1, volume1, Volume1;
+        set_treble, treble, Treble;
+        set_bass, bass, Bass;
+        set_middle, middle, Bass;
+        set_master, master, Master;
+        set_lead_drive, lead_drive, LeadDrive;
+        set_lead_master, lead_master, LeadMaster;
+    );
 
-    fn set_treble(&mut self, val: f32) {
-        if val != self.params.treble {
-            self.params.treble = val;
-            self.preamp.model.set_treble(val as f64);
-            self.preamp.set_dirty();
-            self.push_dirty_params(DirtyParams::Treble);
-        }
-    }
+    impl_eq_params!(
+        set_80_hz, post_eq_80, Hz80;
+        set_240_hz, post_eq_240, Hz240;
+        set_750_hz, post_eq_750, Hz750;
+        set_2200_hz, post_eq_2200, Hz22k;
+        set_6600_hz, post_eq_6600, Hz66k;
+        set_presence, presence, Presence;
+    );
 
-    fn set_bass(&mut self, val: f32) {
-        if val != self.params.bass {
-            self.params.bass = val;
-            self.preamp.model.set_bass(val as f64);
-            self.preamp.set_dirty();
-            self.push_dirty_params(DirtyParams::Bass);
-        }
-    }
+    impl_tube!(
+        set_v1a, v1a, 0, TubeV1A;
+        set_v1b, v1b, 1, TubeV1B;
+        set_v3b, v3b, 2, TubeV3B;
+        set_v4a, v4a, 3, TubeV4A;
+        set_v2b, v2b, 4, TubeV2B;
+        set_v2a, v2a, 5, TubeV2A;
+    );
 
-    fn set_middle(&mut self, val: f32) {
-        if val != self.params.middle {
-            self.params.middle = val;
-            self.preamp.model.set_middle(val as f64);
-            self.preamp.set_dirty();
-            self.push_dirty_params(DirtyParams::Middle);
-        }
-    }
-
-    fn set_master(&mut self, val: f32) {
-        if val != self.params.master {
-            self.params.master = val;
-            self.preamp.model.set_master(val as f64);
-            self.preamp.set_dirty();
-            self.push_dirty_params(DirtyParams::Master1);
-        }
-    }
-
-    fn set_lead_drive(&mut self, val: f32) {
-        if val != self.params.lead_drive {
-            self.params.lead_drive = val;
-            self.preamp.model.set_lead_drive(val as f64);
-            self.preamp.set_dirty();
-            self.push_dirty_params(DirtyParams::LeadDrive);
-        }
-    }
-
-    fn set_lead_master(&mut self, val: f32) {
-        if val != self.params.lead_master {
-            self.params.lead_master = val;
-            self.preamp.model.set_lead_master(val as f64);
-            self.preamp.set_dirty();
-            self.push_dirty_params(DirtyParams::LeadMaster);
-        }
-    }
-
-    fn bass_shift(&mut self, active: bool) {
-        if active != self.preamp.model.bass_shift {
-            self.preamp.model.bass_shift(active);
-            self.preamp.switch_is_toggled();
-            self.push_dirty_params(DirtyParams::BassShift);
-        }
-    }
-
-    fn treble_shift(&mut self, active: bool) {
-        if active != self.preamp.model.treble_shift {
-            self.preamp.model.treble_shift(active);
-            self.preamp.switch_is_toggled();
-            self.push_dirty_params(DirtyParams::TrebleShift);
-        }
-    }
-
-    fn rhythm_bright(&mut self, active: bool) {
-        if active != self.preamp.model.bright {
-            self.preamp.model.rhythm_bright(active);
-            self.preamp.switch_is_toggled();
-            self.push_dirty_params(DirtyParams::RhythmBright);
-        }
-    }
-
-    fn lead_bright(&mut self, active: bool) {
-        if active != self.preamp.model.bright_lead {
-            self.preamp.model.lead_bright(active);
-            self.preamp.switch_is_toggled();
-            self.push_dirty_params(DirtyParams::LeadBright);
-        }
-    }
-
-    fn deep(&mut self, active: bool) {
-        if active != self.preamp.model.deep {
-            self.preamp.model.deep(active);
-            self.preamp.switch_is_toggled();
-            self.push_dirty_params(DirtyParams::Deep);
-        }
-    }
-
-    fn lead_channel(&mut self, active: bool) {
-        if active != self.preamp.model.lead {
-            self.preamp.model.lead_channel(active);
-            self.preamp.switch_is_toggled();
-            self.push_dirty_params(DirtyParams::Lead);
-        }
-    }
+    impl_switches!(
+        toggle_treble_shift, treble_shift, TrebleShift;
+        toggle_bass_shift, bass_shift, BassShift;
+        toggle_bright, bright, Bright;
+        toggle_lead_bright, lead_bright, LeadBright;
+        toggle_deep, deep, Deep;
+        toggle_lead, lead, Lead;
+    );
 
     fn post_eq(&mut self, active: bool) {
         if active != self.post_eq.model.active {
             self.post_eq.model.set_active(active);
             self.post_eq.switch_is_toggled();
-            self.push_dirty_params(DirtyParams::PostEq);
-        }
-    }
-
-    fn set_80hz(&mut self, val: f32) {
-        if val != self.params.post_eq_80 {
-            self.params.post_eq_80 = val;
-            self.post_eq.model.set_80_hz(val as f64);
-            self.post_eq.set_dirty();
-            self.push_dirty_params(DirtyParams::PostEq80);
-        }
-    }
-
-    fn set_240hz(&mut self, val: f32) {
-        if val != self.params.post_eq_240 {
-            self.params.post_eq_240 = val;
-            self.post_eq.model.set_240_hz(val as f64);
-            self.post_eq.set_dirty();
-            self.push_dirty_params(DirtyParams::PostEq240);
-        }
-    }
-
-    fn set_750hz(&mut self, val: f32) {
-        if val != self.params.post_eq_750 {
-            self.params.post_eq_750 = val;
-            self.post_eq.model.set_750_hz(val as f64);
-            self.post_eq.set_dirty();
-            self.push_dirty_params(DirtyParams::PostEq750);
-        }
-    }
-
-    fn set_2200hz(&mut self, val: f32) {
-        if val != self.params.post_eq_2200 {
-            self.params.post_eq_2200 = val;
-            self.post_eq.model.set_2200_hz(val as f64);
-            self.post_eq.set_dirty();
-            self.push_dirty_params(DirtyParams::PostEq2200);
-        }
-    }
-
-    fn set_6600hz(&mut self, val: f32) {
-        if val != self.params.post_eq_6600 {
-            self.params.post_eq_6600 = val;
-            self.post_eq.model.set_6600_hz(val as f64);
-            self.post_eq.set_dirty();
-            self.push_dirty_params(DirtyParams::PostEq6600);
-        }
-    }
-
-    fn set_v1a(&mut self, val: TriodeModel) {
-        self.preamp.model.set_v1a(val);
-        self.push_dirty_params(DirtyParams::TubeSwapV1A);
-    }
-
-    fn set_v1b(&mut self, val: TriodeModel) {
-        self.preamp.model.set_v1b(val);
-        self.push_dirty_params(DirtyParams::TubeSwapV1B);
-    }
-
-    fn set_v3b(&mut self, val: TriodeModel) {
-        self.preamp.model.set_v3b(val);
-        self.push_dirty_params(DirtyParams::TubeSwapV3B);
-    }
-
-    fn set_v4a(&mut self, val: TriodeModel) {
-        self.preamp.model.set_v4a(val);
-        self.push_dirty_params(DirtyParams::TubeSwapV4A);
-    }
-
-    fn set_v2a(&mut self, val: TriodeModel) {
-        self.preamp.model.set_v2a(val);
-        self.push_dirty_params(DirtyParams::TubeSwapV2A);
-    }
-
-    fn set_v2b(&mut self, val: TriodeModel) {
-        self.preamp.model.set_v2b(val);
-        self.push_dirty_params(DirtyParams::TubeSwapV2B);
-    }
-
-    fn set_presence(&mut self, val: f32) {
-        if val != self.params.presence {
-            self.params.presence = val;
-            self.post_eq.model.set_presence(val as f64);
-            self.post_eq.set_dirty();
-            self.push_dirty_params(DirtyParams::Presence);
+            self.push_dirty_params(Params::PostEq);
         }
     }
 
     fn update_state_if_necessary(&mut self) {
         if !self.shared.params.dirty.swap(false, Relaxed) { return }
-
-        self.set_volume1(self.shared.params.volume1.load());
-        self.set_treble(self.shared.params.treble.load());
-        self.set_bass(self.shared.params.bass.load());
-        self.set_middle(self.shared.params.middle.load());
-        self.set_master(self.shared.params.master.load());
-        self.set_lead_drive(self.shared.params.lead_drive.load());
-        self.set_lead_master(self.shared.params.lead_master.load());
-
-        self.bass_shift(self.shared.params.bass_shift.load(Relaxed));
-        self.treble_shift(self.shared.params.treble_shift.load(Relaxed));
-        self.rhythm_bright(self.shared.params.rhythm_bright.load(Relaxed));
-        self.lead_bright(self.shared.params.lead_bright.load(Relaxed));
-        self.deep(self.shared.params.deep.load(Relaxed));
-
-        self.lead_channel(self.shared.params.lead.load(Relaxed));
+        self.update_audio_params_if_necessary();
+        self.update_eq_params_if_necessary();
+        self.update_switches_if_necessary();
+        self.update_tubes_if_necessary();
         self.post_eq(self.shared.params.post_eq.load(Relaxed));
-
-        self.set_80hz(self.shared.params.post_eq_80.load());
-        self.set_240hz(self.shared.params.post_eq_240.load());
-        self.set_750hz(self.shared.params.post_eq_750.load());
-        self.set_2200hz(self.shared.params.post_eq_2200.load());
-        self.set_6600hz(self.shared.params.post_eq_6600.load());
-
         self.set_sampling_mode(self.shared.params.oversampling.load().into());
-
-        self.set_v1a(self.shared.params.v1a.load().into());
-        self.set_v1b(self.shared.params.v1b.load().into());
-        self.set_v3b(self.shared.params.v3b.load().into());
-        self.set_v4a(self.shared.params.v4a.load().into());
-        self.set_v2a(self.shared.params.v2a.load().into());
-        self.set_v1b(self.shared.params.v1b.load().into());
-
-        self.set_presence(self.shared.params.presence.load());
     }
 
     fn handle_events(&mut self, event: &UnknownEvent) {
@@ -375,32 +218,28 @@ impl<'a> Mk2cpPreamp<'a> {
                     Some(4) => self.set_master(val),
                     Some(5) => self.set_lead_drive(val),
                     Some(6) => self.set_lead_master(val),
+                    Some(7) => self.set_80_hz(val),
+                    Some(8) => self.set_240_hz(val),
+                    Some(9) => self.set_750_hz(val),
+                    Some(10) => self.set_2200_hz(val),
+                    Some(11) => self.set_6600_hz(val),
+                    Some(12) => self.set_presence(val),
 
-                    Some(7) => self.bass_shift(active),
-                    Some(8) => self.treble_shift(active),
-                    Some(9) => self.rhythm_bright(active),
-                    Some(10) => self.lead_bright(active),
-                    Some(11) => self.deep(active),
+                    Some(13) => self.set_sampling_mode(val.into()),
+                    Some(14) => self.set_v1a(val.into()),
+                    Some(15) => self.set_v1b(val.into()),
+                    Some(16) => self.set_v3b(val.into()),
+                    Some(17) => self.set_v4a(val.into()),
+                    Some(18) => self.set_v2b(val.into()),
+                    Some(19) => self.set_v2a(val.into()),
 
-                    Some(12) => self.lead_channel(active),
-                    Some(13) => self.post_eq(active),
-
-                    Some(14) => self.set_80hz(val),
-                    Some(15) => self.set_240hz(val),
-                    Some(16) => self.set_750hz(val),
-                    Some(17) => self.set_2200hz(val),
-                    Some(18) => self.set_6600hz(val),
-
-                    Some(19) => self.set_sampling_mode(val.into()),
-
-                    Some(20) => self.set_v1a(val.into()),
-                    Some(21) => self.set_v1b(val.into()),
-                    Some(22) => self.set_v3b(val.into()),
-                    Some(23) => self.set_v4a(val.into()),
-                    Some(24) => self.set_v2a(val.into()),
-                    Some(25) => self.set_v2b(val.into()),
-
-                    Some(26) => self.set_presence(val),
+                    Some(20) => self.toggle_bright(active),
+                    Some(21) => self.toggle_treble_shift(active),
+                    Some(22) => self.toggle_bass_shift(active),
+                    Some(23) => self.toggle_deep(active),
+                    Some(24) => self.toggle_lead(active),
+                    Some(25) => self.toggle_lead_bright(active),
+                    Some(26) => self.post_eq(active),
 
                     _ => {}
                 }
@@ -413,38 +252,35 @@ impl<'a> Mk2cpPreamp<'a> {
         while self.dirty_param_id != 0 {
             let idx = self.dirty_param_id.trailing_zeros();
             match idx {
-                1 => send_event!(output, VOLUME_ID, self.params.volume1),
-                2 => send_event!(output, TREBLE_ID, self.params.treble),
-                3 => send_event!(output, BASS_ID, self.params.bass),
-                4 => send_event!(output, MIDDLE_ID, self.params.middle),
-                5 => send_event!(output, MASTER1_ID, self.params.master),
-                6 => send_event!(output, LEAD_DRIVE_ID, self.params.lead_drive),
-                7 => send_event!(output, LEAD_MASTER_ID, self.params.lead_master),
+                1 => send_event!(output, Volume1, self.params.volume1),
+                2 => send_event!(output, Treble, self.params.treble),
+                3 => send_event!(output, Bass, self.params.bass),
+                4 => send_event!(output, Middle, self.params.middle),
+                5 => send_event!(output, Master, self.params.master),
+                6 => send_event!(output, LeadDrive, self.params.lead_drive),
+                7 => send_event!(output, LeadMaster, self.params.lead_master),
+                8 => send_event!(output, Hz80, self.params.post_eq_80),
+                9 => send_event!(output, Hz240, self.params.post_eq_240),
+                10 => send_event!(output, Hz750, self.params.post_eq_750),
+                11 => send_event!(output, Hz22k, self.params.post_eq_2200),
+                12 => send_event!(output, Hz66k, self.params.post_eq_6600),
+                13 => send_event!(output, Presence, self.params.presence),
 
-                8 => send_event!(output, BASS_SHIFT_ID, self.preamp.model.bass_shift as u8),
-                9 => send_event!(output, TREBLE_SHIFT_ID, self.preamp.model.treble_shift as u8),
-                10 => send_event!(output, RHYTHM_BRIGHT_ID, self.preamp.model.bright as u8),
-                11 => send_event!(output, LEAD_BRIGHT_ID, self.preamp.model.bright_lead as u8),
-                12 => send_event!(output, DEEP_ID, self.preamp.model.deep as u8),
-                13 => send_event!(output, LEAD_ID, self.preamp.model.lead as u8),
+                14 => send_event!(output, Oversampling, self.sampler.mode.factor()),
+                15 => send_event!(output, TubeV1A, self.preamp.model.tubes.models[0] as u8),
+                16 => send_event!(output, TubeV1B, self.preamp.model.tubes.models[1] as u8),
+                17 => send_event!(output, TubeV3B, self.preamp.model.tubes.models[2] as u8),
+                18 => send_event!(output, TubeV4A, self.preamp.model.tubes.models[3] as u8),
+                19 => send_event!(output, TubeV2B, self.preamp.model.tubes.models[4] as u8),
+                20 => send_event!(output, TubeV2A, self.preamp.model.tubes.models[5] as u8),
 
-                14 => send_event!(output, POST_EQ_ID, self.post_eq.model.active as u8),
-
-                15 => send_event!(output, POST_EQ80_ID, self.params.post_eq_80),
-                16 => send_event!(output, POST_EQ240_ID, self.params.post_eq_240),
-                17 => send_event!(output, POST_EQ750_ID, self.params.post_eq_750),
-                18 => send_event!(output, POST_EQ2200_ID, self.params.post_eq_2200),
-                19 => send_event!(output, POST_EQ6600_ID, self.params.post_eq_6600),
-                20 => send_event!(output, OVERSAMPLING_ID, self.sampler.mode as u8),
-
-                21 => send_event!(output, TUBE_SWAP_V1A, self.preamp.model.tubes.models[0] as u8),
-                22 => send_event!(output, TUBE_SWAP_V1B, self.preamp.model.tubes.models[1] as u8),
-                23 => send_event!(output, TUBE_SWAP_V3B, self.preamp.model.tubes.models[2] as u8),
-                24 => send_event!(output, TUBE_SWAP_V4A, self.preamp.model.tubes.models[3] as u8),
-                25 => send_event!(output, TUBE_SWAP_V2A, self.preamp.model.tubes.models[4] as u8),
-                26 => send_event!(output, TUBE_SWAP_V2B, self.preamp.model.tubes.models[5] as u8),
-
-                27 => send_event!(output, PRESENCE, self.params.presence),
+                21 => send_event!(output, Bright, self.preamp.model.bright as u8),
+                22 => send_event!(output, TrebleShift, self.preamp.model.treble_shift as u8),
+                23 => send_event!(output, BassShift, self.preamp.model.bass_shift as u8),
+                24 => send_event!(output, Deep, self.preamp.model.deep as u8),
+                25 => send_event!(output, Lead, self.preamp.model.lead as u8),
+                26 => send_event!(output, LeadBright, self.preamp.model.lead_bright as u8),
+                27 => send_event!(output, PostEq, self.post_eq.model.active as u8),
 
                 _ => {}
             }
