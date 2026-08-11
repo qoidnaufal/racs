@@ -8,8 +8,8 @@ description.workspace = true
 math = { path = "../../math" }
 wav = { path = "../../wav" }
 mna = { path = "../../mna" }
-mk2cp_lib = { path = "../../engines/mk2cp_lib" }
+mesa_lib = { path = "../../engines/mesa_lib" }
 sampler = { path = "../../sampler" }
 
 [features]
-stats = ["mk2cp_lib/stats"]
+stats = ["mesa_lib/stats"]

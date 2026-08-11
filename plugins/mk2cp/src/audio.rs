@@ -11,8 +11,8 @@ use clack_plugin::utils::Cookie;
 use mna::components::triode::TriodeModel;
 use mna::state2::Circuit2;
 use sampler::*;
-use mk2cp_lib::{
-    preamp2::Preamp,
+use mesa_lib::{
+    mk2cp::Preamp,
     post_eq_3::GraphEq,
 };
 

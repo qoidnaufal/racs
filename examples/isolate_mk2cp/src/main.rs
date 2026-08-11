@@ -3,7 +3,7 @@ use std::io::Write;
 
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
 use mna::{DeviceVoltages, VoltageRecorder};
-use mk2cp_lib::preamp2::{Preamp, TubeVoltage};
+use mesa_lib::mk2cp::{Preamp, TubeVoltage};
 
 use sampler::*;
 
@@ -428,52 +428,52 @@ fn process<P: AsRef<Path>>(
     match commands.process {
         Process::Audio1 => {
             println!("running audio1");
-            let mut p = Mk2cp::<mk2cp_lib::post_eq::GraphEq>::new(sample_rate, mode, &commands);
-            let recorder = DeviceVoltages::<5, mk2cp_lib::post_eq::BjtVoltage>::new("BjtVoltages");
+            let mut p = Mk2cp::<mesa_lib::post_eq::GraphEq>::new(sample_rate, mode, &commands);
+            let recorder = DeviceVoltages::<5, mesa_lib::post_eq::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
             run_audio_file(&mut p, Some(recorder), input_path);
         }
         Process::Audio2 => {
             println!("running audio2");
-            let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
-            let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
+            let mut p = Mk2cp::<mesa_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
+            let recorder = DeviceVoltages::<4, mesa_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
             run_audio_file(&mut p, Some(recorder), input_path);
         }
         Process::Audio3 => {
             println!("running audio3");
-            let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            let mut p = Mk2cp::<mesa_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
             if let Some(val) = commands.presence { p.post_eq.model.set_presence(val) }
             p.post_eq.model.set_active(commands.graph_eq);
             run_audio_file(
                 &mut p,
-                None::<mna::DeviceVoltages<0, mk2cp_lib::post_eq::BjtVoltage>>,
+                None::<mna::DeviceVoltages<0, mesa_lib::post_eq::BjtVoltage>>,
                 input_path,
             );
         }
         Process::SineWave => {
             println!("running sine wave");
-            // let mut p = Mk2cp::<mk2cp_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
-            let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
-            // let recorder = DeviceVoltages::<4, mk2cp_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
+            // let mut p = Mk2cp::<mesa_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
+            let mut p = Mk2cp::<mesa_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            // let recorder = DeviceVoltages::<4, mesa_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
-            run_sine_wave(&mut p, None::<mna::DeviceVoltages<0, mk2cp_lib::post_eq_2::BjtVoltage>>);
+            run_sine_wave(&mut p, None::<mna::DeviceVoltages<0, mesa_lib::post_eq_2::BjtVoltage>>);
         }
         Process::Process => {
             let output_path = output_path.expect("Please provide the output path");
             println!("running process");
-            let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            let mut p = Mk2cp::<mesa_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
             let _status = std::process::Command::new("rm").arg::<&Path>(output_path.as_ref()).status();
             p.post_eq.model.set_active(commands.graph_eq);
             process_audio_file(
                 &mut p,
-                None::<mna::DeviceVoltages<5, mk2cp_lib::post_eq::BjtVoltage>>,
+                None::<mna::DeviceVoltages<5, mesa_lib::post_eq::BjtVoltage>>,
                 input_path,
                 output_path,
             );
         }
         Process::Print => {
-            let mut p = Mk2cp::<mk2cp_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            let mut p = Mk2cp::<mesa_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
             p.preamp.state.a.a_inv.matrix.copy_data(&p.preamp.state.constant_state);
             p.preamp.model.stamp_potentiometers(&mut p.preamp.state);
             p.preamp.model.update_switches(&mut p.preamp.state);

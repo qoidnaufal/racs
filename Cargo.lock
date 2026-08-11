@@ -701,7 +701,7 @@ name = "isolate_mk2cp"
 version = "0.1.0"
 dependencies = [
  "math",
- "mk2cp_lib",
+ "mesa_lib",
  "mna",
  "sampler",
  "wav",
@@ -925,6 +925,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesa_lib"
+version = "0.1.0"
+dependencies = [
+ "math",
+ "mna",
+]
+
+[[package]]
 name = "mk2cp"
 version = "0.1.0"
 dependencies = [
@@ -935,17 +943,9 @@ dependencies = [
  "egui",
  "egui-baseview",
  "gui",
- "mk2cp_lib",
+ "mesa_lib",
  "mna",
  "sampler",
-]
-
-[[package]]
-name = "mk2cp_lib"
-version = "0.1.0"
-dependencies = [
- "math",
- "mna",
 ]
 
 [[package]]

@@ -12,7 +12,7 @@ members = [
   "wav",
   "xtask",
   "gui",
-  "engines/mk2cp_lib",
+  "engines/mesa_lib",
   "engines/slo100_lib",
   "engines/bassman_lib",
   "engines/jcm800_lib",
