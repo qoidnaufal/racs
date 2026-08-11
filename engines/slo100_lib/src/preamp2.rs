@@ -14,7 +14,7 @@ mna::build_nodes!(
         N004, N005, N006, N007,
         N011, N012, N016, N017,
         N018, N019, N020, N024,
-        N025,
+        N025, N25B,
         N031, N032, N033, N034,
         N035, N036, N037,
 
@@ -121,12 +121,11 @@ impl Preamp {
 }
 
 mna::build_capacitors2!(
-    #[doc = "On some schematics [`c13`](Self::c13) is omitted, or use 1e-6"]
     Capacitors, <Preamp as MnaCircuit>::State, ELEM, NODES, {
         c1: 1e-6           => (N003,),
         c2: 0.022e-6       => (N002, N005),
         c3: 2.2e-9         => (N005, N006),
-        c_gain2: 1e-9      => (N006, N007),
+        c3b: 1e-9          => (N006, N007),
         c4: 1e-6           => (N010,),
         c5: 470e-12        => (N018, N019),
         c6: 0.022e-6       => (N009, N012),
@@ -212,10 +211,9 @@ impl MnaCircuit for Preamp {
                 r16: 2.2e3  => (N023,),
                 r17: 2.2e6  => (N024, N025),
                 r18: 330e3  => (N025,),
-                r18b: 330e3 => (N026,),
                 r19: 100e3  => (N011, N014),
                 r20: 2.2e6  => (N016,),
-                r21: 220e3  => (N025, N026),
+                r21: 220e3  => (N25B, N026),
                 r22: 220e3  => (N027, N029),
                 r23: 1.8e3  => (N028,),
                 r24: 22e3   => (N030, N031),
@@ -255,7 +253,7 @@ impl MnaCircuit for Preamp {
         state.update_switch(N017 as usize, N018 as usize, 1, self.bright & !self.od);
         state.update_switch(N019 as usize, N020 as usize, 2, (!self.crunch ^ self.od) | self.od);
         state.update_switch_gnd(N013 as usize, 3, !self.od);
-        state.update_switch(N016 as usize, N025 as usize, 4, self.od);
+        state.update_switch_sp2t(N25B as usize, N016 as usize, N025 as usize, 4, self.od);
         state.update_switch(N039 as usize, N040 as usize, 5, !self.od);
         state.update_switch(N038 as usize, N040 as usize, 6, self.od);
     }

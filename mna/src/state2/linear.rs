@@ -78,14 +78,6 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         self.constant_state.mat_add_assign(&resistors);
     }
 
-    #[inline]
-    fn factorize_update(&mut self) -> bool {
-        if !self.a.factorize() { return false }
-        self.a.solve_mat_into(&self.b, &mut self.a_inv_b);
-        self.switch_is_toggled = true;
-        true
-    }
-
     #[cold]
     #[inline(never)]
     pub(crate) fn clear_dirty_state_if_necessary<T>(&mut self, model: &T) -> bool
@@ -95,30 +87,43 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         if self.is_dirty {
             self.a.matrix.copy_data(&self.constant_state);
             model.stamp_potentiometers(self);
-            if !self.factorize_update() {
+            if !self.a.factorize() {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return false;
             }
             self.is_dirty = false;
+            if !self.recompute_schur_matrix() { return false }
+        }
+        true
+    }
+
+    fn recompute_schur_matrix(&mut self) -> bool {
+        self.a.solve_mat_into(&self.b, &mut self.a_inv_b);
+        self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
+        if !self.s.factorize() {
+            self.reset();
+            #[cfg(feature = "stats")] self.stats.failed2();
+            return false;
         }
         true
     }
 
     #[cold]
     #[inline(never)]
-    pub fn compute_schur_if_necessary<T>(&mut self, model: &T) -> bool
+    pub(crate) fn clear_switch_state_if_necessary<T>(&mut self, model: &T) -> bool
     where
         T: super::MnaCircuit<State = Self>
     {
         if self.switch_is_toggled {
             model.update_switches(self);
-            self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
-            if !self.s.factorize() {
-                self.reset();
-                #[cfg(feature = "stats")] self.stats.failed2();
-                return false;
-            }
+            if !self.recompute_schur_matrix() { return false }
+            // self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
+            // if !self.s.factorize() {
+            //     self.reset();
+            //     #[cfg(feature = "stats")] self.stats.failed2();
+            //     return false;
+            // }
             self.switch_is_toggled = false;
         }
         true
@@ -186,8 +191,13 @@ LinearState2<NODES, EXTRA, SWITCHES> {
     ) {
         debug_assert!(idx < SWITCHES);
         let p = closed as u8 as f64;
-        self.c[idx * NODES + n_1] = p;
-        self.c[idx * NODES + n_2] = -p;
+
+        self.b[n_1 * EXTRA + idx] = 1.0;
+        self.b[n_2 * EXTRA + idx] = -1.0;
+
+        let offset = idx * NODES;
+        self.c[offset + n_1] = p;
+        self.c[offset + n_2] = -p;
         self.d[idx * EXTRA + idx] = 1.0 - p;
     }
 
@@ -199,8 +209,60 @@ LinearState2<NODES, EXTRA, SWITCHES> {
     ) {
         debug_assert!(idx < SWITCHES);
         let p = closed as u8 as f64;
+        self.b[node * EXTRA + idx] = 1.0;
         self.c[idx * NODES + node] = p;
         self.d[idx * EXTRA + idx] = 1.0 - p;
+    }
+
+    pub fn update_switch_sp2t(
+        &mut self,
+        n_1: usize,
+        n_2: usize,
+        n_3: usize,
+        closed_2: bool,
+        idx: usize,
+    ) {
+        debug_assert!(idx < SWITCHES);
+
+        let p2 = closed_2 as u8 as f64;
+        let p3 = 1.0 - p2;
+
+        self.b[n_1 * EXTRA + idx] = 1.0;
+        self.b[n_2 * EXTRA + idx] = -p2;
+        self.b[n_3 * EXTRA + idx] = -p3;
+
+        let offset = idx * NODES;
+        self.c[offset + n_1] = 1.0;
+        self.c[offset + n_2] = -p2;
+        self.c[offset + n_3] = -p3;
+    }
+
+    pub fn update_switch_sp3t(
+        &mut self,
+        n_1: usize,
+        n_2: usize,
+        n_3: usize,
+        n_4: usize,
+        closed_2: bool,
+        closed_3: bool,
+        idx: usize,
+    ) {
+        debug_assert!(idx < SWITCHES);
+
+        let p2 = closed_2 as u8 as f64;
+        let p3 = closed_3 as u8 as f64;
+        let p4 = 1.0 - (p2 + p3) as u8 as f64;
+
+        self.b[n_1 * EXTRA + idx] = 1.0;
+        self.b[n_2 * EXTRA + idx] = -p2;
+        self.b[n_3 * EXTRA + idx] = -p3;
+        self.b[n_4 * EXTRA + idx] = -p4;
+
+        let offset = idx * NODES;
+        self.c[offset + n_1] = 1.0;
+        self.c[offset + n_2] = -p2;
+        self.c[offset + n_3] = -p3;
+        self.c[offset + n_4] = -p4;
     }
 }
 
@@ -212,7 +274,7 @@ LinearState2<NODES, EXTRA, SWITCHES> {
             b: &mut self.b,
             c: &mut self.c,
             q: &mut self.q,
-            num_switch: 0,
+            // num_switch: 0,
             input_offset: SWITCHES,
             vs_offset: SWITCHES + 1,
             op_amp_offset: SWITCHES + 1 + vs_count,
@@ -225,7 +287,7 @@ pub struct ConstantStateBuilder<'a, const NODES: usize, const EXTRA: usize> {
     b: &'a mut HeapMatrix<NODES, EXTRA>,
     c: &'a mut HeapMatrix<EXTRA, NODES>,
     q: &'a mut VecF<EXTRA>,
-    num_switch: usize,
+    // num_switch: usize,
     input_offset: usize,
     vs_offset: usize,
     op_amp_offset: usize,
@@ -308,18 +370,18 @@ impl<const NODES: usize, const EXTRA: usize> ConstantStateBuilder<'_, NODES, EXT
         self
     }
 
-    pub fn stamp_switch_incident(&mut self, n1: usize, n2: usize) -> &mut Self {
-        self.b[n1 * EXTRA + self.num_switch] = 1.0;
-        self.b[n2 * EXTRA + self.num_switch] = -1.0;
-        self.num_switch += 1;
-        self
-    }
+    // pub fn stamp_switch_incident(&mut self, n1: usize, n2: usize) -> &mut Self {
+    //     self.b[n1 * EXTRA + self.num_switch] = 1.0;
+    //     self.b[n2 * EXTRA + self.num_switch] = -1.0;
+    //     self.num_switch += 1;
+    //     self
+    // }
 
-    pub fn stamp_switch_incident_gnd(&mut self, node: usize) -> &mut Self {
-        self.b[node * EXTRA + self.num_switch] = 1.0;
-        self.num_switch += 1;
-        self
-    }
+    // pub fn stamp_switch_incident_gnd(&mut self, node: usize) -> &mut Self {
+    //     self.b[node * EXTRA + self.num_switch] = 1.0;
+    //     self.num_switch += 1;
+    //     self
+    // }
 
-    pub fn finish(&mut self) {}
+    pub fn finish(self) {}
 }

@@ -169,13 +169,13 @@ impl MnaCircuit for GraphEq {
     }
 
     fn register_constant_state(&self, state: &mut Self::State) {
-        state.constant_state_builder(0)
-            .set_input_signal(N043 as usize)
+        let mut builder = state.constant_state_builder(0);
+        builder.set_input_signal(N043 as usize)
             .stamp_op_amp_vcvs(N044 as usize, N046 as usize, N046 as usize)
             .stamp_op_amp_vcvs(N047 as usize, N048 as usize, N049 as usize)
-            .stamp_op_amp_vcvs(N050 as usize, N067 as usize, N068 as usize)
-            .stamp_switch_incident_gnd(N066 as usize)
-            .finish();
+            .stamp_op_amp_vcvs(N050 as usize, N067 as usize, N068 as usize);
+            // .stamp_switch_incident_gnd(N066 as usize)
+        builder.finish();
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {

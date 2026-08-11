@@ -154,11 +154,35 @@ impl<
         self.a[row + idx] = 1.0 - p;
     }
 
-    pub fn update_switch_spdt(
+    pub fn update_switch_sp2t(
+        &mut self,
+        n_1: usize,
+        n_2: usize,
+        n_3: usize,
+        idx: usize,
+        closed2: bool,
+    ) {
+        let idx = NODES + idx;
+        let row = idx * ELEM;
+
+        let p2 = closed2 as u8 as f64;
+        let p3 = 1.0 - p2;
+
+        self.a[n_1 * ELEM + idx] = 1.0;
+        self.a[n_2 * ELEM + idx] = -p2;
+        self.a[n_3 * ELEM + idx] = -p3;
+
+        self.a[row + n_1] = 1.0;
+        self.a[row + n_2] = -p2;
+        self.a[row + n_3] = -p3;
+    }
+
+    pub fn update_switch_sp3t(
         &mut self,
         n_1: usize,
         n_c: usize,
-        n_d: usize,
+        nd1: usize,
+        nd2: usize,
         idx: usize,
     ) {
         let idx = NODES + idx;
@@ -166,11 +190,13 @@ impl<
 
         self.a[n_1 * ELEM + idx] = 1.0;
         self.a[n_c * ELEM + idx] = -1.0;
-        self.a[n_d * ELEM + idx] = 0.0;
+        self.a[nd1 * ELEM + idx] = 0.0;
+        self.a[nd2 * ELEM + idx] = 0.0;
 
         self.a[row + n_1] = 1.0;
         self.a[row + n_c] = -1.0;
-        self.a[row + n_d] = 0.0;
+        self.a[row + nd1] = 0.0;
+        self.a[row + nd2] = 0.0;
     }
 
     pub fn stamp_potentiometer(

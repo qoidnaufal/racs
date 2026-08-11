@@ -22,7 +22,6 @@ mna::build_nodes!(
         N022, N026, N028,
         N029, N033, N034,
         N035, N036, N040,
-        // N042, // drop the output voltage
     }
 );
 
@@ -211,11 +210,11 @@ mna::build_capacitors2!(
         c15: 2.2e-6       => (N021,),
         c17: 0.022e-6     => (N020, N022),
         c8: 1000e-12      => (N023,),
-        #[doc = "Reduce the brightness on lead stage, either use 1000p or 500p"]
-        c19: 500e-12      => (N010, N024),
+        // #[doc = "Reduce the brightness on lead stage, either use 1000p or 500p"]
+        // c19: 500e-12      => (N010, N024),
         #[doc = "Lead Bright capacitor"]
         c20: 0.22e-6      => (N025, N026),
-        // /// v4a feedback cap (exist on mark v)
+        // #[doc = "Feedback cap on v4a to roll-off some top end"]
         // c20b: 120e-12     => (N023, N025),
         c21: 0.047e-6     => (N024, N028),
         c22: 250e-12      => (N028, N029),
@@ -229,17 +228,16 @@ mna::build_capacitors2!(
         v4a_cak: CAK      => (N024, N025),
         v4a_cgk: CGK      => (N023, N025),
 
-        // /// ADDITIONAL bypass cap for v2a (15e-6 / 2.2e-6)
+        // #[doc = "c++ mod use 15e-6, mid gain switch (on mark iv) use 2.2e-6"]
         // c24: 15e-6        => (N032,),
         c26: 0.047e-6     => (N031, N033),
-        // /// v2b feedback cap
-        // c30: 120e-12      => (N037, N039),
+        #[doc = "Feedback cap on v2a"]
+        c30: 120e-12      => (N037, N039),
         #[doc = "Pull Deep capacitor. Use 15e-6 or 22e-6"]
         c31: 22e-6        => (N039, N040),
         c32: 0.47e-6      => (N039,),
         #[doc = "output capacitor"]
         c33: 0.047e-6     => (N038, N043),
-        // c33: 0.047e-6     => (N038, N042),
 
         v2a_cag: CAG      => (N031, N030),
         v2a_cak: CAK      => (N031, N032),

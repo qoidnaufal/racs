@@ -26,7 +26,7 @@ impl<const NODES: usize, const EXTRA: usize, const SWITCHES: usize>
 LinearState2<NODES, EXTRA, SWITCHES> {
     pub fn solve<T: MnaCircuit<State = Self>>(&mut self, model: &T) {
         if !self.clear_dirty_state_if_necessary(model) { return }
-        if !self.compute_schur_if_necessary(model) { return }
+        if !self.clear_switch_state_if_necessary(model) { return }
 
         self.solve_unknowns();
 
