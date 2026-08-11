@@ -285,13 +285,48 @@ pub struct GUIParams {
 }
 
 impl GUIParams {
-    pub(crate) const RHYTHM: Self = Self {
+    pub(crate) const RHYTHM1: Self = Self {
         volume1: 0.65,
         treble: 0.65,
+        bass: 0.2,
+        middle: 0.33,
+        master: 0.3,
+        lead_drive: 0.55,
+        lead_master: 0.3,
+
+        post_eq_80: 0.8,
+        post_eq_240: 0.65,
+        post_eq_750: 0.06,
+        post_eq_2200: 0.5,
+        post_eq_6600: 0.57,
+
+        presence: 0.3,
+
+        oversampling: OversamplingMode::None,
+
+        v1a: TriodeModel::Rsd1,
+        v1b: TriodeModel::Rsd1,
+        v3b: TriodeModel::Rsd1,
+        v4a: TriodeModel::Rsd1,
+        v2b: TriodeModel::Rsd1,
+        v2a: TriodeModel::Rsd1,
+
+        bright: true,
+        treble_shift: true,
+        bass_shift: false,
+        deep: true,
+        lead: true,
+        lead_bright: true,
+        post_eq: true,
+    };
+
+    pub(crate) const RHYTHM2: Self = Self {
+        volume1: 0.8,
+        treble: 0.6,
         bass: 0.15,
         middle: 0.2,
         master: 0.3,
-        lead_drive: 0.7,
+        lead_drive: 0.75,
         lead_master: 0.3,
 
         post_eq_80: 0.8,
@@ -300,7 +335,7 @@ impl GUIParams {
         post_eq_2200: 0.5,
         post_eq_6600: 0.57,
 
-        presence: 0.5,
+        presence: 0.3,
 
         oversampling: OversamplingMode::None,
 
@@ -355,13 +390,13 @@ impl GUIParams {
         post_eq: true,
     };
 
-    pub(crate) const BLUES: Self = Self {
-        volume1: 0.65,
+    pub(crate) const CRUNCH: Self = Self {
+        volume1: 0.4,
         treble: 0.55,
         bass: 0.5,
-        middle: 0.3,
+        middle: 0.6,
         master: 0.3,
-        lead_drive: 0.35,
+        lead_drive: 0.3,
         lead_master: 0.25,
 
         post_eq_80: 0.5,
@@ -370,7 +405,7 @@ impl GUIParams {
         post_eq_2200: 0.5,
         post_eq_6600: 0.5,
 
-        presence: 0.5,
+        presence: 0.6,
 
         oversampling: OversamplingMode::None,
 
@@ -395,7 +430,7 @@ impl GUIParams {
         treble: 0.55,
         bass: 0.4,
         middle: 0.35,
-        master: 0.3,
+        master: 0.5,
         lead_drive: 0.5,
         lead_master: 0.5,
 
@@ -405,7 +440,7 @@ impl GUIParams {
         post_eq_2200: 0.6,
         post_eq_6600: 0.8,
 
-        presence: 0.5,
+        presence: 0.7,
 
         oversampling: OversamplingMode::None,
 
@@ -619,8 +654,9 @@ impl AudioParams {
 pub(crate) enum Preset {
     User,
     Clean,
-    Blues,
-    Rhythm,
+    Crunch,
+    Rhythm1,
+    Rhythm2,
     Lead,
 }
 
@@ -629,8 +665,9 @@ impl Preset {
         match self {
             Preset::User => "User",
             Preset::Clean => "Clean",
-            Preset::Blues => "Blues",
-            Preset::Rhythm => "Rhythm",
+            Preset::Crunch => "Crunch",
+            Preset::Rhythm1 => "Rhythm1",
+            Preset::Rhythm2 => "Rhythm2",
             Preset::Lead => "Lead",
         }
     }
@@ -639,8 +676,9 @@ impl Preset {
         match self {
             Preset::User => None,
             Preset::Clean => Some(&GUIParams::CLEAN),
-            Preset::Blues => Some(&GUIParams::BLUES),
-            Preset::Rhythm => Some(&GUIParams::RHYTHM),
+            Preset::Crunch => Some(&GUIParams::CRUNCH),
+            Preset::Rhythm1 => Some(&GUIParams::RHYTHM1),
+            Preset::Rhythm2 => Some(&GUIParams::RHYTHM2),
             Preset::Lead => Some(&GUIParams::LEAD),
         }
     }
@@ -652,10 +690,11 @@ impl From<f32> for Preset {
         match value {
             0 => Self::User,
             1 => Self::Clean,
-            2 => Self::Blues,
-            3 => Self::Rhythm,
-            4 => Self::Lead,
-            _ => Self::Rhythm,
+            2 => Self::Crunch,
+            3 => Self::Rhythm1,
+            4 => Self::Rhythm2,
+            5 => Self::Lead,
+            _ => Self::Rhythm1,
         }
     }
 }

@@ -23,6 +23,11 @@ impl<const N: usize> TubeDevices<N> {
         self.params.update(model, idx);
     }
 
+    pub fn update_all(&mut self, model: TriodeModel) {
+        self.models.iter_mut().for_each(|t| *t = model);
+        self.params.update_all(model);
+    }
+
     #[inline]
     pub fn calc(&self, v_g: f64, v_p: f64, v_k: f64, idx: usize) -> TriodeOutput {
         self.models[idx].dempwolf_zolzer(v_g - v_k, v_p - v_k)
@@ -112,6 +117,12 @@ impl From<f32> for TriodeModel {
             2.0 => Self::Ehx,
             _ => Self::Rsd1,
         }
+    }
+}
+
+impl From<f64> for TriodeModel {
+    fn from(value: f64) -> Self {
+        (value as u8).into()
     }
 }
 
@@ -321,6 +332,21 @@ impl<const N: usize> DZMultiParams<N> {
     #[cold]
     pub fn update(&mut self, model: TriodeModel, idx: usize) {
         if idx < N {
+            let param = model.params();
+            self.g[idx] = param.g;
+            self.mu[idx] = param.mu;
+            self.y[idx] = param.y;
+            self.c[idx] = param.c;
+            self.gg[idx] = param.gg;
+            self.e[idx] = param.e;
+            self.cg[idx] = param.cg;
+            self.ig0[idx] = param.ig0;
+        }
+    }
+
+    #[cold]
+    pub fn update_all(&mut self, model: TriodeModel) {
+        for idx in 0..N {
             let param = model.params();
             self.g[idx] = param.g;
             self.mu[idx] = param.mu;

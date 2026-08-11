@@ -342,8 +342,9 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut state.preset, Preset::User, "User");
                 ui.selectable_value(&mut state.preset, Preset::Clean, "Clean");
-                ui.selectable_value(&mut state.preset, Preset::Blues, "Blues");
-                ui.selectable_value(&mut state.preset, Preset::Rhythm, "Rhythm");
+                ui.selectable_value(&mut state.preset, Preset::Crunch, "Crunch");
+                ui.selectable_value(&mut state.preset, Preset::Rhythm1, "Rhythm1");
+                ui.selectable_value(&mut state.preset, Preset::Rhythm2, "Rhythm2");
                 ui.selectable_value(&mut state.preset, Preset::Lead, "Lead");
             });
         if before != state.preset && let Some(params) = state.preset.get_params() {

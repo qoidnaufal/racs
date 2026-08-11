@@ -115,6 +115,10 @@ impl Preamp {
         self.tubes.update(model, idx);
     }
 
+    pub fn set_all_tube(&mut self, model: TriodeModel) {
+        self.tubes.update_all(model);
+    }
+
     #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn stamp_nl_neon(&self, state: &mut <Self as MnaCircuit>::State) {

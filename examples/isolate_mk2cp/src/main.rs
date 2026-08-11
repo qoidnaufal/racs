@@ -41,6 +41,7 @@ struct Commands {
     lead_drive: Option<f64>,
     master: Option<f64>,
     lead_master: Option<f64>,
+    tube: Option<f64>,
     treble_shift: bool,
     bass_shift: bool,
     lead: bool,
@@ -60,6 +61,7 @@ impl Commands {
             lead_drive: None,
             master: None,
             lead_master: None,
+            tube: None,
             treble_shift: true,
             bass_shift: false,
             lead: true,
@@ -92,8 +94,9 @@ impl Commands {
 
             while i < arg2.len() {
                 match arg2[i].as_str() {
-                    "-p" => parse("Presence", &mut i, &mut this.presence),
                     "--vol1" => parse("Vol1", &mut i, &mut this.vol1),
+                    "--tube" => parse("Tube", &mut i, &mut this.tube),
+                    "-p" => parse("Presence", &mut i, &mut this.presence),
                     "-ld" => parse("Lead Drive", &mut i, &mut this.lead_drive),
                     "-m" => parse("Master", &mut i, &mut this.master),
                     "-lm" => parse("Lead Master", &mut i, &mut this.lead_master),
@@ -159,6 +162,7 @@ impl<T: MnaCircuit> Mk2cp<T> {
         if let Some(val) = commands.lead_drive { this.preamp.model.set_lead_drive(val) }
         if let Some(val) = commands.master { this.preamp.model.set_master(val) }
         if let Some(val) = commands.lead_master { this.preamp.model.set_lead_master(val) }
+        if let Some(val) = commands.tube { this.preamp.model.set_all_tube(val.into()) }
         this.preamp.model.toggle_lead(commands.lead);
         this.preamp.model.toggle_deep(commands.deep);
         this.preamp.model.toggle_treble_shift(commands.treble_shift);
