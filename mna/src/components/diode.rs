@@ -293,7 +293,7 @@ impl SimdDiodeOutput<4> {
         unsafe {
             let v_a = vld1q_f64_x2(v_a.as_ptr());
             let v_c = vld1q_f64_x2(v_c.as_ptr());
-            let v_d = math::simd::vsubq_f64x4(v_a, v_c);
+            let v_d = math::simd::fsub64_4x4(v_a, v_c);
 
             let v_prev_ptr = devices.v_prev.as_ptr() as *mut f64;
             let v_crit = vld1q_f64_x2(devices.v_crit.as_ptr());
@@ -310,11 +310,11 @@ impl SimdDiodeOutput<4> {
     #[inline]
     fn neon_x4_inner(params: NeonParams<float64x2x2_t>, v: float64x2x2_t) -> Self {
         let (i, g) = simd_calc_i_g_x4(v, params.n_vt, params.i_s);
-        let i_eq = math::simd::vfmsq_f64x4(i, g, v);
+        let i_eq = math::simd::fms64_4x4x4(i, g, v);
 
         Self {
-            i_eq: math::simd::transmute_f64x4(i_eq),
-            g: math::simd::transmute_f64x4(g),
+            i_eq: math::simd::ftransmute64_4(i_eq),
+            g: math::simd::ftransmute64_4(g),
         }
     }
 }

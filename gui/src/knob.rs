@@ -108,17 +108,14 @@ impl<'a> KnobRenderer<'a> {
         if self.min == self.max || self.raw.is_nan() {
             self.config.min_angle
         } else {
-            self.config.min_angle
-                + self.raw * (self.config.max_angle - self.config.min_angle)
+            let delta = self.config.max_angle - self.config.min_angle;
+            self.raw.mul_add(delta, self.config.min_angle)
         }
     }
 
     fn render_knob(&self, painter: &Painter, center: Pos2, radius: f32, hovered: bool) {
-        let knob_color = if hovered {
-            GRAY.linear_multiply(1.15)
-        } else {
-            GRAY
-        };
+        let factor = (hovered as u8 as f32).mul_add(0.15, 1.0);
+        let knob_color = GRAY.linear_multiply(factor);
 
         painter.circle_filled(
             center,
@@ -244,7 +241,6 @@ impl<'a> KnobRenderer<'a> {
         if let Some(label) = &self.config.label {
             let label_margin = 8.0;
             let label_pos = Vec2::new(center.x, center.y + radius * 2.0 + label_margin);
-
             ui.painter().text(
                 label_pos.to_pos2(),
                 Align2::CENTER_BOTTOM,
@@ -258,22 +254,18 @@ impl<'a> KnobRenderer<'a> {
     fn calculate_size(&self) -> Vec2 {
         let s = self.config.size * 2.0;
         let knob_size = Vec2::new(s, s);
-
         knob_size
     }
 
     fn calculate_knob_rect(&self, rect: Rect) -> Rect {
         let knob_size = Vec2::splat(self.config.size);
-
         Rect::from_center_size(rect.center(), knob_size)
     }
 }
 
 impl Widget for Knob<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        if self.value.is_nan() {
-            *self.value = self.min;
-        }
+        if self.value.is_nan() { *self.value = self.min }
 
         let mut raw = remap(*self.value, self.min..=self.max, 0.0..=1.0);
 
@@ -286,37 +278,28 @@ impl Widget for Knob<'_> {
         if response.dragged() {
             let delta = response.drag_delta().y;
             let step = self.config.step;
-            raw = (raw - delta * step).clamp(0.0,1.0);
-
-            raw = {
-                let steps = (raw / step).round();
-                (steps * step).clamp(0.0, 1.0)
-            };
-
-            if self.value.is_nan() {
-                *self.value = 0.0;
-            }
-
+            let d = (raw - delta * step).clamp(0.0,1.0);
+            let steps = (d / step).round();
+            raw = (steps * step).clamp(0.0, 1.0);
             response.mark_changed();
         } else if response.hovered() && let Some(scroll) = ui.input(|input| {
-                input.events.iter().find_map(|e| match e {
-                    Event::MouseWheel { delta, .. } => Some(*delta),
-                    _ => None,
-                })
-            }) {
-            raw = (raw + scroll.y * self.config.step)
-            .clamp(0.0, 1.0);
-
+            input.events.iter().find_map(|e| match e {
+                Event::MouseWheel { delta, .. } => Some(*delta),
+                _ => None,
+            })
+        }) {
+            raw = (raw + scroll.y * self.config.step).clamp(0.0, 1.0);
             response.mark_changed();
         }
 
         *self.value = remap(raw, 0.0..=1.0, self.min..=self.max);
 
         if response.double_clicked()
-            && let Some(reset_value) = self.config.reset_value {
-                *self.value = reset_value;
-                response.mark_changed();
-            }
+            && let Some(reset_value) = self.config.reset_value
+        {
+            *self.value = reset_value;
+            response.mark_changed();
+        }
 
         let knob_rect = renderer.calculate_knob_rect(rect);
         let center = knob_rect.center();
@@ -328,8 +311,7 @@ impl Widget for Knob<'_> {
         updated_renderer.render_label(ui, center, radius);
 
         if self.config.label.is_some() && response.hovered() {
-            response.clone()
-                .on_hover_text(format!("{:.2}", *self.value * 10.0));
+            response.clone().on_hover_text(format!("{:.2}", *self.value * 10.0));
         }
 
         response

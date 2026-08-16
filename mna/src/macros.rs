@@ -259,9 +259,9 @@ macro_rules! build_capacitors2 {
             fn update_sample_rate(&mut self, new: f64, old: f64, state: &mut $state) {
                 let scale = new/old;
                 $(
-                    let new_sample_rate = self.$field.0 * scale;
-                    let delta = new_sample_rate - self.$field.0;
-                    self.$field.0 = new_sample_rate;
+                    let new_g = self.$field.0 * scale;
+                    let delta = new_g - self.$field.0;
+                    self.$field.0 = new_g;
 
                     state.constant_state[$n1 * $stride + $n1] += delta;
                     $(
@@ -269,6 +269,7 @@ macro_rules! build_capacitors2 {
                         state.constant_state[$n2 * $stride + $n1] -= delta;
                         state.constant_state[$n2 * $stride + $n2] += delta;
                     )?
+                    // i += 1;
                 )*
             }
 

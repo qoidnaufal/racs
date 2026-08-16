@@ -121,60 +121,78 @@ impl Inductor {
 }
 
 // ================================================================
-// Switch
+// Transformer
 // ================================================================
 
-// pub struct Switch {
-//     closed: bool,
-//     idx: core::cell::Cell<usize>,
-// }
+pub struct Transformer {
+    pub gl1: f64,
+    pub gl2: f64,
+    pub gl12: f64,
+    pub l1_z_state: f64,
+    pub l2_z_state: f64,
+    pub m12: f64,
+}
 
-// impl Switch {
-//     pub fn new(closed: bool) -> Self {
-//         Self {
-//             closed,
-//             idx: core::cell::Cell::new(0),
+impl Transformer {
+    /// L2  = Lprimary/N^2
+    /// Q   = Lprimary/Lleak
+    /// M12 = sqrt(1-1/Q) * sqrt(L1*L2)
+    pub fn new(l1: f64, l_leak: f64, n: f64, sample_rate: f64) -> Self {
+        let l2 = l1 / (n * n);
+        let q = l1 / l_leak;
+        let m12 = (1.0 - 1.0/q).sqrt() * (l1 * l2).sqrt();
+        Self {
+            gl1: 1.0 / (2.0 * l1 * sample_rate),
+            gl2: 1.0 / (2.0 * l2 * sample_rate),
+            gl12: -1.0 / (2.0 * m12 * sample_rate),
+            l1_z_state: 0.0,
+            l2_z_state: 0.0,
+            m12,
+        }
+    }
+
+    /// Based on Plitron PAT-3050-SE-02
+    pub fn pat_3050se02(sample_rate: f64) -> Self {
+        Self::new(40.0, 10e-2, 35.551, sample_rate)
+    }
+
+    pub fn update_z_state(&mut self, v1a: f64, v1b: f64, v2a: f64, v2b: f64) {
+        let v1 = v1a - v1b;
+        let v2 = v2a - v2b;
+        self.l1_z_state += 2.0 * (self.gl1 * v1 + self.gl12 * v2);
+        self.l2_z_state += 2.0 * (self.gl2 * v2 + self.gl12 * v1);
+    }
+}
+
+// macro_rules! build_transformer {
+//     (
+//         $(#[doc = $doc:literal])?
+//         $name:ident, $state:ty, $stride:expr, $nodes:expr, $n:literal, {
+//             $field1:ident: $l1:expr => ($n1a:expr, $($n1b:expr)?),
+//             $field2:ident: $l2:expr => ($n2a:expr, $($n2b:expr)?),
+//             $field3:ident: $leak:expr => ($n3a:expr, $($n3b:expr)?),
 //         }
-//     }
+//     ) => {
+//         $(#[doc = $doc])?
+//         struct $name {
+//             $($field: (f64, f64),)*
+//         }
 
-//     pub(crate) fn set_idx(&self, idx: usize) {
-//         self.idx.set(idx);
-//     }
-
-//     #[inline]
-//     pub(crate) const fn get_idx(&self) -> usize {
-//         self.idx.get()
-//     }
-
-//     #[inline]
-//     pub const fn is_closed(&self) -> bool {
-//         self.closed
-//     }
-
-//     #[inline]
-//     pub const fn is_closed_f64(&self) -> f64 {
-//         self.closed as u8 as f64
-//     }
-
-//     pub fn set(&mut self, closed: bool) {
-//         self.closed = closed
-//     }
-// }
-
-// impl PartialEq<bool> for Switch {
-//     fn eq(&self, other: &bool) -> bool {
-//         self.closed.eq(other)
-//     }
-// }
-
-// impl PartialEq<Switch> for bool {
-//     fn eq(&self, other: &Switch) -> bool {
-//         self.eq(&other.closed)
-//     }
-// }
-
-// impl From<bool> for Switch {
-//     fn from(value: bool) -> Self {
-//         Self::new(value)
-//     }
+//         impl $name {
+//             fn new(n: f64, sample_rate: f64) -> Self {
+//                 let l2 = $l1 / (n * n);
+//                 let q = l1 / l_leak;
+//                 let m12 = (1.0 - 1.0/q).sqrt() * (l1 * l2).sqrt();
+//                 Self {
+//                     $field1: 1.0 / (2.0 * l1 * sample_rate),
+//                     $field2: 1.0 / (2.0 * l2 * sample_rate),
+//                     $field3: -1.0 / (2.0 * m12 * sample_rate),
+//                     l1_z_state: 0.0,
+//                     l2_z_state: 0.0,
+//                     l3_z_state: 0.0,
+//                     m12,
+//                 }
+//             }
+//         }
+//     };
 // }

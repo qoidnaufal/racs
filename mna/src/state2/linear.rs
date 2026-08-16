@@ -219,8 +219,8 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         n_1: usize,
         n_2: usize,
         n_3: usize,
-        closed_2: bool,
         idx: usize,
+        closed_2: bool,
     ) {
         debug_assert!(idx < SWITCHES);
 
@@ -243,15 +243,15 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         n_2: usize,
         n_3: usize,
         n_4: usize,
+        idx: usize,
         closed_2: bool,
         closed_3: bool,
-        idx: usize,
     ) {
         debug_assert!(idx < SWITCHES);
 
         let p2 = closed_2 as u8 as f64;
         let p3 = closed_3 as u8 as f64;
-        let p4 = 1.0 - (p2 + p3) as u8 as f64;
+        let p4 = 1.0 - (closed_2 | closed_3) as u8 as f64;
 
         self.b[n_1 * EXTRA + idx] = 1.0;
         self.b[n_2 * EXTRA + idx] = -p2;

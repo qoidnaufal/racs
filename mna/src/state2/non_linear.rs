@@ -80,13 +80,11 @@ impl<
             self.a.a_inv.matrix.copy_data(&self.constant_state);
             model.stamp_potentiometers(self);
             model.update_switches(self);
-
             if !self.a.initialize() {
                 self.reset();
                 #[cfg(feature = "stats")] self.stats.failed1();
                 return false;
             }
-
             self.is_dirty = false;
         }
         true
@@ -180,23 +178,29 @@ impl<
     pub fn update_switch_sp3t(
         &mut self,
         n_1: usize,
-        n_c: usize,
-        nd1: usize,
-        nd2: usize,
+        n_2: usize,
+        n_3: usize,
+        n_4: usize,
         idx: usize,
+        closed2: bool,
+        closed3: bool,
     ) {
         let idx = NODES + idx;
         let row = idx * ELEM;
 
+        let p2 = closed2 as u8 as f64;
+        let p3 = closed3 as u8 as f64;
+        let p4 = 1.0 - (closed2 | closed3) as u8 as f64;
+
         self.a[n_1 * ELEM + idx] = 1.0;
-        self.a[n_c * ELEM + idx] = -1.0;
-        self.a[nd1 * ELEM + idx] = 0.0;
-        self.a[nd2 * ELEM + idx] = 0.0;
+        self.a[n_2 * ELEM + idx] = -p2;
+        self.a[n_3 * ELEM + idx] = -p3;
+        self.a[n_4 * ELEM + idx] = -p4;
 
         self.a[row + n_1] = 1.0;
-        self.a[row + n_c] = -1.0;
-        self.a[row + nd1] = 0.0;
-        self.a[row + nd2] = 0.0;
+        self.a[row + n_2] = -p2;
+        self.a[row + n_3] = -p3;
+        self.a[row + n_4] = -p4;
     }
 
     pub fn stamp_potentiometer(
@@ -262,9 +266,6 @@ impl<
 > NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
     #[inline]
     pub fn stamp_diode_conductance(&mut self, g: f64) {
-        // let offset = self.nl_offset;
-        // self.a.c_inv[offset * NUM_NL + offset] = g.recip();
-
         self.a.c_inv[(self.nl_offset, 0)] = g.recip();
         self.nl_offset += 1;
     }
@@ -281,13 +282,6 @@ impl<
         //       ng      np
         //  ng │ g_grid  0       │
         //  np │ g_m     g_plate │
-
-        // let offset0 = self.nl_offset;
-        // let offset1 = offset0 + 1;
-
-        // self.a.c_inv[offset0 * NUM_NL + offset0] = g_plate * det_inv;
-        // self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * det_inv;
-        // self.a.c_inv[offset1 * NUM_NL + offset1] = g_grid * det_inv;
 
         self.a.c_inv[(self.nl_offset, 0)] = g_plate * det_inv;
         self.a.c_inv[(self.nl_offset + 1, 0)] = -g_m * det_inv;
@@ -314,14 +308,6 @@ impl<
         //  det_inv * │ dic_dvbc -dib_dvbc │
         //            │-dic_dvbe  dib_dvbe │
 
-        // let offset0 = self.nl_offset;
-        // let offset1 = offset0 + 1;
-
-        // self.a.c_inv[offset0 * NUM_NL + offset0] = g_mr * det_inv;
-        // self.a.c_inv[offset0 * NUM_NL + offset1] = -g_mu * det_inv;
-        // self.a.c_inv[offset1 * NUM_NL + offset0] = -g_m * det_inv;
-        // self.a.c_inv[offset1 * NUM_NL + offset1] = g_pi * det_inv;
-
         self.a.c_inv[(self.nl_offset, 0)] = g_mr * det_inv;
         self.a.c_inv[(self.nl_offset, 1)] = -g_mu * det_inv;
         self.a.c_inv[(self.nl_offset + 1, 0)] = -g_m * det_inv;
@@ -333,6 +319,7 @@ impl<
     #[inline]
     pub fn stamp_pentode_conductance(
         &mut self,
+        g_grid: f64,
         g_screen: f64,
         g_sg: f64,
         g_plate: f64,
@@ -341,33 +328,22 @@ impl<
     ) {
         // jacobian:
         //       ng       ns         np
-        //  ng │ g_min    0          0       │
+        //  ng │ g_grid   0          0       │
         //  ns │ g_sg     g_screen   0       │
         //  np │ g_m1     g_m2       g_plate │
         //
         // det = g_grid * g_screen * g_plate
 
-        // let offset0 = self.nl_offset; 
-        // let offset1 = offset0 + 1;
-        // let offset2 = offset0 + 2;
-
-        let g_min_inv = 1e12;
+        let g_grid_inv = 1.0 / g_grid;
         let g_screen_inv = 1.0 / g_screen;
         let g_plate_inv = 1.0 / g_plate;
 
-        let g10 = -g_sg * g_min_inv * g_screen_inv;
+        let g10 = -g_sg * g_grid_inv * g_screen_inv;
 
-        // self.a.c_inv[offset0 * NUM_NL + offset0] = g_min_inv;
-        // self.a.c_inv[offset1 * NUM_NL + offset0] = g10;
-        // self.a.c_inv[offset1 * NUM_NL + offset1] = g_screen_inv;
-        // self.a.c_inv[offset2 * NUM_NL + offset0] = g_plate_inv * (-g_m1 * g_min_inv - g_m2 * g10);
-        // self.a.c_inv[offset2 * NUM_NL + offset1] = -g_m2 * g_screen_inv * g_plate_inv;
-        // self.a.c_inv[offset2 * NUM_NL + offset2] = g_plate_inv;
-
-        self.a.c_inv[(self.nl_offset, 0)] = g_min_inv;
+        self.a.c_inv[(self.nl_offset, 0)] = g_grid_inv;
         self.a.c_inv[(self.nl_offset + 1, 0)] = g10;
         self.a.c_inv[(self.nl_offset + 1, 1)] = g_screen_inv;
-        self.a.c_inv[(self.nl_offset + 2, 0)] = g_plate_inv * (-g_m1 * g_min_inv - g_m2 * g10);
+        self.a.c_inv[(self.nl_offset + 2, 0)] = g_plate_inv * (-g_m1 * g_grid_inv - g_m2 * g10);
         self.a.c_inv[(self.nl_offset + 2, 1)] = -g_m2 * g_screen_inv * g_plate_inv;
         self.a.c_inv[(self.nl_offset + 2, 2)] = g_plate_inv;
 
@@ -392,7 +368,7 @@ impl<
     }
 
     #[inline]
-    pub fn stamp_current_source_grounded(&mut self, node: usize, i: f64) {
+    pub fn stamp_current_source_gnd(&mut self, node: usize, i: f64) {
         self.b_nl[node] -= i;
     }
 }

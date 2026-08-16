@@ -5,27 +5,29 @@ use mna::components::pentode::*;
 
 mna::build_nodes!(
     NodeId {
-        N000, N001, N002,
-        N003, N004, N005,
+        N001, N004,
+        N002, N005,
+        N003,
+
+        N015, N021, N027, N032, // pentode grids
+        N016, N022, N028, N033, // pentode screens
+        N039, N040,             // pentode plates N039 for V8 & V6, N040 for V7, V9
+        N024,                   // pentode cathodes (only for V6 & V7)
+
         N006, N007, N008,
         N009, N010, N011,
         N012, N013, N014,
 
-        N015, N016, /*N017,*/ N018, N019,
-        N021, N022, /*N023,*/ N024, N025,
-        N027, N028, /*N029,*/       N030,
-        N032, N033, /*N034,*/ N035, N036,
+        N000,
 
         N038,
-        N039,
-        N040,
         N041,
         N042,
     }
 );
 
 const NODES: usize = NodeId::NODE_COUNT;
-const NUM_NL: usize = 2 * 2 + 4 * 3 + 4;
+const NUM_NL: usize = 2 * 2 + 4 * 3;
 const SWITCHES: usize = 1;
 const TRANSFORMER_WINDING: usize = 3;
 const VS: usize = 5 + TRANSFORMER_WINDING - 1;
@@ -51,8 +53,8 @@ mna::build_capacitors2!(
         v5b_cgk: CGK  => (N004, N003),
 
         v8_cag: ValveModel::GC6L6.cag() => (N039, N015),
-        v8_cak: ValveModel::GC6L6.cak() => (N039, N018),
-        v8_cgk: ValveModel::GC6L6.cgk() => (N015, N018),
+        v8_cak: ValveModel::GC6L6.cak() => (N039,),
+        v8_cgk: ValveModel::GC6L6.cgk() => (N015,),
 
         v6_cag: ValveModel::GC6L6.cag() => (N039, N021),
         v6_cak: ValveModel::GC6L6.cak() => (N039, N024),
@@ -63,8 +65,8 @@ mna::build_capacitors2!(
         v7_cgk: ValveModel::GC6L6.cgk() => (N027, N024),
 
         v9_cag: ValveModel::GC6L6.cag() => (N040, N032),
-        v9_cak: ValveModel::GC6L6.cak() => (N040, N035),
-        v9_cgk: ValveModel::GC6L6.cgk() => (N032, N035),
+        v9_cak: ValveModel::GC6L6.cak() => (N040,),
+        v9_cgk: ValveModel::GC6L6.cgk() => (N032,),
     }
 );
 
@@ -77,23 +79,8 @@ pub struct PowerAmp {
     valves: ValveDevices<4>,
 }
 
-const TRIODE_NODES: [NodeId; 6] = [
-    N001, N002, N003,
-    N004, N005, N003,
-];
-
-const VALVE_NODES: [usize; 16] = [
-    N015 as usize, N016 as usize, N039 as usize, N018 as usize,
-    N021 as usize, N022 as usize, N039 as usize, N024 as usize,
-    N027 as usize, N028 as usize, N040 as usize, N024 as usize,
-    N032 as usize, N033 as usize, N040 as usize, N035 as usize,
-];
-
-const DIODE_NODES: [usize; 4] = [
-     N019 as usize,
-     N025 as usize,
-     N030 as usize,
-     N036 as usize,
+const PLATE_NODES: [usize; 4] = [
+    N039 as usize, N039 as usize, N040 as usize, N040 as usize,
 ];
 
 impl PowerAmp {
@@ -101,6 +88,7 @@ impl PowerAmp {
     #[cfg(target_feature = "neon")]
     pub fn stamp_nl_neon(&self, state: &mut <Self as MnaCircuit>::State) {
         {
+            let vn003 = state.next_x[N003 as usize];
             let TriodeSimdOutput {
                 ig_eq,
                 ip_eq,
@@ -108,17 +96,16 @@ impl PowerAmp {
                 g_m,
                 g_plate,
                 det_inv,
-            } = TriodeSimdOutput::calc_x2(
+            } = TriodeSimdOutput::calc_x2_ptr(
                 &self.triodes,
-                [state.next_x[N001 as usize], state.next_x[N004 as usize]],
-                [state.next_x[N002 as usize], state.next_x[N005 as usize]],
-                [state.next_x[N003 as usize], state.next_x[N003 as usize]],
+                state.next_x.ptr(N001 as usize),
+                state.next_x.ptr(N002 as usize),
+                [vn003, vn003].as_ptr(),
             );
             for i in 0..2 {
-                let offset = i * 3;
-                let ng = TRIODE_NODES[offset] as usize;
-                let np = TRIODE_NODES[offset + 1] as usize;
-                let nk = TRIODE_NODES[offset + 2] as usize;
+                let ng = i;
+                let np = i + 2;
+                let nk = N003 as usize;
                 state.stamp_current_source(ng, nk, ig_eq[i]);
                 state.stamp_current_source(np, nk, ip_eq[i]);
                 state.stamp_triode_conductance(
@@ -130,35 +117,39 @@ impl PowerAmp {
             }
         }
         {
-            let (pentode, diode) = SimdPentodeOutput::reefman_simplified_x4(
+            let vn039 = state.next_x[N039 as usize];
+            let vn040 = state.next_x[N040 as usize];
+            let vn024 = state.next_x[N024 as usize];
+
+            let pentode = SimdPentodeOutput::calc_x4(
                 &self.valves,
-                SimdValveNodeVoltages::new(&VALVE_NODES, &state.next_x),
-                [
-                    state.next_x[DIODE_NODES[0]],
-                    state.next_x[DIODE_NODES[1]],
-                    state.next_x[DIODE_NODES[2]],
-                    state.next_x[DIODE_NODES[3]],
-                ]
+                state.next_x.ptr(N015 as usize),
+                state.next_x.ptr(N016 as usize),
+                [vn039, vn039, vn040, vn040].as_ptr(),
+                [0.0, vn024, vn024, 0.0].as_ptr(),
             );
             for i in 0..4 {
-                let offset = i * 4;
-                // let ng = VALVE_NODES[offset];
-                let ns = VALVE_NODES[offset + 1];
-                let np = VALVE_NODES[offset + 2];
-                let nk = VALVE_NODES[offset + 3];
-                let nx = DIODE_NODES[i];
-                state.stamp_current_source(nx, nk, diode.i_eq[i]);
-                state.stamp_current_source(ns, nk, pentode.is_eq[i]);
-                state.stamp_current_source(np, nk, pentode.ip_eq[i]);
+                let ng = i + 5;
+                let ns = i + 9;
+                let np = PLATE_NODES[i];
+                if (i == 0) | (i == 3) {
+                    state.stamp_current_source_gnd(ng, pentode.ig_eq[i]);
+                    state.stamp_current_source_gnd(ns, pentode.is_eq[i]);
+                    state.stamp_current_source_gnd(np, pentode.ip_eq[i]);
+                } else {
+                    let nk = N024 as usize;
+                    state.stamp_current_source(ng, nk, pentode.ig_eq[i]);
+                    state.stamp_current_source(ns, nk, pentode.is_eq[i]);
+                    state.stamp_current_source(np, nk, pentode.ip_eq[i]);
+                }
                 state.stamp_pentode_conductance(
-                    // diode.g[i],
+                    pentode.g_grid[i],
                     pentode.g_screen[i],
                     pentode.g_sg[i],
                     pentode.g_plate[i],
                     pentode.g_m1[i],
                     pentode.g_m2[i],
                 );
-                state.stamp_diode_conductance(diode.g[i]);
             }
         }
     }
@@ -166,10 +157,9 @@ impl PowerAmp {
     #[inline]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
         for i in 0..2 {
-            let offset = i * 3;
-            let ng = TRIODE_NODES[offset] as usize;
-            let np = TRIODE_NODES[offset + 1] as usize;
-            let nk = TRIODE_NODES[offset + 2] as usize;
+            let ng = i;
+            let np = i + 2;
+            let nk = N003 as usize;
             let output = self.triodes.calc(state.next_x[ng], state.next_x[np], state.next_x[nk], i);
             state.stamp_current_source(ng, nk, output.ig_eq);
             state.stamp_current_source(np, nk, output.ip_eq);
@@ -182,35 +172,49 @@ impl PowerAmp {
         }
 
         for i in 0..4 {
-            let offset = i * 4;
-            let ng = VALVE_NODES[offset];
-            let ns = VALVE_NODES[offset + 1];
-            let np = VALVE_NODES[offset + 2];
-            let nk = VALVE_NODES[offset + 3];
-            let nx = DIODE_NODES[i];
-            let (pentode, diode) = self.valves
-                .reefman_simplified(
-                    ValveNodeVoltages {
-                        v_g: state.next_x[ng],
-                        v_s: state.next_x[ns],
-                        v_p: state.next_x[np],
-                        v_k: state.next_x[nk],
-                    },
-                    state.next_x[nx],
-                i
-            );
-            state.stamp_current_source(nx, nk, diode.i_eq);
-            state.stamp_current_source(ns, nk, pentode.is_eq);
-            state.stamp_current_source(np, nk, pentode.ip_eq);
-            state.stamp_pentode_conductance(
-                // diode.g,
-                pentode.g_screen,
-                pentode.g_sg,
-                pentode.g_plate,
-                pentode.g_m1,
-                pentode.g_m2,
-            );
-            state.stamp_diode_conductance(diode.g);
+            let ng = i + 5;
+            let ns = i + 9;
+            let np = PLATE_NODES[i];
+            if (i == 1) | (i == 2) {
+                let nk = N024 as usize;
+                let pentode = self.valves.koren(
+                    state.next_x[ng],
+                    state.next_x[ns],
+                    state.next_x[np],
+                    state.next_x[nk],
+                    i
+                );
+                state.stamp_current_source(ng, nk, pentode.ig_eq);
+                state.stamp_current_source(ns, nk, pentode.is_eq);
+                state.stamp_current_source(np, nk, pentode.ip_eq);
+                state.stamp_pentode_conductance(
+                    pentode.g_grid,
+                    pentode.g_screen,
+                    pentode.g_sg,
+                    pentode.g_plate,
+                    pentode.g_m1,
+                    pentode.g_m2,
+                );
+            } else {
+                let pentode = self.valves.koren(
+                    state.next_x[ng],
+                    state.next_x[ns],
+                    state.next_x[np],
+                    0.0,
+                    i
+                );
+                state.stamp_current_source_gnd(ng, pentode.ig_eq);
+                state.stamp_current_source_gnd(ns, pentode.is_eq);
+                state.stamp_current_source_gnd(np, pentode.ip_eq);
+                state.stamp_pentode_conductance(
+                    pentode.g_grid,
+                    pentode.g_screen,
+                    pentode.g_sg,
+                    pentode.g_plate,
+                    pentode.g_m1,
+                    pentode.g_m2,
+                );
+            }
         }
     }
 }
@@ -253,25 +257,15 @@ impl MnaCircuit for PowerAmp {
 
                 r114: 220e3 => (N012, N015),
                 r115: 1e6   => (N015,),
-                r116: 470.0 => (N039, N016),
-                rgk1: 1.5e3 => (N015, N019),
-                rak1: 100e3 => (N039, N018),
-
                 r117: 2.2e3 => (N012, N021),
-                r118: 470.0 => (N038, N022),
-                rgk2: 1.5e3 => (N021, N025),
-                rak2: 100e3 => (N039, N024),
-
                 r119: 2.2e3 => (N014, N027),
-                r120: 470.0 => (N038, N028),
-                rgk3: 1.5e3 => (N027, N030),
-                rak3: 100e3 => (N040, N024),
-
                 r121: 220e3 => (N014, N032),
                 r122: 1e6   => (N032,),
-                r123: 470.0 => (N040, N033),
-                rgk4: 1.5e3 => (N032, N036),
-                rak4: 100e3 => (N040, N035),
+
+                r118: 470.0 => (N038, N022),
+                r120: 470.0 => (N038, N028),
+                r116: 470.0 => (N038, N016), // on triode mode connect on (N039, N016)
+                r123: 470.0 => (N038, N033), // on triode mode connect on (N040, N016)
 
                 r_out: 8.0  => (N042,),
             }
@@ -288,14 +282,10 @@ impl MnaCircuit for PowerAmp {
             .stamp_transformer3_gnd(N039 as usize, N040 as usize, N041 as usize, N042 as usize, 20.6, 20.6)
             .stamp_triode_incident(N001 as usize, N002 as usize, N003 as usize)
             .stamp_triode_incident(N004 as usize, N005 as usize, N003 as usize)
-            .stamp_pentode_incident(N015 as usize, N016 as usize, N039 as usize, N018 as usize)
-            .stamp_diode_incident(N019 as usize, N018 as usize)
+            .stamp_pentode_incident_gnd(N015 as usize, N016 as usize, N039 as usize)
             .stamp_pentode_incident(N021 as usize, N022 as usize, N039 as usize, N024 as usize)
-            .stamp_diode_incident(N025 as usize, N024 as usize)
             .stamp_pentode_incident(N027 as usize, N028 as usize, N040 as usize, N024 as usize)
-            .stamp_diode_incident(N030 as usize, N024 as usize)
-            .stamp_pentode_incident(N032 as usize, N033 as usize, N040 as usize, N035 as usize)
-            .stamp_diode_incident(N036 as usize, N035 as usize);
+            .stamp_pentode_incident_gnd(N032 as usize, N033 as usize, N040 as usize);
         builder.finish();
     }
 
@@ -355,14 +345,15 @@ mod power_amp_test {
         // println!("{:?}", c.state.a.c_inv.to_dense::<math::heap::matrix::HeapMatrix<NUM_NL, NUM_NL>>());
 
         for _ in 0..48000 { c.process(0.0); }
-        #[cfg(feature = "stats")] c.state.stats.reset_stats();
+        #[cfg(feature = "stats")] c.state.stats.print_stats("power-amp", 48e3);
+        // #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        let input = sine_wave();
-        for i in 0..NUM_SAMPLE {
-            // let v_in = 0.0;
-            let v_in = input[i];
-            let out = c.process(v_in);
-        }
-        #[cfg(feature = "stats")] c.state.stats.print_stats("power-amp", NUM_SAMPLE as f64);
+        // let input = sine_wave();
+        // for i in 0..NUM_SAMPLE {
+        //     // let v_in = 0.0;
+        //     let v_in = input[i];
+        //     let out = c.process(v_in);
+        // }
+        // #[cfg(feature = "stats")] c.state.stats.print_stats("power-amp", NUM_SAMPLE as f64);
     }
 }

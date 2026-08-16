@@ -53,15 +53,13 @@ fn toggle_ui(
         *on = !*on;
         response.mark_changed();
     }
-    response.widget_info(|| {
-        WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *on, "")
-    });
+    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *on, ""));
 
     if ui.is_rect_visible(rect) {
         let fill = if *on { active_color } else { GRAY };
         let stroke = if *on { active_stroke } else { GRAY2 };
 
-        let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
+        let active = ui.ctx().animate_bool_responsive(response.id, *on);
         let visuals = ui.style().interact_selectable(&response, *on);
         let rect = rect.expand(visuals.expansion);
         let radius = 0.5 * rect.height();
@@ -73,7 +71,7 @@ fn toggle_ui(
             Stroke::new(1f32, stroke),
             StrokeKind::Inside,
         );
-        let circle_x = lerp((rect.left() + radius)..=(rect.right() - radius), how_on);
+        let circle_x = lerp((rect.left() + radius)..=(rect.right() - radius), active);
         let center = pos2(circle_x, rect.center().y);
         ui.painter().circle(center, 0.75 * radius, fill, Stroke::new(1f32, stroke));
         ui.painter().text(

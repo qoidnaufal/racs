@@ -53,62 +53,47 @@ pub struct Preamp {
     pub tubes: TubeDevices<6>,
 }
 
+macro_rules! impl_preamp {
+    ($(
+        $(#[doc = $doc:literal])?
+        $update:ident, $field:ident, $val:ident
+    );* $(;)?) => {
+        $(
+            $(#[doc = $doc])?
+            pub fn $update(&mut self, scale: f64) { self.$field.update($val, scale) }
+        )*
+    };
+    ($(
+        $(#[doc = $doc:literal])?
+        bool => $update:ident, $field:ident
+    );* $(;)?) => {
+        $(
+            $(#[doc = $doc])?
+            pub fn $update(&mut self, active: bool) { self.$field = active }
+        )*
+    }
+}
+
 impl Preamp {
-    /// val between 0-1
-    pub fn set_volume1(&mut self, scale: f64) {
-        self.vol.update(R_VOL1, scale);
-    }
+    impl_preamp!(
+        #[doc = "val between 0-1"]
+        set_volume1, vol, R_VOL1;
+        set_treble, treble, R_TREBLE;
+        set_bass, bass, R_BASS;
+        set_middle, mid, R_MID;
+        set_master, master, R_MASTER;
+        set_lead_drive, lead_drive, R_GAIN;
+        set_lead_master, lead_master, R_LEAD_MASTER;
+    );
 
-    /// val between 0-1
-    pub fn set_treble(&mut self, scale: f64) {
-        self.treble.update(R_TREBLE, scale);
-    }
-
-    /// val between 0-1
-    pub fn set_bass(&mut self, scale: f64) {
-        self.bass.update(R_BASS, scale);
-    }
-
-    /// val between 0-1
-    pub fn set_middle(&mut self, scale: f64) {
-        self.mid.update(R_MID, scale);
-    }
-
-    pub fn set_lead_drive(&mut self, val: f64) {
-        self.lead_drive.update(R_GAIN, val);
-    }
-
-    pub fn set_master(&mut self, val: f64) {
-        self.master.update(R_MASTER, val);
-    }
-
-    pub fn set_lead_master(&mut self, val: f64) {
-        self.lead_master.update(R_LEAD_MASTER, val);
-    }
-
-    pub fn toggle_bass_shift(&mut self, active: bool) {
-        self.bass_shift = active
-    }
-
-    pub fn toggle_treble_shift(&mut self, active: bool) {
-        self.treble_shift = active
-    }
-
-    pub fn toggle_bright(&mut self, active: bool) {
-        self.bright = active
-    }
-
-    pub fn toggle_lead(&mut self, active: bool) {
-        self.lead = active;
-    }
-
-    pub fn toggle_lead_bright(&mut self, active: bool) {
-        self.lead_bright = active;
-    }
-
-    pub fn toggle_deep(&mut self, active: bool) {
-        self.deep = active
-    }
+    impl_preamp!(
+        bool => toggle_bright, bright;
+        bool => toggle_treble_shift, treble_shift;
+        bool => toggle_bass_shift, bass_shift;
+        bool => toggle_deep, deep;
+        bool => toggle_lead, lead;
+        bool => toggle_lead_bright, lead_bright;
+    );
 
     pub fn set_tube(&mut self, model: TriodeModel, idx: usize) {
         self.tubes.update(model, idx);
@@ -439,7 +424,7 @@ impl mna::VoltageRecorder for TubeVoltage {
             3 => "3b",
             4 => "2b",
             5 => "2a",
-            _ => "00",
+            _ => unreachable!(),
         };
 
         let v_g = self.fmt_string(self.v_g[0], self.v_g[1], widths[0], "vg", suffix);

@@ -1,70 +1,126 @@
 use std::env;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::ffi::{CStr, CString, OsString, c_char, c_void};
+
+const CLAP_PLUGIN_FACTORY_INFO_AUV2: &CStr = c"clap.plugin-factory-info-as-auv2.draft0";
 
 #[derive(Debug, Clone)]
 #[non_exhaustive]
-pub struct PluginInfo {
-    pub id: String,
-    pub name: String,
-    pub vendor: Option<String>,
-    pub version: Option<String>,
-    pub description: Option<String>,
-    pub auv2_id: AUv2Id,
+struct PluginInfo {
+    id: String,
+    name: String,
+    vendor: Option<String>,
+    version: Option<String>,
+    description: Option<String>,
+    auv2_id: AUv2Id,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct AUv2Id {
-    pub manufacturer: [u8; 4],
-    pub subtype: [u8; 4],
-    pub type_: [u8; 4],
+struct AUv2Id {
+    manufacturer: [u8; 4],
+    subtype: [u8; 4],
+    type_: [u8; 4],
 }
 
 #[derive(Debug, Clone)]
 #[non_exhaustive]
-pub struct BundleInfo {
-    pub plugin_info: PluginInfo,
-    pub formats: [PluginFormat; 3],
+struct BundleInfo {
+    plugin_info: PluginInfo,
+    formats: [PluginFormat; 3],
 }
 
 #[derive(Debug, Clone, Copy)]
-pub enum PluginFormat {
+enum PluginFormat {
     Clap,
     Vst3,
     AUv2,
     None,
 }
 
-pub struct InstallInfo {
-    target: &'static str,
-    format: &'static str,
-    debug_info: &'static str,
+struct InstallConfig<'a> {
+    target: &'a str,
+    format: &'a str,
+    info: &'a str,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+#[allow(non_camel_case_types)]
+struct clap_plugin_info_as_auv2 {
+    au_type: [u8; 5],
+    au_subt: [u8; 5],
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+#[allow(non_camel_case_types)]
+struct clap_plugin_factory_as_auv2 {
+    manufacturer_code: *const c_char,
+    manufacturer_name: *const c_char,
+    get_auv2_info: Option<
+        unsafe extern "C" fn(
+            factory: *mut clap_plugin_factory_as_auv2,
+            index: u32,
+            info: *mut clap_plugin_info_as_auv2,
+        ) -> bool,
+    >,
 }
 
 impl PluginFormat {
-    const fn get_install_info(self) -> Option<InstallInfo> {
+    const fn get_install_config<'a>(self) -> Option<InstallConfig<'a>> {
         match self {
-            Self::Clap => Some(InstallInfo {
+            Self::Clap => Some(InstallConfig {
                 target: "CLAP",
                 format: "clap",
-                debug_info: "clap",
+                info: "clap",
             }),
-            Self::Vst3 => Some(InstallInfo {
+            Self::Vst3 => Some(InstallConfig {
                 target: "VST3",
                 format: "vst3",
-                debug_info: "vst3",
+                info: "vst3",
             }),
-            Self::AUv2 => Some(InstallInfo {
+            Self::AUv2 => Some(InstallConfig {
                 target: "Components",
                 format: "component",
-                debug_info: "auv2",
+                info: "auv2",
             }),
             Self::None => None,
         }
     }
+
+    const fn file_extension<'a>(self) -> Option<&'a str> {
+        match self {
+            PluginFormat::Clap => Some("clap"),
+            PluginFormat::Vst3 => Some("vst3"),
+            PluginFormat::AUv2 => Some("component"),
+            PluginFormat::None => None,
+        }
+    }
+
+    fn get_plist(self, plugin: &PluginInfo) -> Result<String, Box<dyn std::error::Error>> {
+        match self {
+            PluginFormat::Clap | PluginFormat::Vst3 => Ok(info_plist(plugin)),
+            PluginFormat::AUv2 => au_plist(plugin),
+            PluginFormat::None => Err("No Format Specified".into()),
+        }
+    }
+
+    fn codesign(self, bundle_path: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+        match self {
+            PluginFormat::Clap | PluginFormat::Vst3 => Ok(()),
+            PluginFormat::AUv2 => {
+                let pkg_info_path = bundle_path.join("Contents/PkgInfo");
+                std::fs::write(pkg_info_path, "BNDL????")?;
+                codesign(bundle_path)?;
+                Ok(())
+            },
+            PluginFormat::None => Err("No Format Specified".into()),
+        }
+    }
 }
 
-pub fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut project_name = String::new();
     let mut install = false;
 
@@ -108,7 +164,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bundle_info = get_bundle_info(&dylib_path)?;
 
     #[cfg(not(target_os = "macos"))]
-    make_bundle(&plugin, &bundled_dir, &dylib_path)?;
+    make_bundle(&bundle_info, &bundled_dir, &dylib_path)?;
 
     #[cfg(target_os = "macos")]
     make_macos_bundle(&bundle_info, &bundled_dir, &dylib_path, &project_name)?;
@@ -117,14 +173,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     if install {
         let executable_path = bundled_dir.join(&bundle_info.plugin_info.name);
         for format in &bundle_info.formats {
-            if let Some(install_info) = format.get_install_info() {
-                install_plugin(
-                    &bundle_info,
-                    &executable_path,
-                    install_info.target,
-                    install_info.format,
-                    install_info.debug_info
-                )?
+            if let Some(install_info) = format.get_install_config() {
+                install_plugin(&bundle_info, &executable_path, install_info)?
             }
         }
     }
@@ -136,31 +186,40 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn install_plugin(
     bundle_info: &BundleInfo,
     executable_path: &Path,
-    target_path: &str,
-    format: &str,
-    debug_info: &str
+    install: InstallConfig<'_>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let target_path = format!(
-        "/Library/Audio/Plug-Ins/{target_path}/{}.{format}",
-        bundle_info.plugin_info.name
+        "/Library/Audio/Plug-Ins/{}/{}.{}",
+        install.target,
+        bundle_info.plugin_info.name,
+        install.format,
     );
-    let executable = format!("{}.{format}", executable_path.display());
+    let executable = format!("{}.{}", executable_path.display(), install.format);
     let remove_status = Command::new("sudo")
         .args(["rm", "-rf", target_path.as_str()])
         .status()?;
     if !remove_status.success() {
-        return Err(format!("failed to remove existing {debug_info} plugin").into())
+        return Err(format!("failed to remove existing {} plugin", install.info).into())
     }
-    println!("  \x1B[1;35mremoved\x1B[0m existing \x1B[1;33m{debug_info}\x1B[0m   : {}", target_path);
+    println!("  \x1B[1;35mremoved\x1B[0m existing \x1B[1;33m{}\x1B[0m   : {}", install.info, target_path);
     let status = Command::new("sudo")
         .args(["cp", "-r", executable.as_str(), target_path.as_str()])
         .status()?;
     if !status.success() {
-        return Err(format!("failed to install {debug_info} plugin").into())
+        return Err(format!("failed to install {} plugin", install.info).into())
     }
-    println!("\x1B[1;32minstalled\x1B[0m \x1B[1;33m{debug_info}\x1B[0m plugin into: {}", target_path);
+    println!("\x1B[1;32minstalled\x1B[0m \x1B[1;33m{}\x1B[0m plugin into: {}", install.info, target_path);
 
     Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn install_plugin(
+    _bundle_info: &BundleInfo,
+    _executable_path: &Path,
+    _install: InstallConfig<'_>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    Err("Not implemented yet".into())
 }
 
 fn dylib_name(project_name: &str) -> String {
@@ -176,9 +235,6 @@ fn dylib_name(project_name: &str) -> String {
 fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>> {
     use clap_sys::entry::clap_plugin_entry;
     use clap_sys::factory::plugin_factory::clap_plugin_factory;
-    use std::ffi::c_void;
-    use std::ffi::CString;
-    use std::ffi::OsString;
 
     unsafe {
         let mut formats = [PluginFormat::Clap, PluginFormat::None, PluginFormat::None];
@@ -190,6 +246,8 @@ fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>
 
         let has_auv2_entry = library.get::<*const c_void>(c"GetPluginFactoryAUV2").is_ok();
         if has_auv2_entry { formats[2] = PluginFormat::AUv2 }
+
+        println!("Formats: {formats:?}");
 
         let clap_init = clap_entry
             .init
@@ -214,8 +272,8 @@ fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>
             &*plugin_factory
         };
 
-        let auv_info = sys::CLAP_PLUGIN_FACTORY_INFO_AUV2.as_ptr();
-        let plugin_factory_as_auv2 = clap_get_factory(auv_info) as *const sys::clap_plugin_factory_as_auv2;
+        let auv_info = CLAP_PLUGIN_FACTORY_INFO_AUV2.as_ptr();
+        let plugin_factory_as_auv2 = clap_get_factory(auv_info) as *const clap_plugin_factory_as_auv2;
 
         let plugin_factory_as_auv2 = if plugin_factory_as_auv2.is_null() {
             None
@@ -246,9 +304,7 @@ fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>
                 let get_auv2_info = factory.get_auv2_info.ok_or_else(|| {
                     "clap_plugin_factory_as_auv2 missing get_auv2_info function"
                 })?;
-
                 let mut info = std::mem::zeroed();
-
                 if get_auv2_info(factory as *const _ as *mut _, 0, &mut info) {
                     Some(info)
                 } else {
@@ -260,13 +316,13 @@ fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>
 
         let subtype = auv2_info
             .and_then(|info| parse_auv2_code(info.au_subt.as_ptr()).ok()?)
-            .unwrap_or_else(|| [b'd', b'i', b's', b't']);
+            .unwrap_or_else(|| *b"dist");
         let type_ = auv2_info
             .and_then(|info| parse_auv2_code(info.au_type.as_ptr()).ok()?)
-            .unwrap_or_else(|| [b'a', b'u', b'f', b'x']);
+            .unwrap_or_else(|| *b"aufc");
         let manufacturer = plugin_factory_as_auv2
             .and_then(|factory| parse_auv2_code(factory.manufacturer_code as *const _).ok()?)
-            .unwrap_or_else(|| [b'q', b'n', b'a', b'a']);
+            .unwrap_or_else(|| *b"qnaa");
 
         let plugin_info = PluginInfo {
             id: cstr_to_string(descriptor.id).map(Option::unwrap_or_default).unwrap_or_default(),
@@ -287,10 +343,7 @@ fn get_bundle_info(path: &Path) -> Result<BundleInfo, Box<dyn std::error::Error>
 }
 
 unsafe fn cstr_to_string(cstr: *const i8) -> Result<Option<String>, Box<dyn std::error::Error>> {
-    use std::ffi::CStr;
-
     if cstr.is_null() { return Ok(None) }
-
     unsafe { Ok(Some(CStr::from_ptr(cstr).to_str()?.to_string())) }
 }
 
@@ -302,7 +355,7 @@ unsafe fn parse_auv2_code(code: *const u8) -> Result<Option<[u8; 4]>, Box<dyn st
             .position(|i| unsafe { *code.add(i) } == 0)
             .unwrap_or(4);
         if len == 4 {
-            unsafe { Ok(Some((code as *const [u8; 4]).read())) }
+            unsafe { Ok(Some(*(code as *const [u8; 4]))) }
         } else if len == 0 {
             Ok(None)
         } else {
@@ -317,33 +370,20 @@ fn make_bundle(
     dist_dir: &Path,
     dylib_path: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let info = bundle_info.plugins.first().ok_or_else(|| "No plugin info was found")?;
+    let info = &bundle_info.plugin_info;
     for format in &bundle_info.formats {
-        match format {
-            PluginFormat::Clap => {
-                let bundle_name = format!("{}.clap", info.clap_name);
-                let bundle_path = dist_dir.join(bundle_name);
+        if let PluginFormat::Clap | PluginFormat::Vst3 = format
+        && let Some(ext) = format.file_extension() {
+            let bundle_name = format!("{}.{ext}", info.name);
+            let bundle_path = dist_dir.join(bundle_name);
 
-                println!(
-                    "COPYING {} to bundle {}",
-                    dylib_path.display(),
-                    bundle_path.display()
-                );
+            println!(
+                "COPYING {} to bundle {}",
+                dylib_path.display(),
+                bundle_path.display()
+            );
 
-                std::fs::copy(dylib_path, bundle_path)?;
-            },
-            PluginFormat::Vst3 => {
-                let bundle_name = format!("{}.vst3", info.clap_name);
-                let bundle_path = dist_dir.join(bundle_name);
-
-                println!(
-                    "COPYING {} to bundle {}",
-                    dylib_path.display(),
-                    bundle_path.display()
-                );
-                std::fs::copy(dylib_path, bundle_path)?;
-            },
-            PluginFormat::AUv2 | PluginFormat::None => {},
+            std::fs::copy(dylib_path, bundle_path)?;
         }
     }
     Ok(())
@@ -358,75 +398,28 @@ fn make_macos_bundle(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let info = &bundle_info.plugin_info;
     for format in &bundle_info.formats {
-        match format {
-            PluginFormat::Clap => {
-                let bundle_name = format!("{}.clap", info.name);
-                let bundle_path = dist_dir.join(bundle_name);
+        if let Some(ext) = format.file_extension() {
+            let bundle_name = format!("{}.{ext}", info.name);
+            let bundle_path = dist_dir.join(bundle_name);
 
-                remove_bundle_if_exists(&bundle_path);
+            remove_bundle_if_exists(&bundle_path);
 
-                let executable_dir = bundle_path.join("Contents/MacOS");
-                let executable_path = executable_dir.join(project_name);
+            let executable_dir = bundle_path.join("Contents/MacOS");
+            let executable_path = executable_dir.join(project_name);
 
-                println!("\x1B[1;32mCreating\x1B[0m {}", bundle_path.display());
-                std::fs::create_dir_all(executable_dir)?;
+            println!("\x1B[1;32mCreating\x1B[0m {}", bundle_path.display());
+            std::fs::create_dir_all(executable_dir)?;
 
-                println!("\x1B[1;34m Copying\x1B[0m");
-                println!("    \x1B[33mfrom\x1B[0m {}", dylib_path.display());
-                println!("    \x1B[33mto\x1B[0m   {}", executable_path.display());
-                std::fs::copy(dylib_path, executable_path)?;
+            println!("\x1B[1;34m Copying\x1B[0m");
+            println!("    \x1B[33mfrom\x1B[0m {}", dylib_path.display());
+            println!("    \x1B[33mto\x1B[0m   {}", executable_path.display());
+            std::fs::copy(dylib_path, executable_path)?;
 
-                let plist = info_plist(info);
-                let plist_path = bundle_path.join("Contents/Info.plist");
-                std::fs::write(plist_path, plist)?;
-            },
-            PluginFormat::Vst3 => {
-                let bundle_name = format!("{}.vst3", info.name);
-                let bundle_path = dist_dir.join(bundle_name);
+            let plist = format.get_plist(info)?;
+            let plist_path = bundle_path.join("Contents/Info.plist");
+            std::fs::write(plist_path, plist)?;
 
-                remove_bundle_if_exists(&bundle_path);
-
-                let executable_dir = bundle_path.join("Contents/MacOS");
-                let executable_path = executable_dir.join(project_name);
-
-                println!("\x1B[1;32mCreating\x1B[0m {}", bundle_path.display());
-                std::fs::create_dir_all(executable_dir)?;
-
-                println!("\x1B[1;34m Copying\x1B[0m");
-                println!("    \x1B[33mfrom\x1B[0m {}", dylib_path.display());
-                println!("    \x1B[33mto\x1B[0m   {}", executable_path.display());
-                std::fs::copy(dylib_path, executable_path)?;
-
-                let plist = info_plist(info);
-                let plist_path = bundle_path.join("Contents/Info.plist");
-                std::fs::write(plist_path, plist)?;
-            },
-            PluginFormat::AUv2 => {
-                let bundle_name = format!("{}.component", info.name);
-                let bundle_path = dist_dir.join(bundle_name);
-
-                remove_bundle_if_exists(&bundle_path);
-
-                let executable_dir = bundle_path.join("Contents/MacOS");
-                let executable_path = executable_dir.join(project_name);
-
-                println!("\x1B[1;32mCreating\x1B[0m {}", bundle_path.display());
-                std::fs::create_dir_all(executable_dir)?;
-
-                println!("\x1B[1;34m Copying\x1B[0m");
-                println!("    \x1B[33mfrom\x1B[0m {}", dylib_path.display());
-                println!("    \x1B[33mto\x1B[0m   {}", executable_path.display());
-                std::fs::copy(dylib_path, executable_path)?;
-
-                let plist = au_plist(info)?;
-                let plist_path = bundle_path.join("Contents/Info.plist");
-                std::fs::write(plist_path, plist)?;
-
-                let pkg_info_path = bundle_path.join("Contents/PkgInfo");
-                std::fs::write(pkg_info_path, "BNDL????")?;
-                codesign(&bundle_path)?;
-            },
-            PluginFormat::None => {}
+            format.codesign(&bundle_path)?;
         }
     }
 
@@ -480,47 +473,56 @@ fn remove_bundle_if_exists(bundle_path: &Path) {
     };
 
     match result {
-        Ok(()) => {
-            println!("\x1B[1;35m Removed\x1B[0m {}", bundle_path.display());
-        }
+        Ok(()) => println!("\x1B[1;35m Removed\x1B[0m {}", bundle_path.display()),
         Err(e) => eprintln!("\x1B[1;31mFailed to remove\x1B[0m: {} => {}", bundle_path.display(), e),
     }
 }
 
 #[cfg(target_os = "macos")]
 fn info_plist(plugin: &PluginInfo) -> String {
+    let name = sanitize_string(&plugin.name);
+    let id = sanitize_string(&plugin.id);
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>{}</string>
+    <string>{name}</string>
     <key>CFBundleExecutable</key>
-    <string>{}</string>
+    <string>{name}</string>
     <key>CFBundleIdentifier</key>
-    <string>{}</string>
+    <string>{id}</string>
 </dict>
 </plist>"#,
-        plugin.name, plugin.name, plugin.id,
     )
 }
 
 #[cfg(target_os = "macos")]
 fn au_plist(plugin: &PluginInfo) -> Result<String, Box<dyn std::error::Error>> {
+    let name = sanitize_string(&plugin.name);
+    let id = sanitize_string(&plugin.id);
+    let vendor = sanitize_string(plugin.vendor.as_deref().unwrap_or("qnaa"));
+    let version = sanitize_string(plugin.version.as_deref().unwrap_or("0.0.0"));
+    let manufacturer = sanitize_string(str::from_utf8(&plugin.auv2_id.manufacturer)?);
+    let description = sanitize_string(plugin.description.as_deref().unwrap_or_default());
+    let subtype = sanitize_string(str::from_utf8(&plugin.auv2_id.subtype)?);
+    let type_ = sanitize_string(str::from_utf8(&plugin.auv2_id.type_)?);
+    let version_u32 = parse_version(plugin.version.as_deref().unwrap_or("0.0.0"));
+
     Ok(format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist>
+<plist version="1.0">
   <dict>
     <key>CFBundleName</key>
-    <string>{}</string>
+    <string>{name}</string>
     <key>CFBundleExecutable</key>
-    <string>{}</string>
+    <string>{name}</string>
     <key>CFBundleIdentifier</key>
-    <string>{}</string>
+    <string>{id}</string>
     <key>CFBundleDisplayName</key>
-    <string>{}</string>
+    <string>{name}</string>
     <key>CFBundlePackageType</key>
     <string>BNDL</string>
     <key>CFBundleSupportedPlatforms</key>
@@ -530,11 +532,11 @@ fn au_plist(plugin: &PluginInfo) -> Result<String, Box<dyn std::error::Error>> {
     <key>CFBundleSignature</key>
     <string>????</string>
     <key>NSHumanReadableCopyright</key>
-    <string>{}</string>
+    <string>{vendor}</string>
     <key>CFBundleShortVersionString</key>
-    <string>{}</string>
+    <string>{version}</string>
     <key>CFBundleVersion</key>
-    <string>{}</string>
+    <string>{version}</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
@@ -543,19 +545,19 @@ fn au_plist(plugin: &PluginInfo) -> Result<String, Box<dyn std::error::Error>> {
     <array>
       <dict>
         <key>name</key>
-        <string>{}</string>
+        <string>{name}</string>
         <key>description</key>
-        <string></string>
+        <string>{description}</string>
         <key>factoryFunction</key>
         <string>GetPluginFactoryAUV2_0</string>
         <key>manufacturer</key>
-        <string>{}</string>
+        <string>{manufacturer}</string>
         <key>subtype</key>
-        <string>{}</string>
+        <string>{subtype}</string>
         <key>type</key>
-        <string>{}</string>
+        <string>{type_}</string>
         <key>version</key>
-        <integer>{}</integer>
+        <integer>{version_u32}</integer>
         <key>sandboxSafe</key>
         <true/>
         <key>resourceUsage</key>
@@ -569,18 +571,6 @@ fn au_plist(plugin: &PluginInfo) -> Result<String, Box<dyn std::error::Error>> {
     </array>
   </dict>
 </plist>"#,
-        plugin.name,
-        plugin.name,
-        plugin.id,
-        plugin.name,
-        plugin.vendor.as_deref().unwrap_or("qnaa"),
-        plugin.version.as_deref().unwrap_or("0.0.0"),
-        plugin.version.as_deref().unwrap_or("0.0.0"),
-        plugin.name,
-        str::from_utf8(&plugin.auv2_id.manufacturer)?,
-        str::from_utf8(&plugin.auv2_id.subtype)?,
-        str::from_utf8(&plugin.auv2_id.type_)?,
-        parse_version(plugin.version.as_deref().unwrap_or("0.0.0"))
     ))
 }
 
@@ -596,30 +586,10 @@ fn parse_version(version: &str) -> u32 {
     (major as u32) << 16 | (minor as u32) << 8 | patch as u32
 }
 
-#[allow(non_camel_case_types)]
-mod sys {
-    use std::ffi::{CStr, c_char};
-
-    pub const CLAP_PLUGIN_FACTORY_INFO_AUV2: &CStr = c"clap.plugin-factory-info-as-auv2.draft0";
-
-    #[repr(C)]
-    #[derive(Debug, Copy, Clone)]
-    pub struct clap_plugin_info_as_auv2 {
-        pub au_type: [u8; 5],
-        pub au_subt: [u8; 5],
-    }
-
-    #[repr(C)]
-    #[derive(Debug, Copy, Clone)]
-    pub struct clap_plugin_factory_as_auv2 {
-        pub manufacturer_code: *const c_char,
-        pub manufacturer_name: *const c_char,
-        pub get_auv2_info: Option<
-            unsafe extern "C" fn(
-                factory: *mut clap_plugin_factory_as_auv2,
-                index: u32,
-                info: *mut clap_plugin_info_as_auv2,
-            ) -> bool,
-        >,
-    }
+fn sanitize_string(input: &str) -> String {
+    input.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }

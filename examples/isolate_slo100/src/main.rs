@@ -297,9 +297,8 @@ fn isolate<T: PreampTrait, const N: usize>(p: &mut Slo100<T, N>, input_path: imp
 }
 
 fn print_progress(pct: f64) {
-    const DONE: &str = "████████████████████████████████████████████████████████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░";
-    let i = pct as usize;
-    print!("\rprogress: \x1B[1;32m{}\x1B[0m{} {pct:.2}%", &DONE[..i * 3], &DONE[300..(200-i) * 3 - 3]);
+    const DONE: &str = "####################################################################################################";
+    print!("\rprogress: \x1B[1;32m{}\x1B[0m {pct:.2}%", &DONE[..pct as usize]);
     std::io::stdout().flush().unwrap();
 }
 

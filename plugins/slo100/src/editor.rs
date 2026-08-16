@@ -15,22 +15,37 @@ use gui::toggle::{toggle, LabelPosition};
 
 use crate::params::*;
 
-pub(crate) const WIDTH: f64 = 970.0;
+pub(crate) const WIDTH: f64 = 960.0;
 pub(crate) const HEIGHT: f64 = 300.0;
 pub(crate) const TITLE: &'static str = "slo100";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Od,
+    Crunch,
+    Clean,
+}
 
 struct AppState {
     local_params: GUIParams,
     shared_params: Arc<AtomicParams>,
+    mode: Mode,
 }
 
 unsafe impl Send for AppState {}
 
 impl AppState {
     fn new(shared: &Arc<AtomicParams>) -> Self {
+        let local_params = GUIParams::from_atomic_params(shared);
+        let mode = if local_params.od {
+            Mode::Od
+        } else if local_params.crunch {
+            Mode::Crunch
+        } else { Mode::Clean };
         Self {
-            local_params: GUIParams::from_atomic_params(shared),
+            local_params,
             shared_params: Arc::clone(&shared),
+            mode,
         }
     }
 }
@@ -116,7 +131,7 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
         .show(ui, |ui| {
             let layout = Layout::top_down(Align::Min);
             let mut style = Style::default();
-            style.spacing.item_spacing = vec2(0.0, 20.0);
+            style.spacing.item_spacing = vec2(0.0, 8.0);
 
             let builder = UiBuilder::new().layout(layout).style(style);
             ui.scope_builder(builder, |ui| {
@@ -125,8 +140,24 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
 
                 let mut dirty = false;
 
-                switch!(od, toggle_overdrive, "Overdrive", ui, state, dirty);
-                switch!(crunch, toggle_crunch, "Crunch", ui, state, dirty);
+                let prev_mode = state.mode;
+                ui.visuals_mut().widgets.inactive.bg_fill = RED1;
+                ui.radio_value(&mut state.mode, Mode::Od, "Od");
+                ui.visuals_mut().widgets.inactive.bg_fill = ORANGE;
+                ui.radio_value(&mut state.mode, Mode::Crunch, "Crunch");
+                ui.visuals_mut().widgets.inactive.bg_fill = GREEN;
+                ui.radio_value(&mut state.mode, Mode::Clean, "Clean");
+                let new_mode = state.mode;
+
+                state.local_params.od = new_mode == Mode::Od;
+                state.local_params.crunch = new_mode == Mode::Crunch && new_mode != Mode::Clean;
+
+                if new_mode != prev_mode {
+                    state.shared_params.toggle_overdrive(state.local_params.od);
+                    state.shared_params.toggle_crunch(state.local_params.crunch);
+                    dirty = true;
+                }
+
                 switch!(bright, toggle_bright, "Bright", ui, state, dirty);
 
                 if dirty { state.shared_params.set_dirty() }
