@@ -40,8 +40,8 @@ mna::build_capacitors2!(
         c3: 250e-12   => (N002, N005),
         c4: 0.1e-6    => (N005, N014),
         c5: 120e-12   => (N011, N005),
-        c6: 0.1e-6    => (N004, N007),
-        c7: 5e-9      => (N007, N009),
+        c6: 0.1e-6    => (N004, N008),
+        c7: 4.7e-9    => (N007, N009),
         c8: 0.047e-6  => (N008,),
 
         v5a_cag: CAG  => (N002, N001),
@@ -52,21 +52,21 @@ mna::build_capacitors2!(
         v5b_cak: CAK  => (N005, N003),
         v5b_cgk: CGK  => (N004, N003),
 
-        v8_cag: ValveModel::GC6L6.cag() => (N039, N015),
-        v8_cak: ValveModel::GC6L6.cak() => (N039,),
-        v8_cgk: ValveModel::GC6L6.cgk() => (N015,),
+        // v8_cag: ValveModel::GC6L6.cag() => (N039, N015),
+        // v8_cak: ValveModel::GC6L6.cak() => (N039,),
+        // v8_cgk: ValveModel::GC6L6.cgk() => (N015,),
 
-        v6_cag: ValveModel::GC6L6.cag() => (N039, N021),
-        v6_cak: ValveModel::GC6L6.cak() => (N039, N024),
-        v6_cgk: ValveModel::GC6L6.cgk() => (N021, N024),
+        // v6_cag: ValveModel::GC6L6.cag() => (N039, N021),
+        // v6_cak: ValveModel::GC6L6.cak() => (N039, N024),
+        // v6_cgk: ValveModel::GC6L6.cgk() => (N021, N024),
 
-        v7_cag: ValveModel::GC6L6.cag() => (N040, N027),
-        v7_cak: ValveModel::GC6L6.cak() => (N040, N024),
-        v7_cgk: ValveModel::GC6L6.cgk() => (N027, N024),
+        // v7_cag: ValveModel::GC6L6.cag() => (N040, N027),
+        // v7_cak: ValveModel::GC6L6.cak() => (N040, N024),
+        // v7_cgk: ValveModel::GC6L6.cgk() => (N027, N024),
 
-        v9_cag: ValveModel::GC6L6.cag() => (N040, N032),
-        v9_cak: ValveModel::GC6L6.cak() => (N040,),
-        v9_cgk: ValveModel::GC6L6.cgk() => (N032,),
+        // v9_cag: ValveModel::GC6L6.cag() => (N040, N032),
+        // v9_cak: ValveModel::GC6L6.cak() => (N040,),
+        // v9_cgk: ValveModel::GC6L6.cgk() => (N032,),
     }
 );
 
@@ -241,33 +241,33 @@ impl MnaCircuit for PowerAmp {
     fn stamp_linear_components(&self, state: &mut Self::State) {
         mna::build_resistor!(
             ELEM, NODES, state, {
-                r102: 100e3 => (N001, N006),
-                r103: 470.0 => (N003, N006),
-                r104: 150e3 => (N004, N006),
-                r105: 22e3  => (N006, N007),
-                r106: 1.5e3 => (N008, N007),
-                r107: 56e3  => (N009, N007),
-                r108: 3.3e3 => (N008,),
-                r109: 3.3e3 => (N009, N010),
+                r102: 100e3   => (N001, N006),
+                r103: 470.0   => (N003, N006),
+                r104: 150e3   => (N004, N006),
+                r105: 22e3    => (N006, N007),
+                r106: 1.5e3   => (N007, N008),
+                r107: 56e3    => (N007, N009),
+                r108: 3.3e3   => (N008,),
+                r109: 1.5e3   => (N009, N010),
 
-                r110: 82e3  => (N002, N011),
-                r111: 91e3  => (N005, N011),
-                r112: 220e3 => (N012, N013),
-                r113: 220e3 => (N014, N013),
+                r110: 82.5e3  => (N002, N011),
+                r111: 90.9e3  => (N005, N011),
+                r112: 220e3   => (N012, N013),
+                r113: 220e3   => (N014, N013),
 
-                r114: 220e3 => (N012, N015),
-                r115: 1e6   => (N015,),
-                r117: 2.2e3 => (N012, N021),
-                r119: 2.2e3 => (N014, N027),
-                r121: 220e3 => (N014, N032),
-                r122: 1e6   => (N032,),
+                r114: 220e3   => (N012, N015),
+                r115: 1e6     => (N015,),
+                r117: 2.2e3   => (N012, N021),
+                r119: 2.2e3   => (N014, N027),
+                r121: 220e3   => (N014, N032),
+                r122: 1e6     => (N032,),
 
-                r118: 470.0 => (N038, N022),
-                r120: 470.0 => (N038, N028),
-                r116: 470.0 => (N038, N016), // on triode mode connect on (N039, N016)
-                r123: 470.0 => (N038, N033), // on triode mode connect on (N040, N016)
+                r118: 470.0   => (N038, N022),
+                r120: 470.0   => (N038, N028),
+                r116: 470.0   => (N038, N016), // on triode mode connect on (N039, N016)
+                r123: 470.0   => (N038, N033), // on triode mode connect on (N040, N016)
 
-                r_out: 8.0  => (N042,),
+                r_out: 8.0    => (N042,),
             }
         );
     }
@@ -275,11 +275,11 @@ impl MnaCircuit for PowerAmp {
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
         builder.set_input_signal(N000 as usize)
-            .set_power_supply(N011 as usize, crate::VC)
+            .set_power_supply(N011 as usize, crate::VD)
             .set_power_supply(N013 as usize, -52.0)
             .set_power_supply(N038 as usize, crate::VB)
             .set_power_supply(N041 as usize, crate::VA)
-            .stamp_transformer3_gnd(N039 as usize, N040 as usize, N041 as usize, N042 as usize, 20.6, 20.6)
+            .stamp_ideal_transformer3_gnd(N039 as usize, N040 as usize, N041 as usize, N042 as usize, 20.6, 20.6)
             .stamp_triode_incident(N001 as usize, N002 as usize, N003 as usize)
             .stamp_triode_incident(N004 as usize, N005 as usize, N003 as usize)
             .stamp_pentode_incident_gnd(N015 as usize, N016 as usize, N039 as usize)

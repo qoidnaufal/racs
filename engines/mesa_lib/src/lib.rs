@@ -11,5 +11,39 @@ pub const VB: f64 = 445.0;
 // pub const VC: f64 = 410.0;
 // pub const VE: f64 = VC - 5.0;
 
-pub const VC: f64 = 397.0;
-pub const VE: f64 = VC - 5.0;
+pub const VD: f64 = 440.0;
+pub const VE: f64 = 434.0;
+
+macro_rules! impl_preamp {
+    ($(
+        $(#[doc = $doc:literal])?
+        $update:ident, $field:ident, $val:ident
+    );* $(;)?) => {
+        $(
+            $(#[doc = $doc])?
+            pub fn $update(&mut self, scale: f64) { self.$field.update($val, scale) }
+        )*
+    };
+    ($(
+        $(#[doc = $doc:literal])?
+        bool => $update:ident, $field:ident
+    );* $(;)?) => {
+        $(
+            $(#[doc = $doc])?
+            pub fn $update(&mut self, active: bool) { self.$field = active }
+        )*
+    }
+}
+
+macro_rules! impl_freq {
+    ($($update:ident, $hz:ident);* $(;)?) => {
+        $(
+            pub fn $update(&mut self, val: f64) {
+                self.$hz.update(R_POT, val);
+            }
+        )*
+    };
+}
+
+pub(crate) use impl_preamp;
+pub(crate) use impl_freq;

@@ -224,9 +224,11 @@ impl<T: MnaCircuit> Mk2cp<T> {
 fn print_result<T, R, const N: usize>(
     #[cfg(feature = "stats")] now: std::time::Instant,
     p: &mut Mk2cp<T>,
+    sample_rate: u32,
     num_sample: usize,
     recorder: Option<DeviceVoltages<N, R>>,
-    min_max: [f64; 4]
+    out_min: f64,
+    out_max: f64,
 )
 where
     T: MnaCircuit,
@@ -237,6 +239,7 @@ where
 
     println!("--- \x1B[1;32mFINISHED\x1B[0m ---");
     let _ = num_sample;
+    let _ = sample_rate;
 
     #[cfg(feature = "stats")]
     {
@@ -244,24 +247,20 @@ where
 
         let time_per_sample = end.div_f64(num_sample as f64);
 
-        println!(" > samples: {num_sample}");
-        println!(" > time taken: {end:?}");
-        println!(" > time per sample: {time_per_sample:?}");
-        println!(" > time per cycle: {:.2?}", time_per_sample * 48000);
+        println!(" > samples                : {num_sample}");
+        println!(" > time taken             : {end:?}");
+        println!(" > time per sample        : {time_per_sample:?}");
+        println!(" > time per frame <{sample_rate}> : {:.2?}", time_per_sample * sample_rate);
     }
     println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
-    println!(" > input_min: {:.2} input_max: {:.2}", min_max[0], min_max[1]);
     println!(" > preamp out min: {:.2}, preamp out max {:.2}", p.preamp_out_min, p.preamp_out_max);
-    println!(" > output_min: {:.2} output_max: {:.2}", min_max[2], min_max[3]);
+    println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
     println!("{:?}", p.recorder);
-    if let Some(recorder) = recorder.as_ref() {
-        println!("{recorder:?}");
-    }
+    if let Some(recorder) = recorder.as_ref() { println!("{recorder:?}") }
 }
 
 fn print_progress(pct: f64) {
     const DONE: &str = "####################################################################################################";
-    // print!("\rprogress: \x1B[1;32m{}\x1B[0m {pct:.2}%", &DONE[..pct as usize]);
     print!("\rprogress: {} {pct:.2}%", &DONE[..pct as usize]);
     std::io::stdout().flush().unwrap();
 }
@@ -281,6 +280,7 @@ fn run_audio_file<T, const N: usize, R>(
     p: &mut Mk2cp<T>,
     mut recorder: Option<DeviceVoltages<N, R>>,
     input_path: impl AsRef<Path>,
+    sample_rate: u32,
 )
 where
     T: MnaCircuit,
@@ -291,29 +291,25 @@ where
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
 
-    let mut in_min = 1.0;
-    let mut in_max = -1.0;
-
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
-    match wav::test_wav_file(
-        input_path, |v_in, pct| {
-            let out = p.process(v_in, &mut recorder);
-            if v_in > in_max { in_max = v_in }
-            if v_in < in_min { in_min = v_in }
-            if out > out_max { out_max = out }
-            if out < out_min { out_min = out }
+    let mut streamer = wav::streamer(input_path, 4096).unwrap();
+    match streamer.run(|v_in, pct| {
+        let out = p.process(v_in, &mut recorder);
+        if out > out_max { out_max = out }
+        if out < out_min { out_min = out }
 
-            print_progress(pct);
-        })
-    {
+        print_progress(pct);
+    }) {
         Ok(num_sample) => print_result(
             #[cfg(feature = "stats")] now,
             p,
+            sample_rate,
             num_sample,
             recorder,
-            [in_min, in_max, out_min, out_max]
+            out_min,
+            out_max,
         ),
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");
@@ -322,17 +318,10 @@ where
     }
 }
 
-fn generate_sine_wave(num_samples: usize, amplitude: f64) -> Box<[f64]> {
-    (0..num_samples).map(|n| {
-        let t = n as f64 / 48e3;
-        (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude
-    })
-    .collect()
-}
-
 fn run_sine_wave<T, const N: usize, R>(
     p: &mut Mk2cp<T>,
     mut recorder: Option<DeviceVoltages<N, R>>,
+    sample_rate: u32,
 )
 where
     T: MnaCircuit,
@@ -343,21 +332,21 @@ where
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
 
-    let mut in_min = 1.0;
-    let mut in_max = -1.0;
-
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
     let num_sample = 48000 * 4;
-    let sine_wave = generate_sine_wave(num_sample, 0.5);
+    let amplitude = 1.0;
+    let freq = 440.0;
+
     for i in 0..num_sample {
-        let input = sine_wave[i];
+        let t = i as f64 / 48e3;
+        let input = (2.0 * core::f64::consts::PI * freq * t).sin() * amplitude;
         let out = p.process(input, &mut recorder);
-        if input > in_max { in_max = input }
-        if input < in_min { in_min = input }
+
         if out > out_max { out_max = out }
         if out < out_min { out_min = out }
+
         let pct = i as f64 / num_sample as f64 * 100.0;
         print_progress(pct);
     }
@@ -365,9 +354,11 @@ where
     print_result(
         #[cfg(feature = "stats")] now,
         p,
+        sample_rate,
         num_sample,
         recorder,
-        [in_min, in_max, out_min, out_max]
+        out_min,
+        out_max,
     );
 }
 
@@ -377,6 +368,7 @@ fn process_audio_file<T, const N: usize, R>(
     mut recorder: Option<DeviceVoltages<N, R>>,
     input_path: impl AsRef<Path>,
     output_path: impl AsRef<Path>,
+    sample_rate: u32,
 )
 where
     T: MnaCircuit,
@@ -387,17 +379,12 @@ where
 
     #[cfg(feature = "stats")] let now = std::time::Instant::now();
 
-    let mut in_min = 1.0;
-    let mut in_max = -1.0;
-
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
     match wav::process_wav_file(
         input_path, &output_path, |v_in, pct| {
             let out = p.process(v_in, &mut recorder);
-            if v_in > in_max { in_max = v_in }
-            if v_in < in_min { in_min = v_in }
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
             print_progress(pct);
@@ -407,9 +394,11 @@ where
         Ok(num_sample) => print_result(
             #[cfg(feature = "stats")] now,
             p,
+            sample_rate,
             num_sample,
             recorder,
-            [in_min, in_max, out_min, out_max]
+            out_min,
+            out_max,
         ),
         Err(err) => {
             println!("\n--- ERROR ENCOUTERED ---");
@@ -431,14 +420,14 @@ fn process<P: AsRef<Path>>(
             let mut p = Mk2cp::<mesa_lib::post_eq::GraphEq>::new(sample_rate, mode, &commands);
             let recorder = DeviceVoltages::<5, mesa_lib::post_eq::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
-            run_audio_file(&mut p, Some(recorder), input_path);
+            run_audio_file(&mut p, Some(recorder), input_path, sample_rate as _);
         }
         Process::Audio2 => {
             println!("running audio2");
             let mut p = Mk2cp::<mesa_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
             let recorder = DeviceVoltages::<4, mesa_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
-            run_audio_file(&mut p, Some(recorder), input_path);
+            run_audio_file(&mut p, Some(recorder), input_path, sample_rate as _);
         }
         Process::Audio3 => {
             println!("running audio3");
@@ -449,6 +438,7 @@ fn process<P: AsRef<Path>>(
                 &mut p,
                 None::<mna::DeviceVoltages<0, mesa_lib::post_eq::BjtVoltage>>,
                 input_path,
+                sample_rate as _
             );
         }
         Process::SineWave => {
@@ -457,19 +447,21 @@ fn process<P: AsRef<Path>>(
             let mut p = Mk2cp::<mesa_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
             // let recorder = DeviceVoltages::<4, mesa_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
-            run_sine_wave(&mut p, None::<mna::DeviceVoltages<0, mesa_lib::post_eq_2::BjtVoltage>>);
+            run_sine_wave(&mut p, None::<mna::DeviceVoltages<0, mesa_lib::post_eq_2::BjtVoltage>>, sample_rate as _);
         }
         Process::Process => {
             let output_path = output_path.expect("Please provide the output path");
             println!("running process");
             let mut p = Mk2cp::<mesa_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
-            let _status = std::process::Command::new("rm").arg::<&Path>(output_path.as_ref()).status();
+            // let recorder = Some(DeviceVoltages::<4, mesa_lib::post_eq_2::BjtVoltage>::new("BjtVoltages"));
+            let recorder = None::<DeviceVoltages::<0, mesa_lib::post_eq_2::BjtVoltage>>;
             p.post_eq.model.set_active(commands.graph_eq);
             process_audio_file(
                 &mut p,
-                None::<mna::DeviceVoltages<5, mesa_lib::post_eq::BjtVoltage>>,
+                recorder,
                 input_path,
                 output_path,
+                sample_rate as _,
             );
         }
         Process::Print => {

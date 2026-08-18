@@ -103,3 +103,38 @@ impl SagSimulator {
         self.dc_blocker.process(clipped)
     }
 }
+
+// ================================================================
+// FIR
+// ================================================================
+
+pub struct FIRFilter {
+    coeffs: Box<[f64]>,
+    buffer: Box<[f64]>,
+    pos: usize,
+}
+
+impl FIRFilter {
+    pub fn new(coeffs: Vec<f64>) -> Self {
+        let len = coeffs.len();
+        Self {
+            coeffs: coeffs.into_boxed_slice(),
+            buffer: vec![0f64; len].into_boxed_slice(),
+            pos: 0,
+        }
+    }
+
+    pub fn process(&mut self, input: f64) -> f64 {
+        self.buffer[self.pos] = input;
+        let mut output = 0f64;
+        let len = self.buffer.len();
+
+        for i in 0..len {
+            let idx = (self.pos + len - i) % len;
+            output += self.buffer[idx] * self.coeffs[idx];
+        }
+
+        self.pos = (self.pos + 1) % len;
+        output
+    }
+}

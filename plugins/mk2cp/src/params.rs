@@ -286,19 +286,19 @@ pub struct GUIParams {
 
 impl GUIParams {
     pub(crate) const RHYTHM1: Self = Self {
-        volume1: 0.65,
-        treble: 0.65,
-        bass: 0.2,
+        volume1: 0.7,
+        treble: 0.75,
+        bass: 0.3,
         middle: 0.33,
         master: 0.3,
         lead_drive: 0.55,
         lead_master: 0.3,
 
         post_eq_80: 0.8,
-        post_eq_240: 0.65,
-        post_eq_750: 0.06,
+        post_eq_240: 0.6,
+        post_eq_750: 0.1,
         post_eq_2200: 0.5,
-        post_eq_6600: 0.57,
+        post_eq_6600: 0.63,
 
         presence: 0.3,
 
@@ -306,8 +306,8 @@ impl GUIParams {
 
         v1a: TriodeModel::Rsd1,
         v1b: TriodeModel::Rsd1,
-        v3b: TriodeModel::Rsd1,
-        v4a: TriodeModel::Rsd1,
+        v3b: TriodeModel::Ehx,
+        v4a: TriodeModel::Ehx,
         v2b: TriodeModel::Rsd1,
         v2a: TriodeModel::Rsd1,
 
@@ -322,18 +322,18 @@ impl GUIParams {
 
     pub(crate) const RHYTHM2: Self = Self {
         volume1: 0.8,
-        treble: 0.6,
-        bass: 0.15,
-        middle: 0.2,
+        treble: 0.75,
+        bass: 0.2,
+        middle: 0.3,
         master: 0.3,
-        lead_drive: 0.75,
+        lead_drive: 0.62,
         lead_master: 0.3,
 
         post_eq_80: 0.8,
-        post_eq_240: 0.73,
+        post_eq_240: 0.7,
         post_eq_750: 0.06,
         post_eq_2200: 0.5,
-        post_eq_6600: 0.57,
+        post_eq_6600: 0.63,
 
         presence: 0.3,
 
@@ -361,7 +361,7 @@ impl GUIParams {
         bass: 0.3,
         middle: 0.3,
         master: 0.3,
-        lead_drive: 0.6,
+        lead_drive: 0.7,
         lead_master: 0.3,
 
         post_eq_80: 0.8,
@@ -376,8 +376,8 @@ impl GUIParams {
 
         v1a: TriodeModel::Rsd1,
         v1b: TriodeModel::Rsd1,
-        v3b: TriodeModel::Rsd1,
-        v4a: TriodeModel::Rsd1,
+        v3b: TriodeModel::Ehx,
+        v4a: TriodeModel::Ehx,
         v2b: TriodeModel::Rsd1,
         v2a: TriodeModel::Rsd1,
 

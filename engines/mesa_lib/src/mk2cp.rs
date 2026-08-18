@@ -15,13 +15,15 @@ mna::build_nodes!(
 
         N010, // ve
         N027, // vc
-        N043, // preamp output
 
         N016, N017, N17B,
         N018,
         N022, N026, N028,
         N029, N033, N034,
         N035, N036, N040,
+
+        // N041,
+        N042, // preamp output
     }
 );
 
@@ -53,29 +55,8 @@ pub struct Preamp {
     pub tubes: TubeDevices<6>,
 }
 
-macro_rules! impl_preamp {
-    ($(
-        $(#[doc = $doc:literal])?
-        $update:ident, $field:ident, $val:ident
-    );* $(;)?) => {
-        $(
-            $(#[doc = $doc])?
-            pub fn $update(&mut self, scale: f64) { self.$field.update($val, scale) }
-        )*
-    };
-    ($(
-        $(#[doc = $doc:literal])?
-        bool => $update:ident, $field:ident
-    );* $(;)?) => {
-        $(
-            $(#[doc = $doc])?
-            pub fn $update(&mut self, active: bool) { self.$field = active }
-        )*
-    }
-}
-
 impl Preamp {
-    impl_preamp!(
+    crate::impl_preamp!(
         #[doc = "val between 0-1"]
         set_volume1, vol, R_VOL1;
         set_treble, treble, R_TREBLE;
@@ -86,7 +67,7 @@ impl Preamp {
         set_lead_master, lead_master, R_LEAD_MASTER;
     );
 
-    impl_preamp!(
+    crate::impl_preamp!(
         bool => toggle_bright, bright;
         bool => toggle_treble_shift, treble_shift;
         bool => toggle_bass_shift, bass_shift;
@@ -159,20 +140,19 @@ mna::build_capacitors2!(
     #[doc = "Feedback capacitors on v4a (c20b) & v2b (c30) would make the sounds darker,
         since they would roll off high end.
         Bypass capacitors for v1a (c3), v1b (c9), and v2b (c31) should use 22e-6.
-        15e-6 capacitors would make the sound too thin"
+        15e-6 capacitors would make the sound too thin (i think)"
     ]
     Capacitors, <Preamp as MnaCircuit>::State, ELEM, NODES, {
-        c2: 0.47e-6       => (N002,),
+        c1: 0.47e-6       => (N002,),
         #[doc = "use 15e-6 or 22e-6"]
-        c3: 22e-6         => (N002, N003),
-        c4: 0.047e-6      => (N004, N009),
-        c5: 0.1e-6        => (N004, N008),
-        c6: 250e-12       => (N001, N006),
-        c7: 750e-12       => (N001, N005),
+        c2: 15e-6         => (N002, N003),
+        c3: 0.047e-6      => (N004, N009),
+        c4: 0.1e-6        => (N004, N008),
+        c5: 250e-12       => (N001, N006),
+        c6: 750e-12       => (N001, N005),
+        c7: 120e-12       => (N011, N013),
         #[doc = "use 15e-6 or 22e-6. On mark V, 15e-6 is used and in parallel with 0.47e-6"]
-        c9: 22e-6         => (N015,),
-        // c9b: 0.47e-6      => (N015,),
-        c_bright: 120e-12 => (N011, N013),
+        c8: 15e-6         => (N015,),
 
         v1a_cag: CAG      => (N001, N000),
         v1a_cak: CAK      => (N001, N002),
@@ -182,25 +162,23 @@ mna::build_capacitors2!(
         v1b_cak: CAK      => (N014, N015),
         v1b_cgk: CGK      => (N013, N015),
 
-        #[doc = "this one use 0.1u to keep the bottom end for the clean channel"]
-        c10: 0.1e-6       => (N014, N016),
-        #[doc = "high-pass filter to drive the lead-stage"]
-        c10b: 0.022e-6    => (N017, N17B),
-        // c10: 0.047e-6     => (N014, N016),
-        c11: 20e-12       => (N016, N030),
-        c12: 47e-12       => (N030,),
+        #[doc = "this one use 0.1u or 0.047u"]
+        c9: 0.047e-6      => (N014, N016),
+        #[doc = "20p on simulclass, otherwise 10p. Mark V uses fixed 20p"]
+        c10: 20e-12       => (N016, N030),
+        c11: 47e-12       => (N030,),
+        #[doc = "high-pass filter to the lead-stage"]
+        c12: 0.022e-6     => (N017, N17B),
 
         #[doc = "v3b feedback cap"]
         c14: 120e-12      => (N021, N019),
         c15: 2.2e-6       => (N021,),
         c17: 0.022e-6     => (N020, N022),
-        c8: 1000e-12      => (N023,),
-        // #[doc = "Reduce the brightness on lead stage, either use 1000p or 500p"]
-        // c19: 500e-12      => (N010, N024),
+        c18: 1000e-12     => (N023,),
+        #[doc = "Reduce the brightness on lead stage"]
+        c19: 1000e-12     => (N010, N024),
         #[doc = "Lead Bright capacitor"]
         c20: 0.22e-6      => (N025, N026),
-        // #[doc = "Feedback cap on v4a to roll-off some top end"]
-        // c20b: 120e-12     => (N023, N025),
         c21: 0.047e-6     => (N024, N028),
         c22: 250e-12      => (N028, N029),
         c23: 500e-12      => (N029,),
@@ -213,16 +191,13 @@ mna::build_capacitors2!(
         v4a_cak: CAK      => (N024, N025),
         v4a_cgk: CGK      => (N023, N025),
 
-        // #[doc = "c++ mod use 15e-6, mid gain switch (on mark iv) use 2.2e-6"]
-        // c24: 15e-6        => (N032,),
         c26: 0.047e-6     => (N031, N033),
-        #[doc = "Feedback cap on v2a"]
-        c30: 120e-12      => (N037, N039),
         #[doc = "Pull Deep capacitor. Use 15e-6 or 22e-6"]
-        c31: 22e-6        => (N039, N040),
+        c31: 15e-6        => (N039, N040),
         c32: 0.47e-6      => (N039,),
         #[doc = "output capacitor"]
-        c33: 0.047e-6     => (N038, N043),
+        c33: 0.047e-6     => (N038, N042),
+        // c33: 0.047e-6     => (N038, N041),
 
         v2a_cag: CAG      => (N031, N030),
         v2a_cak: CAK      => (N031, N032),
@@ -231,6 +206,17 @@ mna::build_capacitors2!(
         v2b_cag: CAG      => (N038, N037),
         v2b_cak: CAK      => (N038, N039),
         v2b_cgk: CGK      => (N037, N039),
+
+        // ===================================================
+        // mods
+        // ===================================================
+
+        // #[doc = "Feedback cap on v4a to roll-off some top end"]
+        // c20b: 120e-12     => (N023, N025),
+        // #[doc = "c++ mod use 15e-6, mid gain switch (on mark iv) use 2.2e-6"]
+        // c24: 15e-6        => (N032,),
+        // #[doc = "Feedback cap on v2a"]
+        // c30: 120e-12      => (N037, N039),
     }
 );
 
@@ -286,33 +272,30 @@ impl MnaCircuit for Preamp {
                 r11: 3.3e6 => (N016, N030),
                 r12: 680e3 => (N030,),
 
-                // r13: 680e3 => (N017, N018),
                 r13: 680e3 => (N17B, N018),
                 r14: 475e3 => (N019,),
                 r15: 1.5e3 => (N021,),
                 r16: 82e3  => (N010, N020),
-                // r16: 82e3  => (N027, N020),
                 r17: 270e3 => (N022, N023),
                 r18: 68e3  => (N023,),
-                r19: 274e3 => (N010, N024),
-                // r19: 270e3 => (N027, N024),
+                r19: 270e3 => (N010, N024),  // some schmatics specify 270k, others 274k
                 r20: 15e3  => (N026,),       // 15e3 / 6.8e3 / (22e3) mark iv
                 r21: 3.3e3 => (N025,),
                 r22: 220e3 => (N028, N029),
                 r23: 100e3 => (N029,),
 
-                r24: 1.5e3 => (N032,),      // v2a cathode
+                r24: 1.5e3 => (N032,),       // v2a cathode
                 r25: 100e3 => (N027, N031),
                 r26: 47e3  => (N033, N034),
                 r27: 150e3 => (N034, N036),
-                r28: 3.3e3 => (N036, N037), // 2.2k or 3.3k
+                r28: 3.3e3 => (N036, N037),  // 2.2k or 3.3k
                 r29: 4.7e3 => (N036,),
                 r30: 47e3  => (N037,),
-                r31: 68e3  => (N040,),      // r_deep -> 68k or 15k
-                r32: 1e3   => (N039,),      // v2b cathode -> 1k or 680
+                r31: 68e3  => (N040,),       // r_deep -> 68k or 15k
+                r32: 1.5e3 => (N039,),       // v2b cathode -> 1.5k or 1k or 680
                 r33: 120e3 => (N027, N038),
 
-                // r34: 15e3  => (N042, N043), // drop the output voltage
+                // r34: 22e3  => (N041, N042),  // drop the output voltage
             }
         );
     }
@@ -327,7 +310,7 @@ impl MnaCircuit for Preamp {
             .stamp_triode_incident(N030 as usize, N031 as usize, N032 as usize)
             .stamp_triode_incident(N037 as usize, N038 as usize, N039 as usize)
             .set_power_supply(N010 as usize, crate::VE)
-            .set_power_supply(N027 as usize, crate::VC);
+            .set_power_supply(N027 as usize, crate::VD);
         builder.finish();
     }
 
@@ -338,7 +321,7 @@ impl MnaCircuit for Preamp {
         state.stamp_potentiometer_gnd(N007 as usize, N013 as usize, &self.vol);
         state.stamp_potentiometer_gnd(N018 as usize, N019 as usize, &self.lead_drive);
         state.stamp_vari_resistor(N034 as usize, N035 as usize, &self.lead_master);
-        state.stamp_vari_resistor_gnd(N043 as usize, &self.master);
+        state.stamp_vari_resistor_gnd(N042 as usize, &self.master);
     }
 
     fn update_switches(&self, state: &mut Self::State) {
@@ -367,7 +350,7 @@ impl MnaCircuit for Preamp {
     fn process(&mut self, state: &mut Self::State) -> f64 {
         state.solve(self);
         self.capacitors.update_z_state(state);
-        state.get_voltage(N043 as usize)
+        state.get_voltage(N042 as usize)
     }
 }
 

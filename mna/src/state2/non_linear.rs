@@ -428,7 +428,7 @@ impl<
         self
     }
 
-    pub fn stamp_transformer2_gnd(
+    pub fn stamp_ideal_transformer2_gnd(
         &mut self,
         n1: usize,
         n2: usize,
@@ -447,7 +447,7 @@ impl<
         self
     }
 
-    pub fn stamp_transformer3_gnd(
+    pub fn stamp_ideal_transformer3_gnd(
         &mut self,
         n1: usize,
         n2: usize,

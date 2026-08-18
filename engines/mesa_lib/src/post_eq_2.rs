@@ -163,17 +163,27 @@ impl GraphEq {
 
 mna::build_capacitors2!(
     Capacitors, <GraphEq as MnaCircuit>::State, ELEM, NODES, {
-        c1: 0.1e-6    => (N043, N044),
-        c2: 3.3e-6    => (N052,),
-        c3: 47e-12    => (N049, N050),
-        c4: 47e-12    => (N048, N050),
-        c_output: 10e-6   => (N050, N053), // output cap -> 10e-6 or 0.22e-6
+        c1: 0.1e-6        => (N043, N044),
+        c2: 3.3e-6        => (N052,),
+        c3: 47e-12        => (N049, N050),
+        c4: 47e-12        => (N048, N050),
+        #[doc = "use 10u or 0.22u"]
+        c_output: 10e-6   => (N050, N053),
 
-        c55: 3.3e-6   => (N056, N069),
-        c56: 0.47e-6  => (N059, N069),
-        c57: 0.22e-6  => (N062, N069),
-        c58: 0.15e-6  => (N065, N069),
-        c59: 0.033e-6 => (N068, N069),
+        c55: 3.3e-6       => (N056, N069),
+        c56: 0.47e-6      => (N059, N069),
+        c57: 0.22e-6      => (N062, N069),
+        c58: 0.15e-6      => (N065, N069),
+        c59: 0.033e-6     => (N068, N069),
+
+        // q1_cjc: 4.1e-12         => (N044, N051),
+        // q1_cje: 13.05e-12       => (N044, N045),
+        // q2_cjc: 4.1e-12         => (N046, N049),
+        // q2_cje: 13.05e-12       => (N046, N047),
+        // q3_cjc: 4.1e-12         => (N048, N051),
+        // q3_cje: 13.05e-12       => (N048, N047),
+        // q4_cjc: 19.9e-12        => (N049, N050),
+        // q4_cje: 17.5e-12        => (N049, N051),
     }
 );
 
@@ -231,7 +241,8 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             ELEM, NODES, state, {
-                r2: 1e6          => (N044,),
+                r1: 1e6          => (N043,),
+                r2: 470e3        => (N044,),
                 r3: 470e3        => (N044, N052),
                 r4: 22e3         => (N051, N052),
                 r5: 3.3e3        => (N045,),
@@ -241,6 +252,8 @@ impl MnaCircuit for GraphEq {
                 r9: 3.3e3        => (N050,),
                 r_output: 10e3   => (N053,),      // use 10e3 or 100e3
                 r_active: 1e6    => (N069,),
+
+                // r_dummy: 3.3e3   => (N049, N050),
 
                 r55: 470.0       => (N054, N055),
                 r56: 470.0       => (N057, N058),
@@ -292,10 +305,11 @@ impl MnaCircuit for GraphEq {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
+        const SCALE: f64 = 1.0 / 4000.0;
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.get_voltage(N053 as usize)
+        state.get_voltage(N053 as usize) * SCALE
     }
 }
 

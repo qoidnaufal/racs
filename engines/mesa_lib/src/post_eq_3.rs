@@ -17,8 +17,6 @@ mna::build_nodes!(
         N060, N061, N062,
         N063, N064, N065,
         N066,
-
-        N067, N068, N069, N070,
     }
 );
 
@@ -32,13 +30,10 @@ pub struct GraphEq {
     pub pot2200: Potentiometer,
     pub pot6600: Potentiometer,
 
-    pub presence: VariResistor,
-
     pub active: bool,
 }
 
 const R_POT: f64 = 50e3;
-const PRESENCE: f64 = 250e3;
 
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
@@ -53,33 +48,17 @@ impl GraphEq {
         self.pot6600.update(R_POT, 0.5);
     }
 
-    /// val between 0-1
-    pub fn set_80_hz(&mut self, scale: f64) {
-        self.pot80.update(R_POT, scale);
-    }
-
-    /// val between 0-1
-    pub fn set_240_hz(&mut self, scale: f64) {
-        self.pot240.update(R_POT, scale);
-    }
-
-    /// val between 0-1
-    pub fn set_750_hz(&mut self, scale: f64) {
-        self.pot750.update(R_POT, scale);
-    }
-
-    /// val between 0-1
-    pub fn set_2200_hz(&mut self, scale: f64) {
-        self.pot2200.update(R_POT, scale);
-    }
-
-    /// val between 0-1
-    pub fn set_6600_hz(&mut self, scale: f64) {
-        self.pot6600.update(R_POT, scale);
-    }
+    crate::impl_freq!(
+        set_80_hz, pot80;
+        set_240_hz, pot240;
+        set_750_hz, pot750;
+        set_2200_hz, pot2200;
+        set_6600_hz, pot6600;
+    );
 
     pub fn set_presence(&mut self, scale: f64) {
-        self.presence.update(PRESENCE, scale);
+        let _ = scale;
+        // self.presence.update(PRESENCE, scale);
     }
 }
 
@@ -91,16 +70,14 @@ pub const DEFAULT_EQ6600: f64 = 0.666;
 
 const NODES: usize = NodeId::NODE_COUNT;
 const SWITCHES: usize = 1;
-const OP_AMP_COUNT: usize = 3;
+const OP_AMP_COUNT: usize = 2;
 const EXTRA: usize = SWITCHES + OP_AMP_COUNT + 1;
 
 mna::build_capacitors2!(
     Capacitors, LinearState2<NODES, EXTRA, SWITCHES>, NODES, NODES, {
         c41: 0.1e-6   => (N043, N044),
+        #[doc = "use 10u or 0.22u"]
         c47: 10e-6    => (N049, N050),
-
-        #[doc = "Presence cap"]
-        c49: 0.047e-6 => (N069, N070),
 
         c60: 3.3e-6   => (N053, N066),
         c61: 0.47e-6  => (N056, N066),
@@ -134,8 +111,6 @@ impl MnaCircuit for GraphEq {
             pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
             pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
 
-            presence: VariResistor::new(PRESENCE, 0.5),
-
             active: true,
         }
     }
@@ -150,9 +125,6 @@ impl MnaCircuit for GraphEq {
                 r45: 3.32e3     => (N049, N048),
                 r47: 10e3       => (N050,),
                 r_active: 1e6   => (N066,),
-
-                r49: 1.5e3      => (N068, N069),
-                r50: 1e6        => (N067,),
 
                 r60: 470.0      => (N051, N052),
                 r61: 470.0      => (N054, N055),
@@ -172,9 +144,7 @@ impl MnaCircuit for GraphEq {
         let mut builder = state.constant_state_builder(0);
         builder.set_input_signal(N043 as usize)
             .stamp_op_amp_vcvs(N044 as usize, N046 as usize, N046 as usize)
-            .stamp_op_amp_vcvs(N047 as usize, N048 as usize, N049 as usize)
-            .stamp_op_amp_vcvs(N050 as usize, N067 as usize, N068 as usize);
-            // .stamp_switch_incident_gnd(N066 as usize)
+            .stamp_op_amp_vcvs(N047 as usize, N048 as usize, N049 as usize);
         builder.finish();
     }
 
@@ -184,8 +154,6 @@ impl MnaCircuit for GraphEq {
         state.stamp_potentiometer(N048 as usize, N057 as usize, N047 as usize, &self.pot750);
         state.stamp_potentiometer(N048 as usize, N060 as usize, N047 as usize, &self.pot2200);
         state.stamp_potentiometer(N048 as usize, N063 as usize, N047 as usize, &self.pot6600);
-
-        state.stamp_vari_resistor(N070 as usize, N067 as usize, &self.presence);
     }
 
     fn update_switches(&self, state: &mut Self::State) {
@@ -205,6 +173,7 @@ impl MnaCircuit for GraphEq {
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.get_voltage(N068 as usize) * SCALE
+        // state.get_voltage(N050 as usize)
+        state.get_voltage(N050 as usize) * SCALE
     }
 }

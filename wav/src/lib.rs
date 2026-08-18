@@ -21,6 +21,7 @@ pub struct WavHeader {
 pub enum WavError {
     Io(io::Error),
     InvalidFormat(String),
+    BufferTooSmall(usize),
 }
 
 impl std::fmt::Display for WavError {
@@ -28,6 +29,7 @@ impl std::fmt::Display for WavError {
         match self {
             WavError::Io(e) => write!(f, "I/O error: {e}"),
             WavError::InvalidFormat(s) => write!(f, "Invalid WAV format: {s}"),
+            WavError::BufferTooSmall(n) => write!(f, "Buffer size of [{n}] is too small!"),
         }
     }
 }
@@ -69,24 +71,26 @@ fn read_header<R: Read>(r: &mut R) -> Result<WavHeader, WavError> {
         return Err(WavError::InvalidFormat("Missing 'fmt ' chunk".into()));
     }
     let fmt_size = read_u32_le(r)?;
+    if fmt_size < 16 {
+        return Err(WavError::InvalidFormat("fmt chunk too small".into()))
+    }
+
     let audio_format = read_u16_le(r)?;
     if audio_format != 1 {
-        return Err(WavError::InvalidFormat(
-            "Unsupported audio format (only PCM supported)".into(),
-        ));
+        return Err(WavError::InvalidFormat("Unsupported audio format (only PCM supported)".into()));
     }
     let num_channels = read_u16_le(r)?;
     let sample_rate = read_u32_le(r)?;
     let byte_rate = read_u32_le(r)?;
     let block_align = read_u16_le(r)?;
     let bits_per_sample = read_u16_le(r)?;
- 
+
     if fmt_size > 16 {
         let extra = fmt_size - 16;
         let mut sink = vec![0u8; extra as usize];
         r.read_exact(&mut sink)?;
     }
- 
+
     Ok(WavHeader {
         riff_id,
         chunk_size,
@@ -109,7 +113,8 @@ fn find_data_chunk<R: Read + Seek>(r: &mut R) -> Result<u32, WavError> {
         if &chunk_id == b"data" {
             return Ok(chunk_size);
         }
-        r.seek(SeekFrom::Current(chunk_size as i64))?;
+        let seek_size = chunk_size + (chunk_size % 2);
+        r.seek(SeekFrom::Current(seek_size as i64))?;
     }
 }
 
@@ -142,9 +147,7 @@ fn decode_sample(raw: &[u8], bits_per_sample: u16) -> Result<f64, WavError> {
 fn encode_sample(sample: f64, bits_per_sample: u16, out: &mut [u8]) -> Result<(), WavError> {
     let sample = sample.clamp(-1.0, 1.0);
     match bits_per_sample {
-        8 => {
-            out[0] = (sample * 127.0 + 128.0) as u8;
-        }
+        8 => out[0] = (sample * 127.5 + 127.5) as u8,
         16 => {
             let val = (sample * 32767.0) as i16;
             out[..2].copy_from_slice(&val.to_le_bytes());
@@ -168,12 +171,15 @@ fn encode_sample(sample: f64, bits_per_sample: u16, out: &mut [u8]) -> Result<()
     Ok(())
 }
 
-fn write_header<W: Write>(w: &mut W, header: &WavHeader) -> io::Result<()> {
+fn write_header<W: Write>(w: &mut W, header: &WavHeader, data_size: usize) -> io::Result<()> {
+    let fmt_size = 16;
+    let chunk_size = 4 + 8 + fmt_size + 8 + data_size as u32;
+
     w.write_all(&header.riff_id)?;
-    w.write_all(&header.chunk_size.to_le_bytes())?;
+    w.write_all(&chunk_size.to_le_bytes())?;
     w.write_all(&header.wave_id)?;
     w.write_all(&header.fmt_id)?;
-    w.write_all(&header.fmt_size.to_le_bytes())?;
+    w.write_all(&fmt_size.to_le_bytes())?;
     w.write_all(&header.audio_format.to_le_bytes())?;
     w.write_all(&header.num_channels.to_le_bytes())?;
     w.write_all(&header.sample_rate.to_le_bytes())?;
@@ -183,43 +189,61 @@ fn write_header<W: Write>(w: &mut W, header: &WavHeader) -> io::Result<()> {
     Ok(())
 }
 
-pub fn process_wav_file(
-    input_path: impl AsRef<Path>,
-    output_path: impl AsRef<Path>,
-    mut processor: impl FnMut(f64, f64) -> f64,
-) -> Result<usize, WavError> {
+pub struct Wav {
+    header: WavHeader,
+    data: Vec<f64>,
+}
+
+pub fn open_wav_file(input_path: impl AsRef<Path>) -> Result<Wav, WavError> {
     let input_file = File::open(input_path)?;
     let mut reader = BufReader::new(input_file);
- 
+
     let header = read_header(&mut reader)?;
     let data_size = find_data_chunk(&mut reader)?;
  
     let mut raw_data = vec![0u8; data_size as usize];
     reader.read_exact(&mut raw_data)?;
- 
+
     let bytes_per_sample = (header.bits_per_sample / 8) as usize;
     let num_samples = data_size as usize / bytes_per_sample;
-    let ns = (num_samples as f64).recip();
-    let mut processed = vec![0u8; data_size as usize];
- 
+    let mut data = vec![0f64; num_samples];
+
     for i in 0..num_samples {
         let offset = i * bytes_per_sample;
         let sample_bytes = &raw_data[offset..offset + bytes_per_sample];
- 
-        let sample = decode_sample(sample_bytes, header.bits_per_sample)?;
-        let pct = i as f64 * ns * 100.;
-        let result = processor(sample, pct);
-        encode_sample(result, header.bits_per_sample, &mut processed[offset..offset + bytes_per_sample])?;
+        data[i] = decode_sample(sample_bytes, header.bits_per_sample)?;
     }
- 
-    let output_file = File::create(output_path)?;
-    let mut writer = BufWriter::new(output_file);
- 
-    write_header(&mut writer, &header)?;
-    writer.write_all(b"data")?;
-    writer.write_all(&data_size.to_le_bytes())?;
-    writer.write_all(&processed)?;
- 
+
+    Ok(Wav { header, data })
+}
+
+pub fn process_wav_file(
+    input_path: impl AsRef<Path>,
+    output_path: impl AsRef<Path>,
+    mut processor: impl FnMut(f64, f64) -> f64,
+) -> Result<usize, WavError> {
+    let wav = open_wav_file(input_path)?;
+    let num_samples = wav.data.len();
+    let ns = 100.0 / num_samples as f64;
+    let mut buffer = vec![0f64; num_samples];
+
+    for i in 0..num_samples {
+        let pct = i as f64 * ns;
+        buffer[i] = processor(wav.data[i], pct);
+    }
+
+    let bytes_per_sample = (wav.header.bits_per_sample / 8) as usize;
+    let data_size = num_samples * bytes_per_sample;
+    let mut processed = vec![0u8; data_size];
+
+    for i in 0..num_samples {
+        let start = i * bytes_per_sample;
+        let end = start + bytes_per_sample;
+        encode_sample(buffer[i], wav.header.bits_per_sample, &mut processed[start..end])?;
+    }
+
+    write_into_file(output_path, &wav.header, data_size, &processed)?;
+
     Ok(num_samples)
 }
 
@@ -227,27 +251,131 @@ pub fn test_wav_file(
     input_path: impl AsRef<Path>,
     mut processor: impl FnMut(f64, f64),
 ) -> Result<usize, WavError> {
+    let samples = &open_wav_file(input_path)?.data;
+    let num_samples = samples.len();
+    let pct_factor = 100.0 / num_samples as f64;
+    for i in 0..num_samples { processor(samples[i], i as f64 * pct_factor) }
+    Ok(num_samples)
+}
+
+fn write_into_file(
+    output_path: impl AsRef<Path>,
+    header: &WavHeader,
+    data_size: usize,
+    processed: &[u8],
+) -> io::Result<()> {
+    let output_file = File::create(output_path)?;
+    let mut writer = BufWriter::new(output_file);
+
+    write_header(&mut writer, header, data_size)?;
+    writer.write_all(b"data")?;
+    writer.write_all(&(data_size as u32).to_le_bytes())?;
+    writer.write_all(processed)?;
+
+    Ok(())
+}
+
+pub struct WavStreamer {
+    reader: BufReader<File>,
+    header: WavHeader,
+    bytes_per_sample: usize,
+    data_size: u32,
+    aligned_buffer_size: usize,
+    pct_factor: f64,
+    num_samples: usize,
+}
+
+pub fn streamer(input_path: impl AsRef<Path>, buffer_size: usize) -> Result<WavStreamer, WavError> {
     let input_file = File::open(input_path)?;
     let mut reader = BufReader::new(input_file);
- 
+
     let header = read_header(&mut reader)?;
     let data_size = find_data_chunk(&mut reader)?;
- 
-    let mut raw_data = vec![0u8; data_size as usize];
-    reader.read_exact(&mut raw_data)?;
- 
+
     let bytes_per_sample = (header.bits_per_sample / 8) as usize;
     let num_samples = data_size as usize / bytes_per_sample;
-    let ns = (num_samples as f64).recip();
- 
-    for i in 0..num_samples {
-        let offset = i * bytes_per_sample;
-        let sample_bytes = &raw_data[offset..offset + bytes_per_sample];
- 
-        let sample = decode_sample(sample_bytes, header.bits_per_sample)?;
-        let pct = i as f64 * ns * 100.;
-        processor(sample, pct);
+    let pct_factor = 100.0 / num_samples as f64;
+
+    let aligned_buffer_size = buffer_size - (buffer_size % bytes_per_sample);
+    if aligned_buffer_size == 0 { return Err(WavError::BufferTooSmall(aligned_buffer_size)) }
+
+    Ok(WavStreamer {
+        reader,
+        header,
+        bytes_per_sample,
+        data_size,
+        aligned_buffer_size,
+        pct_factor,
+        num_samples,
+    })
+}
+
+impl WavStreamer {
+    pub fn run(&mut self, mut processor: impl FnMut(f64, f64)) -> Result<usize, WavError> {
+        let mut buffer = vec![0u8; self.aligned_buffer_size];
+        let mut bytes_remaining = self.data_size;
+        let mut current_sample = 0;
+
+        while bytes_remaining > 0 {
+            let to_read = (self.aligned_buffer_size as u32).min(bytes_remaining) as usize;
+            self.reader.read_exact(&mut buffer[..to_read])?;
+            bytes_remaining -= to_read as u32;
+
+            let samples_in_chunk = to_read / self.bytes_per_sample;
+
+            for i in 0..samples_in_chunk {
+                let start = i * self.bytes_per_sample;
+                let end = start + self.bytes_per_sample;
+                let sample_bytes = &buffer[start..end];
+                let sample = decode_sample(sample_bytes, self.header.bits_per_sample)?;
+                let pct = current_sample as f64 * self.pct_factor;
+                processor(sample, pct);
+                current_sample += 1;
+            }
+        }
+
+        Ok(self.num_samples)
     }
- 
-    Ok(num_samples)
+
+    pub fn process(
+        &mut self,
+        output_path: impl AsRef<Path>,
+        mut processor: impl FnMut(f64, f64) -> f64
+    ) -> Result<usize, WavError> {
+        let mut i_buffer = vec![0u8; self.aligned_buffer_size];
+        let mut o_buffer = vec![0u8; self.aligned_buffer_size];
+
+        let mut bytes_remaining = self.data_size;
+        let mut current_sample = 0;
+
+        let output_file = File::create(output_path)?;
+        let mut writer = BufWriter::new(output_file);
+        write_header(&mut writer, &self.header, self.data_size as usize)?;
+        writer.write_all(b"data")?;
+        writer.write_all(&self.data_size.to_le_bytes())?;
+
+        while bytes_remaining > 0 {
+            let to_read = (self.aligned_buffer_size as u32).min(bytes_remaining) as usize;
+            self.reader.read_exact(&mut i_buffer[..to_read])?;
+            bytes_remaining -= to_read as u32;
+
+            let samples_in_chunk = to_read / self.bytes_per_sample;
+
+            for i in 0..samples_in_chunk {
+                let start = i * self.bytes_per_sample;
+                let end = start + self.bytes_per_sample;
+                let sample_bytes = &i_buffer[start..end];
+                let sample = decode_sample(sample_bytes, self.header.bits_per_sample)?;
+                let pct = current_sample as f64 * self.pct_factor;
+                let p = processor(sample, pct);
+
+                encode_sample(p, self.header.bits_per_sample, &mut o_buffer[start..end])?;
+                current_sample += 1;
+            }
+
+            writer.write_all(&o_buffer[..to_read])?;
+        }
+
+        Ok(self.num_samples)
+    }
 }
