@@ -336,8 +336,8 @@ where
     let mut out_max = -1.0;
 
     let num_sample = 48000 * 4;
-    let amplitude = 1.0;
-    let freq = 440.0;
+    let amplitude = 0.5;
+    let freq = 880.0;
 
     for i in 0..num_sample {
         let t = i as f64 / 48e3;
@@ -445,11 +445,12 @@ fn process<P: AsRef<Path>>(
         }
         Process::SineWave => {
             println!("running sine wave");
-            // let mut p = Mk2cp::<mesa_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
-            let mut p = Mk2cp::<mesa_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
-            // let recorder = DeviceVoltages::<4, mesa_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
+            let mut p = Mk2cp::<mesa_lib::post_eq_2::GraphEq>::new(sample_rate, mode, &commands);
+            // let mut p = Mk2cp::<mesa_lib::post_eq_3::GraphEq>::new(sample_rate, mode, &commands);
+            let recorder = DeviceVoltages::<4, mesa_lib::post_eq_2::BjtVoltage>::new("BjtVoltages");
             p.post_eq.model.set_active(commands.graph_eq);
-            run_sine_wave(&mut p, None::<mna::DeviceVoltages<0, mesa_lib::post_eq_2::BjtVoltage>>, sample_rate as _);
+            // run_sine_wave(&mut p, None::<mna::DeviceVoltages<0, mesa_lib::post_eq_2::BjtVoltage>>, sample_rate as _);
+            run_sine_wave(&mut p, Some(recorder), sample_rate as _);
         }
         Process::Process => {
             let output_path = output_path.expect("Please provide the output path");

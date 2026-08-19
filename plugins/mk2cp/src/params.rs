@@ -285,12 +285,82 @@ pub struct GUIParams {
 }
 
 impl GUIParams {
+    pub(crate) const CLEAN: Self = Self {
+        volume1: 0.55,
+        treble: 0.55,
+        bass: 0.4,
+        middle: 0.35,
+        master: 0.5,
+        lead_drive: 0.5,
+        lead_master: 0.5,
+
+        post_eq_80: 0.7,
+        post_eq_240: 0.55,
+        post_eq_750: 0.06,
+        post_eq_2200: 0.6,
+        post_eq_6600: 0.8,
+
+        presence: 0.7,
+
+        oversampling: OversamplingMode::None,
+
+        v1a: TriodeModel::Ehx,
+        v1b: TriodeModel::Ehx,
+        v3b: TriodeModel::Rsd1,
+        v4a: TriodeModel::Rsd1,
+        v2b: TriodeModel::Ehx,
+        v2a: TriodeModel::Ehx,
+
+        bright: true,
+        treble_shift: false,
+        bass_shift: true,
+        deep: true,
+        lead: false,
+        lead_bright: false,
+        post_eq: true,
+    };
+
+    pub(crate) const CRUNCH: Self = Self {
+        volume1: 0.4,
+        treble: 0.55,
+        bass: 0.5,
+        middle: 0.6,
+        master: 0.5,
+        lead_drive: 0.3,
+        lead_master: 0.25,
+
+        post_eq_80: 0.5,
+        post_eq_240: 0.5,
+        post_eq_750: 0.5,
+        post_eq_2200: 0.5,
+        post_eq_6600: 0.5,
+
+        presence: 0.6,
+
+        oversampling: OversamplingMode::None,
+
+        v1a: TriodeModel::Ehx,
+        v1b: TriodeModel::Ehx,
+        v3b: TriodeModel::Rsd1,
+        v4a: TriodeModel::Rsd1,
+        v2b: TriodeModel::Ehx,
+        v2a: TriodeModel::Ehx,
+
+        bright: true,
+        treble_shift: false,
+        bass_shift: false,
+        deep: true,
+        lead: true,
+        lead_bright: false,
+        post_eq: false,
+    };
+
     pub(crate) const RHYTHM1: Self = Self {
         volume1: 0.7,
         treble: 0.75,
         bass: 0.3,
         middle: 0.33,
-        master: 0.3,
+        master: 0.5,
         lead_drive: 0.55,
         lead_master: 0.3,
 
@@ -325,7 +395,7 @@ impl GUIParams {
         treble: 0.75,
         bass: 0.2,
         middle: 0.3,
-        master: 0.3,
+        master: 0.5,
         lead_drive: 0.62,
         lead_master: 0.3,
 
@@ -360,7 +430,7 @@ impl GUIParams {
         treble: 0.55,
         bass: 0.3,
         middle: 0.3,
-        master: 0.3,
+        master: 0.5,
         lead_drive: 0.7,
         lead_master: 0.3,
 
@@ -387,76 +457,6 @@ impl GUIParams {
         deep: true,
         lead: true,
         lead_bright: true,
-        post_eq: true,
-    };
-
-    pub(crate) const CRUNCH: Self = Self {
-        volume1: 0.4,
-        treble: 0.55,
-        bass: 0.5,
-        middle: 0.6,
-        master: 0.3,
-        lead_drive: 0.3,
-        lead_master: 0.25,
-
-        post_eq_80: 0.5,
-        post_eq_240: 0.5,
-        post_eq_750: 0.5,
-        post_eq_2200: 0.5,
-        post_eq_6600: 0.5,
-
-        presence: 0.6,
-
-        oversampling: OversamplingMode::None,
-
-        v1a: TriodeModel::Ehx,
-        v1b: TriodeModel::Ehx,
-        v3b: TriodeModel::Rsd1,
-        v4a: TriodeModel::Rsd1,
-        v2b: TriodeModel::Ehx,
-        v2a: TriodeModel::Ehx,
-
-        bright: true,
-        treble_shift: false,
-        bass_shift: false,
-        deep: true,
-        lead: true,
-        lead_bright: false,
-        post_eq: false,
-    };
-
-    pub(crate) const CLEAN: Self = Self {
-        volume1: 0.55,
-        treble: 0.55,
-        bass: 0.4,
-        middle: 0.35,
-        master: 0.5,
-        lead_drive: 0.5,
-        lead_master: 0.5,
-
-        post_eq_80: 0.7,
-        post_eq_240: 0.55,
-        post_eq_750: 0.06,
-        post_eq_2200: 0.6,
-        post_eq_6600: 0.8,
-
-        presence: 0.7,
-
-        oversampling: OversamplingMode::None,
-
-        v1a: TriodeModel::Ehx,
-        v1b: TriodeModel::Ehx,
-        v3b: TriodeModel::Rsd1,
-        v4a: TriodeModel::Rsd1,
-        v2b: TriodeModel::Ehx,
-        v2a: TriodeModel::Ehx,
-
-        bright: true,
-        treble_shift: false,
-        bass_shift: true,
-        deep: true,
-        lead: false,
-        lead_bright: false,
         post_eq: true,
     };
 

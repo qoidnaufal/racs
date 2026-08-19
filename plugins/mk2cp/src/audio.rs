@@ -13,7 +13,7 @@ use mna::state2::Circuit2;
 use sampler::*;
 use mesa_lib::{
     mk2cp::Preamp,
-    post_eq_3::GraphEq,
+    post_eq_2::GraphEq,
 };
 
 use crate::params::*;

@@ -171,8 +171,8 @@ mna::build_capacitors2!(
         c15: 2.2e-6       => (N021,),
         c17: 0.022e-6     => (N020, N022),
         c18: 1000e-12     => (N023,),
-        #[doc = "Reduce the brightness on lead stage"]
-        c19: 1000e-12     => (N010, N024),
+        // #[doc = "Reduce the brightness on lead stage"]
+        // c19: 1000e-12     => (N010, N024),
         #[doc = "Lead Bright capacitor"]
         c20: 0.22e-6      => (N025, N026),
         c21: 0.047e-6     => (N024, N028),
@@ -344,9 +344,12 @@ impl MnaCircuit for Preamp {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
+        // 1.89 is chosen based on the resting point of the cathode on the last stage
+        // const SCALE: f64 = 1.89 / crate::VD;
+        const SCALE: f64 = 2.0 / crate::VD;
         state.solve(self);
         self.capacitors.update_z_state(state);
-        state.get_voltage(N042 as usize)
+        state.get_voltage(N042 as usize) * SCALE
     }
 }
 

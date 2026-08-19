@@ -12,6 +12,7 @@ const FRAC_PI_SQ: f64 = core::f64::consts::FRAC_1_PI * core::f64::consts::FRAC_1
 
 pub struct BjtDevices<const N: usize> {
     pub models: [BjtModel; N],
+    params: EbersMollParams<N>,
     v_be_crit: [f64; N],
     v_bc_crit: [f64; N],
     v_be_prev: Cell<[f64; N]>,
@@ -22,9 +23,11 @@ impl<const N: usize> BjtDevices<N> {
     pub fn new(models: [BjtModel; N]) -> Self {
         let v_be_crit = models.map(|q| q.params().v_be_crit());
         let v_bc_crit = models.map(|q| q.params().v_bc_crit());
+        let params = EbersMollParams::new(models);
 
         Self {
             models,
+            params,
             v_be_crit,
             v_bc_crit,
             v_be_prev: Cell::new([0f64; N]),
@@ -36,17 +39,18 @@ impl<const N: usize> BjtDevices<N> {
         N
     }
 
-    pub fn ebers_moll_params(&self) -> EbersMollParams<N> {
-        EbersMollParams::new(self.models)
-    }
+    // pub fn ebers_moll_params(&self) -> EbersMollParams<N> {
+    //     EbersMollParams::new(self.models)
+    // }
 
-    pub fn gummel_poon_params(&self) -> GummelPoonParams<N> {
-        GummelPoonParams::new(self.models)
-    }
+    // pub fn gummel_poon_params(&self) -> GummelPoonParams<N> {
+    //     GummelPoonParams::new(self.models)
+    // }
 
     pub fn set_device(&mut self, model: BjtModel, idx: usize) {
         let params = model.params();
         self.models[idx] = model;
+        self.params.update(params, idx);
         self.v_be_crit[idx] = v_crit(params.vt_nf, params.i_s);
         self.v_bc_crit[idx] = v_crit(params.vt_nr, params.i_s);
         self.v_be_prev.get_mut()[idx] = 0.0;
@@ -994,6 +998,15 @@ impl<const N: usize> EbersMollParams<N> {
         this
     }
 
+    fn update(&mut self, params: &Params, idx: usize) {
+        self.sign[idx] = params.sign();
+        self.i_s[idx] = params.i_s;
+        self.beta_f[idx] = params.beta_f;
+        self.beta_r[idx] = params.beta_r;
+        self.vt_nf[idx] = params.vt_nf;
+        self.vt_nr[idx] = params.vt_nr;
+    }
+
     fn as_neon_params<T: NeonContainer>(&self) -> NeonParams<T> {
         NeonParams {
             sign: T::load_slice(&self.sign),
@@ -1031,13 +1044,12 @@ impl SimdEbersMoll<4> {
     #[inline(always)]
     pub fn calc_x4(
         devices: &BjtDevices<4>,
-        params: &EbersMollParams<4>,
         v_b: [f64; 4],
         v_c: [f64; 4],
         v_e: [f64; 4],
     ) -> Self {
         unsafe {
-            let params = params.as_neon_params();
+            let params = devices.params.as_neon_params();
 
             let v_b_vec = vld1q_f64_x2(v_b.as_ptr());
             let v_c_vec = vld1q_f64_x2(v_c.as_ptr());

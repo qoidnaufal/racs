@@ -45,7 +45,6 @@ pub struct GraphEq {
     pub pot66k: Potentiometer,
 
     pub devices: BjtDevices<BJT_COUNT>,
-    bjt_params: EbersMollParams<BJT_COUNT>,
 
     pub active: bool,
 }
@@ -73,29 +72,25 @@ impl GraphEq {
         self.active = active
     }
 
-    /// val between 0-1
-    pub fn set_80_hz(&mut self, val: f64) {
-        self.pot80.update(R_POT, val);
+    pub fn flat(&mut self) {
+        self.pot80.update(R_POT, 0.5);
+        self.pot240.update(R_POT, 0.5);
+        self.pot750.update(R_POT, 0.5);
+        self.pot22k.update(R_POT, 0.5);
+        self.pot66k.update(R_POT, 0.5);
     }
 
-    /// val between 0-1
-    pub fn set_240_hz(&mut self, val: f64) {
-        self.pot240.update(R_POT, val);
-    }
+    crate::impl_freq!(
+        set_80_hz, pot80;
+        set_240_hz, pot240;
+        set_750_hz, pot750;
+        set_2200_hz, pot22k;
+        set_6600_hz, pot66k;
+    );
 
-    /// val between 0-1
-    pub fn set_750_hz(&mut self, val: f64) {
-        self.pot750.update(R_POT, val);
-    }
-
-    /// val between 0-1
-    pub fn set_2200_hz(&mut self, val: f64) {
-        self.pot22k.update(R_POT, val);
-    }
-
-    /// val between 0-1
-    pub fn set_6600_hz(&mut self, val: f64) {
-        self.pot66k.update(R_POT, val);
+    pub fn set_presence(&mut self, scale: f64) {
+        let _ = scale;
+        // self.presence.update(PRESENCE, scale);
     }
 
     #[inline(always)]
@@ -111,7 +106,6 @@ impl GraphEq {
             det_inv,
         } = SimdEbersMoll::calc_x4(
             &self.devices,
-            &self.bjt_params,
             get_voltage(&state.next_x, 0),
             get_voltage(&state.next_x, 1),
             get_voltage(&state.next_x, 2),
@@ -175,15 +169,6 @@ mna::build_capacitors2!(
         c57: 0.22e-6      => (N062, N069),
         c58: 0.15e-6      => (N065, N069),
         c59: 0.033e-6     => (N068, N069),
-
-        // q1_cjc: 4.1e-12         => (N044, N051),
-        // q1_cje: 13.05e-12       => (N044, N045),
-        // q2_cjc: 4.1e-12         => (N046, N049),
-        // q2_cje: 13.05e-12       => (N046, N047),
-        // q3_cjc: 4.1e-12         => (N048, N051),
-        // q3_cje: 13.05e-12       => (N048, N047),
-        // q4_cjc: 19.9e-12        => (N049, N050),
-        // q4_cje: 17.5e-12        => (N049, N051),
     }
 );
 
@@ -217,11 +202,17 @@ impl MnaCircuit for GraphEq {
             BjtModel::MPSA20,
             BjtModel::ECG159,
         ]);
-        let bjt_params = devices.ebers_moll_params();
+        // let bjt_params = devices.ebers_moll_params();
 
         Self {
             capacitors: Capacitors::new(sample_rate),
             inductors: Inductors::new(sample_rate),
+
+            // pot80: Potentiometer::new(R_POT, 1.0),
+            // pot240: Potentiometer::new(R_POT, 1.0),
+            // pot750: Potentiometer::new(R_POT, 1.0),
+            // pot22k: Potentiometer::new(R_POT, 1.0),
+            // pot66k: Potentiometer::new(R_POT, 1.0),
 
             pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
             pot240: Potentiometer::new(R_POT, DEFAULT_EQ240),
@@ -230,8 +221,6 @@ impl MnaCircuit for GraphEq {
             pot66k: Potentiometer::new(R_POT, DEFAULT_EQ6600),
 
             devices,
-            bjt_params,
-
             active: true,
         }
     }
@@ -241,8 +230,8 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             ELEM, NODES, state, {
-                r1: 1e6          => (N043,),
-                r2: 470e3        => (N044,),
+                r1: 1e6          => (N044,),
+                // r2: 470e3        => (N044,),
                 r3: 470e3        => (N044, N052),
                 r4: 22e3         => (N051, N052),
                 r5: 3.3e3        => (N045,),
@@ -271,7 +260,8 @@ impl MnaCircuit for GraphEq {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
-        builder.set_input_signal(N043 as usize)
+        builder
+            .set_input_signal(N043 as usize)
             .set_power_supply(N051 as usize, VCC)
             .stamp_bjt_incident(N044 as usize, N051 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
@@ -305,11 +295,10 @@ impl MnaCircuit for GraphEq {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        const SCALE: f64 = 1.0 / 4000.0;
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.get_voltage(N053 as usize) * SCALE
+        state.get_voltage(N053 as usize)
     }
 }
 
@@ -369,48 +358,45 @@ impl mna::VoltageRecorder for BjtVoltage {
 mod peq2 {
     #![allow(unused)]
     use super::*;
-    use mna::state2::Circuit2;
-
-    const NUM_SAMPLE: usize = 400;
-
-    fn sine_wave(amplitude: f64) -> Box<[f64]> {
-        (0..NUM_SAMPLE).map(|n| {
-            let t = n as f64 / 48e3;
-            (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude
-        })
-        .collect()
-    }
+    use mna::{DeviceVoltages, state2::{Circuit2, MnaState2}};
 
     #[test]
     fn bjt() {
         let mut c: Circuit2<GraphEq> = Circuit2::new(48e3);
-        c.model.set_80_hz(DEFAULT_EQ80);
-        c.model.set_240_hz(DEFAULT_EQ240);
-        c.model.set_750_hz(DEFAULT_EQ750);
-        c.model.set_2200_hz(DEFAULT_EQ2200);
-        c.model.set_6600_hz(DEFAULT_EQ6600);
         // c.model.set_active(false);
 
         for _ in 0..48000 { c.process(0.0); }
         #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        let input = sine_wave(1.0);
+        let mut device_voltage = DeviceVoltages::<4, BjtVoltage>::new("BjtVoltages2");
+
+        let mut out_min = 1f64;
+        let mut out_max = -1f64;
+
+        const NUM_SAMPLE: usize = 48000;
+
         for i in 0..NUM_SAMPLE {
+            let t = i as f64 / 48e3;
+            let v_in = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * 12.0;
             // let v_in = 0.0;
-            let v_in = input[i];
             let out = c.process(v_in);
-            println!(
-                "input: {v_in:.2e} | output: {out:.2e}
-                | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e}
-                | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}
-                | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e}
-                | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
-                c.state.get_voltage(N044 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N045 as usize),
-                c.state.get_voltage(N046 as usize), c.state.get_voltage(N049 as usize), c.state.get_voltage(N047 as usize),
-                c.state.get_voltage(N048 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N047 as usize),
-                c.state.get_voltage(N049 as usize), c.state.get_voltage(N050 as usize), c.state.get_voltage(N051 as usize),
-            );
+            device_voltage.record(c.state.voltages());
+            if out > out_max { out_max = out }
+            if out < out_min { out_min = out }
+            // println!(
+            //     "input: {v_in:.2e} | output: {out:.2e}
+            //     | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e}
+            //     | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}
+            //     | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e}
+            //     | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
+            //     c.state.get_voltage(N044 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N045 as usize),
+            //     c.state.get_voltage(N046 as usize), c.state.get_voltage(N049 as usize), c.state.get_voltage(N047 as usize),
+            //     c.state.get_voltage(N048 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N047 as usize),
+            //     c.state.get_voltage(N049 as usize), c.state.get_voltage(N050 as usize), c.state.get_voltage(N051 as usize),
+            // );
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
+        println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
+        println!("{device_voltage:?}");
     }
 }

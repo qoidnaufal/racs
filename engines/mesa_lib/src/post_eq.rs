@@ -45,7 +45,6 @@ pub struct GraphEq {
     pub pot66k: Potentiometer,
 
     pub devices: BjtDevices<4>,
-    bjt_params: EbersMollParams<4>,
     q4: BjtDevices<1>,
 
     pub active: bool,
@@ -96,7 +95,6 @@ impl GraphEq {
             det_inv,
         } = SimdEbersMoll::calc_x4(
             &self.devices,
-            &self.bjt_params,
             get_voltage(&state.next_x, 0),
             get_voltage(&state.next_x, 1),
             get_voltage(&state.next_x, 2),
@@ -238,7 +236,6 @@ impl MnaCircuit for GraphEq {
             BjtModel::MPSA70,
             BjtModel::MPSA70,
         ]);
-        let bjt_params = devices.ebers_moll_params();
 
         let q4 = BjtDevices::new([BjtModel::MPSA20]);
 
@@ -253,7 +250,6 @@ impl MnaCircuit for GraphEq {
             pot66k: Potentiometer::new(R_POT, 0.5),
 
             devices,
-            bjt_params,
             q4,
 
             active: true,
@@ -277,7 +273,8 @@ impl MnaCircuit for GraphEq {
                 r_output: 10e3  => (N053,),
                 r_active: 68e3  => (N069,),
 
-                r_dummy: 80.0   => (N45B, N045),
+                // r_d0: 8e3       => (N044, N45B),
+                // r_d1: 100e3     => (N45B, N045),
 
                 r55: 470.0      => (N054, N055),
                 r56: 470.0      => (N057, N058),
@@ -393,19 +390,8 @@ impl mna::VoltageRecorder for BjtVoltage {
 
 #[cfg(test)]
 mod peq1 {
-    #![allow(unused)]
     use super::*;
-    use mna::state2::Circuit2;
-
-    const NUM_SAMPLE: usize = 400;
-
-    fn sine_wave(amplitude: f64) -> Box<[f64]> {
-        (0..NUM_SAMPLE).map(|n| {
-            let t = n as f64 / 48e3;
-            (2.0 * core::f64::consts::PI * 440.0 * t).sin() * amplitude
-        })
-        .collect()
-    }
+    use mna::{DeviceVoltages, state2::{Circuit2, MnaState2}};
 
     #[test]
     fn bjt() {
@@ -420,23 +406,35 @@ mod peq1 {
         for _ in 0..48000 { c.process(0.0); }
         #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        let input = sine_wave(40.0);
-        for i in 0..NUM_SAMPLE {
-            // let v_in = 0.0;
-            let v_in = input[i];
+        let mut device_voltage = DeviceVoltages::<5, BjtVoltage>::new("bjt1");
+
+        let mut out_min = 1f64;
+        let mut out_max = -1f64;
+
+        const NUM_SAMPLE: usize = 48000;
+
+        for _ in 0..NUM_SAMPLE {
+            // let t = i as f64 / 48e3;
+            // let v_in = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * 10.0;
+            let v_in = 0.0;
             let out = c.process(v_in);
-            println!(
-                "input: {v_in:.2e} | output: {out:.2e}
-                | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e}
-                | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}
-                | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e}
-                | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
-                c.state.get_voltage(N044 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N045 as usize),
-                c.state.get_voltage(N046 as usize), c.state.get_voltage(N049 as usize), c.state.get_voltage(N047 as usize),
-                c.state.get_voltage(N048 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N047 as usize),
-                c.state.get_voltage(N049 as usize), c.state.get_voltage(N050 as usize), c.state.get_voltage(N051 as usize),
-            );
+            device_voltage.record(c.state.voltages());
+            if out > out_max { out_max = out }
+            if out < out_min { out_min = out }
+            // println!(
+            //     "input: {v_in:.2e} | output: {out:.2e}
+            //     | vb_q1: {:.2e} | vc_q1: {:.2e} | ve_q1: {:.2e}
+            //     | vb_q2: {:.2e} | vc_q2: {:.2e} | ve_q2: {:.2e}
+            //     | vb_q3: {:.2e} | vc_q3: {:.2e} | ve_q3: {:.2e}
+            //     | vb_q4: {:.2e} | vc_q4: {:.2e} | ve_q4: {:.2e}",
+            //     c.state.get_voltage(N044 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N045 as usize),
+            //     c.state.get_voltage(N046 as usize), c.state.get_voltage(N049 as usize), c.state.get_voltage(N047 as usize),
+            //     c.state.get_voltage(N048 as usize), c.state.get_voltage(N051 as usize), c.state.get_voltage(N047 as usize),
+            //     c.state.get_voltage(N049 as usize), c.state.get_voltage(N050 as usize), c.state.get_voltage(N051 as usize),
+            // );
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
+        println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
+        println!("{device_voltage:?}");
     }
 }

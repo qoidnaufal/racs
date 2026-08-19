@@ -169,11 +169,11 @@ impl MnaCircuit for GraphEq {
 
     #[inline]
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        const SCALE: f64 = 1.0 / 170.0;
+        // const SCALE: f64 = 1.0 / 170.0;
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        // state.get_voltage(N050 as usize)
-        state.get_voltage(N050 as usize) * SCALE
+        state.get_voltage(N050 as usize)
+        // state.get_voltage(N050 as usize) * SCALE
     }
 }
