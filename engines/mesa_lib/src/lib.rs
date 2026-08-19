@@ -5,6 +5,8 @@ pub mod post_eq_3;
 pub mod mk2cp;
 pub mod power_amp;
 
+pub mod combined;
+
 pub const VA: f64 = 448.0;
 pub const VB: f64 = 445.0;
 

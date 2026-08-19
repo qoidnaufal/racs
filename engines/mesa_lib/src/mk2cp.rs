@@ -338,6 +338,8 @@ impl MnaCircuit for Preamp {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
+        // there's an actual loading from the bjt on the next graph-eq section
+        // this `hack` is to ensure the output can be safely fed to graph-eq
         const SCALE: f64 = 2.0 / crate::VD;
         state.solve(self);
         self.capacitors.update_z_state(state);
