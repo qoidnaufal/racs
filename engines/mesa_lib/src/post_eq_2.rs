@@ -99,12 +99,12 @@ impl GraphEq {
         let SimdEbersMoll {
             ic_eq,
             ib_eq,
-            g_pi,
-            g_mu,
-            g_m,
-            g_mr,
+            dib_dvbe,
+            dib_dvbc,
+            dic_dvbe,
+            dic_dvbc,
             det_inv,
-        } = SimdEbersMoll::calc_x4(
+        } = &SimdEbersMoll::calc_x4(
             &self.devices,
             get_voltage(&state.next_x, 0),
             get_voltage(&state.next_x, 1),
@@ -119,10 +119,10 @@ impl GraphEq {
             state.stamp_current_source(nb, ne, ib_eq[i]);
             state.stamp_current_source(nc, ne, ic_eq[i]);
             state.stamp_bjt_conductance(
-                g_pi[i],
-                g_mu[i],
-                g_m[i],
-                g_mr[i],
+                dib_dvbe[i],
+                dib_dvbc[i],
+                dic_dvbe[i],
+                dic_dvbc[i],
                 det_inv[i],
             );
         }
@@ -145,10 +145,10 @@ impl GraphEq {
             state.stamp_current_source(nb, ne, output.ib_eq);
             state.stamp_current_source(nc, ne, output.ic_eq);
             state.stamp_bjt_conductance(
-                output.g_pi,
-                output.g_mu,
-                output.g_m,
-                output.g_mr,
+                output.dib_dvbe,
+                output.dib_dvbc,
+                output.dic_dvbe,
+                output.dic_dvbc,
                 output.det_inv,
             );
         }

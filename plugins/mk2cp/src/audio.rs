@@ -348,12 +348,8 @@ use clack_plugin::process::audio::PairedChannels;
 #[inline(always)]
 fn process(events: &Events, preamp: &mut Mk2cpPreamp<'_>, paired_channels: &mut PairedChannels<'_, f32>) {
     for batch in events.input.batch() {
-        for event in batch.events() {
-            preamp.handle_events(event);
-        }
-
+        for event in batch.events() { preamp.handle_events(event) }
         let bounds = batch.sample_bounds();
-
         let mut channels = paired_channels.iter_mut();
         let ch0 = channels.next();
         let ch1 = channels.next();
@@ -362,15 +358,9 @@ fn process(events: &Events, preamp: &mut Mk2cpPreamp<'_>, paired_channels: &mut 
             (Some(channel_pair), None) => {
                 match channel_pair {
                     ChannelPair::InputOutput(i, o) => {
-                        i[bounds].iter().zip(&mut o[bounds]).for_each(|(i, o)| {
-                            *o = preamp.process(*i);
-                        });
+                        i[bounds].iter().zip(&mut o[bounds]).for_each(|(i, o)| *o = preamp.process(*i));
                     },
-                    ChannelPair::InPlace(b) => {
-                        b[bounds].iter_mut().for_each(|s| {
-                            *s = preamp.process(*s);
-                        });
-                    },
+                    ChannelPair::InPlace(b) => b[bounds].iter_mut().for_each(|s| *s = preamp.process(*s)),
                     _ => {}
                 }
             },

@@ -247,6 +247,7 @@ where
 
         let time_per_sample = end.div_f64(num_sample as f64);
 
+        println!("\x1B[1;34m--- Performace meters ---\x1B[0m");
         println!(" > samples                : {num_sample}");
         println!(" > time taken             : {end:?}");
         println!(" > time per sample        : {time_per_sample:?}");

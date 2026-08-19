@@ -39,14 +39,6 @@ impl<const N: usize> BjtDevices<N> {
         N
     }
 
-    // pub fn ebers_moll_params(&self) -> EbersMollParams<N> {
-    //     EbersMollParams::new(self.models)
-    // }
-
-    // pub fn gummel_poon_params(&self) -> GummelPoonParams<N> {
-    //     GummelPoonParams::new(self.models)
-    // }
-
     pub fn set_device(&mut self, model: BjtModel, idx: usize) {
         let params = model.params();
         self.models[idx] = model;
@@ -730,19 +722,30 @@ impl SimdGummelPoonOutput<4> {
             let v_c_vec = vld1q_f64_x2(v_c.as_ptr());
             let v_e_vec = vld1q_f64_x2(v_e.as_ptr());
 
-            let v_be = math::simd::fmul64_4x4(params.sign, math::simd::fsub64_4x4(v_b_vec, v_e_vec));
-            let v_ce = math::simd::fmul64_4x4(params.sign, math::simd::fsub64_4x4(v_c_vec, v_e_vec));
+            let v_be_prev = devices.v_be_prev_ptr();
+            let v_bc_prev = devices.v_bc_prev_ptr();
+
+            let v_be_nodal = math::simd::fsub64_4x4(v_b_vec, v_e_vec);
+            let v_ce_nodal = math::simd::fsub64_4x4(v_c_vec, v_e_vec);
+
+            let v_be = math::simd::fmul64_4x4(params.sign, v_be_nodal);
+            let v_ce = math::simd::fmul64_4x4(params.sign, v_ce_nodal);
             let v_bc = math::simd::fsub64_4x4(v_be, v_ce);
+
+            let v_be_crit = vld1q_f64_x2(devices.v_be_crit.as_ptr());
+            let v_bc_crit = vld1q_f64_x2(devices.v_bc_crit.as_ptr());
+
+            let v_be = simd_pnjlim_x4(v_be, vld1q_f64_x2(v_be_prev), v_be_crit, params.vt_nf);
+            let v_bc = simd_pnjlim_x4(v_bc, vld1q_f64_x2(v_bc_prev), v_bc_crit, params.vt_nr);
+
+            vst1q_f64_x2(v_be_prev, v_be);
+            vst1q_f64_x2(v_bc_prev, v_bc);
 
             Self::simd_4_inner(
                 params,
                 v_be,
                 v_ce,
                 v_bc,
-                vld1q_f64_x2(devices.v_be_crit.as_ptr()),
-                vld1q_f64_x2(devices.v_bc_crit.as_ptr()),
-                devices.v_be_prev_ptr(),
-                devices.v_bc_prev_ptr(),
             )
         }
     }
@@ -753,42 +756,39 @@ impl SimdGummelPoonOutput<4> {
         v_be: float64x2x2_t,
         v_ce: float64x2x2_t,
         v_bc: float64x2x2_t,
-        v_be_crit: float64x2x2_t,
-        v_bc_crit: float64x2x2_t,
-        v_be_prev: *mut f64,
-        v_bc_prev: *mut f64,
     ) -> SimdGummelPoonOutput<4> {
         unsafe {
+            let zero = vdupq_n_f64(0.0);
             let one = vdupq_n_f64(1.0);
             let two = vdupq_n_f64(2.0);
             let four = vdupq_n_f64(4.0);
             let g_min = vdupq_n_f64(G_MIN); // 1e-12
 
-            let v_be = simd_pnjlim_x4(v_be, vld1q_f64_x2(v_be_prev), v_be_crit, params.vt_nf);
-            let v_bc = simd_pnjlim_x4(v_bc, vld1q_f64_x2(v_bc_prev), v_bc_crit, params.vt_nr);
-
             let (i_f, g_if) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
             let (i_r, g_ir) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
 
-            let denom = float64x2x2_t(
-                vsubq_f64(vsubq_f64(one, vdivq_f64(v_be.0, params.va_r.0)), vdivq_f64(v_bc.0, params.va_f.0)),
-                vsubq_f64(vsubq_f64(one, vdivq_f64(v_be.1, params.va_r.1)), vdivq_f64(v_bc.1, params.va_f.1)),
-            );
-            let q_1 = math::simd::fdiv64_2x4(one, math::simd::fmax64_4x2(denom, g_min));
-            let q_2 = math::simd::fadd64_4x4(
-                math::simd::fdiv64_4x4(i_f, params.ikf),
-                math::simd::fdiv64_4x4(i_r, params.ikr)
-            );
-            let inner = float64x2x2_t(vfmaq_f64(one, q_2.0, four), vfmaq_f64(one, q_2.1, four));
-            let sqrt = math::simd::fsqrt64_4(math::simd::fmax64_4x2(inner, vdupq_n_f64(0.0)));
-            let qb = float64x2x2_t(
-                vmulq_f64(vdivq_f64(q_1.0, two), vaddq_f64(one, sqrt.0)),
-                vmulq_f64(vdivq_f64(q_1.1, two), vaddq_f64(one, sqrt.1)),
-            );
+            let vbe_var = math::simd::fdiv64_4x4(v_be, params.va_r);
+            let vbc_vaf = math::simd::fdiv64_4x4(v_bc, params.va_f);
+            let one_minus_vbe_var = math::simd::fsub64_2x4(one, vbe_var);
+            let denom = math::simd::fsub64_4x4(one_minus_vbe_var, vbc_vaf);
+            let denom_safe = math::simd::fmax64_4x2(denom, g_min);
+
+            let q_1 = math::simd::fdiv64_2x4(one, denom_safe);
+            let if_ikf = math::simd::fdiv64_4x4(i_f, params.ikf);
+            let ir_ikr = math::simd::fdiv64_4x4(i_r, params.ikr);
+            let q_2 = math::simd::fadd64_4x4(if_ikf, ir_ikr);
+
+            let one_q2_four = math::simd::fma64_2x4x2(one, q_2, four);
+            let oneq2four_safe = math::simd::fmax64_4x2(one_q2_four, zero);
+            let sqrt = math::simd::fsqrt64_4(oneq2four_safe);
+            let q1_two = math::simd::fdiv64_4x2(q_1, two);
+            let one_plus_sqrt = math::simd::fadd64_4x2(sqrt, one);
+            let qb = math::simd::fmul64_4x4(q1_two, one_plus_sqrt);
 
             let i_bei = math::simd::fdiv64_4x4(i_f, params.beta_f);
             let i_bci = math::simd::fdiv64_4x4(i_r, params.beta_r);
-            let i_t = math::simd::fdiv64_4x4(math::simd::fsub64_4x4(i_f, i_r), qb);
+            let delta = math::simd::fsub64_4x4(i_f, i_r);
+            let i_t = math::simd::fdiv64_4x4(delta, qb);
 
             let g_bei = math::simd::fdiv64_4x4(g_if, params.beta_f);
             let g_bci = math::simd::fdiv64_4x4(g_ir, params.beta_r);
@@ -797,68 +797,50 @@ impl SimdGummelPoonOutput<4> {
             let (i_bcn, g_bcn) = simd_calc_i_g_x4(v_bc, params.vt_nc, params.is_bc);
 
             let i_be = math::simd::fadd64_4x4(i_bei, i_ben);
-            let g_pi = math::simd::fmax64_4x2(math::simd::fadd64_4x4(g_bei, g_ben), g_min);
+            let g_pi0 = math::simd::fadd64_4x4(g_bei, g_ben);
+            let g_pi = math::simd::fmax64_4x2(g_pi0, g_min);
 
             let i_bc = math::simd::fadd64_4x4(i_bci, i_bcn);
-            let g_mu = math::simd::fmax64_4x2(math::simd::fadd64_4x4(g_bci, g_bcn), g_min);
+            let g_mu0 = math::simd::fadd64_4x4(g_bci, g_bcn);
+            let g_mu = math::simd::fmax64_4x2(g_mu0, g_min);
 
-            let dqb_dvbe = math::simd::fmul64_4x4(
-                q_1,
-                math::simd::fadd64_4x4(
-                    math::simd::fdiv64_4x4(qb, params.va_r),
-                    math::simd::fdiv64_4x4(g_if, math::simd::fmul64_4x4(params.ikf, sqrt))
-                )
-            );
-            let dqb_dvbc = math::simd::fmul64_4x4(
-                q_1,
-                math::simd::fadd64_4x4(
-                    math::simd::fdiv64_4x4(qb, params.va_f),
-                    math::simd::fdiv64_4x4(g_ir, math::simd::fmul64_4x4(params.ikr, sqrt))
-                )
-            );
+            let qb_var = math::simd::fdiv64_4x4(qb, params.va_r);
+            let ikf_mul_sqrt = math::simd::fmul64_4x4(params.ikf, sqrt);
+            let gif_ikf_mul_sqrt = math::simd::fdiv64_4x4(g_if, ikf_mul_sqrt);
+            let rhsr = math::simd::fadd64_4x4(qb_var, gif_ikf_mul_sqrt);
+            let dqb_dvbe = math::simd::fmul64_4x4(q_1, rhsr);
 
-            let g_o_raw = math::simd::fdiv64_4x4(math::simd::fma64_4x4x4(g_ir, i_t, dqb_dvbc), qb);
+            let qb_vaf = math::simd::fdiv64_4x4(qb, params.va_f);
+            let ikr_mul_sqrt = math::simd::fmul64_4x4(params.ikr, sqrt);
+            let gir_ikr_mul_sqrt = math::simd::fdiv64_4x4(g_ir, ikr_mul_sqrt);
+            let rhsf = math::simd::fadd64_4x4(qb_vaf, gir_ikr_mul_sqrt);
+            let dqb_dvbc = math::simd::fmul64_4x4(q_1, rhsf);
+
+            let gir_plus_it_dqb_dvbc = math::simd::fma64_4x4x4(g_ir, i_t, dqb_dvbc);
+            let g_o_raw = math::simd::fdiv64_4x4(gir_plus_it_dqb_dvbc, qb);
             let g_o = math::simd::fmax64_4x2(g_o_raw, g_min);
-            let g_m = math::simd::fsub64_4x4(
-                math::simd::fdiv64_4x4(math::simd::fms64_4x4x4(g_if, i_t, dqb_dvbe), qb),
-                g_o_raw
-            );
+            let gif_minus_it_dqb_dvbe = math::simd::fms64_4x4x4(g_if, i_t, dqb_dvbe);
+            let lhs = math::simd::fdiv64_4x4(gif_minus_it_dqb_dvbe, qb);
+            let g_m = math::simd::fsub64_4x4(lhs, g_o_raw);
 
-            let i_be_eq = math::simd::ftransmute64_4(
-                math::simd::fmul64_4x4(math::simd::fms64_4x4x4(i_be, g_pi, v_be), params.sign)
-            );
+            let i_be_eq = math::simd::fms64_4x4x4(i_be, g_pi, v_be);
+            let i_be_eq = math::simd::fmul64_4x4(i_be_eq, params.sign);
 
-            let i_bc_eq = math::simd::ftransmute64_4(
-                math::simd::fmul64_4x4(math::simd::fms64_4x4x4(i_bc, g_mu, v_bc), params.sign)
-            );
+            let i_bc_eq = math::simd::fms64_4x4x4(i_bc, g_mu, v_bc);
+            let i_bc_eq = math::simd::fmul64_4x4(i_bc_eq, params.sign);
 
-            let i_ce_eq = math::simd::ftransmute64_4(
-                math::simd::fmul64_4x4(
-                    math::simd::fms64_4x4x4(
-                        math::simd::fms64_4x4x4(i_t, g_m, v_be),
-                        g_o,
-                        v_ce,
-                    ),
-                    params.sign
-                )
-            );
-
-            let g_mu = math::simd::ftransmute64_4(g_mu);
-            let g_pi = math::simd::ftransmute64_4(g_pi);
-            let g_o = math::simd::ftransmute64_4(g_o);
-            let g_m = math::simd::ftransmute64_4(g_m);
-
-            vst1q_f64_x2(v_be_prev, v_be);
-            vst1q_f64_x2(v_bc_prev, v_bc);
+            let it_eq = math::simd::fms64_4x4x4(i_t, g_m, v_be);
+            let i_ce_eq = math::simd::fms64_4x4x4(it_eq, g_o, v_ce);
+            let i_ce_eq = math::simd::fmul64_4x4(i_ce_eq, params.sign);
 
             SimdGummelPoonOutput {
-                i_be_eq,
-                i_bc_eq,
-                i_ce_eq,
-                g_mu,
-                g_pi,
-                g_o,
-                g_m,
+                i_be_eq: math::simd::ftransmute64_4(i_be_eq),
+                i_bc_eq: math::simd::ftransmute64_4(i_bc_eq),
+                i_ce_eq: math::simd::ftransmute64_4(i_ce_eq),
+                g_mu: math::simd::ftransmute64_4(g_mu),
+                g_pi: math::simd::ftransmute64_4(g_pi),
+                g_o: math::simd::ftransmute64_4(g_o),
+                g_m: math::simd::ftransmute64_4(g_m),
             }
         }
     }
@@ -872,14 +854,14 @@ pub struct EbersMoll {
     pub ic_eq: f64,
     pub ib_eq: f64,
 
-    /// dIc/dVbe
-    pub g_m: f64,
     /// dIb/dVbe
-    pub g_pi: f64,
+    pub dib_dvbe: f64,
     /// dIb/dVbc
-    pub g_mu: f64,
+    pub dib_dvbc: f64,
+    /// dIc/dVbe
+    pub dic_dvbe: f64,
     /// dIc/dVbc
-    pub g_mr: f64,
+    pub dic_dvbc: f64,
 
     pub det_inv: f64,
 }
@@ -921,12 +903,8 @@ impl BjtModel {
         let i_be = i_f / params.beta_f;
         let i_bc = i_r / params.beta_r;
 
-        // let alpha_r = params.beta_r + 1.0;
-
         let i_b = i_be + i_bc;
-        // let i_c = i_f - i_bc * alpha_r;
         let i_c = (i_f - i_r) - i_bc;
-        // let i_e = delta_i + i_be;
 
         let dib_dvbe = g_be / params.beta_f + G_MIN;
         let dib_dvbc = g_bc / params.beta_r;
@@ -942,10 +920,10 @@ impl BjtModel {
         EbersMoll {
             ic_eq,
             ib_eq,
-            g_pi: dib_dvbe,
-            g_mu: dib_dvbc,
-            g_m: dic_dvbe,
-            g_mr: dic_dvbc,
+            dib_dvbe,
+            dib_dvbc,
+            dic_dvbe,
+            dic_dvbc,
             det_inv,
         }
     }
@@ -1028,13 +1006,13 @@ pub struct SimdEbersMoll<const N: usize> {
     pub ib_eq: [f64; N],
 
     /// dIb/dVbe
-    pub g_pi: [f64; N],
+    pub dib_dvbe: [f64; N],
     /// dIb/dVbc
-    pub g_mu: [f64; N],
+    pub dib_dvbc: [f64; N],
     /// dIc/dVbe
-    pub g_m: [f64; N],
+    pub dic_dvbe: [f64; N],
     /// dIc/dVbc
-    pub g_mr: [f64; N],
+    pub dic_dvbc: [f64; N],
 
     pub det_inv: [f64; N],
 }
@@ -1083,55 +1061,45 @@ impl SimdEbersMoll<4> {
         let one = unsafe { vdupq_n_f64(1.0) };
         let gmin = unsafe { vdupq_n_f64(G_MIN) };
 
-        // i = i_s * (exp(v/vt) - 1)
-        // g = i_s / vt * exp(v/vt)
         let (i_f, g_be) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
         let (i_r, g_bc) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
 
         let if_bf = math::simd::fdiv64_4x4(i_f, params.beta_f);
         let ir_br = math::simd::fdiv64_4x4(i_r, params.beta_r);
 
-        // let alpha_r = math::simd::vaddq_f64x4x2(params.beta_r, one);
-
         let i_b = math::simd::fadd64_4x4(if_bf, ir_br);
-        let i_c = math::simd::fsub64_4x4(math::simd::fsub64_4x4(i_f, i_r), ir_br);
-        // let i_c = math::simd::vsubq_f64x4(i_f, math::simd::vmulq_f64x4(ir_br, alpha_r));
+        let delta = math::simd::fsub64_4x4(i_f, i_r);
+        let i_c = math::simd::fsub64_4x4(delta, ir_br);
 
         let dib_dvbe = math::simd::fdiv64_4x4(g_be, params.beta_f);
         let dib_dvbc = math::simd::fdiv64_4x4(g_bc, params.beta_r);
-        let dic_dvbc = math::simd::fneg64_4(math::simd::fadd64_4x4(g_bc, dib_dvbc));
-        // let dic_dvbc = math::simd::vmulq_f64x4(math::simd::vnegq_f64x4(dib_dvbc), alpha_r);
+        let dic_dvbc = math::simd::fadd64_4x4(g_bc, dib_dvbc);
+        let dic_dvbc = math::simd::fneg64_4(dic_dvbc);
 
         let dib_dvbe = math::simd::fadd64_4x2(dib_dvbe, gmin);
         let dib_dvbc = math::simd::fadd64_4x2(dib_dvbc, gmin);
         let dic_dvbe = math::simd::fadd64_4x2(g_be, gmin);
 
-        let det = math::simd::fms64_4x4x4(
-            math::simd::fmul64_4x4(dib_dvbe, dic_dvbc),
-            dic_dvbe,
-            dib_dvbc
-        );
+        let diag = math::simd::fmul64_4x4(dib_dvbe, dic_dvbc);
+        let det = math::simd::fms64_4x4x4(diag, dic_dvbe, dib_dvbc);
+        let det_inv = math::simd::fdiv64_2x4(one, det);
 
-        let ic_eq = math::simd::fms64_4x4x4(
-            math::simd::fms64_4x4x4(i_c, dic_dvbe, v_be),
-            dic_dvbc,
-            v_bc
-        );
+        let ic_eq0 = math::simd::fms64_4x4x4(i_c, dic_dvbe, v_be);
+        let ic_eq = math::simd::fms64_4x4x4(ic_eq0, dic_dvbc, v_bc);
+        let ic_eq = math::simd::fmul64_4x4(params.sign, ic_eq);
 
-        let ib_eq = math::simd::fms64_4x4x4(
-            math::simd::fms64_4x4x4(i_b, dib_dvbe, v_be),
-            dib_dvbc,
-            v_bc
-        );
+        let ib_eq0 = math::simd::fms64_4x4x4(i_b, dib_dvbe, v_be);
+        let ib_eq = math::simd::fms64_4x4x4(ib_eq0, dib_dvbc, v_bc);
+        let ib_eq = math::simd::fmul64_4x4(params.sign, ib_eq);
 
         Self {
-            ic_eq: math::simd::ftransmute64_4(math::simd::fmul64_4x4(params.sign, ic_eq)),
-            ib_eq: math::simd::ftransmute64_4(math::simd::fmul64_4x4(params.sign, ib_eq)),
-            g_pi: math::simd::ftransmute64_4(dib_dvbe),
-            g_mu: math::simd::ftransmute64_4(dib_dvbc),
-            g_m: math::simd::ftransmute64_4(dic_dvbe),
-            g_mr: math::simd::ftransmute64_4(dic_dvbc),
-            det_inv: math::simd::ftransmute64_4(math::simd::fdiv64_2x4(one, det)),
+            ic_eq: math::simd::ftransmute64_4(ic_eq),
+            ib_eq: math::simd::ftransmute64_4(ib_eq),
+            dib_dvbe: math::simd::ftransmute64_4(dib_dvbe),
+            dib_dvbc: math::simd::ftransmute64_4(dib_dvbc),
+            dic_dvbe: math::simd::ftransmute64_4(dic_dvbe),
+            dic_dvbc: math::simd::ftransmute64_4(dic_dvbc),
+            det_inv: math::simd::ftransmute64_4(det_inv),
         }
     }
 }
@@ -1187,50 +1155,39 @@ impl SimdEbersMoll<6> {
         let if_bf = math::simd::fdiv64_6x6(i_f, params.beta_f);
         let ir_br = math::simd::fdiv64_6x6(i_r, params.beta_r);
 
-        // let alpha_r = math::simd::vaddq_f64x6x2(params.beta_r, one);
-
         let i_b = math::simd::fadd64_6x6(if_bf, ir_br);
-        let i_c = math::simd::fsub64_6x6(math::simd::fsub64_6x6(i_f, i_r), ir_br);
-        // let i_c = math::simd::vsubq_f64x6(i_f, math::simd::vmulq_f64x6(ir_br, alpha_r));
+        let delta = math::simd::fsub64_6x6(i_f, i_r);
+        let i_c = math::simd::fsub64_6x6(delta, ir_br);
 
         let dib_dvbe = math::simd::fdiv64_6x6(g_be, params.beta_f);
         let dib_dvbc = math::simd::fdiv64_6x6(g_bc, params.beta_r);
-        let dic_dvbc = math::simd::fneg64_6(math::simd::fadd64_6x6(g_bc, dib_dvbc));
-        // let dic_dvbc = math::simd::vmulq_f64x6(
-        //     math::simd::vnegq_f64x6(g_bc),
-        //     math::simd::vdivq_f64x6(alpha_r, params.beta_r)
-        // );
+        let dic_dvbc = math::simd::fadd64_6x6(g_bc, dib_dvbc);
+        let dic_dvbc = math::simd::fneg64_6(dic_dvbc);
 
         let dib_dvbe = math::simd::fadd64_6x2(dib_dvbe, guard);
         let dib_dvbc = math::simd::fadd64_6x2(dib_dvbc, guard);
         let dic_dvbe = math::simd::fadd64_6x2(g_be, guard);
 
-        let ic_eq = math::simd::fms64_6x6x6(
-            math::simd::fms64_6x6x6(i_c, dic_dvbe, v_be),
-            dic_dvbc,
-            v_bc
-        );
+        let diag = math::simd::fmul64_6x6(dib_dvbe, dic_dvbc);
+        let det = math::simd::fms64_6x6x6(diag, dic_dvbe, dib_dvbc);
+        let det_inv = math::simd::fdiv64_2x6(one, det);
 
-        let ib_eq = math::simd::fms64_6x6x6(
-            math::simd::fms64_6x6x6(i_b, dib_dvbe, v_be),
-            dib_dvbc,
-            v_bc
-        );
+        let ic_eq0 = math::simd::fms64_6x6x6(i_c, dic_dvbe, v_be);
+        let ic_eq = math::simd::fms64_6x6x6(ic_eq0, dic_dvbc, v_bc);
+        let ic_eq = math::simd::fmul64_6x6(params.sign, ic_eq);
 
-        let det = math::simd::fms64_6x6x6(
-            math::simd::fmul64_6x6(dib_dvbe, dic_dvbc),
-            dic_dvbe,
-            dib_dvbc
-        );
+        let ib_eq0 = math::simd::fms64_6x6x6(i_b, dib_dvbe, v_be);
+        let ib_eq = math::simd::fms64_6x6x6(ib_eq0, dib_dvbc, v_bc);
+        let ib_eq = math::simd::fmul64_6x6(params.sign, ib_eq);
 
         Self {
-            ic_eq: math::simd::ftransmute64_6(math::simd::fmul64_6x6(params.sign, ic_eq)),
-            ib_eq: math::simd::ftransmute64_6(math::simd::fmul64_6x6(params.sign, ib_eq)),
-            g_pi: math::simd::ftransmute64_6(dib_dvbe),
-            g_mu: math::simd::ftransmute64_6(dib_dvbc),
-            g_m: math::simd::ftransmute64_6(dic_dvbe),
-            g_mr: math::simd::ftransmute64_6(dic_dvbc),
-            det_inv: math::simd::ftransmute64_6(math::simd::fdiv64_2x6(one, det)),
+            ic_eq: math::simd::ftransmute64_6(ic_eq),
+            ib_eq: math::simd::ftransmute64_6(ib_eq),
+            dib_dvbe: math::simd::ftransmute64_6(dib_dvbe),
+            dib_dvbc: math::simd::ftransmute64_6(dib_dvbc),
+            dic_dvbe: math::simd::ftransmute64_6(dic_dvbe),
+            dic_dvbc: math::simd::ftransmute64_6(dic_dvbc),
+            det_inv: math::simd::ftransmute64_6(det_inv),
         }
     }
 }

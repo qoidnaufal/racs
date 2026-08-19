@@ -411,7 +411,7 @@ impl SimdPentodeOutput<4> {
 
         let screen_arg = math::simd::fma64_4x4x4(v_gk, v_sk, params.mu_inv);
         let screen_mask = math::simd::fcgt64_4x2(screen_arg, zero);
-        let screen_mask = math::simd::fand64_4x4(screen_mask, vsk_positive);
+        let screen_mask = math::simd::uand64_4x4(screen_mask, vsk_positive);
 
         let screen_arg_safe = math::simd::fmax64_4x2(screen_arg, guard);
         let sapex = math::simd::powf_x4(screen_arg_safe, params.ex);

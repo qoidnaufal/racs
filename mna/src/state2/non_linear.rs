@@ -293,10 +293,10 @@ impl<
     #[inline]
     pub fn stamp_bjt_conductance(
         &mut self,
-        g_pi: f64,
-        g_mu: f64,
-        g_m: f64,
-        g_mr: f64,
+        dib_dvbe: f64,
+        dib_dvbc: f64,
+        dic_dvbe: f64,
+        dic_dvbc: f64,
         det_inv: f64,
     ) {
         // jacobian:
@@ -308,10 +308,10 @@ impl<
         //  det_inv * │ dic_dvbc -dib_dvbc │
         //            │-dic_dvbe  dib_dvbe │
 
-        self.a.c_inv[(self.nl_offset, 0)] = g_mr * det_inv;
-        self.a.c_inv[(self.nl_offset, 1)] = -g_mu * det_inv;
-        self.a.c_inv[(self.nl_offset + 1, 0)] = -g_m * det_inv;
-        self.a.c_inv[(self.nl_offset + 1, 1)] = g_pi * det_inv;
+        self.a.c_inv[(self.nl_offset, 0)] = dic_dvbc * det_inv;
+        self.a.c_inv[(self.nl_offset, 1)] = -dib_dvbc * det_inv;
+        self.a.c_inv[(self.nl_offset + 1, 0)] = -dic_dvbe * det_inv;
+        self.a.c_inv[(self.nl_offset + 1, 1)] = dib_dvbe * det_inv;
 
         self.nl_offset += 2;
     }
