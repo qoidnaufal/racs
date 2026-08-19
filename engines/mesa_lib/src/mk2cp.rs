@@ -137,11 +137,7 @@ impl Preamp {
 }
 
 mna::build_capacitors2!(
-    #[doc = "Feedback capacitors on v4a (c20b) & v2b (c30) would make the sounds darker,
-        since they would roll off high end.
-        Bypass capacitors for v1a (c3), v1b (c9), and v2b (c31) should use 22e-6.
-        15e-6 capacitors would make the sound too thin (i think)"
-    ]
+    #[doc = "maybe provide a way to change some capacitor connection?"]
     Capacitors, <Preamp as MnaCircuit>::State, ELEM, NODES, {
         c1: 0.47e-6       => (N002,),
         #[doc = "use 15e-6 or 22e-6"]

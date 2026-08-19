@@ -130,7 +130,8 @@ impl<
 // ================================================================
 
 const ABS_TOL: f64 = 1e-6;
-const REL_TOL: f64 = 1e-3;
+// const REL_TOL: f64 = 1e-3;
+const REL_TOL: f64 = 1e-2;
 
 #[inline(always)]
 pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {

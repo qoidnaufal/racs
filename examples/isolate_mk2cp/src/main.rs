@@ -382,8 +382,10 @@ where
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
-    match wav::process_wav_file(
-        input_path, &output_path, |v_in, pct| {
+    let mut streamer = wav::streamer(input_path, 4096).unwrap();
+    match streamer.process(output_path, |v_in, pct| {
+    // match wav::process_wav_file(
+        // input_path, &output_path, |v_in, pct| {
             let out = p.process(v_in, &mut recorder);
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }

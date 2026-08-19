@@ -75,7 +75,11 @@ MnaState2 for NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL> {
 
     fn reset_rhs(&mut self) {
         unsafe {
-            core::ptr::copy_nonoverlapping([0f64; NODES].as_ptr(), self.b.ptr_mut(0), NODES);
+            core::ptr::copy_nonoverlapping(
+                [0f64; NODES].as_ptr(),
+                self.b.ptr_mut(0),
+                NODES
+            );
         }
     }
 

@@ -330,10 +330,10 @@ impl GUIParams {
         lead_master: 0.3,
 
         post_eq_80: 0.8,
-        post_eq_240: 0.7,
+        post_eq_240: 0.68,
         post_eq_750: 0.06,
         post_eq_2200: 0.5,
-        post_eq_6600: 0.63,
+        post_eq_6600: 0.74,
 
         presence: 0.3,
 
