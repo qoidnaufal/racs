@@ -288,7 +288,7 @@ impl MnaCircuit for Preamp {
                 r29: 4.7e3 => (N036,),
                 r30: 47e3  => (N037,),
                 r31: 68e3  => (N040,),       // r_deep -> 68k or 15k
-                r32: 1.5e3 => (N039,),       // v2b cathode -> 1.5k or 1k or 680
+                r32: 1e3   => (N039,),       // v2b cathode -> 1.5k or 1k or 680
                 r33: 120e3 => (N027, N038),
 
                 // r34: 22e3  => (N041, N042),  // drop the output voltage
@@ -344,8 +344,7 @@ impl MnaCircuit for Preamp {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        // 1.89 is chosen based on the resting point of the cathode on the last stage
-        // const SCALE: f64 = 1.89 / crate::VD;
+        // const SCALE: f64 = 1.0 / crate::VD;
         const SCALE: f64 = 2.0 / crate::VD;
         state.solve(self);
         self.capacitors.update_z_state(state);
