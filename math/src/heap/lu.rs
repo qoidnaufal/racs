@@ -1,6 +1,8 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 
+#[cfg(target_feature = "neon")]
+use crate::simd::NeonContainer;
 use crate::stack::matrix::Matrix;
 use crate::vector::VecF;
 use crate::utils::Container;
@@ -230,13 +232,15 @@ impl<const N: usize> HeapLU<N> {
                     unsafe {
                         let factor_v = vdupq_n_f64(*self.matrix.ptr(j_offset + i));
                         let l_v = vld1q_f64_x2(self.matrix.ptr(j_offset + i1 + k));
-                        vst1q_f64_x2(
-                            self.matrix.ptr_mut(j_offset + i1 + k),
-                            float64x2x2_t(
-                                vfmsq_f64(l_v.0, factor_v, u_v.0),
-                                vfmsq_f64(l_v.1, factor_v, u_v.1)
-                            )
-                        );
+                        let fms = crate::simd::fms64_4x4x2(l_v, u_v, factor_v);
+                        vst1q_f64_x2(self.matrix.ptr_mut(j_offset + i1 + k), fms);
+                        // vst1q_f64_x2(
+                        //     self.matrix.ptr_mut(j_offset + i1 + k),
+                        //     float64x2x2_t(
+                        //         vfmsq_f64(l_v.0, factor_v, u_v.0),
+                        //         vfmsq_f64(l_v.1, factor_v, u_v.1)
+                        //     )
+                        // );
                     }
                 }
                 k += 4;
@@ -249,10 +253,12 @@ impl<const N: usize> HeapLU<N> {
                     unsafe {
                         let factor_v = vdupq_n_f64(*self.matrix.ptr(j_offset + i));
                         let l_v = vld1q_f64(self.matrix.ptr(j_offset + i1 + k));
-                        vst1q_f64(
-                            self.matrix.ptr_mut(j_offset + i1 + k),
-                            vfmsq_f64(l_v, factor_v, u_v)
-                        )
+                        let fms = vfmsq_f64(l_v, factor_v, u_v);
+                        vst1q_f64(self.matrix.ptr_mut(j_offset + i1 + k), fms);
+                        // vst1q_f64(
+                        //     self.matrix.ptr_mut(j_offset + i1 + k),
+                        //     vfmsq_f64(l_v, factor_v, u_v)
+                        // )
                     }
                 }
                 k += 2;
@@ -279,20 +285,23 @@ impl<const N: usize> HeapLU<N> {
 
             let mut j = 0;
 
-            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+            let mut acc_v = float64x2x2_t::dup_f64(0.0);
+            // let mut acc0 = unsafe { vdupq_n_f64(0.0) };
+            // let mut acc1 = unsafe { vdupq_n_f64(0.0) };
 
             while j + 4 <= i {
                 unsafe {
                     let lu_v = vld1q_f64_x2(self.matrix.ptr(offset + j));
                     let x_v = vld1q_f64_x2(x.ptr(j));
-                    acc0 = vfmsq_f64(acc0, lu_v.0, x_v.0);
-                    acc1 = vfmsq_f64(acc1, lu_v.1, x_v.1);
+                    acc_v = crate::simd::fms64_4x4x4(acc_v, lu_v, x_v);
+                    // acc0 = vfmsq_f64(acc0, lu_v.0, x_v.0);
+                    // acc1 = vfmsq_f64(acc1, lu_v.1, x_v.1);
                 }
                 j += 4;
             }
 
-            let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
+            let mut acc_v = unsafe { vaddq_f64(acc_v.0, acc_v.1) };
+            // let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
 
             if j + 2 <= i {
                 let lu_v = unsafe { vld1q_f64(self.matrix.ptr(offset + j)) };
@@ -316,20 +325,23 @@ impl<const N: usize> HeapLU<N> {
 
             let mut j = i + 1;
 
-            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+            let mut acc_v = float64x2x2_t::dup_f64(0.0);
+            // let mut acc0 = unsafe { vdupq_n_f64(0.0) };
+            // let mut acc1 = unsafe { vdupq_n_f64(0.0) };
 
             while j + 4 <= N {
                 unsafe {
                     let lu_v = vld1q_f64_x2(self.matrix.ptr(offset + j));
                     let x_v = vld1q_f64_x2(x.ptr(j));
-                    acc0 = vfmsq_f64(acc0, lu_v.0, x_v.0);
-                    acc1 = vfmsq_f64(acc1, lu_v.1, x_v.1);
+                    acc_v = crate::simd::fms64_4x4x4(acc_v, lu_v, x_v);
+                    // acc0 = vfmsq_f64(acc0, lu_v.0, x_v.0);
+                    // acc1 = vfmsq_f64(acc1, lu_v.1, x_v.1);
                 }
                 j += 4;
             }
 
-            let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
+            let mut acc_v = unsafe { vaddq_f64(acc_v.0, acc_v.1) };
+            // let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
 
             if j + 2 <= N {
                 let lu_v = unsafe { vld1q_f64(self.matrix.ptr(offset + j)) };

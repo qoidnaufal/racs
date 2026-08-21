@@ -14,7 +14,7 @@ mna::build_nodes!(
         N009, N011,
 
         N010, // ve
-        N027, // vc
+        N027, // vd
 
         N016, N017, N17B,
         N018,
@@ -56,13 +56,13 @@ pub struct Preamp {
 
 impl Preamp {
     crate::impl_preamp!(
-        set_volume1, vol, R_VOL1;
-        set_treble, treble, R_TREBLE;
-        set_bass, bass, R_BASS;
-        set_middle, mid, R_MID;
-        set_master, master, R_MASTER;
-        set_lead_drive, lead_drive, R_GAIN;
-        set_lead_master, lead_master, R_LEAD_MASTER;
+        set_volume1, vol, VOL1;
+        set_treble, treble, TREBLE;
+        set_bass, bass, BASS;
+        set_middle, mid, MID;
+        set_master, master, MASTER;
+        set_lead_drive, lead_drive, LEAD_DRIVE;
+        set_lead_master, lead_master, LEAD_MASTER;
     );
 
     crate::impl_preamp!(
@@ -172,6 +172,7 @@ mna::build_capacitors2!(
         c20: 0.22e-6      => (N025, N026),
         c21: 0.047e-6     => (N024, N028),
         c22: 250e-12      => (N028, N029),
+        #[doc = "removed on simulclass"]
         c23: 500e-12      => (N029,),
 
         v3b_cag: CAG      => (N020, N019),
@@ -201,24 +202,27 @@ mna::build_capacitors2!(
         // mods
         // ===================================================
 
-        // #[doc = "Reduce the brightness on lead stage"]
-        // c19: 1000e-12     => (N010, N024),
+        #[doc =
+            "Roll off high-end. Combined with c20, this makes v4a acts like a mid-boost stage.
+            Removed on simulclass."
+        ]
+        c19: 1000e-12     => (N010, N024),
         // #[doc = "Feedback cap on v4a to roll-off some top end"]
         // c20b: 120e-12     => (N023, N025),
         // #[doc = "on ++ mod use 15e-6, mid gain switch (on mkiv) use 2.2e-6"]
         // c24: 15e-6        => (N032,),
-        // #[doc = "Feedback cap on v2a"]
+        // #[doc = "Feedback cap on v2a, found on mkv"]
         // c30: 120e-12      => (N037, N039),
     }
 );
 
-const R_VOL1: f64 = 1e6;
-const R_BASS: f64 = 250e3;
-const R_MID: f64 = 10e3;
-const R_TREBLE: f64 = 250e3;
-const R_GAIN: f64 = 1e6;
-const R_MASTER: f64 = 100e3;
-const R_LEAD_MASTER: f64 = 100e3;
+const VOL1: f64 = 1e6;
+const TREBLE: f64 = 250e3;
+const BASS: f64 = 250e3;
+const MID: f64 = 10e3;
+const MASTER: f64 = 100e3;
+const LEAD_MASTER: f64 = 100e3;
+const LEAD_DRIVE: f64 = 1e6;
 
 impl MnaCircuit for Preamp {
     type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
@@ -226,13 +230,13 @@ impl MnaCircuit for Preamp {
     fn new(sample_rate: f64) -> Self {
         Self {
             capacitors: Box::new(Capacitors::new(sample_rate)),
-            vol: Potentiometer::new(R_VOL1, 0.702),
-            treble: Potentiometer::new(R_TREBLE, 0.743),
-            bass: VariResistor::new(R_BASS, 0.197),
-            mid: VariResistor::new(R_MID, 0.331),
-            master: VariResistor::new(R_MASTER, 0.318),
-            lead_drive: Potentiometer::new(R_GAIN, 0.63),
-            lead_master: VariResistor::new(R_LEAD_MASTER, 0.291),
+            vol: Potentiometer::new(VOL1, 0.702),
+            treble: Potentiometer::new(TREBLE, 0.743),
+            bass: VariResistor::new(BASS, 0.197),
+            mid: VariResistor::new(MID, 0.331),
+            master: VariResistor::new(MASTER, 0.318),
+            lead_drive: Potentiometer::new(LEAD_DRIVE, 0.63),
+            lead_master: VariResistor::new(LEAD_MASTER, 0.291),
             bass_shift: false,
             treble_shift: true,
             bright: true,
@@ -396,8 +400,8 @@ impl mna::VoltageRecorder for TubeVoltage {
         let suffix = match idx {
             0 => "1a",
             1 => "1b",
-            2 => "4a",
-            3 => "3b",
+            2 => "3b",
+            3 => "4a",
             4 => "2b",
             5 => "2a",
             _ => panic!("There are only 6 tubes!"),

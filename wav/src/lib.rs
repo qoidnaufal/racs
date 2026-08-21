@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 #[derive(Debug, Clone)]
@@ -19,66 +19,69 @@ pub struct WavHeader {
 
 #[derive(Debug)]
 pub enum WavError {
-    Io(io::Error),
-    InvalidFormat(String),
-    BufferTooSmall(usize),
+    Io(std::io::Error),
+    BufferSize(usize),
+    MissingRIFF,
+    MissingWAVE,
+    MissingFMT,
+    FMTtooSmall(u32),
+    AudioFormat,
+    BitsPerSample(u16),
 }
 
 impl std::fmt::Display for WavError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            WavError::Io(e) => write!(f, "I/O error: {e}"),
-            WavError::InvalidFormat(s) => write!(f, "Invalid WAV format: {s}"),
-            WavError::BufferTooSmall(n) => write!(f, "Buffer size of [{n}] is too small!"),
+            WavError::Io(e) => write!(f, "IO Error: {:?}", e.kind()),
+            WavError::MissingRIFF => write!(f, "Missing RIFF identifier"),
+            WavError::MissingWAVE => write!(f, "Missing WAVE identifier"),
+            WavError::MissingFMT => write!(f, "Missing 'fmt ' chunk"),
+            WavError::FMTtooSmall(fmt_size) => write!(f, "Size of 'fmt ' chunk too small: {fmt_size}"),
+            WavError::AudioFormat => write!(f, "Unsupported audio format (only PCM supported)"),
+            WavError::BitsPerSample(bits_per_sample) => write!(f, "Unsupported bits per sample: {bits_per_sample}"),
+            WavError::BufferSize(n) => write!(f, "Buffer size of [{n}] is too small!"),
         }
     }
 }
 
 impl std::error::Error for WavError {}
 
-impl From<io::Error> for WavError {
-    fn from(e: io::Error) -> Self {
+impl From<std::io::Error> for WavError {
+    fn from(e: std::io::Error) -> Self {
         WavError::Io(e)
     }
 }
 
-fn read_bytes<R: Read, const N: usize>(r: &mut R) -> io::Result<[u8; N]> {
+fn read_bytes<R: Read, const N: usize>(r: &mut R) -> Result<[u8; N], WavError> {
     let mut buf = [0u8; N];
     r.read_exact(&mut buf)?;
     Ok(buf)
 }
 
-fn read_u16_le<R: Read>(r: &mut R) -> io::Result<u16> {
+fn read_u16_le<R: Read>(r: &mut R) -> Result<u16, WavError> {
     Ok(u16::from_le_bytes(read_bytes::<_, 2>(r)?))
 }
 
-fn read_u32_le<R: Read>(r: &mut R) -> io::Result<u32> {
+fn read_u32_le<R: Read>(r: &mut R) -> Result<u32, WavError> {
     Ok(u32::from_le_bytes(read_bytes::<_, 4>(r)?))
 }
 
 fn read_header<R: Read>(r: &mut R) -> Result<WavHeader, WavError> {
     let riff_id = read_bytes::<_, 4>(r)?;
-    if &riff_id != b"RIFF" {
-        return Err(WavError::InvalidFormat("Missing RIFF identifier".into()));
-    }
+    if &riff_id != b"RIFF" { return Err(WavError::MissingRIFF) }
+
     let chunk_size = read_u32_le(r)?;
     let wave_id = read_bytes::<_, 4>(r)?;
-    if &wave_id != b"WAVE" {
-        return Err(WavError::InvalidFormat("Missing WAVE identifier".into()));
-    }
+    if &wave_id != b"WAVE" { return Err(WavError::MissingWAVE) }
+
     let fmt_id = read_bytes::<_, 4>(r)?;
-    if &fmt_id != b"fmt " {
-        return Err(WavError::InvalidFormat("Missing 'fmt ' chunk".into()));
-    }
+    if &fmt_id != b"fmt " { return Err(WavError::MissingFMT) }
     let fmt_size = read_u32_le(r)?;
-    if fmt_size < 16 {
-        return Err(WavError::InvalidFormat("fmt chunk too small".into()))
-    }
+    if fmt_size < 16 { return Err(WavError::FMTtooSmall(fmt_size)) }
 
     let audio_format = read_u16_le(r)?;
-    if audio_format != 1 {
-        return Err(WavError::InvalidFormat("Unsupported audio format (only PCM supported)".into()));
-    }
+    if audio_format != 1 { return Err(WavError::AudioFormat) }
+
     let num_channels = read_u16_le(r)?;
     let sample_rate = read_u32_le(r)?;
     let byte_rate = read_u32_le(r)?;
@@ -120,9 +123,11 @@ fn find_data_chunk<R: Read + Seek>(r: &mut R) -> Result<u32, WavError> {
 
 fn decode_sample(raw: &[u8], bits_per_sample: u16) -> Result<f64, WavError> {
     match bits_per_sample {
+        // 0x4060000000000000;
         8 => Ok((raw[0] as f64 - 128.0) / 128.0),
         16 => {
             let val = i16::from_le_bytes([raw[0], raw[1]]);
+            // 0x40E0000000000000;
             Ok(val as f64 / 32768.0)
         }
         24 => {
@@ -132,15 +137,15 @@ fn decode_sample(raw: &[u8], bits_per_sample: u16) -> Result<f64, WavError> {
             } else {
                 val
             };
+            // 0x4160000000000000;
             Ok(val as f64 / 8_388_608.0)
         }
         32 => {
             let val = i32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+            // 0x41E0000000000000
             Ok(val as f64 / 2_147_483_648.0)
         }
-        _ => Err(WavError::InvalidFormat(format!(
-            "Unsupported bits per sample: {bits_per_sample}"
-        ))),
+        _ => Err(WavError::BitsPerSample(bits_per_sample)),
     }
 }
 
@@ -162,16 +167,12 @@ fn encode_sample(sample: f64, bits_per_sample: u16, out: &mut [u8]) -> Result<()
             let val = (sample * 2_147_483_647.0) as i32;
             out[..4].copy_from_slice(&val.to_le_bytes());
         }
-        _ => {
-            return Err(WavError::InvalidFormat(format!(
-                "Unsupported bits per sample: {bits_per_sample}"
-            )))
-        }
+        _ => return Err(WavError::BitsPerSample(bits_per_sample))
     }
     Ok(())
 }
 
-fn write_header<W: Write>(w: &mut W, header: &WavHeader, data_size: usize) -> io::Result<()> {
+fn write_header<W: Write>(w: &mut W, header: &WavHeader, data_size: usize) -> Result<(), WavError> {
     let fmt_size = 16;
     let chunk_size = 4 + 8 + fmt_size + 8 + data_size as u32;
 
@@ -263,7 +264,7 @@ fn write_into_file(
     header: &WavHeader,
     data_size: usize,
     processed: &[u8],
-) -> io::Result<()> {
+) -> Result<(), WavError> {
     let output_file = File::create(output_path)?;
     let mut writer = BufWriter::new(output_file);
 
@@ -297,7 +298,7 @@ pub fn streamer(input_path: impl AsRef<Path>, buffer_size: usize) -> Result<WavS
     let pct_factor = 100.0 / num_samples as f64;
 
     let aligned_buffer_size = buffer_size - (buffer_size % bytes_per_sample);
-    if aligned_buffer_size == 0 { return Err(WavError::BufferTooSmall(aligned_buffer_size)) }
+    if aligned_buffer_size == 0 { return Err(WavError::BufferSize(aligned_buffer_size)) }
 
     Ok(WavStreamer {
         reader,

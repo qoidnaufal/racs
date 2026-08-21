@@ -4,7 +4,7 @@ use mna::components::linear::*;
 
 mna::build_nodes!(
     NodeId {
-        N043,
+        N042,
 
         N044,
         N045,
@@ -157,7 +157,7 @@ impl GraphEq {
 
 mna::build_capacitors2!(
     Capacitors, <GraphEq as MnaCircuit>::State, ELEM, NODES, {
-        c1: 0.1e-6        => (N043, N044),
+        c1: 0.1e-6        => (N042, N044),
         c2: 3.3e-6        => (N052,),
         c3: 47e-12        => (N049, N050),
         c4: 47e-12        => (N048, N050),
@@ -202,7 +202,6 @@ impl MnaCircuit for GraphEq {
             BjtModel::MPSA20,
             BjtModel::ECG159,
         ]);
-        // let bjt_params = devices.ebers_moll_params();
 
         Self {
             capacitors: Capacitors::new(sample_rate),
@@ -258,7 +257,7 @@ impl MnaCircuit for GraphEq {
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
         builder
-            .set_input_signal(N043 as usize)
+            .set_input_signal(N042 as usize)
             .set_power_supply(N051 as usize, VCC)
             .stamp_bjt_incident(N044 as usize, N051 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)

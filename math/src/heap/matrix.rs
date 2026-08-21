@@ -2,6 +2,8 @@ use core::ops::Range;
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
 
+#[cfg(target_feature = "neon")]
+use crate::simd::NeonContainer;
 use crate::vector::VecF;
 use crate::utils::Container;
 
@@ -156,10 +158,8 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                     let dst_ptr = self.ptr_mut(row + j);
                     let dst_vec = vld1q_f64_x2(dst_ptr);
                     let src_vec = vld1q_f64_x2(src.ptr(row + j));
-                    vst1q_f64_x2(dst_ptr, float64x2x2_t(
-                        vaddq_f64(dst_vec.0, src_vec.0),
-                        vaddq_f64(dst_vec.1, src_vec.1),
-                    ));
+                    let dst_plus_src = crate::simd::fadd64_4x4(dst_vec, src_vec);
+                    vst1q_f64_x2(dst_ptr, dst_plus_src);
                 }
                 j += 4;
             }
@@ -194,12 +194,20 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                     let dst_ptr = self.ptr_mut(dst_row + j);
                     let dst_vec = vld1q_f64_x2(dst_ptr);
                     let src_vec = vld1q_f64_x2(src.ptr(src_row + j));
-                    vst1q_f64_x2(dst_ptr, float64x2x2_t(
-                        vaddq_f64(dst_vec.0, src_vec.0),
-                        vaddq_f64(dst_vec.1, src_vec.1),
-                    ));
+                    let dst_plus_src = crate::simd::fadd64_4x4(dst_vec, src_vec);
+                    vst1q_f64_x2(dst_ptr, dst_plus_src);
                 }
                 j += 4;
+            }
+            if j + 2 <= col_count {
+                unsafe {
+                    let dst_ptr = self.ptr_mut(dst_row + j);
+                    let dst_vec = vld1q_f64(dst_ptr);
+                    let src_vec = vld1q_f64(src.ptr(src_row + j));
+                    let dst_plus_src = vaddq_f64(dst_vec, src_vec);
+                    vst1q_f64(dst_ptr, dst_plus_src);
+                }
+                j += 2;
             }
             while j < col_count {
                 self[dst_row + j] += src[src_row + j];
@@ -219,13 +227,8 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                 unsafe {
                     let dst_vec = vld1q_f64_x2(self.ptr(offset + j));
                     let src_vec = vld1q_f64_x2(src.as_ptr().add(offset + j));
-                    vst1q_f64_x2(
-                        self.ptr_mut(offset + j),
-                        float64x2x2_t(
-                            vaddq_f64(dst_vec.0, src_vec.0),
-                            vaddq_f64(dst_vec.1, src_vec.1),
-                        )
-                    );
+                    let dst_plus_src = crate::simd::fadd64_4x4(dst_vec, src_vec);
+                    vst1q_f64_x2(self.ptr_mut(offset + j), dst_plus_src);
                 }
                 j += 4;
             }
@@ -233,7 +236,8 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                 unsafe {
                     let dst_vec = vld1q_f64(self.ptr(offset + j));
                     let src_vec = vld1q_f64(src.as_ptr().add(offset + j));
-                    vst1q_f64(self.ptr_mut(offset + j), vaddq_f64(dst_vec, src_vec));
+                    let dst_plus_src = vaddq_f64(dst_vec, src_vec);
+                    vst1q_f64(self.ptr_mut(offset + j), dst_plus_src);
                 }
                 j += 2;
             }
@@ -255,17 +259,22 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
             let mut j = 0;
 
             while j + 4 <= COL2 {
-                let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-                let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+                let mut acc = float64x2x2_t::dup_f64(0.0);
+                // let mut acc0 = unsafe { vdupq_n_f64(0.0) };
+                // let mut acc1 = unsafe { vdupq_n_f64(0.0) };
                 for k in 0..COL {
                     unsafe {
                         let a_vec = vdupq_n_f64(self[i_offset + k]);
                         let rhs_vec = vld1q_f64_x2(rhs.ptr(k * COL2 + j));
-                        acc0 = vfmaq_f64(acc0, a_vec, rhs_vec.0);
-                        acc1 = vfmaq_f64(acc1, a_vec, rhs_vec.1);
+                        acc = crate::simd::fma64_4x4x2(acc, rhs_vec, a_vec);
+                        // acc0 = vfmaq_f64(acc0, a_vec, rhs_vec.0);
+                        // acc1 = vfmaq_f64(acc1, a_vec, rhs_vec.1);
                     }
                 }
-                unsafe { vst1q_f64_x2(dst.ptr_mut(i_offset2 + j), float64x2x2_t(acc0, acc1)) }
+                unsafe {
+                    vst1q_f64_x2(dst.ptr_mut(i_offset2 + j), acc);
+                    // vst1q_f64_x2(dst.ptr_mut(i_offset2 + j), float64x2x2_t(acc0, acc1));
+                }
                 j += 4;
             }
 
@@ -310,8 +319,9 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                     unsafe {
                         let a_vec = vdupq_n_f64(self[i_col + k]);
                         let b_vec = vld1q_f64_x2(b.ptr(k * COL2 + j));
-                        acc.0 = vfmaq_f64(acc.0, a_vec, b_vec.0);
-                        acc.1 = vfmaq_f64(acc.1, a_vec, b_vec.1);
+                        acc = crate::simd::fma64_4x4x2(acc, b_vec, a_vec);
+                        // acc.0 = vfmaq_f64(acc.0, a_vec, b_vec.0);
+                        // acc.1 = vfmaq_f64(acc.1, a_vec, b_vec.1);
                     }
                 }
                 unsafe { vst1q_f64_x2(dst.ptr_mut(i_col2 + j), acc) }
@@ -422,8 +432,9 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                     unsafe {
                         let b_vec = vdupq_n_f64(b[i_col2 + k]);
                         let c_vec = vld1q_f64_x2(c.ptr(k * COL + j));
-                        acc.0 = vfmsq_f64(acc.0, b_vec, c_vec.0);
-                        acc.1 = vfmsq_f64(acc.1, b_vec, c_vec.1);
+                        acc = crate::simd::fms64_4x4x2(acc, c_vec, b_vec);
+                        // acc.0 = vfmsq_f64(acc.0, b_vec, c_vec.0);
+                        // acc.1 = vfmsq_f64(acc.1, b_vec, c_vec.1);
                     }
                 }
                 unsafe { vst1q_f64_x2(res.ptr_mut(i_col + j), acc) }
@@ -474,8 +485,9 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                     unsafe {
                         let a_vec = vdupq_n_f64(self[i_offset + k]);
                         let b_vec = vld1q_f64_x2(rhs.ptr(k * ROW + j));
-                        acc.0 = vfmsq_f64(acc.0, a_vec, b_vec.0);
-                        acc.1 = vfmsq_f64(acc.1, a_vec, b_vec.1);
+                        acc = crate::simd::fms64_4x4x2(acc, b_vec, a_vec);
+                        // acc.0 = vfmsq_f64(acc.0, a_vec, b_vec.0);
+                        // acc.1 = vfmsq_f64(acc.1, a_vec, b_vec.1);
                     }
                 }
                 unsafe { vst1q_f64_x2(dst.ptr_mut(row_offset + j), acc) }
@@ -519,10 +531,12 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                 unsafe {
                     let lhs_vec = vld1q_f64_x2(self.ptr(offset + col));
                     let rhs_vec = vld1q_f64_x2(rhs.ptr(offset + col));
-                    vst1q_f64_x2(res.ptr_mut(offset + col), float64x2x2_t(
-                        vaddq_f64(lhs_vec.0, rhs_vec.0),
-                        vaddq_f64(lhs_vec.1, rhs_vec.1),
-                    ));
+                    let plus = crate::simd::fadd64_4x4(lhs_vec, rhs_vec);
+                    vst1q_f64_x2(res.ptr_mut(offset + col), plus);
+                    // vst1q_f64_x2(res.ptr_mut(offset + col), float64x2x2_t(
+                    //     vaddq_f64(lhs_vec.0, rhs_vec.0),
+                    //     vaddq_f64(lhs_vec.1, rhs_vec.1),
+                    // ));
                 }
                 col += 4;
             }
@@ -530,7 +544,8 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                 unsafe {
                     let lhs_vec = vld1q_f64(self.ptr(offset + col));
                     let rhs_vec = vld1q_f64(rhs.ptr(offset + col));
-                    vst1q_f64(res.ptr_mut(offset + col), vaddq_f64(lhs_vec, rhs_vec));
+                    let plus = vaddq_f64(lhs_vec, rhs_vec);
+                    vst1q_f64(res.ptr_mut(offset + col), plus);
                 }
                 col += 2;
             }
@@ -548,10 +563,12 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                 unsafe {
                     let lhs_vec = vld1q_f64_x2(self.ptr(offset + col));
                     let rhs_vec = vld1q_f64_x2(rhs.ptr(offset + col));
-                    vst1q_f64_x2(self.ptr_mut(offset + col), float64x2x2_t(
-                        vaddq_f64(lhs_vec.0, rhs_vec.0),
-                        vaddq_f64(lhs_vec.1, rhs_vec.1),
-                    ));
+                    let plus = crate::simd::fadd64_4x4(lhs_vec, rhs_vec);
+                    vst1q_f64_x2(self.ptr_mut(offset + col), plus);
+                    // vst1q_f64_x2(self.ptr_mut(offset + col), float64x2x2_t(
+                    //     vaddq_f64(lhs_vec.0, rhs_vec.0),
+                    //     vaddq_f64(lhs_vec.1, rhs_vec.1),
+                    // ));
                 }
                 col += 4;
             }
@@ -968,8 +985,9 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
     pub fn mat_vec_mul_into(&self, rhs: &VecF<COL>, res: &mut VecF<ROW>) {
         for i in 0..ROW {
             let offset = i * COL;
-            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+            let mut acc = float64x2x2_t::dup_f64(0.0);
+            // let mut acc0 = unsafe { vdupq_n_f64(0.0) };
+            // let mut acc1 = unsafe { vdupq_n_f64(0.0) };
 
             let mut j = 0;
 
@@ -977,13 +995,15 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                 unsafe {
                     let m_vec = vld1q_f64_x2(self.ptr(offset + j));
                     let r_vec = vld1q_f64_x2(rhs.ptr(j));
-                    acc0 = vfmaq_f64(acc0, m_vec.0, r_vec.0);
-                    acc1 = vfmaq_f64(acc1, m_vec.1, r_vec.1);
+                    acc = crate::simd::fma64_4x4x4(acc, m_vec, r_vec);
+                    // acc0 = vfmaq_f64(acc0, m_vec.0, r_vec.0);
+                    // acc1 = vfmaq_f64(acc1, m_vec.1, r_vec.1);
                 }
                 j += 4;
             }
 
-            let mut acc = unsafe { vaddq_f64(acc0, acc1) };
+            let mut acc = unsafe { vaddq_f64(acc.0, acc.1) };
+            // let mut acc = unsafe { vaddq_f64(acc0, acc1) };
 
             while j + 2 <= COL {
                 unsafe {

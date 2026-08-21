@@ -313,8 +313,8 @@ impl SimdDiodeOutput<4> {
         let i_eq = math::simd::fms64_4x4x4(i, g, v);
 
         Self {
-            i_eq: math::simd::ftransmute64_4(i_eq),
-            g: math::simd::ftransmute64_4(g),
+            i_eq: math::simd::ftransmute64_x4(i_eq),
+            g: math::simd::ftransmute64_x4(g),
         }
     }
 }
@@ -409,7 +409,7 @@ pub(crate) fn simd_pnjlim_x4(
 
         let two_vt = math::simd::fadd64_4x4(n_vt, n_vt);
         let diff = math::simd::fsub64_4x4(v_new, v_old);
-        let abs_diff = math::simd::fabs64_4(diff);
+        let abs_diff = math::simd::fabs64_x4(diff);
 
         let v_new_gt_v_crit = math::simd::fcgt64_4x4(v_new, v_crit);
         let abs_diff_gt_two_vt = math::simd::fcgt64_4x4(abs_diff, two_vt);

@@ -164,6 +164,9 @@ struct Params {
     cg: f64,
     /// grid offset current
     ig0: f64,
+
+    c_inv: f64,
+    cg_inv: f64,
     /// precomputed g * y * c
     gyc: f64,
     /// precomputed gg * e * cg
@@ -180,6 +183,9 @@ const RSD1: Params = Params {
     e: 1.314,
     cg: 9.901,
     ig0: 8.025e-8,
+
+    c_inv: 1.0 / 3.4,
+    cg_inv: 1.0 / 9.901,
     gyc: 2.242e-3 * 1.26 * 3.4,
     ggecg: 6.177e-4 * 1.314 * 9.901,
 };
@@ -194,6 +200,9 @@ const RSD2: Params = Params {
     e: 1.358,
     cg: 11.76,
     ig0: 4.527e-8,
+
+    c_inv: 1.0 / 3.19,
+    cg_inv: 1.0 / 11.76,
     gyc: 2.173e-3 * 1.28 * 3.19,
     ggecg: 5.911e-4 * 1.358 * 11.76,
 };
@@ -208,6 +217,9 @@ const EHX: Params = Params {
     e: 1.156,
     cg: 11.99,
     ig0: 3.917e-8,
+
+    c_inv: 1.0 / 4.56,
+    cg_inv: 1.0 / 11.99,
     gyc: 1.371e-3 * 1.349 * 4.56,
     ggecg: 3.263e-4 * 1.156 * 11.99,
 };
@@ -268,6 +280,9 @@ struct ArrayParams<const N: usize> {
     cg: [f64; N],
     /// grid offset current
     ig0: [f64; N],
+    
+    c_inv: [f64; N],
+    cg_inv: [f64; N],
     /// precomputed g * y * c
     gyc: [f64; N],
     /// precomputed gg * e * cg
@@ -285,6 +300,8 @@ impl<const N: usize> ArrayParams<N> {
             e: [0f64; N],
             cg: [0f64; N],
             ig0: [0f64; N],
+            c_inv: [0f64; N],
+            cg_inv: [0f64; N],
             gyc: [0f64; N],
             ggecg: [0f64; N],
         };
@@ -298,6 +315,8 @@ impl<const N: usize> ArrayParams<N> {
             this.e[idx] = params.e;
             this.cg[idx] = params.cg;
             this.ig0[idx] = params.ig0;
+            this.c_inv[idx] = params.c_inv;
+            this.cg_inv[idx] = params.cg_inv;
             this.gyc[idx] = params.gyc;
             this.ggecg[idx] = params.ggecg;
         });
@@ -316,6 +335,8 @@ impl<const N: usize> ArrayParams<N> {
             e: T::load_slice(&self.e),
             cg: T::load_slice(&self.cg),
             ig0: T::load_slice(&self.ig0),
+            c_inv: T::load_slice(&self.c_inv),
+            cg_inv: T::load_slice(&self.cg_inv),
             gyc: T::load_slice(&self.gyc),
             ggecg: T::load_slice(&self.ggecg),
         }
@@ -333,6 +354,8 @@ impl<const N: usize> ArrayParams<N> {
             self.e[idx] = param.e;
             self.cg[idx] = param.cg;
             self.ig0[idx] = param.ig0;
+            self.c_inv[idx] = param.c_inv;
+            self.cg_inv[idx] = param.cg_inv;
             self.gyc[idx] = param.gyc;
             self.ggecg[idx] = param.ggecg;
         }
@@ -356,6 +379,8 @@ struct NeonParams<T: NeonContainer> {
     e: T,
     cg: T,
     ig0: T,
+    c_inv: T,
+    cg_inv: T,
     gyc: T,
     ggecg: T,
 }
@@ -437,9 +462,9 @@ fn dempwolf_zolzer_x2(
         let (ln1p_k, sig_k) = math::simd::softplus_sigmoid_x2(vpk_eff_arg, guard, EXP_LIMIT);
         let (ln1p_g, sig_g) = math::simd::softplus_sigmoid_x2(vgk_eff_arg, guard, EXP_LIMIT);
 
-        let vk_eff0 = vdivq_f64(ln1p_k, params.c);
+        let vk_eff0 = vmulq_f64(ln1p_k, params.c_inv);
         let vk_eff = math::simd::powf_x2(vk_eff0, params.y);
-        let vg_eff0 = vdivq_f64(ln1p_g, params.cg);
+        let vg_eff0 = vmulq_f64(ln1p_g, params.cg_inv);
         let vg_eff = math::simd::powf_x2(vg_eff0, params.e);
 
         let ik = vmulq_f64(params.g, vk_eff);
@@ -463,17 +488,18 @@ fn dempwolf_zolzer_x2(
         let i_trans = vmulq_f64(g_m, v_gk);
         let ip_eq = vsubq_f64(ip0, i_trans);
 
-        let one = vdupq_n_f64(1.0);
         let det = vmulq_f64(dig_dvg, g_plate);
-        let det_inv = vdivq_f64(one, det);
+        let det_inv = math::simd::finv64_x2(det);
+        // let one = vdupq_n_f64(1.0);
+        // let det_inv = vdivq_f64(one, det);
 
         TriodeSimdOutput {
-            ig_eq: math::simd::ftransmute64_2(ig_eq),
-            ip_eq: math::simd::ftransmute64_2(ip_eq),
-            g_grid: math::simd::ftransmute64_2(dig_dvg),
-            g_m: math::simd::ftransmute64_2(g_m),
-            g_plate: math::simd::ftransmute64_2(g_plate),
-            det_inv: math::simd::ftransmute64_2(det_inv),
+            ig_eq: math::simd::ftransmute64_x2(ig_eq),
+            ip_eq: math::simd::ftransmute64_x2(ip_eq),
+            g_grid: math::simd::ftransmute64_x2(dig_dvg),
+            g_m: math::simd::ftransmute64_x2(g_m),
+            g_plate: math::simd::ftransmute64_x2(g_plate),
+            det_inv: math::simd::ftransmute64_x2(det_inv),
         }
     }
 }
@@ -538,11 +564,11 @@ fn dempwolf_zolzer_x4(
         let (ln1p_k, sig_k) = math::simd::softplus_sigmoid_x4(vk_eff_arg, guard, EXP_LIMIT);
         let (ln1p_g, sig_g) = math::simd::softplus_sigmoid_x4(vg_eff_arg, guard, EXP_LIMIT);
 
-        let vk_eff_0 = math::simd::fdiv64_4x4(ln1p_k, params.c);
-        let vk_eff = math::simd::powf_x4(vk_eff_0, params.y);
+        let vk_eff_0 = math::simd::fmul64_4x4(ln1p_k, params.c_inv);
+        let vk_eff = math::simd::powf_4x4(vk_eff_0, params.y);
 
-        let vg_eff_0 = math::simd::fdiv64_4x4(ln1p_g, params.cg);
-        let vg_eff = math::simd::powf_x4(vg_eff_0, params.e);
+        let vg_eff_0 = math::simd::fmul64_4x4(ln1p_g, params.cg_inv);
+        let vg_eff = math::simd::powf_4x4(vg_eff_0, params.e);
 
         let ik = math::simd::fmul64_4x4(params.g, vk_eff);
         let ig = math::simd::fma64_4x4x4(params.ig0, params.gg, vg_eff);
@@ -565,17 +591,18 @@ fn dempwolf_zolzer_x4(
         let i_trans = math::simd::fmul64_4x4(g_m, v_gk);
         let ip_eq = math::simd::fsub64_4x4(ip0, i_trans);
 
-        let one = vdupq_n_f64(1.0);
         let det = math::simd::fmul64_4x4(dig_dvg, g_plate);
-        let det_inv = math::simd::fdiv64_2x4(one, det);
+        let det_inv = math::simd::finv64_x4(det);
+        // let one = vdupq_n_f64(1.0);
+        // let det_inv = math::simd::fdiv64_2x4(one, det);
 
         TriodeSimdOutput {
-            ig_eq: math::simd::ftransmute64_4(ig_eq),
-            ip_eq: math::simd::ftransmute64_4(ip_eq),
-            g_grid: math::simd::ftransmute64_4(dig_dvg),
-            g_m: math::simd::ftransmute64_4(g_m),
-            g_plate: math::simd::ftransmute64_4(g_plate),
-            det_inv: math::simd::ftransmute64_4(det_inv),
+            ig_eq: math::simd::ftransmute64_x4(ig_eq),
+            ip_eq: math::simd::ftransmute64_x4(ip_eq),
+            g_grid: math::simd::ftransmute64_x4(dig_dvg),
+            g_m: math::simd::ftransmute64_x4(g_m),
+            g_plate: math::simd::ftransmute64_x4(g_plate),
+            det_inv: math::simd::ftransmute64_x4(det_inv),
         }
     }
 }
@@ -640,11 +667,11 @@ fn dempwolf_zolzer_x6(
         let (ln1p_k, sig_k) = math::simd::softplus_sigmoid_x6(vk_eff_arg, guard, EXP_LIMIT);
         let (ln1p_g, sig_g) = math::simd::softplus_sigmoid_x6(vg_eff_arg, guard, EXP_LIMIT);
 
-        let vk_eff_0 = math::simd::fdiv64_6x6(ln1p_k, params.c);
-        let vk_eff = math::simd::powf_x6(vk_eff_0, params.y);
+        let vk_eff_0 = math::simd::fmul64_6x6(ln1p_k, params.c_inv);
+        let vk_eff = math::simd::powf_6x6(vk_eff_0, params.y);
 
-        let vg_eff_0 = math::simd::fdiv64_6x6(ln1p_g, params.cg);
-        let vg_eff = math::simd::powf_x6(vg_eff_0, params.e);
+        let vg_eff_0 = math::simd::fmul64_6x6(ln1p_g, params.cg_inv);
+        let vg_eff = math::simd::powf_6x6(vg_eff_0, params.e);
 
         let ik = math::simd::fmul64_6x6(params.g, vk_eff);
         let ig = math::simd::fma64_6x6x6(params.ig0, params.gg, vg_eff);
@@ -667,17 +694,18 @@ fn dempwolf_zolzer_x6(
         let i_trans = math::simd::fmul64_6x6(g_m, v_gk);
         let ip_eq = math::simd::fsub64_6x6(ip0, i_trans);
 
-        let one = vdupq_n_f64(1.0);
         let det = math::simd::fmul64_6x6(dig_dvg, g_plate);
-        let det_inv = math::simd::fdiv64_2x6(one, det);
+        let det_inv = math::simd::finv64_x6(det);
+        // let one = vdupq_n_f64(1.0);
+        // let det_inv = math::simd::fdiv64_2x6(one, det);
 
         TriodeSimdOutput {
-            ig_eq: math::simd::ftransmute64_6(ig_eq),
-            ip_eq: math::simd::ftransmute64_6(ip_eq),
-            g_grid: math::simd::ftransmute64_6(dig_dvg),
-            g_m: math::simd::ftransmute64_6(g_m),
-            g_plate: math::simd::ftransmute64_6(g_plate),
-            det_inv: math::simd::ftransmute64_6(det_inv),
+            ig_eq: math::simd::ftransmute64_x6(ig_eq),
+            ip_eq: math::simd::ftransmute64_x6(ip_eq),
+            g_grid: math::simd::ftransmute64_x6(dig_dvg),
+            g_m: math::simd::ftransmute64_x6(g_m),
+            g_plate: math::simd::ftransmute64_x6(g_plate),
+            det_inv: math::simd::ftransmute64_x6(det_inv),
         }
     }
 }

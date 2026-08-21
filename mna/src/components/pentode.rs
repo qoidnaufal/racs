@@ -384,11 +384,11 @@ impl SimdPentodeOutput<4> {
 
         // =================================================================
 
-        let e1px = math::simd::powf_x4(e1, params.ex);
+        let e1px = math::simd::powf_4x4(e1, params.ex);
         let e1px = math::simd::fselect64_4x4x2(mask, e1px, zero);
         let e1px_frac2_kg1 = math::simd::fmul64_4x4(e1px, params.frac2_kg1);
         let vpk_kvb = math::simd::fdiv64_4x4(v_pk, params.kvb);
-        let arctan = math::simd::atan_f64x4(vpk_kvb);
+        let arctan = math::simd::atanf64_x4(vpk_kvb);
         let de1_dvs = math::simd::fms64_4x4x4(ln1p_kp, de1_dvg, v_eff);
 
         let i_p = math::simd::fmul64_4x4(e1px_frac2_kg1, arctan);
@@ -414,7 +414,7 @@ impl SimdPentodeOutput<4> {
         let screen_mask = math::simd::uand64_4x4(screen_mask, vsk_positive);
 
         let screen_arg_safe = math::simd::fmax64_4x2(screen_arg, guard);
-        let sapex = math::simd::powf_x4(screen_arg_safe, params.ex);
+        let sapex = math::simd::powf_4x4(screen_arg_safe, params.ex);
         let sapex_kg2 = math::simd::fmul64_4x4(sapex, params.kg2_inv);
         let i_s = math::simd::fselect64_4x4x2(screen_mask, sapex_kg2, zero);
 
@@ -458,15 +458,15 @@ impl SimdPentodeOutput<4> {
         let ig_eq = math::simd::fms64_4x4x4(i_g, g_grid, v_gk);
 
         Self {
-            ig_eq: math::simd::ftransmute64_4(ig_eq),
-            is_eq: math::simd::ftransmute64_4(is_eq),
-            ip_eq: math::simd::ftransmute64_4(ip_eq),
-            g_grid: math::simd::ftransmute64_4(math::simd::fmax64_4x2(g_grid, guard)),
-            g_screen: math::simd::ftransmute64_4(math::simd::fmax64_4x2(g_screen, guard)),
-            g_sg: math::simd::ftransmute64_4(math::simd::fmax64_4x2(g_sg, guard)),
-            g_plate: math::simd::ftransmute64_4(math::simd::fmax64_4x2(g_plate, guard)),
-            g_m1: math::simd::ftransmute64_4(math::simd::fmax64_4x2(g_m1, guard)),
-            g_m2: math::simd::ftransmute64_4(math::simd::fmax64_4x2(g_m2, guard)),
+            ig_eq: math::simd::ftransmute64_x4(ig_eq),
+            is_eq: math::simd::ftransmute64_x4(is_eq),
+            ip_eq: math::simd::ftransmute64_x4(ip_eq),
+            g_grid: math::simd::ftransmute64_x4(math::simd::fmax64_4x2(g_grid, guard)),
+            g_screen: math::simd::ftransmute64_x4(math::simd::fmax64_4x2(g_screen, guard)),
+            g_sg: math::simd::ftransmute64_x4(math::simd::fmax64_4x2(g_sg, guard)),
+            g_plate: math::simd::ftransmute64_x4(math::simd::fmax64_4x2(g_plate, guard)),
+            g_m1: math::simd::ftransmute64_x4(math::simd::fmax64_4x2(g_m1, guard)),
+            g_m2: math::simd::ftransmute64_x4(math::simd::fmax64_4x2(g_m2, guard)),
         }
     }
 }

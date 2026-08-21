@@ -141,7 +141,7 @@ impl Matrix<9, 3, 3> {
     /// │ x y z │
     /// 
     /// det = aqz + brx + cpy - xqc - pbz - yra
-    pub const fn inverse(&self) -> Option<Self> {
+    pub const fn inverse_x3(&self) -> Option<Self> {
         let m00 = self.data[0];
         let m01 = self.data[1];
         let m02 = self.data[2];

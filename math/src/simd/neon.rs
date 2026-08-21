@@ -108,18 +108,23 @@ pub fn fdiv64_2x6(a: float64x2_t, b: float64x2x3_t) -> float64x2x3_t {
 }
 
 #[inline(always)]
-pub fn fsqrt64_4(x: float64x2x2_t) -> float64x2x2_t {
+pub fn fsqrt64_x4(x: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vsqrtq_f64(x.0), vsqrtq_f64(x.1)) }
 }
 
 #[inline(always)]
-pub fn fsqrt64_6(x: float64x2x3_t) -> float64x2x3_t {
+pub fn fsqrt64_x6(x: float64x2x3_t) -> float64x2x3_t {
     unsafe { float64x2x3_t(vsqrtq_f64(x.0), vsqrtq_f64(x.1), vsqrtq_f64(x.2)) }
 }
 
 #[inline(always)]
 pub fn fma64_4x4x4(a: float64x2x2_t, b: float64x2x2_t, c: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vfmaq_f64(a.0, b.0, c.0), vfmaq_f64(a.1, b.1, c.1)) }
+}
+
+#[inline(always)]
+pub fn fma64_4x4x2(a: float64x2x2_t, b: float64x2x2_t, c: float64x2_t) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vfmaq_f64(a.0, b.0, c), vfmaq_f64(a.1, b.1, c)) }
 }
 
 #[inline(always)]
@@ -135,6 +140,11 @@ pub fn fma64_6x6x6(a: float64x2x3_t, b: float64x2x3_t, c: float64x2x3_t) -> floa
 #[inline(always)]
 pub fn fms64_4x4x4(a: float64x2x2_t, b: float64x2x2_t, c: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vfmsq_f64(a.0, b.0, c.0), vfmsq_f64(a.1, b.1, c.1)) }
+}
+
+#[inline(always)]
+pub fn fms64_4x4x2(a: float64x2x2_t, b: float64x2x2_t, c: float64x2_t) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vfmsq_f64(a.0, b.0, c), vfmsq_f64(a.1, b.1, c)) }
 }
 
 #[inline(always)]
@@ -253,22 +263,22 @@ pub fn fabd64_4x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
 }
 
 #[inline(always)]
-pub fn fabs64_4(x: float64x2x2_t) -> float64x2x2_t {
+pub fn fabs64_x4(x: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vabsq_f64(x.0), vabsq_f64(x.1)) }
 }
 
 #[inline(always)]
-pub fn fabs64_6(x: float64x2x3_t) -> float64x2x3_t {
+pub fn fabs64_x6(x: float64x2x3_t) -> float64x2x3_t {
     unsafe { float64x2x3_t(vabsq_f64(x.0), vabsq_f64(x.1), vabsq_f64(x.2)) }
 }
 
 #[inline(always)]
-pub fn fneg64_4(x: float64x2x2_t) -> float64x2x2_t {
+pub fn fneg64_x4(x: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vnegq_f64(x.0), vnegq_f64(x.1)) }
 }
 
 #[inline(always)]
-pub fn fneg64_6(x: float64x2x3_t) -> float64x2x3_t {
+pub fn fneg64_x6(x: float64x2x3_t) -> float64x2x3_t {
     unsafe { float64x2x3_t(vnegq_f64(x.0), vnegq_f64(x.1), vnegq_f64(x.2)) }
 }
 
@@ -363,12 +373,12 @@ pub fn uand64_6x6(a: uint64x2x3_t, b: uint64x2x3_t) -> uint64x2x3_t {
 }
 
 #[inline(always)]
-pub fn fcgez64_6(x: float64x2x3_t) -> uint64x2x3_t {
+pub fn fcgez64_x6(x: float64x2x3_t) -> uint64x2x3_t {
     unsafe { uint64x2x3_t(vcgezq_f64(x.0), vcgezq_f64(x.1), vcgezq_f64(x.2)) }
 }
 
 #[inline(always)]
-pub fn fsign64_6(x: float64x2x3_t) -> float64x2x3_t {
+pub fn fsign64_x6(x: float64x2x3_t) -> float64x2x3_t {
     unsafe {
         let sign_mask = vdupq_n_u64(0x8000_0000_0000_0000);
         let ones = vdupq_n_f64(1.0);
@@ -382,7 +392,7 @@ pub fn fsign64_6(x: float64x2x3_t) -> float64x2x3_t {
 }
 
 #[inline(always)]
-pub fn u64_reinterpret_f64_6(a: uint64x2x3_t) -> float64x2x3_t {
+pub fn u64_reinterpret_f64_x6(a: uint64x2x3_t) -> float64x2x3_t {
     unsafe {
         float64x2x3_t(
             vreinterpretq_f64_u64(a.0),
@@ -393,7 +403,7 @@ pub fn u64_reinterpret_f64_6(a: uint64x2x3_t) -> float64x2x3_t {
 }
 
 #[inline(always)]
-pub fn ftransmute64_2(x: float64x2_t) -> [f64; 2] {
+pub fn ftransmute64_x2(x: float64x2_t) -> [f64; 2] {
     unsafe {
         let mut arr = [0f64; 2];
         vst1q_f64(arr.as_mut_ptr(), x);
@@ -402,7 +412,7 @@ pub fn ftransmute64_2(x: float64x2_t) -> [f64; 2] {
 }
 
 #[inline(always)]
-pub fn ftransmute64_4(x: float64x2x2_t) -> [f64; 4] {
+pub fn ftransmute64_x4(x: float64x2x2_t) -> [f64; 4] {
     unsafe {
         let mut arr = [0f64; 4];
         vst1q_f64_x2(arr.as_mut_ptr(), x);
@@ -411,7 +421,7 @@ pub fn ftransmute64_4(x: float64x2x2_t) -> [f64; 4] {
 }
 
 #[inline(always)]
-pub fn ftransmute64_6(x: float64x2x3_t) -> [f64; 6] {
+pub fn ftransmute64_x6(x: float64x2x3_t) -> [f64; 6] {
     unsafe {
         let mut arr = [0f64; 6];
         vst1q_f64_x3(arr.as_mut_ptr(), x);
@@ -420,7 +430,7 @@ pub fn ftransmute64_6(x: float64x2x3_t) -> [f64; 6] {
 }
 
 #[inline(always)]
-pub fn utransmute64_2(x: uint64x2_t) -> [u64; 2] {
+pub fn utransmute64_x2(x: uint64x2_t) -> [u64; 2] {
     unsafe {
         let mut arr = [0u64; 2];
         vst1q_u64(arr.as_mut_ptr(), x);
@@ -429,11 +439,74 @@ pub fn utransmute64_2(x: uint64x2_t) -> [u64; 2] {
 }
 
 #[inline(always)]
-pub fn utransmute64_4(x: uint64x2x2_t) -> [u64; 4] {
+pub fn utransmute64_x4(x: uint64x2x2_t) -> [u64; 4] {
     unsafe {
         let mut arr = [0u64; 4];
         vst1q_u64_x2(arr.as_mut_ptr(), x);
         arr
+    }
+}
+
+#[inline(always)]
+pub fn finv64_x2(x: float64x2_t) -> float64x2_t {
+    unsafe {
+        let mut recip = vrecpeq_f64(x);
+        let refine = vrecpsq_f64(x, recip);
+        recip = vmulq_f64(recip, refine);
+        let refine = vrecpsq_f64(x, recip);
+        recip = vmulq_f64(recip, refine);
+        // let refine = vrecpsq_f64(x, recip);
+        // recip = vmulq_f64(recip, refine);
+        recip
+    }
+}
+
+#[inline(always)]
+pub fn finv64_x4(x: float64x2x2_t) -> float64x2x2_t {
+    unsafe {
+        let mut recip0 = vrecpeq_f64(x.0);
+        let mut recip1 = vrecpeq_f64(x.1);
+        let refine0 = vrecpsq_f64(x.0, recip0);
+        let refine1 = vrecpsq_f64(x.1, recip1);
+        recip0 = vmulq_f64(recip0, refine0);
+        recip1 = vmulq_f64(recip1, refine1);
+        let refine0 = vrecpsq_f64(x.0, recip0);
+        let refine1 = vrecpsq_f64(x.1, recip1);
+        recip0 = vmulq_f64(recip0, refine0);
+        recip1 = vmulq_f64(recip1, refine1);
+        // let refine0 = vrecpsq_f64(x.0, recip0);
+        // let refine1 = vrecpsq_f64(x.1, recip1);
+        // recip0 = vmulq_f64(recip0, refine0);
+        // recip1 = vmulq_f64(recip1, refine1);
+        float64x2x2_t(recip0, recip1)
+    }
+}
+
+#[inline(always)]
+pub fn finv64_x6(x: float64x2x3_t) -> float64x2x3_t {
+    unsafe {
+        let mut recip0 = vrecpeq_f64(x.0);
+        let mut recip1 = vrecpeq_f64(x.1);
+        let mut recip2 = vrecpeq_f64(x.2);
+        let refine0 = vrecpsq_f64(x.0, recip0);
+        let refine1 = vrecpsq_f64(x.1, recip1);
+        let refine2 = vrecpsq_f64(x.2, recip2);
+        recip0 = vmulq_f64(recip0, refine0);
+        recip1 = vmulq_f64(recip1, refine1);
+        recip2 = vmulq_f64(recip2, refine2);
+        let refine0 = vrecpsq_f64(x.0, recip0);
+        let refine1 = vrecpsq_f64(x.1, recip1);
+        let refine2 = vrecpsq_f64(x.2, recip2);
+        recip0 = vmulq_f64(recip0, refine0);
+        recip1 = vmulq_f64(recip1, refine1);
+        recip2 = vmulq_f64(recip2, refine2);
+        // let refine0 = vrecpsq_f64(x.0, recip0);
+        // let refine1 = vrecpsq_f64(x.1, recip1);
+        // let refine2 = vrecpsq_f64(x.2, recip2);
+        // recip0 = vmulq_f64(recip0, refine0);
+        // recip1 = vmulq_f64(recip1, refine1);
+        // recip2 = vmulq_f64(recip2, refine2);
+        float64x2x3_t(recip0, recip1, recip2)
     }
 }
 
@@ -501,14 +574,21 @@ pub fn exp_x2(mut x: float64x2_t) -> float64x2_t {
         y = vfmaq_f64(c1, r, y);
         y = vfmaq_f64(c0, r, y);
 
-        let pow2n = vshlq_n_s64(vaddq_s64(n, vdupq_n_s64(1023)), 52);
-        vmulq_f64(y, vreinterpretq_f64_s64(pow2n))
+        let nn = vaddq_s64(n, vdupq_n_s64(1023));
+        let pow2n = vshlq_n_s64(nn, 52);
+        let p2n = vreinterpretq_f64_s64(pow2n);
+        vmulq_f64(y, p2n)
     }
 }
 
 #[inline(always)]
 pub fn exp_x4(x: float64x2x2_t) -> float64x2x2_t {
     float64x2x2_t(exp_x2(x.0), exp_x2(x.1))
+}
+
+#[inline(always)]
+pub fn exp_x6(x: float64x2x3_t) -> float64x2x3_t {
+    float64x2x3_t(exp_x2(x.0), exp_x2(x.1), exp_x2(x.2))
 }
 
 /// 6 degree polynomial
@@ -674,6 +754,11 @@ pub fn ln1p_x4(x: float64x2x2_t) -> float64x2x2_t {
 }
 
 #[inline(always)]
+pub fn ln1p_x6(x: float64x2x3_t) -> float64x2x3_t {
+    float64x2x3_t(ln1p_x2(x.0), ln1p_x2(x.1), ln1p_x2(x.2))
+}
+
+#[inline(always)]
 pub fn softplus_x2(x: float64x2_t, limit: f64, floor: f64) -> float64x2_t {
     unsafe {
         let exp_limit = vdupq_n_f64(limit);
@@ -730,7 +815,8 @@ pub fn softplus_sigmoid_x2(
         };
 
         let sigmoid = {
-            let sigmoid = vdivq_f64(e, vaddq_f64(one, e));
+            let ep1 = vaddq_f64(one, e);
+            let sigmoid = vdivq_f64(e, ep1);
             let select_lo = vbslq_f64(mask_lo, floor, sigmoid);
             vbslq_f64(mask_hi, one, select_lo)
         };
@@ -745,9 +831,27 @@ pub fn softplus_sigmoid_x4(
     floor: float64x2_t,
     limit: f64,
 ) -> (float64x2x2_t, float64x2x2_t) {
-    let (softplus0, sigmoid0) = softplus_sigmoid_x2(x.0, floor, limit);
-    let (softplus1, sigmoid1) = softplus_sigmoid_x2(x.1, floor, limit);
-    (float64x2x2_t(softplus0, softplus1), float64x2x2_t(sigmoid0, sigmoid1))
+    unsafe {
+        let exp_limit = vdupq_n_f64(limit);
+        let neg_exp_limit = vdupq_n_f64(-limit);
+        let one = vdupq_n_f64(1.0);
+
+        let mask_hi = fcgt64_4x2(x, exp_limit);
+        let mask_lo = fclt64_4x2(x, neg_exp_limit);
+        let e = exp_x4(x);
+
+        let ln1p = ln1p_x4(e);
+        let select_lo = fselect64_4x2x4(mask_lo, floor, ln1p);
+        let softplus = fselect64_4x4x4(mask_hi, x, select_lo);
+
+        let ep1 = fadd64_4x2(e, one);
+        let ep1_inv = finv64_x4(ep1);
+        let sigmoid = fmul64_4x4(e, ep1_inv);
+        let select_lo = fselect64_4x2x4(mask_lo, floor, sigmoid);
+        let sigmoid = fselect64_4x2x4(mask_hi, one, select_lo);
+
+        (softplus, sigmoid)
+    }
 }
 
 #[inline(always)]
@@ -756,11 +860,51 @@ pub fn softplus_sigmoid_x6(
     floor: float64x2_t,
     limit: f64,
 ) -> (float64x2x3_t, float64x2x3_t) {
-    let (softplus0, sigmoid0) = softplus_sigmoid_x2(x.0, floor, limit);
-    let (softplus1, sigmoid1) = softplus_sigmoid_x2(x.1, floor, limit);
-    let (softplus2, sigmoid2) = softplus_sigmoid_x2(x.2, floor, limit);
-    (float64x2x3_t(softplus0, softplus1, softplus2), float64x2x3_t(sigmoid0, sigmoid1, sigmoid2))
+    unsafe {
+        let exp_limit = vdupq_n_f64(limit);
+        let neg_exp_limit = vdupq_n_f64(-limit);
+        let one = vdupq_n_f64(1.0);
+
+        let mask_hi = fcgt64_6x2(x, exp_limit);
+        let mask_lo = fclt64_6x2(x, neg_exp_limit);
+        let e = exp_x6(x);
+
+        let ln1p = ln1p_x6(e);
+        let select_lo = fselect64_6x2x6(mask_lo, floor, ln1p);
+        let softplus = fselect64_6x6x6(mask_hi, x, select_lo);
+
+        let ep1 = fadd64_6x2(e, one);
+        let ep1_inv = finv64_x6(ep1);
+        let sigmoid = fmul64_6x6(e, ep1_inv);
+        let select_lo = fselect64_6x2x6(mask_lo, floor, sigmoid);
+        let sigmoid = fselect64_6x2x6(mask_hi, one, select_lo);
+
+        (softplus, sigmoid)
+    }
 }
+
+// #[inline(always)]
+// pub fn softplus_sigmoid_x4(
+//     x: float64x2x2_t,
+//     floor: float64x2_t,
+//     limit: f64,
+// ) -> (float64x2x2_t, float64x2x2_t) {
+//     let (softplus0, sigmoid0) = softplus_sigmoid_x2(x.0, floor, limit);
+//     let (softplus1, sigmoid1) = softplus_sigmoid_x2(x.1, floor, limit);
+//     (float64x2x2_t(softplus0, softplus1), float64x2x2_t(sigmoid0, sigmoid1))
+// }
+
+// #[inline(always)]
+// pub fn softplus_sigmoid_x6(
+//     x: float64x2x3_t,
+//     floor: float64x2_t,
+//     limit: f64,
+// ) -> (float64x2x3_t, float64x2x3_t) {
+//     let (softplus0, sigmoid0) = softplus_sigmoid_x2(x.0, floor, limit);
+//     let (softplus1, sigmoid1) = softplus_sigmoid_x2(x.1, floor, limit);
+//     let (softplus2, sigmoid2) = softplus_sigmoid_x2(x.2, floor, limit);
+//     (float64x2x3_t(softplus0, softplus1, softplus2), float64x2x3_t(sigmoid0, sigmoid1, sigmoid2))
+// }
 
 #[inline]
 pub fn powf_x2(x: float64x2_t, y: float64x2_t) -> float64x2_t {
@@ -796,22 +940,22 @@ pub fn powf_x2(x: float64x2_t, y: float64x2_t) -> float64x2_t {
 }
 
 #[inline(always)]
-pub fn powf_x4(x: float64x2x2_t, y: float64x2x2_t) -> float64x2x2_t {
+pub fn powf_4x4(x: float64x2x2_t, y: float64x2x2_t) -> float64x2x2_t {
     float64x2x2_t(powf_x2(x.0, y.0), powf_x2(x.1, y.1))
 }
 
 #[inline(always)]
-pub fn powf_x6(x: float64x2x3_t, y: float64x2x3_t) -> float64x2x3_t {
+pub fn powf_6x6(x: float64x2x3_t, y: float64x2x3_t) -> float64x2x3_t {
     float64x2x3_t(powf_x2(x.0, y.0), powf_x2(x.1, y.1), powf_x2(x.2, y.2))
 }
 
 #[inline(always)]
-pub fn powf_x6x2(x: float64x2x3_t, y: float64x2_t) -> float64x2x3_t {
+pub fn powf_6x2(x: float64x2x3_t, y: float64x2_t) -> float64x2x3_t {
     float64x2x3_t(powf_x2(x.0, y), powf_x2(x.1, y), powf_x2(x.2, y))
 }
 
 #[inline]
-pub fn atan_f64x2(x: float64x2_t) -> float64x2_t {
+pub fn atanf64_x2(x: float64x2_t) -> float64x2_t {
     unsafe {
         // atan(0.5), atan(1.0), atan(1.5), atan(inf), split into hi/lo parts
         // for extra precision when reconstructing the final result.
@@ -914,8 +1058,8 @@ pub fn atan_f64x2(x: float64x2_t) -> float64x2_t {
 }
 
 #[inline(always)]
-pub fn atan_f64x4(x: float64x2x2_t) -> float64x2x2_t {
-    float64x2x2_t(atan_f64x2(x.0), atan_f64x2(x.1))
+pub fn atanf64_x4(x: float64x2x2_t) -> float64x2x2_t {
+    float64x2x2_t(atanf64_x2(x.0), atanf64_x2(x.1))
 }
 
 #[inline(always)]
