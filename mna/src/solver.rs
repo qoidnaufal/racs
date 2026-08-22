@@ -129,9 +129,14 @@ impl<
 // Convergence check
 // ================================================================
 
+// const CUR_TOL: f64 = 1e-12;
 const ABS_TOL: f64 = 1e-6;
 // const REL_TOL: f64 = 1e-3;
 const REL_TOL: f64 = 1e-2;
+
+// ================================================================
+// Convergence check
+// ================================================================
 
 #[inline(always)]
 pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
@@ -147,63 +152,68 @@ pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>
 
 #[inline(always)]
 pub fn convergence_check_scalar<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
-    let mut delta_norm: f64 = 0.0;
-    let mut prev_norm: f64 = 0.0;
+    let mut converged = true;
 
     for i in 0..ELEM {
         let p = prev[i];
-        let d = next[i] - p;
-        delta_norm = delta_norm.max(d.abs());
-        prev_norm = prev_norm.max(p.abs());
+        let n = next[i];
+        let pn_max = f64::max(p.abs(), n.abs());
+        let tol = REL_TOL.mul_add(pn_max, ABS_TOL);
+        converged &= (n - p).abs() < tol;
     }
 
-    delta_norm < ABS_TOL + REL_TOL * prev_norm
+    converged
 }
 
 #[inline(always)]
 #[cfg(target_feature = "neon")]
 pub fn convergence_check_neon<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
-    let mut dv0 = unsafe { vdupq_n_f64(0.0) };
-    let mut dv1 = unsafe { vdupq_n_f64(0.0) };
-    let mut pv0 = unsafe { vdupq_n_f64(0.0) };
-    let mut pv1 = unsafe { vdupq_n_f64(0.0) };
+    let one = unsafe { vdupq_n_u64(1) };
+    let abs_tol = unsafe { vdupq_n_f64(ABS_TOL) };
+    let rel_tol = unsafe { vdupq_n_f64(REL_TOL) };
+    let mut converged = uint64x2x2_t(one, one);
 
     let mut j = 0;
     while j + 4 <= ELEM {
-        unsafe {
-            let prev_v = vld1q_f64_x2(prev.ptr(j));
-            let next_v = vld1q_f64_x2(next.ptr(j));
-
-            dv0 = vmaxq_f64(dv0, vabdq_f64(next_v.0, prev_v.0));
-            dv1 = vmaxq_f64(dv1, vabdq_f64(next_v.1, prev_v.1));
-            pv0 = vmaxq_f64(pv0, vabsq_f64(prev_v.0));
-            pv1 = vmaxq_f64(pv1, vabsq_f64(prev_v.1));
-        }
+        let prev_v = unsafe { vld1q_f64_x2(prev.ptr(j)) };
+        let next_v = unsafe { vld1q_f64_x2(next.ptr(j)) };
+        let abs_p = math::simd::fabs64_x4(prev_v);
+        let abs_n = math::simd::fabs64_x4(next_v);
+        let max = math::simd::fmax64_4x4(abs_p, abs_n);
+        let tol = math::simd::fma64_2x4x2(abs_tol, max, rel_tol);
+        let delta = math::simd::fabd64_4x4(next_v, prev_v);
+        let conv = math::simd::fclt64_4x4(delta, tol);
+        converged = math::simd::uand64_4x4(converged, conv);
         j += 4;
     }
 
-    let mut dv = unsafe { vmaxq_f64(dv0, dv1) };
-    let mut pv = unsafe { vmaxq_f64(pv0, pv1) };
+    let mut converged = unsafe { vandq_u64(converged.0, converged.1) };
 
     if j + 2 <= ELEM {
         unsafe {
             let prev_v = vld1q_f64(prev.ptr(j));
             let next_v = vld1q_f64(next.ptr(j));
-            dv = vmaxq_f64(dv, vabdq_f64(next_v, prev_v));
-            pv = vmaxq_f64(pv, vabsq_f64(prev_v));
+            let abs_p = vabsq_f64(prev_v);
+            let abs_n = vabsq_f64(next_v);
+            let max = vmaxq_f64(abs_p, abs_n);
+            let tol = vfmaq_f64(abs_tol, max, rel_tol);
+            let delta = vabdq_f64(next_v, prev_v);
+            let conv = vcltq_f64(delta, tol);
+            converged = vandq_u64(converged, conv);
         }
         j += 2;
     }
 
-    let mut delta_norm = unsafe { vmaxvq_f64(dv) };
-    let mut prev_norm = unsafe { vmaxvq_f64(pv) };
+    let conv = math::simd::utransmute64_x2(converged);
+    let mut converged = (conv[0] & conv[1]) == 1;
 
     if j < ELEM {
         let p = prev[j];
-        let d = p - next[j];
-        delta_norm = delta_norm.max(d.abs());
-        prev_norm = prev_norm.max(p.abs());
+        let n = next[j];
+        let pn_max = f64::max(p.abs(), n.abs());
+        let tol = REL_TOL.mul_add(pn_max, ABS_TOL);
+        converged &= (n - p).abs() < tol;
     }
 
-    delta_norm < ABS_TOL + REL_TOL * prev_norm
+    converged
 }

@@ -337,12 +337,17 @@ where
     let mut out_max = -1.0;
 
     let num_sample = 48000 * 4;
-    let amplitude = 0.5;
-    let freq = 880.0;
+    let amplitude = 0.6;
+    // let freq = 440.0 + 550.0 + 660.0;
+
+    let sine_wave = |t: f64, freq: f64| -> f64 { (2.0 * core::f64::consts::PI * freq * t).sin() };
 
     for i in 0..num_sample {
         let t = i as f64 / 48e3;
-        let input = (2.0 * core::f64::consts::PI * freq * t).sin() * amplitude;
+        let a = sine_wave(t, 440.0);
+        let csharp = sine_wave(t, 550.0);
+        let e = sine_wave(t, 660.0);
+        let input = amplitude * (a + csharp + e) / 3.0;
         let out = p.process(input, &mut recorder);
 
         if out > out_max { out_max = out }
