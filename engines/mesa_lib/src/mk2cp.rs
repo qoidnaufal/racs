@@ -296,7 +296,8 @@ impl MnaCircuit for Preamp {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
-        builder.set_input_signal(N000 as usize)
+        builder
+            .set_input_signal(N000 as usize)
             .stamp_triode_incident(N000 as usize, N001 as usize, N002 as usize)
             .stamp_triode_incident(N013 as usize, N014 as usize, N015 as usize)
             .stamp_triode_incident(N019 as usize, N020 as usize, N021 as usize)

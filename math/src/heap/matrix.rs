@@ -247,7 +247,6 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         }
     }
 
-    #[inline]
     pub fn mat_mul_into<const COL2: usize, RHS, DST>(&self, rhs: &RHS, dst: &mut DST)
     where
         RHS: Container<COL, COL2>,
@@ -260,20 +259,15 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
 
             while j + 4 <= COL2 {
                 let mut acc = float64x2x2_t::dup_f64(0.0);
-                // let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-                // let mut acc1 = unsafe { vdupq_n_f64(0.0) };
                 for k in 0..COL {
                     unsafe {
                         let a_vec = vdupq_n_f64(self[i_offset + k]);
                         let rhs_vec = vld1q_f64_x2(rhs.ptr(k * COL2 + j));
                         acc = crate::simd::fma64_4x4x2(acc, rhs_vec, a_vec);
-                        // acc0 = vfmaq_f64(acc0, a_vec, rhs_vec.0);
-                        // acc1 = vfmaq_f64(acc1, a_vec, rhs_vec.1);
                     }
                 }
                 unsafe {
                     vst1q_f64_x2(dst.ptr_mut(i_offset2 + j), acc);
-                    // vst1q_f64_x2(dst.ptr_mut(i_offset2 + j), float64x2x2_t(acc0, acc1));
                 }
                 j += 4;
             }
@@ -986,8 +980,6 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
         for i in 0..ROW {
             let offset = i * COL;
             let mut acc = float64x2x2_t::dup_f64(0.0);
-            // let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-            // let mut acc1 = unsafe { vdupq_n_f64(0.0) };
 
             let mut j = 0;
 
@@ -996,14 +988,11 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                     let m_vec = vld1q_f64_x2(self.ptr(offset + j));
                     let r_vec = vld1q_f64_x2(rhs.ptr(j));
                     acc = crate::simd::fma64_4x4x4(acc, m_vec, r_vec);
-                    // acc0 = vfmaq_f64(acc0, m_vec.0, r_vec.0);
-                    // acc1 = vfmaq_f64(acc1, m_vec.1, r_vec.1);
                 }
                 j += 4;
             }
 
             let mut acc = unsafe { vaddq_f64(acc.0, acc.1) };
-            // let mut acc = unsafe { vaddq_f64(acc0, acc1) };
 
             while j + 2 <= COL {
                 unsafe {

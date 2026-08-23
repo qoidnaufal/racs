@@ -184,6 +184,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cascading"
+version = "0.1.0"
+dependencies = [
+ "math",
+ "mesa_lib",
+ "mna",
+ "sampler",
+ "wav",
+]
+
+[[package]]
 name = "cc"
 version = "1.2.63"
 source = "registry+https://github.com/rust-lang/crates.io-index"

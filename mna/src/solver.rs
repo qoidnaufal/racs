@@ -138,7 +138,6 @@ const REL_TOL: f64 = 1e-2;
 // Convergence check
 // ================================================================
 
-#[inline(always)]
 pub fn convergence_check<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<ELEM>) -> bool {
     #[cfg(target_feature = "neon")]
     {
@@ -204,8 +203,7 @@ pub fn convergence_check_neon<const ELEM: usize>(prev: &VecF<ELEM>, next: &VecF<
         j += 2;
     }
 
-    let conv = math::simd::utransmute64_x2(converged);
-    let mut converged = (conv[0] & conv[1]) == 1;
+    let mut converged = unsafe { vaddvq_u64(converged) == 2 };
 
     if j < ELEM {
         let p = prev[j];

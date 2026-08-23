@@ -6,12 +6,15 @@ pub mod mk2cp;
 pub mod power_amp;
 
 pub mod combined;
+pub mod cascading;
 
 pub const VA: f64 = 448.0;
 pub const VB: f64 = 445.0;
 
 pub const VD: f64 = 410.0;
 pub const VE: f64 = VD - 5.0;
+
+pub const VCC: f64 = 24.0;
 
 // pub const VD: f64 = 440.0;
 // pub const VE: f64 = 434.0;

@@ -38,7 +38,6 @@ impl<const ROW: usize, const COL: usize> HeapLU<ROW, COL> {
 // =============================================================================
 
 impl<const N: usize> HeapLU<N> {
-    #[inline(always)]
     pub fn factorize(&mut self) -> bool {
         self.perm.reset();
         #[cfg(target_feature = "neon")]
@@ -76,7 +75,6 @@ impl<const N: usize> HeapLU<N> {
         }
     }
 
-    #[inline]
     pub fn solve_vec(&self, b: &VecF<N>) -> VecF<N> {
         let mut x = VecF::ZERO;
         #[cfg(target_feature = "neon")]
@@ -234,13 +232,6 @@ impl<const N: usize> HeapLU<N> {
                         let l_v = vld1q_f64_x2(self.matrix.ptr(j_offset + i1 + k));
                         let fms = crate::simd::fms64_4x4x2(l_v, u_v, factor_v);
                         vst1q_f64_x2(self.matrix.ptr_mut(j_offset + i1 + k), fms);
-                        // vst1q_f64_x2(
-                        //     self.matrix.ptr_mut(j_offset + i1 + k),
-                        //     float64x2x2_t(
-                        //         vfmsq_f64(l_v.0, factor_v, u_v.0),
-                        //         vfmsq_f64(l_v.1, factor_v, u_v.1)
-                        //     )
-                        // );
                     }
                 }
                 k += 4;
@@ -255,10 +246,6 @@ impl<const N: usize> HeapLU<N> {
                         let l_v = vld1q_f64(self.matrix.ptr(j_offset + i1 + k));
                         let fms = vfmsq_f64(l_v, factor_v, u_v);
                         vst1q_f64(self.matrix.ptr_mut(j_offset + i1 + k), fms);
-                        // vst1q_f64(
-                        //     self.matrix.ptr_mut(j_offset + i1 + k),
-                        //     vfmsq_f64(l_v, factor_v, u_v)
-                        // )
                     }
                 }
                 k += 2;
@@ -479,7 +466,6 @@ impl<const N: usize> HeapLU<N> {
 // Factorize square Non-Neon
 // =============================================================================
 
-// #[cfg(not(target_feature = "neon"))]
 impl<const N: usize> HeapLU<N> {
     #[inline]
     pub fn factorize_partial(&mut self, start: usize, stop: usize) -> bool {
@@ -521,7 +507,7 @@ impl<const N: usize> HeapLU<N> {
         true
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn factorize_full(&mut self) -> bool {
         for i in 0..N {
             let i_offset = i * N;

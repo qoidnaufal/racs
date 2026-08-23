@@ -324,7 +324,6 @@ impl<const N: usize> ArrayParams<N> {
     }
 
     #[cfg(target_feature = "neon")]
-    #[inline]
     fn as_neon_params<T: NeonContainer>(&self) -> NeonParams<T> {
         NeonParams {
             g: T::load_slice(&self.g),
@@ -339,6 +338,24 @@ impl<const N: usize> ArrayParams<N> {
             cg_inv: T::load_slice(&self.cg_inv),
             gyc: T::load_slice(&self.gyc),
             ggecg: T::load_slice(&self.ggecg),
+        }
+    }
+
+    #[cfg(target_feature = "neon")]
+    fn as_neon_params_offset<T: NeonContainer>(&self, offset: usize) -> NeonParams<T> {
+        NeonParams {
+            g: T::load_slice(&self.g[offset..]),
+            mu_inv: T::load_slice(&self.mu_inv[offset..]),
+            y: T::load_slice(&self.y[offset..]),
+            c: T::load_slice(&self.c[offset..]),
+            gg: T::load_slice(&self.gg[offset..]),
+            e: T::load_slice(&self.e[offset..]),
+            cg: T::load_slice(&self.cg[offset..]),
+            ig0: T::load_slice(&self.ig0[offset..]),
+            c_inv: T::load_slice(&self.c_inv[offset..]),
+            cg_inv: T::load_slice(&self.cg_inv[offset..]),
+            gyc: T::load_slice(&self.gyc[offset..]),
+            ggecg: T::load_slice(&self.ggecg[offset..]),
         }
     }
 
@@ -402,8 +419,29 @@ pub struct TriodeSimdOutput<const N: usize> {
     pub det_inv: [f64; N],
 }
 
+#[cfg(target_feature = "neon")]
+impl<const N: usize> TubeDevices<N> {
+    pub fn calc_x2(
+        &self,
+        v_g: *const f64,
+        v_p: *const f64,
+        v_k: *const f64,
+        offset: usize,
+    ) -> TriodeSimdOutput<2> {
+        unsafe {
+            let v_g = vld1q_f64(v_g);
+            let v_p = vld1q_f64(v_p);
+            let v_k = vld1q_f64(v_k);
+            dempwolf_zolzer_x2(
+                self.params.as_neon_params_offset(offset),
+                vsubq_f64(v_g, v_k),
+                vsubq_f64(v_p, v_k),
+            )
+        }
+    }
+}
+
 impl TriodeSimdOutput<2> {
-    #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn calc_x2(
         devices: &TubeDevices<2>,
@@ -423,7 +461,6 @@ impl TriodeSimdOutput<2> {
         }
     }
 
-    #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn calc_x2_ptr(
         devices: &TubeDevices<2>,
@@ -444,7 +481,6 @@ impl TriodeSimdOutput<2> {
     }
 }
 
-#[inline(always)]
 #[cfg(target_feature = "neon")]
 fn dempwolf_zolzer_x2(
     params: NeonParams<float64x2_t>,
@@ -490,8 +526,6 @@ fn dempwolf_zolzer_x2(
 
         let det = vmulq_f64(dig_dvg, g_plate);
         let det_inv = math::simd::finv64_x2(det);
-        // let one = vdupq_n_f64(1.0);
-        // let det_inv = vdivq_f64(one, det);
 
         TriodeSimdOutput {
             ig_eq: math::simd::ftransmute64_x2(ig_eq),
@@ -506,7 +540,6 @@ fn dempwolf_zolzer_x2(
 
 impl TriodeSimdOutput<4> {
     #[cfg(target_feature = "neon")]
-    #[inline]
     pub fn calc_x4(
         devices: &TubeDevices<4>,
         v_g: [f64; 4],
@@ -526,7 +559,6 @@ impl TriodeSimdOutput<4> {
     }
 
     #[cfg(target_feature = "neon")]
-    #[inline]
     pub fn calc_x4_ptr(
         devices: &TubeDevices<4>,
         v_g: *const f64,
@@ -546,7 +578,6 @@ impl TriodeSimdOutput<4> {
     }
 }
 
-#[inline(always)]
 #[cfg(target_feature = "neon")]
 fn dempwolf_zolzer_x4(
     params: NeonParams<float64x2x2_t>,
@@ -593,8 +624,6 @@ fn dempwolf_zolzer_x4(
 
         let det = math::simd::fmul64_4x4(dig_dvg, g_plate);
         let det_inv = math::simd::finv64_x4(det);
-        // let one = vdupq_n_f64(1.0);
-        // let det_inv = math::simd::fdiv64_2x4(one, det);
 
         TriodeSimdOutput {
             ig_eq: math::simd::ftransmute64_x4(ig_eq),
@@ -609,7 +638,6 @@ fn dempwolf_zolzer_x4(
 
 impl TriodeSimdOutput<6> {
     #[cfg(target_feature = "neon")]
-    #[inline]
     pub fn calc_x6(
         tubes: &TubeDevices<6>,
         v_g: [f64; 6],
@@ -629,7 +657,6 @@ impl TriodeSimdOutput<6> {
     }
 
     #[cfg(target_feature = "neon")]
-    #[inline]
     pub fn calc_x6_ptr(
         tubes: &TubeDevices<6>,
         v_g: *const f64,
@@ -649,7 +676,6 @@ impl TriodeSimdOutput<6> {
     }
 }
 
-#[inline(always)]
 #[cfg(target_feature = "neon")]
 fn dempwolf_zolzer_x6(
     params: NeonParams<float64x2x3_t>,
@@ -696,8 +722,6 @@ fn dempwolf_zolzer_x6(
 
         let det = math::simd::fmul64_6x6(dig_dvg, g_plate);
         let det_inv = math::simd::finv64_x6(det);
-        // let one = vdupq_n_f64(1.0);
-        // let det_inv = math::simd::fdiv64_2x6(one, det);
 
         TriodeSimdOutput {
             ig_eq: math::simd::ftransmute64_x6(ig_eq),

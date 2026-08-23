@@ -900,11 +900,11 @@ impl BjtModel {
         let (i_f, g_be) = calc_i_g(v_be, params.vt_nf, params.i_s);
         let (i_r, g_bc) = calc_i_g(v_bc, params.vt_nr, params.i_s);
 
-        let i_be = i_f / params.beta_f;
-        let i_bc = i_r / params.beta_r;
+        let if_bf = i_f / params.beta_f;
+        let ir_br = i_r / params.beta_r;
 
-        let i_b = i_be + i_bc;
-        let i_c = (i_f - i_r) - i_bc;
+        let i_b = if_bf + ir_br;
+        let i_c = (i_f - i_r) - ir_br;
 
         let dib_dvbe = g_be / params.beta_f + G_MIN;
         let dib_dvbc = g_bc / params.beta_r;
@@ -1081,8 +1081,6 @@ impl SimdEbersMoll<4> {
 
         let diag = math::simd::fmul64_4x4(dib_dvbe, dic_dvbc);
         let det = math::simd::fms64_4x4x4(diag, dic_dvbe, dib_dvbc);
-        // let one = unsafe { vdupq_n_f64(1.0) };
-        // let det_inv = math::simd::fdiv64_2x4(one, det);
         let det_inv = math::simd::finv64_x4(det);
 
         let ic_eq0 = math::simd::fms64_4x4x4(i_c, dic_dvbe, v_be);

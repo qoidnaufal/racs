@@ -48,7 +48,6 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
         self.v.copy_from_container(v);
     }
 
-    #[inline]
     pub fn initialize(&mut self) -> bool {
         if !self.a_inv.factorize() { return false }
         self.a_inv.solve_mat_into(&self.u, &mut self.a_u);

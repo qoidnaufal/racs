@@ -93,7 +93,6 @@ use core::arch::aarch64::*;
 
 #[cfg(target_feature = "neon")]
 impl<const N: usize> VecF<N> {
-    #[inline]
     /// res = self - mat * b
     pub fn sub_mat_vec_mul_into<const COL: usize, MAT>(
         &self,

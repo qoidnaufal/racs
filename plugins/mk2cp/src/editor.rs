@@ -36,10 +36,6 @@ impl AppState {
             preset: Preset::User,
         }
     }
-
-    fn should_disable(&self) -> bool {
-        self.preset != Preset::User
-    }
 }
 
 pub struct PreampGUI {
@@ -108,9 +104,6 @@ fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
                 ui.add_space(8.0);
 
                 let mut dirty = false;
-                if state.should_disable() {
-                    ui.disable();
-                }
 
                 let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", LabelPosition::Bottom, GREEN, YELLOW2));
                 if post_eq.changed() {
@@ -149,7 +142,6 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
             let builder = UiBuilder::new().layout(layout).style(style);
             ui.scope_builder(builder, |ui| {
                 ui.set_height(100.0);
-                if state.should_disable() { ui.disable() }
 
                 let mut dirty = false;
 
@@ -204,7 +196,6 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
                 ui.set_width(680.0);
                 ui.add_space(22.0);
 
-                if state.should_disable() { ui.disable() }
                 let mut dirty = true;
 
                 green_switch!(bright, toggle_bright, "Bright1", ui, state, dirty);
@@ -249,6 +240,13 @@ macro_rules! eq_slider {
     };
 }
 
+fn slider<'a>(value: &'a mut f32) -> Slider<'a> {
+    Slider::new(value, 0.0..=1.0)
+        .vertical()
+        .show_value(false)
+        .handle_shape(HandleShape::Rect { aspect_ratio: 0.65 })
+}
+
 fn post_eq(ui: &mut Ui, state: &mut AppState) {
     Frame::new()
         .corner_radius(8)
@@ -285,7 +283,6 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
                     Stroke::new(0.5f32, FG0)
                 );
 
-                if state.should_disable() { ui.disable() }
                 let mut dirty = false;
 
                 eq_slider!(post_eq_80, set_80hz, ui, state, dirty, "80hz");
@@ -335,25 +332,6 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
             dirty = true;
         }
 
-        let before = state.preset;
-        ui.label("Preset");
-        ComboBox::from_id_salt("PresetSelector")
-            .selected_text(state.preset.as_str())
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.preset, Preset::User, "User");
-                ui.selectable_value(&mut state.preset, Preset::Clean, "Clean");
-                ui.selectable_value(&mut state.preset, Preset::Crunch, "Crunch");
-                ui.selectable_value(&mut state.preset, Preset::Rhythm1, "Rhythm1");
-                ui.selectable_value(&mut state.preset, Preset::Rhythm2, "Rhythm2");
-                ui.selectable_value(&mut state.preset, Preset::Lead, "Lead");
-            });
-        if before != state.preset && let Some(params) = state.preset.get_params() {
-            params.push_updates(&state.shared_params);
-            dirty = true;
-        }
-
-        if state.should_disable() { ui.disable() }
-
         ui.separator();
         select_tube!(ui, state, v1a, set_v1a, dirty, "V1A");
         select_tube!(ui, state, v1b, set_v1b, dirty, "V1B");
@@ -363,14 +341,25 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
         ui.separator();
         select_tube!(ui, state, v2b, set_v2b, dirty, "V2B");
         select_tube!(ui, state, v2a, set_v2a, dirty, "V2A");
+        ui.separator();
+
+        ui.label("Preset");
+        let response = ComboBox::from_id_salt("PresetSelector")
+            .selected_text(state.preset.as_str())
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut state.preset, Preset::User, "User");
+                ui.selectable_value(&mut state.preset, Preset::Clean, "Clean");
+                ui.selectable_value(&mut state.preset, Preset::Crunch, "Crunch");
+                ui.selectable_value(&mut state.preset, Preset::Rhythm1, "Rhythm1");
+                ui.selectable_value(&mut state.preset, Preset::Rhythm2, "Rhythm2");
+                ui.selectable_value(&mut state.preset, Preset::Lead, "Lead");
+            })
+            .response;
+        if response.changed() && let Some(params) = state.preset.get_params() {
+            params.push_updates(&state.shared_params);
+            dirty = true;
+        }
 
         if dirty { state.shared_params.set_dirty() }
     });
-}
-
-fn slider<'a>(value: &'a mut f32) -> Slider<'a> {
-    Slider::new(value, 0.0..=1.0)
-        .vertical()
-        .show_value(false)
-        .handle_shape(HandleShape::Rect { aspect_ratio: 0.65 })
 }

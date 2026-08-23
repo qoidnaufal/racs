@@ -4,4 +4,5 @@ rustflags = ["-C", "target-cpu=native"]
 [alias]
 xtask = "run --package xtask --release --"
 mk2cp = "run --package isolate_mk2cp --release --features stats --"
+cascading = "run --package cascading --release --features stats --"
 slo100 = "run --package isolate_slo100 --release --features stats --"

@@ -190,8 +190,6 @@ pub const DEFAULT_EQ750: f64 = 0.208;
 pub const DEFAULT_EQ2200: f64 = 0.625;
 pub const DEFAULT_EQ6600: f64 = 0.666;
 
-pub const VCC: f64 = 24.0;
-
 impl MnaCircuit for GraphEq {
     type State = NonLinearState2<ELEM, NODES, SWITCHES, NUM_NL>;
 
@@ -206,12 +204,6 @@ impl MnaCircuit for GraphEq {
         Self {
             capacitors: Capacitors::new(sample_rate),
             inductors: Inductors::new(sample_rate),
-
-            // pot80: Potentiometer::new(R_POT, 1.0),
-            // pot240: Potentiometer::new(R_POT, 1.0),
-            // pot750: Potentiometer::new(R_POT, 1.0),
-            // pot22k: Potentiometer::new(R_POT, 1.0),
-            // pot66k: Potentiometer::new(R_POT, 1.0),
 
             pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
             pot240: Potentiometer::new(R_POT, DEFAULT_EQ240),
@@ -258,7 +250,7 @@ impl MnaCircuit for GraphEq {
         let mut builder = state.constant_state_builder();
         builder
             .set_input_signal(N042 as usize)
-            .set_power_supply(N051 as usize, VCC)
+            .set_power_supply(N051 as usize, crate::VCC)
             .stamp_bjt_incident(N044 as usize, N051 as usize, N045 as usize)
             .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
             .stamp_bjt_incident(N048 as usize, N051 as usize, N047 as usize)
