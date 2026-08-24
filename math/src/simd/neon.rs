@@ -128,6 +128,11 @@ pub fn fma64_4x4x2(a: float64x2x2_t, b: float64x2x2_t, c: float64x2_t) -> float6
 }
 
 #[inline(always)]
+pub fn fma64_2x4x4(a: float64x2_t, b: float64x2x2_t, c: float64x2x2_t) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vfmaq_f64(a, b.0, c.0), vfmaq_f64(a, b.1, c.1)) }
+}
+
+#[inline(always)]
 pub fn fma64_2x4x2(a: float64x2_t, b: float64x2x2_t, c: float64x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vfmaq_f64(a, b.0, c), vfmaq_f64(a, b.1, c)) }
 }
@@ -138,6 +143,11 @@ pub fn fma64_6x6x6(a: float64x2x3_t, b: float64x2x3_t, c: float64x2x3_t) -> floa
 }
 
 #[inline(always)]
+pub fn fma64_2x6x6(a: float64x2_t, b: float64x2x3_t, c: float64x2x3_t) -> float64x2x3_t {
+    unsafe { float64x2x3_t(vfmaq_f64(a, b.0, c.0), vfmaq_f64(a, b.1, c.1), vfmaq_f64(a, b.2, c.2)) }
+}
+
+#[inline(always)]
 pub fn fms64_4x4x4(a: float64x2x2_t, b: float64x2x2_t, c: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vfmsq_f64(a.0, b.0, c.0), vfmsq_f64(a.1, b.1, c.1)) }
 }
@@ -145,6 +155,11 @@ pub fn fms64_4x4x4(a: float64x2x2_t, b: float64x2x2_t, c: float64x2x2_t) -> floa
 #[inline(always)]
 pub fn fms64_4x4x2(a: float64x2x2_t, b: float64x2x2_t, c: float64x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vfmsq_f64(a.0, b.0, c), vfmsq_f64(a.1, b.1, c)) }
+}
+
+#[inline(always)]
+pub fn fms64_2x4x4(a: float64x2_t, b: float64x2x2_t, c: float64x2x2_t) -> float64x2x2_t {
+    unsafe { float64x2x2_t(vfmsq_f64(a, b.0, c.0), vfmsq_f64(a, b.1, c.1)) }
 }
 
 #[inline(always)]
@@ -249,12 +264,14 @@ pub fn fminnm64_6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
 
 #[inline(always)]
 pub fn fclamp64_6x2x2(x: float64x2x3_t, min: float64x2_t, max: float64x2_t) -> float64x2x3_t {
-    fmax64_6x2(fmin64_6x2(x, max), min)
+    let mx = fmin64_6x2(x, max);
+    fmax64_6x2(mx, min)
 }
 
 #[inline(always)]
 pub fn fclampnmf64_6x2x2(x: float64x2x3_t, min: float64x2_t, max: float64x2_t) -> float64x2x3_t {
-    fmaxnm64_6x2(fminnm64_6x2(x, max), min)
+    let mx = fminnm64_6x2(x, max);
+    fmaxnm64_6x2(mx, min)
 }
 
 #[inline(always)]

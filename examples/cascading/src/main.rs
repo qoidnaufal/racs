@@ -6,7 +6,7 @@ use mna::DeviceVoltages;
 use mesa_lib::cascading::stage1::Stage1;
 use mesa_lib::cascading::stage2::Stage2;
 use mesa_lib::cascading::stage3::Stage3;
-use mesa_lib::post_eq_2::{GraphEq, BjtVoltage};
+use mesa_lib::post_eq::{GraphEq, JunctionVoltage};
 
 use sampler::*;
 
@@ -124,7 +124,7 @@ pub struct Mk2cp {
     stage3: Circuit2<Stage3>,
     post_eq: Circuit2<GraphEq>,
     tube_voltages: SpecialDeviceVoltages,
-    bjt_voltages: DeviceVoltages<4, BjtVoltage>,
+    bjt_voltages: DeviceVoltages<4, JunctionVoltage>,
     preamp_out_max: f64,
     preamp_out_min: f64,
     sampler: Sampler,
@@ -246,7 +246,7 @@ fn print_result(
     }
     println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
     println!(" > preamp out min: {:.2}, preamp out max {:.2}", p.preamp_out_min, p.preamp_out_max);
-    println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
+    println!(" > output_min: {out_min:.2e} output_max: {out_max:.2e}");
     println!("{:?}", p.tube_voltages);
     println!("{:?}", p.bjt_voltages);
 }

@@ -1,18 +1,15 @@
 use mna::state2::{NonLinearState2, MnaCircuit};
-use mna::components::bjt::*;
+use mna::components::bjt::em::{BjtDevices, SimdEMOutput};
+use mna::components::bjt::BjtModel;
 use mna::components::linear::*;
 
 mna::build_nodes!(
     NodeId {
         N042,
 
-        N044,
-        N045,
-        N046,
-        N047,
-        N048,
-        N049,
-        N050,
+        N044, N045,
+        N046, N047, N048,
+        N049, N050,
         N051,
 
         N052,
@@ -90,13 +87,12 @@ impl GraphEq {
 
     pub fn set_presence(&mut self, scale: f64) {
         let _ = scale;
-        // self.presence.update(PRESENCE, scale);
     }
 
     #[inline(always)]
     #[cfg(target_feature = "neon")]
     pub fn stamp_nl_neon(&self, state: &mut <Self as MnaCircuit>::State) {
-        let SimdEbersMoll {
+        let SimdEMOutput {
             ic_eq,
             ib_eq,
             dib_dvbe,
@@ -104,21 +100,20 @@ impl GraphEq {
             dic_dvbe,
             dic_dvbc,
             det_inv,
-        } = &SimdEbersMoll::calc_x4(
-            &self.devices,
+        } = &self.devices.calc_x4(
             get_voltage(&state.next_x, 0),
             get_voltage(&state.next_x, 1),
             get_voltage(&state.next_x, 2),
         );
 
-        for i in 0..self.devices.count() {
+        for i in 0..4 {
             let nb = BJT_NODES[i * 3] as usize;
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
 
             state.stamp_current_source(nb, ne, ib_eq[i]);
             state.stamp_current_source(nc, ne, ic_eq[i]);
-            state.stamp_bjt_conductance(
+            state.stamp_bjt_em_conductance(
                 dib_dvbe[i],
                 dib_dvbc[i],
                 dic_dvbe[i],
@@ -130,12 +125,12 @@ impl GraphEq {
 
     #[inline(always)]
     pub fn stamp_nl(&self, state: &mut <Self as MnaCircuit>::State) {
-        for i in 0..self.devices.count() {
+        for i in 0..4 {
             let nb = BJT_NODES[i * 3] as usize;
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
 
-            let output = self.devices.ebers_moll(
+            let output = self.devices.calc(
                 state.next_x[nb],
                 state.next_x[nc],
                 state.next_x[ne],
@@ -144,7 +139,7 @@ impl GraphEq {
 
             state.stamp_current_source(nb, ne, output.ib_eq);
             state.stamp_current_source(nc, ne, output.ic_eq);
-            state.stamp_bjt_conductance(
+            state.stamp_bjt_em_conductance(
                 output.dib_dvbe,
                 output.dib_dvbc,
                 output.dic_dvbe,
@@ -251,10 +246,10 @@ impl MnaCircuit for GraphEq {
         builder
             .set_input_signal(N042 as usize)
             .set_power_supply(N051 as usize, crate::VCC)
-            .stamp_bjt_incident(N044 as usize, N051 as usize, N045 as usize)
-            .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
-            .stamp_bjt_incident(N048 as usize, N051 as usize, N047 as usize)
-            .stamp_bjt_incident(N049 as usize, N050 as usize, N051 as usize);
+            .stamp_bjt_em_incident(N044 as usize, N051 as usize, N045 as usize)
+            .stamp_bjt_em_incident(N046 as usize, N049 as usize, N047 as usize)
+            .stamp_bjt_em_incident(N048 as usize, N051 as usize, N047 as usize)
+            .stamp_bjt_em_incident(N049 as usize, N050 as usize, N051 as usize);
         builder.finish();
     }
 
@@ -339,6 +334,54 @@ impl mna::VoltageRecorder for BjtVoltage {
         let v_e = self.fmt_string(self.v_e[0], self.v_e[1], widths[2], "ve", idx);
 
         write!(f, "{v_b}, {v_c}, {v_e},")
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct JunctionVoltage {
+    v_be: [f64; 2],
+    v_bc: [f64; 2],
+}
+
+impl mna::VoltageRecorder for JunctionVoltage {
+    fn new() -> Self {
+        Self {
+            // min, max
+            v_be: [300.0, -300.0],
+            v_bc: [300.0, -300.0],
+        }
+    }
+
+    fn variable_counts() -> usize {
+        2
+    }
+
+    fn record(&mut self, v: &[f64], idx: usize) {
+        let v_b = v[BJT_NODES[idx * 3] as usize];
+        let v_c = v[BJT_NODES[idx * 3 + 1] as usize];
+        let v_e = v[BJT_NODES[idx * 3 + 2] as usize];
+
+        let v_be = v_b - v_e;
+        let v_bc = v_b - v_c;
+
+        if v_be < self.v_be[0] { self.v_be[0] = v_be }
+        if v_be > self.v_be[1] { self.v_be[1] = v_be }
+        if v_bc < self.v_bc[0] { self.v_bc[0] = v_bc }
+        if v_bc > self.v_bc[1] { self.v_bc[1] = v_bc }
+    }
+
+    fn fmt_width(&self, widths: &mut [usize]) {
+        let v_be = self.v_be.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_bc = self.v_bc.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        widths[0] = widths[0].max(v_be);
+        widths[1] = widths[1].max(v_bc);
+    }
+
+    fn write(&self, f: &mut core::fmt::Formatter<'_>, widths: &[usize], idx: usize) -> core::fmt::Result {
+        let v_be = self.fmt_string(self.v_be[0], self.v_be[1], widths[0], "vbe", idx);
+        let v_bc = self.fmt_string(self.v_bc[0], self.v_bc[1], widths[1], "vbc", idx);
+
+        write!(f, "{v_be}, {v_bc},")
     }
 }
 

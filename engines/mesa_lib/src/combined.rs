@@ -1,6 +1,7 @@
 use mna::state2::*;
 use mna::components::triode::*;
-use mna::components::bjt::*;
+use mna::components::bjt::gp::{BjtDevices, SimdGPOutput};
+use mna::components::bjt::BjtModel;
 use mna::components::linear::{Potentiometer, VariResistor};
 
 mna::build_nodes!(
@@ -46,7 +47,7 @@ mna::build_nodes!(
     }
 );
 
-const NUM_NL: usize = 10 * 2;
+const NUM_NL: usize = (6 * 2) + (4 * 3);
 const NODES: usize = NodeId::NODE_COUNT;
 const SWITCHES: usize = 9;
 const VS: usize = 4;
@@ -160,16 +161,15 @@ impl Preamp {
             );
         }
 
-        let SimdEbersMoll {
-            ic_eq,
-            ib_eq,
-            dib_dvbe,
-            dib_dvbc,
-            dic_dvbe,
-            dic_dvbc,
-            det_inv,
-        } = &SimdEbersMoll::calc_x4(
-            &self.bjts,
+        let SimdGPOutput {
+            i_be_eq,
+            i_bc_eq,
+            i_ce_eq,
+            gmu,
+            gpi,
+            go,
+            gm,
+        } = self.bjts.calc_x4(
             get_voltage(&state.next_x, 0),
             get_voltage(&state.next_x, 1),
             get_voltage(&state.next_x, 2),
@@ -180,14 +180,14 @@ impl Preamp {
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
 
-            state.stamp_current_source(nb, ne, ib_eq[i]);
-            state.stamp_current_source(nc, ne, ic_eq[i]);
-            state.stamp_bjt_conductance(
-                dib_dvbe[i],
-                dib_dvbc[i],
-                dic_dvbe[i],
-                dic_dvbc[i],
-                det_inv[i],
+            state.stamp_current_source(nb, ne, i_be_eq[i]);
+            state.stamp_current_source(nc, ne, i_ce_eq[i]);
+            state.stamp_current_source(nb, nc, i_bc_eq[i]);
+            state.stamp_bjt_gp_conductance(
+                gpi[i],
+                gmu[i],
+                go[i],
+                gm[i],
             );
         }
     }
@@ -216,21 +216,21 @@ impl Preamp {
             let nc = BJT_NODES[i * 3 + 1] as usize;
             let ne = BJT_NODES[i * 3 + 2] as usize;
 
-            let output = self.bjts.ebers_moll(
+            let output = self.bjts.calc(
                 state.next_x[nb],
                 state.next_x[nc],
                 state.next_x[ne],
                 i
             );
 
-            state.stamp_current_source(nb, ne, output.ib_eq);
-            state.stamp_current_source(nc, ne, output.ic_eq);
-            state.stamp_bjt_conductance(
-                output.dib_dvbe,
-                output.dib_dvbc,
-                output.dic_dvbe,
-                output.dic_dvbc,
-                output.det_inv,
+            state.stamp_current_source(nb, ne, output.i_be_eq);
+            state.stamp_current_source(nc, ne, output.i_ce_eq);
+            state.stamp_current_source(nb, nc, output.i_bc_eq);
+            state.stamp_bjt_gp_conductance(
+                output.gpi,
+                output.gmu,
+                output.go,
+                output.gm,
             );
         }
     }
@@ -472,10 +472,10 @@ impl MnaCircuit for Preamp {
             .set_power_supply(N010 as usize, crate::VE)
             .set_power_supply(N027 as usize, crate::VD)
             .set_power_supply(N051 as usize, 24.0)
-            .stamp_bjt_incident(N044 as usize, N051 as usize, N045 as usize)
-            .stamp_bjt_incident(N046 as usize, N049 as usize, N047 as usize)
-            .stamp_bjt_incident(N048 as usize, N051 as usize, N047 as usize)
-            .stamp_bjt_incident(N049 as usize, N050 as usize, N051 as usize);
+            .stamp_bjt_gp_incident(N044 as usize, N051 as usize, N045 as usize)
+            .stamp_bjt_gp_incident(N046 as usize, N049 as usize, N047 as usize)
+            .stamp_bjt_gp_incident(N048 as usize, N051 as usize, N047 as usize)
+            .stamp_bjt_gp_incident(N049 as usize, N050 as usize, N051 as usize);
         builder.finish();
     }
 
@@ -525,7 +525,7 @@ impl MnaCircuit for Preamp {
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.get_voltage(N053 as usize)
+        state.get_voltage(N053 as usize) * 1e3
     }
 }
 
@@ -594,19 +594,19 @@ impl mna::VoltageRecorder for TubeVoltage {
 }
 
 #[derive(Clone, Copy)]
-pub struct BjtVoltage {
-    v_b: [f64; 2],
-    v_c: [f64; 2],
-    v_e: [f64; 2],
+pub struct JunctionVoltage {
+    v_be: [f64; 2],
+    v_bc: [f64; 2],
+    v_ce: [f64; 2],
 }
 
-impl mna::VoltageRecorder for BjtVoltage {
+impl mna::VoltageRecorder for JunctionVoltage {
     fn new() -> Self {
         Self {
             // min, max
-            v_b: [300.0, -300.0],
-            v_c: [300.0, -300.0],
-            v_e: [300.0, -300.0],
+            v_be: [300.0, -300.0],
+            v_bc: [300.0, -300.0],
+            v_ce: [300.0, -300.0],
         }
     }
 
@@ -619,29 +619,33 @@ impl mna::VoltageRecorder for BjtVoltage {
         let v_c = v[BJT_NODES[idx * 3 + 1] as usize];
         let v_e = v[BJT_NODES[idx * 3 + 2] as usize];
 
-        if v_b < self.v_b[0] { self.v_b[0] = v_b }
-        if v_b > self.v_b[1] { self.v_b[1] = v_b }
-        if v_c < self.v_c[0] { self.v_c[0] = v_c }
-        if v_c > self.v_c[1] { self.v_c[1] = v_c }
-        if v_e < self.v_e[0] { self.v_e[0] = v_e }
-        if v_e > self.v_e[1] { self.v_e[1] = v_e }
+        let v_be = v_b - v_e;
+        let v_ce = v_c - v_e;
+        let v_bc = v_be - v_ce;
+
+        if v_be < self.v_be[0] { self.v_be[0] = v_be }
+        if v_be > self.v_be[1] { self.v_be[1] = v_be }
+        if v_bc < self.v_bc[0] { self.v_bc[0] = v_bc }
+        if v_bc > self.v_bc[1] { self.v_bc[1] = v_bc }
+        if v_ce < self.v_ce[0] { self.v_ce[0] = v_ce }
+        if v_ce > self.v_ce[1] { self.v_ce[1] = v_ce }
     }
 
     fn fmt_width(&self, widths: &mut [usize]) {
-        let v_b = self.v_b.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
-        let v_c = self.v_c.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
-        let v_e = self.v_e.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
-        widths[0] = widths[0].max(v_b);
-        widths[1] = widths[1].max(v_c);
-        widths[2] = widths[2].max(v_e);
+        let v_be = self.v_be.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_bc = self.v_bc.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_ce = self.v_ce.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        widths[0] = widths[0].max(v_be);
+        widths[1] = widths[1].max(v_bc);
+        widths[2] = widths[2].max(v_ce);
     }
 
     fn write(&self, f: &mut core::fmt::Formatter<'_>, widths: &[usize], idx: usize) -> core::fmt::Result {
-        let v_b = self.fmt_string(self.v_b[0], self.v_b[1], widths[0], "vb", idx);
-        let v_c = self.fmt_string(self.v_c[0], self.v_c[1], widths[1], "vc", idx);
-        let v_e = self.fmt_string(self.v_e[0], self.v_e[1], widths[2], "ve", idx);
+        let v_be = self.fmt_string(self.v_be[0], self.v_be[1], widths[0], "vbe", idx);
+        let v_bc = self.fmt_string(self.v_bc[0], self.v_bc[1], widths[1], "vbc", idx);
+        let v_ce = self.fmt_string(self.v_ce[0], self.v_ce[1], widths[1], "vce", idx);
 
-        write!(f, "{v_b}, {v_c}, {v_e},")
+        write!(f, "{v_be}, {v_bc}, {v_ce},")
     }
 }
 
@@ -658,7 +662,7 @@ mod combined {
         #[cfg(feature = "stats")] p.state.reset_stats();
 
         let mut tube_voltages = DeviceVoltages::<4, TubeVoltage>::new("TubeVoltages");
-        let mut bjt_voltages = DeviceVoltages::<4, BjtVoltage>::new("BjtVoltages");
+        let mut bjt_voltages = DeviceVoltages::<4, JunctionVoltage>::new("JunctionVoltages");
 
         let mut out_min = 1f64;
         let mut out_max = -1f64;

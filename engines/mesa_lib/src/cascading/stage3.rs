@@ -1,6 +1,7 @@
 use mna::state2::*;
 use mna::components::triode::*;
-use mna::components::bjt::*;
+use mna::components::bjt::gp::BjtDevices;
+use mna::components::bjt::BjtModel;
 use mna::components::linear::VariResistor;
 
 mna::build_nodes!(
@@ -14,6 +15,7 @@ mna::build_nodes!(
         N033, N034,
         N035, N036,
         N040,
+        // N041,
         N042, // preamp output
 
         N044, N051, N045,
@@ -21,7 +23,7 @@ mna::build_nodes!(
     }
 );
 
-const NUM_NL: usize = (2 + 1) * 2;
+const NUM_NL: usize = 2 * 2 + 3;
 const NODES: usize = NodeId::NODE_COUNT;
 const SWITCHES: usize = 2;
 const VS: usize = 3;
@@ -105,20 +107,20 @@ impl Stage3 {
 
     #[inline]
     fn stamp_bjt(&self, state: &mut <Self as MnaCircuit>::State) {
-        let output = self.q1.ebers_moll(
+        let output = self.q1.calc(
             state.next_x[N044 as usize],
             state.next_x[N051 as usize],
             state.next_x[N045 as usize],
             0
         );
-        state.stamp_current_source(N044 as usize, N045 as usize, output.ib_eq);
-        state.stamp_current_source(N051 as usize, N045 as usize, output.ic_eq);
-        state.stamp_bjt_conductance(
-            output.dib_dvbe,
-            output.dib_dvbc,
-            output.dic_dvbe,
-            output.dic_dvbc,
-            output.det_inv,
+        state.stamp_current_source(N044 as usize, N045 as usize, output.i_be_eq);
+        state.stamp_current_source(N051 as usize, N045 as usize, output.i_ce_eq);
+        state.stamp_current_source(N044 as usize, N051 as usize, output.i_bc_eq);
+        state.stamp_bjt_gp_conductance(
+            output.gpi,
+            output.gmu,
+            output.go,
+            output.gm,
         );
     }
 }
@@ -194,10 +196,10 @@ impl MnaCircuit for Stage3 {
                 r32: 1e3   => (N039,),       // v2b cathode -> 1.5k or 1k or 680
                 r33: 120e3 => (N027, N038),
 
-                r34: 1e6   => (N044,),
-                r35: 470e3 => (N044, N052),
-                r36: 22e3  => (N051, N052),
-                r37: 3.3e3 => (N045,),
+                r35: 1e6   => (N044,),
+                r36: 470e3 => (N044, N052),
+                r37: 22e3  => (N051, N052),
+                r38: 3.3e3 => (N045,),
             }
         );
     }
@@ -210,7 +212,7 @@ impl MnaCircuit for Stage3 {
             .set_power_supply(N051 as usize, crate::VCC)
             .stamp_triode_incident(N030 as usize, N031 as usize, N032 as usize)
             .stamp_triode_incident(N037 as usize, N038 as usize, N039 as usize)
-            .stamp_bjt_incident(N044 as usize, N051 as usize, N045 as usize);
+            .stamp_bjt_gp_incident(N044 as usize, N051 as usize, N045 as usize);
         builder.finish();
     }
 
@@ -237,9 +239,6 @@ impl MnaCircuit for Stage3 {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        // there's an actual loading from the bjt on the next graph-eq section
-        // this `hack` is to ensure the output can be safely fed to graph-eq
-        // const SCALE: f64 = 2.0 / crate::VD;
         state.solve(self);
         self.capacitors.update_z_state(state);
         state.get_voltage(N042 as usize)

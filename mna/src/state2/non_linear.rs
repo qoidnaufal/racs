@@ -279,19 +279,22 @@ impl<
         det_inv: f64,
     ) {
         // jacobian:
-        //       ng      np
-        //  ng │ g_grid  0       │
-        //  np │ g_m     g_plate │
+        //       gk      pk
+        //  gk │ g_grid  0       │
+        //  pk │ g_m     g_plate │
 
-        self.a.c_inv[(self.nl_offset, 0)] = g_plate * det_inv;
-        self.a.c_inv[(self.nl_offset + 1, 0)] = -g_m * det_inv;
-        self.a.c_inv[(self.nl_offset + 1, 1)] = g_grid * det_inv;
+        let idx_0 = self.nl_offset;
+        let idx_1 = self.nl_offset + 1;
+
+        self.a.c_inv[(idx_0, 0)] =  g_plate * det_inv;
+        self.a.c_inv[(idx_1, 0)] = -g_m * det_inv;
+        self.a.c_inv[(idx_1, 1)] =  g_grid * det_inv;
 
         self.nl_offset += 2;
     }
 
     #[inline]
-    pub fn stamp_bjt_conductance(
+    pub fn stamp_bjt_em_conductance(
         &mut self,
         dib_dvbe: f64,
         dib_dvbc: f64,
@@ -300,20 +303,66 @@ impl<
         det_inv: f64,
     ) {
         // jacobian:
-        //       nb        nc
-        //  nb │ dib_dvbe  dib_dvbc │
-        //  nc │ dic_dvbe  dic_dvbc │
+        //       be        bc
+        //  be │ dib_dvbe  dib_dvbc │
+        //  ce │ dic_dvbe  dic_dvbc │
         // 
         // jacobian inverse:
         //  det_inv * │ dic_dvbc -dib_dvbc │
         //            │-dic_dvbe  dib_dvbe │
 
-        self.a.c_inv[(self.nl_offset, 0)] = dic_dvbc * det_inv;
-        self.a.c_inv[(self.nl_offset, 1)] = -dib_dvbc * det_inv;
-        self.a.c_inv[(self.nl_offset + 1, 0)] = -dic_dvbe * det_inv;
-        self.a.c_inv[(self.nl_offset + 1, 1)] = dib_dvbe * det_inv;
+        let idx_0 = self.nl_offset;
+        let idx_1 = self.nl_offset + 1;
+
+        self.a.c_inv[(idx_0, 0)] =  dic_dvbc * det_inv;
+        self.a.c_inv[(idx_0, 1)] = -dib_dvbc * det_inv;
+        self.a.c_inv[(idx_1, 0)] = -dic_dvbe * det_inv;
+        self.a.c_inv[(idx_1, 1)] =  dib_dvbe * det_inv;
 
         self.nl_offset += 2;
+    }
+
+    #[inline]
+    pub fn stamp_bjt_gp_conductance(
+        &mut self,
+        gpi: f64,
+        gmu: f64,
+        go: f64,
+        gm: f64,
+    ) {
+        // g_matrix:
+        //        nb           nc          ne
+        //  nb │  gpi + gmu   -gmu        -gpi           │
+        //  nc │ -gmu + gm     go + gmu   -go - gm       │
+        //  ne │ -gpi - gm    -go          gpi + go + gm │
+
+        // jacobian:
+        //       be     ce    bc
+        //  be │ gpi    0     0   │
+        //  ce │ gm     go    0   │
+        //  bc │ 0      0     gmu │
+
+        let idx_0 = self.nl_offset;
+        let idx_1 = self.nl_offset + 1;
+        let idx_2 = self.nl_offset + 2;
+
+        // det =  gpi * go * gmu
+        // 
+        // c00 =  go * gmu  / (gpi * go * gmu)
+        // c10 = -gm * gmu  / (gpi * go * gmu)
+        // c11 =  gpi * gmu / (gpi * go * gmu)
+        // c22 =  gpi * go  / (gpi * go * gmu)
+
+        let gpi_inv = 1.0 / gpi;
+        let go_inv = 1.0 / go;
+        let gmu_inv = 1.0 / gmu;
+
+        self.a.c_inv[(idx_0, 0)] =  gpi_inv;
+        self.a.c_inv[(idx_1, 0)] = -gm * gpi_inv * go_inv;
+        self.a.c_inv[(idx_1, 1)] =  go_inv;
+        self.a.c_inv[(idx_2, 2)] =  gmu_inv;
+
+        self.nl_offset += 3;
     }
 
     #[inline]
@@ -327,10 +376,10 @@ impl<
         g_m2: f64,
     ) {
         // jacobian:
-        //       ng       ns         np
-        //  ng │ g_grid   0          0       │
-        //  ns │ g_sg     g_screen   0       │
-        //  np │ g_m1     g_m2       g_plate │
+        //       gk       sk         pk
+        //  gk │ g_grid   0          0       │
+        //  s  │ g_sg     g_screen   0       │
+        //  pk │ g_m1     g_m2       g_plate │
         //
         // det = g_grid * g_screen * g_plate
 
@@ -340,12 +389,16 @@ impl<
 
         let g10 = -g_sg * g_grid_inv * g_screen_inv;
 
-        self.a.c_inv[(self.nl_offset, 0)] = g_grid_inv;
-        self.a.c_inv[(self.nl_offset + 1, 0)] = g10;
-        self.a.c_inv[(self.nl_offset + 1, 1)] = g_screen_inv;
-        self.a.c_inv[(self.nl_offset + 2, 0)] = g_plate_inv * (-g_m1 * g_grid_inv - g_m2 * g10);
-        self.a.c_inv[(self.nl_offset + 2, 1)] = -g_m2 * g_screen_inv * g_plate_inv;
-        self.a.c_inv[(self.nl_offset + 2, 2)] = g_plate_inv;
+        let idx_0 = self.nl_offset;
+        let idx_1 = self.nl_offset + 1;
+        let idx_2 = self.nl_offset + 2;
+
+        self.a.c_inv[(idx_0, 0)] =  g_grid_inv;
+        self.a.c_inv[(idx_1, 0)] =  g10;
+        self.a.c_inv[(idx_1, 1)] =  g_screen_inv;
+        self.a.c_inv[(idx_2, 0)] =  g_plate_inv * (-g_m1 * g_grid_inv - g_m2 * g10);
+        self.a.c_inv[(idx_2, 1)] = -g_m2 * g_screen_inv * g_plate_inv;
+        self.a.c_inv[(idx_2, 2)] =  g_plate_inv;
 
         self.nl_offset += 3;
     }
@@ -436,10 +489,10 @@ impl<
         t: f64,
     ) -> &mut Self {
         self.constant_state[n1 * ELEM + self.num_vs] = -1.0;
-        self.constant_state[n2 * ELEM + self.num_vs] = 1.0;
-        self.constant_state[n3 * ELEM + self.num_vs] = t;
+        self.constant_state[n2 * ELEM + self.num_vs] =  1.0;
+        self.constant_state[n3 * ELEM + self.num_vs] =  t;
 
-        self.constant_state[self.num_vs * ELEM + n1] = 1.0;
+        self.constant_state[self.num_vs * ELEM + n1] =  1.0;
         self.constant_state[self.num_vs * ELEM + n2] = -1.0;
         self.constant_state[self.num_vs * ELEM + n3] = -t;
 
@@ -460,18 +513,18 @@ impl<
         let vs2 = self.num_vs + 1;
 
         self.constant_state[n1 * ELEM + vs1] = -1.0;
-        self.constant_state[nc * ELEM + vs1] = 1.0;
-        self.constant_state[n3 * ELEM + vs1] = t1;
+        self.constant_state[nc * ELEM + vs1] =  1.0;
+        self.constant_state[n3 * ELEM + vs1] =  t1;
 
-        self.constant_state[vs1 * ELEM + n1] = 1.0;
+        self.constant_state[vs1 * ELEM + n1] =  1.0;
         self.constant_state[vs1 * ELEM + nc] = -1.0;
         self.constant_state[vs1 * ELEM + n3] = -t1;
 
         self.constant_state[nc * ELEM + vs2] = -1.0;
-        self.constant_state[n2 * ELEM + vs2] = 1.0;
-        self.constant_state[n3 * ELEM + vs2] = t2;
+        self.constant_state[n2 * ELEM + vs2] =  1.0;
+        self.constant_state[n3 * ELEM + vs2] =  t2;
 
-        self.constant_state[vs2 * ELEM + nc] = 1.0;
+        self.constant_state[vs2 * ELEM + nc] =  1.0;
         self.constant_state[vs2 * ELEM + n2] = -1.0;
         self.constant_state[vs2 * ELEM + n3] = -t2;
 
@@ -482,10 +535,10 @@ impl<
     pub fn stamp_diode_incident(&mut self, n_a: usize, n_c: usize) -> &mut Self {
         let offset = self.num_nl * ELEM;
 
-        self.a.v[offset + n_a] = 1.0;
+        self.a.v[offset + n_a] =  1.0;
         self.a.v[offset + n_c] = -1.0;
 
-        self.a.u[n_a * NUM_NL + self.num_nl] = 1.0;
+        self.a.u[n_a * NUM_NL + self.num_nl] =  1.0;
         self.a.u[n_c * NUM_NL + self.num_nl] = -1.0;
 
         self.c_inv_builder.add(self.num_nl, self.num_nl);
@@ -495,73 +548,102 @@ impl<
     }
 
     pub fn stamp_triode_incident(&mut self, n_g: usize, n_p: usize, n_k: usize) -> &mut Self {
-        let offset_0 = self.num_nl * ELEM;
-        let offset_1 = (self.num_nl + 1) * ELEM;
-
-        self.a.v[offset_0 + n_g] = 1.0;
-        self.a.v[offset_0 + n_k] = -1.0;
-        self.a.v[offset_1 + n_p] = 1.0;
-        self.a.v[offset_1 + n_k] = -1.0;
-
         let idx_0 = self.num_nl;
         let idx_1 = self.num_nl + 1;
+        let offset_0 = idx_0 * ELEM;
+        let offset_1 = idx_1 * ELEM;
 
-        self.a.u[n_g * NUM_NL + idx_0] = 1.0;
+        self.a.v[offset_0 + n_g] =  1.0;
+        self.a.v[offset_0 + n_k] = -1.0;
+        self.a.v[offset_1 + n_p] =  1.0;
+        self.a.v[offset_1 + n_k] = -1.0;
+
+        self.a.u[n_g * NUM_NL + idx_0] =  1.0;
         self.a.u[n_k * NUM_NL + idx_0] = -1.0;
-        self.a.u[n_p * NUM_NL + idx_1] = 1.0;
+        self.a.u[n_p * NUM_NL + idx_1] =  1.0;
         self.a.u[n_k * NUM_NL + idx_1] = -1.0;
 
-        self.c_inv_builder.add(self.num_nl, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.add(idx_0, idx_0);
+        self.c_inv_builder.add(idx_1, idx_0);
+        self.c_inv_builder.add(idx_1, idx_1);
 
         self.num_nl += 2;
         self
     }
 
     pub fn stamp_triode_incident_gnd(&mut self, n_g: usize, n_p: usize) -> &mut Self {
-        let offset_0 = self.num_nl * ELEM;
-        let offset_1 = (self.num_nl + 1) * ELEM;
+        let idx_0 = self.num_nl;
+        let idx_1 = self.num_nl + 1;
+        let offset_0 = idx_0 * ELEM;
+        let offset_1 = idx_1 * ELEM;
 
         self.a.v[offset_0 + n_g] = 1.0;
         self.a.v[offset_1 + n_p] = 1.0;
 
-        let idx_0 = self.num_nl;
-        let idx_1 = self.num_nl + 1;
-
         self.a.u[n_g * NUM_NL + idx_0] = 1.0;
         self.a.u[n_p * NUM_NL + idx_1] = 1.0;
 
-        self.c_inv_builder.add(self.num_nl, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.add(idx_0, idx_0);
+        self.c_inv_builder.add(idx_1, idx_0);
+        self.c_inv_builder.add(idx_1, idx_1);
 
         self.num_nl += 2;
         self
     }
 
-    pub fn stamp_bjt_incident(&mut self, n_b: usize, n_c: usize, n_e: usize) -> &mut Self {
-        let offset_0 = self.num_nl * ELEM;
-        let offset_1 = (self.num_nl + 1) * ELEM;
+    pub fn stamp_bjt_em_incident(&mut self, n_b: usize, n_c: usize, n_e: usize) -> &mut Self {
+        let idx_0 = self.num_nl;
+        let idx_1 = self.num_nl + 1;
+        let offset_0 = idx_0 * ELEM;
+        let offset_1 = idx_1 * ELEM;
 
-        self.a.v[offset_0 + n_b] = 1.0;
+        self.a.v[offset_0 + n_b] =  1.0;
         self.a.v[offset_0 + n_e] = -1.0;
+        self.a.v[offset_1 + n_b] =  1.0;
         self.a.v[offset_1 + n_c] = -1.0;
-        self.a.v[offset_1 + n_b] = 1.0;
 
-        let (idx_0, idx_1) = (self.num_nl, self.num_nl + 1);
-
-        self.a.u[n_b * NUM_NL + idx_0] = 1.0;
+        self.a.u[n_b * NUM_NL + idx_0] =  1.0;
         self.a.u[n_e * NUM_NL + idx_0] = -1.0;
+        self.a.u[n_c * NUM_NL + idx_1] =  1.0;
         self.a.u[n_e * NUM_NL + idx_1] = -1.0;
-        self.a.u[n_c * NUM_NL + idx_1] = 1.0;
 
-        self.c_inv_builder.add(self.num_nl, self.num_nl);
-        self.c_inv_builder.add(self.num_nl, self.num_nl + 1);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.add(idx_0, idx_0);
+        self.c_inv_builder.add(idx_0, idx_1);
+        self.c_inv_builder.add(idx_1, idx_0);
+        self.c_inv_builder.add(idx_1, idx_1);
 
         self.num_nl += 2;
+        self
+    }
+
+    pub fn stamp_bjt_gp_incident(&mut self, n_b: usize, n_c: usize, n_e: usize) -> &mut Self {
+        let idx_0 = self.num_nl;
+        let idx_1 = self.num_nl + 1;
+        let idx_2 = self.num_nl + 2;
+        let offset_0 = idx_0 * ELEM;
+        let offset_1 = idx_1 * ELEM;
+        let offset_2 = idx_2 * ELEM;
+
+        self.a.v[offset_0 + n_b] =  1.0;
+        self.a.v[offset_0 + n_e] = -1.0;
+        self.a.v[offset_1 + n_c] =  1.0;
+        self.a.v[offset_1 + n_e] = -1.0;
+        self.a.v[offset_2 + n_b] =  1.0;
+        self.a.v[offset_2 + n_c] = -1.0;
+
+        self.a.u[n_b * NUM_NL + idx_0] =  1.0;
+        self.a.u[n_e * NUM_NL + idx_0] = -1.0;
+        self.a.u[n_c * NUM_NL + idx_1] =  1.0;
+        self.a.u[n_e * NUM_NL + idx_1] = -1.0;
+        self.a.u[n_b * NUM_NL + idx_2] =  1.0;
+        self.a.u[n_c * NUM_NL + idx_2] = -1.0;
+
+        self.c_inv_builder.add(idx_0, idx_0);
+        self.c_inv_builder.add(idx_1, idx_0);
+        self.c_inv_builder.add(idx_1, idx_1);
+        self.c_inv_builder.add(idx_2, idx_2);
+
+        self.num_nl += 3;
         self
     }
 
@@ -576,22 +658,22 @@ impl<
         let offset_1 = (self.num_nl + 1) * ELEM;
         let offset_2 = (self.num_nl + 2) * ELEM;
 
-        self.a.v[offset_0 + n_g] = 1.0;
+        self.a.v[offset_0 + n_g] =  1.0;
         self.a.v[offset_0 + n_k] = -1.0;
-        self.a.v[offset_1 + n_s] = 1.0;
+        self.a.v[offset_1 + n_s] =  1.0;
         self.a.v[offset_1 + n_k] = -1.0;
-        self.a.v[offset_2 + n_p] = 1.0;
+        self.a.v[offset_2 + n_p] =  1.0;
         self.a.v[offset_2 + n_k] = -1.0;
 
         let idx_0 = self.num_nl;
         let idx_1 = self.num_nl + 1;
         let idx_2 = self.num_nl + 2;
 
-        self.a.u[n_g * NUM_NL + idx_0] = 1.0;
+        self.a.u[n_g * NUM_NL + idx_0] =  1.0;
         self.a.u[n_k * NUM_NL + idx_0] = -1.0;
-        self.a.u[n_s * NUM_NL + idx_1] = 1.0;
+        self.a.u[n_s * NUM_NL + idx_1] =  1.0;
         self.a.u[n_k * NUM_NL + idx_1] = -1.0;
-        self.a.u[n_p * NUM_NL + idx_2] = 1.0;
+        self.a.u[n_p * NUM_NL + idx_2] =  1.0;
         self.a.u[n_k * NUM_NL + idx_2] = -1.0;
 
         self.c_inv_builder.add(self.num_nl, self.num_nl);
