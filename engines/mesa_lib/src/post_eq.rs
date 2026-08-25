@@ -390,7 +390,7 @@ impl mna::VoltageRecorder for JunctionVoltage {
 }
 
 #[cfg(test)]
-mod peq1 {
+mod geq_test {
     #![allow(unused)]
     use super::*;
     use mna::{DeviceVoltages, state2::{Circuit2, MnaState2}};
@@ -398,7 +398,6 @@ mod peq1 {
     #[test]
     fn bjt() {
         let mut c: Circuit2<GraphEq> = Circuit2::new(48e3);
-        // c.model.set_active(false);
 
         for _ in 0..48000 { c.process(0.0); }
         #[cfg(feature = "stats")] c.state.stats.reset_stats();
@@ -408,18 +407,23 @@ mod peq1 {
         let mut out_min = 1f64;
         let mut out_max = -1f64;
 
-        const NUM_SAMPLE: usize = 48000;
+        // const NUM_SAMPLE: usize = 48000;
+        const NUM_SAMPLE: usize = 2;
 
         for i in 0..NUM_SAMPLE {
-            let t = i as f64 / 48e3;
-            let v_in = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * 24.0;
+            let v_in = 0.0;
+            // let t = i as f64 / 48e3;
+            // let v_in = (2.0 * core::f64::consts::PI * 880.0 * t).sin();
             let out = c.process(v_in);
+            println!("v_in: {v_in}");
+            println!("{:?}", c.state.a.c_inv.to_dense::<math::stack::matrix::Matrix<144, 12, 12>>());
             device_voltage.record(c.state.voltages());
+            println!("{device_voltage:?}");
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
-        println!("> out_min: {out_min:.2e}, out_max: {out_max:.2e}");
-        println!("{device_voltage:?}");
+        println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
+        // println!("{device_voltage:?}");
     }
 }

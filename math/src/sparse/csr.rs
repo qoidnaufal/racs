@@ -3,7 +3,6 @@ use crate::vector::VecF;
 
 pub struct CSRMatrix<const ROW: usize, const COL: usize = ROW> {
     pub(crate) offsets: Box<[usize]>,
-    // pub(crate) flat: Box<[usize]>,
     pub(crate) cols: Box<[usize]>,
     pub(crate) data: Box<[f64]>,
 }
@@ -12,7 +11,6 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
     pub fn zero() -> Self {
         Self {
             offsets: Box::new([]),
-            // flat: Box::new([]),
             cols: Box::new([]),
             data: Box::new([]),
         }
@@ -79,7 +77,6 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         let len = triplets.len();
         let mut offsets = vec![0; ROW + 1];
         let mut cols = Vec::with_capacity(len);
-        // let mut flat = Vec::with_capacity(len);
         let mut data = Vec::with_capacity(len);
         let mut current_row = 0;
         for &(row, col, val) in triplets {
@@ -87,7 +84,6 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
                 current_row += 1;
                 offsets[current_row] = cols.len();
             }
-            // flat.push(row * COL + col);
             cols.push(col);
             data.push(val);
         }
@@ -97,7 +93,6 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         }
         Self {
             offsets: offsets.into_boxed_slice(),
-            // flat: flat.into_boxed_slice(),
             cols: cols.into_boxed_slice(),
             data: data.into_boxed_slice(),
         }
@@ -107,7 +102,6 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
     pub fn from_dense<C: Container<ROW, COL>>(src: &C) -> Self {
         let mut offsets = vec![0; ROW + 1];
         let mut cols = Vec::new();
-        // let mut flat = Vec::new();
         let mut data = Vec::new();
 
         for row in 0..ROW {
@@ -116,7 +110,6 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
             for col in 0..COL {
                 let val = unsafe { *row_ptr.add(col) };
                 if val != 0.0 {
-                    // flat.push(row * COL + col);
                     cols.push(col);
                     data.push(val);
                 }
@@ -127,7 +120,6 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
 
         Self {
             offsets: offsets.into_boxed_slice(),
-            // flat: flat.into_boxed_slice(),
             cols: cols.into_boxed_slice(),
             data: data.into_boxed_slice(),
         }
@@ -271,11 +263,11 @@ impl<const ROW: usize, const COL: usize> CSRBuilder<ROW, COL> {
         }
     }
 
-    pub fn add(&mut self, row: usize, col: usize) {
+    pub fn create_entry(&mut self, row: usize, col: usize) {
         self.triplets.push((row, col, 0.0));
     }
 
-    pub fn add_value(&mut self, row: usize, col: usize, val: f64) {
+    pub fn create_entry_with_value(&mut self, row: usize, col: usize, val: f64) {
         self.triplets.push((row, col, val));
     }
 

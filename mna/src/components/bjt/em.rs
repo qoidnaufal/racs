@@ -159,20 +159,22 @@ fn ebers_moll_inner(params: &Params, v_be: f64, v_bc: f64) -> EMOutput {
 pub struct EMParams<const N: usize> {
     sign: [f64; N],
     i_s: [f64; N],
-    beta_f: [f64; N],
-    beta_r: [f64; N],
+    beta_f_inv: [f64; N],
+    beta_r_inv: [f64; N],
     vt_nf: [f64; N],
     vt_nr: [f64; N],
+    // va_f_inv: [f64; N],
 }
 
 #[cfg(target_feature = "neon")]
 struct NeonParams<T: NeonContainer> {
     sign: T,
     i_s: T,
-    beta_f: T,
-    beta_r: T,
+    beta_f_inv: T,
+    beta_r_inv: T,
     vt_nf: T,
     vt_nr: T,
+    // va_f_inv: T,
 }
 
 impl<const N: usize> EMParams<N> {
@@ -180,20 +182,22 @@ impl<const N: usize> EMParams<N> {
         let mut this = Self {
             sign: [0f64; N],
             i_s: [0f64; N],
-            beta_f: [0f64; N],
-            beta_r: [0f64; N],
+            beta_f_inv: [0f64; N],
+            beta_r_inv: [0f64; N],
             vt_nf: [0f64; N],
             vt_nr: [0f64; N],
+            // va_f_inv: [0f64; N],
         };
 
         models.iter().enumerate().for_each(|(i, model)| {
             let params = model.params();
             this.sign[i] = model.sign();
             this.i_s[i] = params.i_s;
-            this.beta_f[i] = params.beta_f_inv;
-            this.beta_r[i] = params.beta_r_inv;
+            this.beta_f_inv[i] = params.beta_f_inv;
+            this.beta_r_inv[i] = params.beta_r_inv;
             this.vt_nf[i] = params.vt_nf;
             this.vt_nr[i] = params.vt_nr;
+            // this.va_f_inv[i] = params.va_f_inv;
         });
 
         this
@@ -202,20 +206,22 @@ impl<const N: usize> EMParams<N> {
     fn update(&mut self, params: &Params, idx: usize) {
         self.sign[idx] = params.sign();
         self.i_s[idx] = params.i_s;
-        self.beta_f[idx] = params.beta_f_inv;
-        self.beta_r[idx] = params.beta_r_inv;
+        self.beta_f_inv[idx] = params.beta_f_inv;
+        self.beta_r_inv[idx] = params.beta_r_inv;
         self.vt_nf[idx] = params.vt_nf;
         self.vt_nr[idx] = params.vt_nr;
+        // self.va_f_inv[idx] = params.va_f_inv;
     }
 
     fn as_neon_params<T: NeonContainer>(&self) -> NeonParams<T> {
         NeonParams {
             sign: T::load_slice(&self.sign),
             i_s: T::load_slice(&self.i_s),
-            beta_f: T::load_slice(&self.beta_f),
-            beta_r: T::load_slice(&self.beta_r),
+            beta_f_inv: T::load_slice(&self.beta_f_inv),
+            beta_r_inv: T::load_slice(&self.beta_r_inv),
             vt_nf: T::load_slice(&self.vt_nf),
             vt_nr: T::load_slice(&self.vt_nr),
+            // va_f_inv: T::load_slice(&self.va_f_inv),
         }
     }
 }
@@ -258,13 +264,14 @@ impl BjtDevices<4> {
 
             let v_be_nodal = math::simd::fsub64_4x4(v_b_vec, v_e_vec);
             let v_ce_nodal = math::simd::fsub64_4x4(v_c_vec, v_e_vec);
-            let v_be_prev = self.v_be_prev_ptr();
-            let v_bc_prev = self.v_bc_prev_ptr();
-            let v_be_crit = vld1q_f64_x2(self.v_be_crit.as_ptr());
-            let v_bc_crit = vld1q_f64_x2(self.v_bc_crit.as_ptr());
-
             let v_be = math::simd::fmul64_4x4(v_be_nodal, params.sign);
             let v_bc = math::simd::fms64_4x4x4(v_be, v_ce_nodal, params.sign);
+
+            let v_be_crit = vld1q_f64_x2(self.v_be_crit.as_ptr());
+            let v_bc_crit = vld1q_f64_x2(self.v_bc_crit.as_ptr());
+            let v_be_prev = self.v_be_prev_ptr();
+            let v_bc_prev = self.v_bc_prev_ptr();
+
             let v_be = simd_pnjlim_x4(v_be, vld1q_f64_x2(v_be_prev), v_be_crit, params.vt_nf);
             let v_bc = simd_pnjlim_x4(v_bc, vld1q_f64_x2(v_bc_prev), v_bc_crit, params.vt_nr);
 
@@ -287,18 +294,17 @@ fn simd_x4(
     let (i_f, g_be) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
     let (i_r, g_bc) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
 
-    let if_bf = math::simd::fmul64_4x4(i_f, params.beta_f);
-    let ir_br = math::simd::fmul64_4x4(i_r, params.beta_r);
+    let if_bf = math::simd::fmul64_4x4(i_f, params.beta_f_inv);
+    let ir_br = math::simd::fmul64_4x4(i_r, params.beta_r_inv);
 
     let i_b = math::simd::fadd64_4x4(if_bf, ir_br);
     let delta = math::simd::fsub64_4x4(i_f, i_r);
     let i_c = math::simd::fsub64_4x4(delta, ir_br);
 
-    let dib_dvbe = math::simd::fma64_2x4x4(gmin, g_be, params.beta_f);
-    let dib_dvbc = math::simd::fmul64_4x4(g_bc, params.beta_r);
+    let dib_dvbe = math::simd::fma64_2x4x4(gmin, g_be, params.beta_f_inv);
+    let dib_dvbc = math::simd::fmul64_4x4(g_bc, params.beta_r_inv);
     let dic_dvbc = math::simd::fadd64_4x4(g_bc, dib_dvbc);
     let dic_dvbc = math::simd::fneg64_x4(dic_dvbc);
-
     let dib_dvbc = math::simd::fadd64_4x2(dib_dvbc, gmin);
     let dic_dvbe = math::simd::fadd64_4x2(g_be, gmin);
 
@@ -368,25 +374,25 @@ fn simd_x6(
     v_bc: float64x2x3_t,
 ) -> SimdEMOutput<6> {
     let one = unsafe { vdupq_n_f64(1.0) };
-    let guard = unsafe { vdupq_n_f64(1e-12) };
+    let gmin = unsafe { vdupq_n_f64(G_MIN) };
 
     let (i_f, g_be) = simd_calc_i_g_x6(v_be, params.vt_nf, params.i_s);
     let (i_r, g_bc) = simd_calc_i_g_x6(v_bc, params.vt_nr, params.i_s);
 
-    let if_bf = math::simd::fmul64_6x6(i_f, params.beta_f);
-    let ir_br = math::simd::fmul64_6x6(i_r, params.beta_r);
+    let if_bf = math::simd::fmul64_6x6(i_f, params.beta_f_inv);
+    let ir_br = math::simd::fmul64_6x6(i_r, params.beta_r_inv);
 
     let i_b = math::simd::fadd64_6x6(if_bf, ir_br);
     let delta = math::simd::fsub64_6x6(i_f, i_r);
     let i_c = math::simd::fsub64_6x6(delta, ir_br);
 
-    let dib_dvbe = math::simd::fma64_2x6x6(guard, g_be, params.beta_f);
-    let dib_dvbc = math::simd::fmul64_6x6(g_bc, params.beta_r);
+    let dib_dvbe = math::simd::fma64_2x6x6(gmin, g_be, params.beta_f_inv);
+    let dib_dvbc = math::simd::fmul64_6x6(g_bc, params.beta_r_inv);
     let dic_dvbc = math::simd::fadd64_6x6(g_bc, dib_dvbc);
     let dic_dvbc = math::simd::fneg64_x6(dic_dvbc);
 
-    let dib_dvbc = math::simd::fadd64_6x2(dib_dvbc, guard);
-    let dic_dvbe = math::simd::fadd64_6x2(g_be, guard);
+    let dib_dvbc = math::simd::fadd64_6x2(dib_dvbc, gmin);
+    let dic_dvbe = math::simd::fadd64_6x2(g_be, gmin);
 
     let diag = math::simd::fmul64_6x6(dib_dvbe, dic_dvbc);
     let det = math::simd::fms64_6x6x6(diag, dic_dvbe, dib_dvbc);

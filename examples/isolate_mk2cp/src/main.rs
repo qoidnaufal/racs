@@ -4,7 +4,7 @@ use std::io::Write;
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
 use mna::DeviceVoltages;
 use mesa_lib::mk2cp::{Preamp, TubeVoltage};
-use mesa_lib::post_eq_2::{GraphEq, BjtVoltage};
+use mesa_lib::post_eq_2::{GraphEq, JunctionVoltage};
 
 use sampler::*;
 
@@ -134,7 +134,7 @@ pub struct Mk2cp {
     preamp: Circuit2<Preamp>,
     post_eq: Circuit2<GraphEq>,
     tube_voltages: DeviceVoltages<6, TubeVoltage>,
-    bjt_voltages: DeviceVoltages<4, BjtVoltage>,
+    bjt_voltages: DeviceVoltages<4, JunctionVoltage>,
     preamp_out_max: f64,
     preamp_out_min: f64,
     sampler: Sampler,
@@ -172,12 +172,13 @@ impl Mk2cp {
         self.sampler.process(input, |v_in| {
             let preamp_out = self.preamp.process(v_in);
             self.tube_voltages.record(self.preamp.state.voltages());
-            self.bjt_voltages.record(&self.post_eq.state.voltages());
 
             if preamp_out < self.preamp_out_min { self.preamp_out_min = preamp_out }
             if preamp_out > self.preamp_out_max { self.preamp_out_max = preamp_out }
 
-            self.post_eq.process(preamp_out)
+            let out = self.post_eq.process(preamp_out);
+            self.bjt_voltages.record(&self.post_eq.state.voltages());
+            out
         })
     }
 

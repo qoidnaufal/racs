@@ -243,7 +243,7 @@ pub fn fmaxnm64_6x2(a: float64x2x3_t, b: float64x2_t) -> float64x2x3_t {
 }
 
 #[inline(always)]
-pub fn fminf64_4x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
+pub fn fmin64_4x4(a: float64x2x2_t, b: float64x2x2_t) -> float64x2x2_t {
     unsafe { float64x2x2_t(vminq_f64(a.0, b.0), vminq_f64(a.1, b.1)) }
 }
 
@@ -269,7 +269,7 @@ pub fn fclamp64_6x2x2(x: float64x2x3_t, min: float64x2_t, max: float64x2_t) -> f
 }
 
 #[inline(always)]
-pub fn fclampnmf64_6x2x2(x: float64x2x3_t, min: float64x2_t, max: float64x2_t) -> float64x2x3_t {
+pub fn fclampnm64_6x2x2(x: float64x2x3_t, min: float64x2_t, max: float64x2_t) -> float64x2x3_t {
     let mx = fminnm64_6x2(x, max);
     fmaxnm64_6x2(mx, min)
 }
@@ -472,8 +472,8 @@ pub fn finv64_x2(x: float64x2_t) -> float64x2_t {
         recip = vmulq_f64(recip, refine);
         let refine = vrecpsq_f64(x, recip);
         recip = vmulq_f64(recip, refine);
-        // let refine = vrecpsq_f64(x, recip);
-        // recip = vmulq_f64(recip, refine);
+        let refine = vrecpsq_f64(x, recip);
+        recip = vmulq_f64(recip, refine);
         recip
     }
 }
@@ -491,10 +491,10 @@ pub fn finv64_x4(x: float64x2x2_t) -> float64x2x2_t {
         let refine1 = vrecpsq_f64(x.1, recip1);
         recip0 = vmulq_f64(recip0, refine0);
         recip1 = vmulq_f64(recip1, refine1);
-        // let refine0 = vrecpsq_f64(x.0, recip0);
-        // let refine1 = vrecpsq_f64(x.1, recip1);
-        // recip0 = vmulq_f64(recip0, refine0);
-        // recip1 = vmulq_f64(recip1, refine1);
+        let refine0 = vrecpsq_f64(x.0, recip0);
+        let refine1 = vrecpsq_f64(x.1, recip1);
+        recip0 = vmulq_f64(recip0, refine0);
+        recip1 = vmulq_f64(recip1, refine1);
         float64x2x2_t(recip0, recip1)
     }
 }
@@ -517,12 +517,12 @@ pub fn finv64_x6(x: float64x2x3_t) -> float64x2x3_t {
         recip0 = vmulq_f64(recip0, refine0);
         recip1 = vmulq_f64(recip1, refine1);
         recip2 = vmulq_f64(recip2, refine2);
-        // let refine0 = vrecpsq_f64(x.0, recip0);
-        // let refine1 = vrecpsq_f64(x.1, recip1);
-        // let refine2 = vrecpsq_f64(x.2, recip2);
-        // recip0 = vmulq_f64(recip0, refine0);
-        // recip1 = vmulq_f64(recip1, refine1);
-        // recip2 = vmulq_f64(recip2, refine2);
+        let refine0 = vrecpsq_f64(x.0, recip0);
+        let refine1 = vrecpsq_f64(x.1, recip1);
+        let refine2 = vrecpsq_f64(x.2, recip2);
+        recip0 = vmulq_f64(recip0, refine0);
+        recip1 = vmulq_f64(recip1, refine1);
+        recip2 = vmulq_f64(recip2, refine2);
         float64x2x3_t(recip0, recip1, recip2)
     }
 }
@@ -1096,13 +1096,13 @@ pub fn safe_exp_x2(x: float64x2_t, limit: float64x2_t) -> (float64x2_t, float64x
 
 #[inline(always)]
 pub fn safe_exp_x4(x: float64x2x2_t, limit: float64x2_t) -> (float64x2x2_t, float64x2x2_t) {
-    let one = unsafe { vdupq_n_f64(1.0) };
     let mask = fcgt64_4x2(x, limit);
     let arg = fselect64_4x2x4(mask, limit, x);
     let e = exp_x4(arg);
-    let x_minus_limit = fsub64_4x2(x, limit);
-    let one_plus_x_minus_limit = fadd64_4x2(x_minus_limit, one);
-    let e_mul_1xm_limit = fmul64_4x4(e, one_plus_x_minus_limit);
-    let e_crit = fselect64_4x4x4(mask, e_mul_1xm_limit, e);
+    let one = unsafe { vdupq_n_f64(1.0) };
+    let x_lim = fsub64_4x2(x, limit);
+    let x_lim_1p = fadd64_4x2(x_lim, one);
+    let ex_lim_1p = fmul64_4x4(e, x_lim_1p);
+    let e_crit = fselect64_4x4x4(mask, ex_lim_1p, e);
     (e_crit, e)
 }

@@ -341,6 +341,7 @@ impl mna::VoltageRecorder for BjtVoltage {
 pub struct JunctionVoltage {
     v_be: [f64; 2],
     v_bc: [f64; 2],
+    v_ce: [f64; 2],
 }
 
 impl mna::VoltageRecorder for JunctionVoltage {
@@ -349,11 +350,12 @@ impl mna::VoltageRecorder for JunctionVoltage {
             // min, max
             v_be: [300.0, -300.0],
             v_bc: [300.0, -300.0],
+            v_ce: [300.0, -300.0],
         }
     }
 
     fn variable_counts() -> usize {
-        2
+        3
     }
 
     fn record(&mut self, v: &[f64], idx: usize) {
@@ -362,26 +364,32 @@ impl mna::VoltageRecorder for JunctionVoltage {
         let v_e = v[BJT_NODES[idx * 3 + 2] as usize];
 
         let v_be = v_b - v_e;
-        let v_bc = v_b - v_c;
+        let v_ce = v_c - v_e;
+        let v_bc = v_be - v_ce;
 
         if v_be < self.v_be[0] { self.v_be[0] = v_be }
         if v_be > self.v_be[1] { self.v_be[1] = v_be }
         if v_bc < self.v_bc[0] { self.v_bc[0] = v_bc }
         if v_bc > self.v_bc[1] { self.v_bc[1] = v_bc }
+        if v_ce < self.v_ce[0] { self.v_ce[0] = v_ce }
+        if v_ce > self.v_ce[1] { self.v_ce[1] = v_ce }
     }
 
     fn fmt_width(&self, widths: &mut [usize]) {
         let v_be = self.v_be.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
         let v_bc = self.v_bc.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
+        let v_ce = self.v_ce.iter().fold(0usize, |dv, v| dv.max(self.fmt_space(*v)));
         widths[0] = widths[0].max(v_be);
         widths[1] = widths[1].max(v_bc);
+        widths[2] = widths[2].max(v_ce);
     }
 
     fn write(&self, f: &mut core::fmt::Formatter<'_>, widths: &[usize], idx: usize) -> core::fmt::Result {
         let v_be = self.fmt_string(self.v_be[0], self.v_be[1], widths[0], "vbe", idx);
         let v_bc = self.fmt_string(self.v_bc[0], self.v_bc[1], widths[1], "vbc", idx);
+        let v_ce = self.fmt_string(self.v_ce[0], self.v_ce[1], widths[1], "vce", idx);
 
-        write!(f, "{v_be}, {v_bc},")
+        write!(f, "{v_be}, {v_bc}, {v_ce},")
     }
 }
 
@@ -399,7 +407,7 @@ mod peq2 {
         for _ in 0..48000 { c.process(0.0); }
         #[cfg(feature = "stats")] c.state.stats.reset_stats();
 
-        let mut device_voltage = DeviceVoltages::<4, BjtVoltage>::new("BjtVoltages2");
+        let mut device_voltage = DeviceVoltages::<4, JunctionVoltage>::new("BjtVoltages2");
 
         let mut out_min = 1f64;
         let mut out_max = -1f64;
@@ -408,7 +416,7 @@ mod peq2 {
 
         for i in 0..NUM_SAMPLE {
             let t = i as f64 / 48e3;
-            let v_in = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * 12.0;
+            let v_in = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * 50.0;
             let out = c.process(v_in);
             device_voltage.record(c.state.voltages());
             if out > out_max { out_max = out }

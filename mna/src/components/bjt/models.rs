@@ -225,7 +225,7 @@ pub const MPSA20: Params = Params {
     va_f_inv: 1.0 / 74.0,
     va_r_inv: 1.0 / 14.0,
     ikf_inv: 1.0 / 0.708,
-    ikr_inv: 1.0 / 1.0,
+    ikr_inv: 1.0,
     is_be: 55.668e-15,
     is_bc: 1.084e-12,
 

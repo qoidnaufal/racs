@@ -326,10 +326,10 @@ pub struct SimdGPOutput<const N: usize> {
     /// It - g_m * Vbe - g_o * Vce
     pub i_ce_eq: [f64; N],
 
-    /// dIbc/dV_bc
-    pub gmu: [f64; N],
-    /// dIbe/dV_be
+    /// dIbe/dVbe
     pub gpi: [f64; N],
+    /// dIbc/dVbc
+    pub gmu: [f64; N],
     /// dIt/dVce
     pub go: [f64; N],
     /// dIt/dVbe
@@ -348,18 +348,16 @@ impl BjtDevices<4> {
             let v_c_vec = vld1q_f64_x2(v_c.as_ptr());
             let v_e_vec = vld1q_f64_x2(v_e.as_ptr());
 
-            let v_be_prev = self.v_be_prev_ptr();
-            let v_bc_prev = self.v_bc_prev_ptr();
-
             let v_be_nodal = math::simd::fsub64_4x4(v_b_vec, v_e_vec);
             let v_ce_nodal = math::simd::fsub64_4x4(v_c_vec, v_e_vec);
-
             let v_be = math::simd::fmul64_4x4(params.sign, v_be_nodal);
             let v_ce = math::simd::fmul64_4x4(params.sign, v_ce_nodal);
             let v_bc = math::simd::fsub64_4x4(v_be, v_ce);
 
             let v_be_crit = vld1q_f64_x2(self.v_be_crit.as_ptr());
             let v_bc_crit = vld1q_f64_x2(self.v_bc_crit.as_ptr());
+            let v_be_prev = self.v_be_prev_ptr();
+            let v_bc_prev = self.v_bc_prev_ptr();
 
             let v_be = simd_pnjlim_x4(v_be, vld1q_f64_x2(v_be_prev), v_be_crit, params.vt_nf);
             let v_bc = simd_pnjlim_x4(v_bc, vld1q_f64_x2(v_bc_prev), v_bc_crit, params.vt_nr);
@@ -388,22 +386,35 @@ fn simd_x4_inner(
         let (i_f, g_if) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
         let (i_r, g_ir) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
 
-        let vbe_var = math::simd::fmul64_4x4(v_be, params.va_r_inv);
-        let one_minus_vbc_vaf = math::simd::fms64_2x4x4(one, v_bc, params.va_f_inv);
-        let denom = math::simd::fsub64_4x4(one_minus_vbc_vaf, vbe_var);
+        let vbc_vaf = math::simd::fmul64_4x4(v_bc, params.va_f_inv);
+        let dv = math::simd::fma64_4x4x4(vbc_vaf, v_be, params.va_r_inv);
+        let denom = math::simd::fsub64_2x4(one, dv);
         let denom_safe = math::simd::fmax64_4x2(denom, g_min);
 
-        let q_1 = math::simd::fdiv64_2x4(one, denom_safe);
-        let ir_ikr = math::simd::fmul64_4x4(i_r, params.ikr_inv);
-        let q_2 = math::simd::fma64_4x4x4(ir_ikr, i_f, params.ikf_inv);
+        let q1 = math::simd::finv64_x4(denom_safe);
+        let ifkf = math::simd::fmul64_4x4(i_f, params.ikf_inv);
+        let q2 = math::simd::fma64_4x4x4(ifkf, i_r, params.ikr_inv);
 
-        let one_q2_four = math::simd::fma64_2x4x2(one, q_2, four);
-        let one_q2_four = math::simd::fmax64_4x2(one_q2_four, g_min);
-        let sqrt = math::simd::fsqrt64_x4(one_q2_four);
-        let q1_half = math::simd::fmul64_4x2(q_1, half);
-        let one_plus_sqrt = math::simd::fadd64_4x2(sqrt, one);
-        let qb = math::simd::fmul64_4x4(q1_half, one_plus_sqrt);
+        let sqrt_arg = math::simd::fma64_2x4x2(one, q2, four);
+        let sqrt_arg = math::simd::fmax64_4x2(sqrt_arg, g_min);
+        let sqrt = math::simd::fsqrt64_x4(sqrt_arg);
+        let q1_half = math::simd::fmul64_4x2(q1, half);
+        let sqrt_1p = math::simd::fadd64_4x2(sqrt, one);
+        let qb = math::simd::fmul64_4x4(q1_half, sqrt_1p);
         let qb_inv = math::simd::finv64_x4(qb);
+
+        let gif_ikf_inv = math::simd::fmul64_4x4(g_if, params.ikf_inv);
+        let gif_ikf_sqrt = math::simd::fdiv64_4x4(gif_ikf_inv, sqrt);
+        let rhs_1 = math::simd::fma64_4x4x4(gif_ikf_sqrt, qb, params.va_r_inv);
+
+        let gir_ikr_inv = math::simd::fmul64_4x4(g_ir, params.ikr_inv);
+        let gir_ikr_sqrt = math::simd::fdiv64_4x4(gir_ikr_inv, sqrt);
+        let rhs_2 = math::simd::fma64_4x4x4(gir_ikr_sqrt, qb, params.va_f_inv);
+
+        let dqb_dvbe = math::simd::fmul64_4x4(q1, rhs_1);
+        let dqb_dvbc = math::simd::fmul64_4x4(q1, rhs_2);
+
+        // ======================================================================
 
         let delta = math::simd::fsub64_4x4(i_f, i_r);
         let i_t = math::simd::fmul64_4x4(delta, qb_inv);
@@ -416,29 +427,17 @@ fn simd_x4_inner(
         let i_bcn = math::simd::fma64_4x4x2(i_bcn, v_bc, g_min);
         let g_bcn = math::simd::fadd64_4x2(g_bcn, g_min);
 
+        let go_arg = math::simd::fma64_4x4x4(g_ir, i_t, dqb_dvbc);
+        let gm_arg = math::simd::fms64_4x4x4(g_if, i_t, dqb_dvbe);
+        let gm_arg = math::simd::fmul64_4x4(gm_arg, qb_inv);
+
         let i_be = math::simd::fma64_4x4x4(i_ben, i_f, params.beta_f_inv);
-        let gpi = math::simd::fma64_4x4x4(g_ben, g_if, params.beta_f_inv);
-
         let i_bc = math::simd::fma64_4x4x4(i_bcn, i_r, params.beta_r_inv);
+
+        let gpi = math::simd::fma64_4x4x4(g_ben, g_if, params.beta_f_inv);
         let gmu = math::simd::fma64_4x4x4(g_bcn, g_ir, params.beta_r_inv);
-
-        let gif_ikf_inv = math::simd::fmul64_4x4(g_if, params.ikf_inv);
-        let gif_ikf_sqrt = math::simd::fdiv64_4x4(gif_ikf_inv, sqrt);
-        let rhs_1 = math::simd::fma64_4x4x4(gif_ikf_sqrt, qb, params.va_r_inv);
-
-        let gir_ikr_inv = math::simd::fmul64_4x4(g_ir, params.ikr_inv);
-        let gir_ikr_sqrt = math::simd::fdiv64_4x4(gir_ikr_inv, sqrt);
-        let rhs_2 = math::simd::fma64_4x4x4(gir_ikr_sqrt, qb, params.va_f_inv);
-
-        let dqb_dvbe = math::simd::fmul64_4x4(q_1, rhs_1);
-        let dqb_dvbc = math::simd::fmul64_4x4(q_1, rhs_2);
-
-        let gir_plus_it_dqb_dvbc = math::simd::fma64_4x4x4(g_ir, i_t, dqb_dvbc);
-        let gif_minus_it_dqb_dvbe = math::simd::fms64_4x4x4(g_if, i_t, dqb_dvbe);
-        let lhs = math::simd::fmul64_4x4(gif_minus_it_dqb_dvbe, qb_inv);
-
-        let go = math::simd::fmul64_4x4(gir_plus_it_dqb_dvbc, qb_inv);
-        let gm = math::simd::fsub64_4x4(lhs, go);
+        let go = math::simd::fmul64_4x4(go_arg, qb_inv);
+        let gm = math::simd::fsub64_4x4(gm_arg, go);
 
         let i_be_eq = math::simd::fms64_4x4x4(i_be, gpi, v_be);
         let i_be_eq = math::simd::fmul64_4x4(i_be_eq, params.sign);

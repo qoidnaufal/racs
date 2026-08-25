@@ -328,18 +328,17 @@ pub(crate) fn v_crit(n_vt: f64, i_s: f64) -> f64 {
 }
 
 #[inline]
-pub(crate) fn pnjlim(v_new: f64, v_old: f64, v_crit: f64, n_vt: f64) -> f64 {
+pub fn pnjlim(v_new: f64, v_old: f64, v_crit: f64, n_vt: f64) -> f64 {
     if v_new > v_crit && (v_new - v_old).abs() > (n_vt + n_vt) {
         if v_old > 0.0 {
             let arg = 1.0 + (v_new - v_old) / n_vt;
-            if arg > 0.0 {
-                v_old + n_vt * arg.ln()
-            } else {
-                v_crit
-            }
+            if arg > 0.0 { v_old + n_vt * arg.ln() } else { v_crit }
         } else {
             n_vt * (v_new / n_vt).ln()
         }
+    } else if v_new < 0.0 {
+        let arg = if v_old > 0.0 { -v_old - 1.0 } else { 2.0 * v_old - 1.0 };
+        if v_new < arg { arg } else { v_new }
     } else {
         v_new
     }
@@ -373,25 +372,32 @@ pub(crate) fn simd_pnjlim_x2(
         let diff = vsubq_f64(v_new, v_old);
         let abs_diff = vabsq_f64(diff);
 
-        let v_new_gt_v_crit = vcgtq_f64(v_new, v_crit);
-        let abs_diff_gt_two_vt = vcgtq_f64(abs_diff, two_vt);
-        let needs_limit = vandq_u64(v_new_gt_v_crit, abs_diff_gt_two_vt);
+        let v_new_gt = vcgtq_f64(v_new, v_crit);
+        let abs_diff_2 = vcgtq_f64(abs_diff, two_vt);
+        let needs_limit = vandq_u64(v_new_gt, abs_diff_2);
 
         let diff_div_nvt = vdivq_f64(diff, n_vt);
         let arg = vaddq_f64(one, diff_div_nvt);
         let arg_positive = vcgtq_f64(arg, zero);
         let ln_arg = math::simd::ln_x2(arg);
 
-        let this = vfmaq_f64(v_old, n_vt, ln_arg);
-        let this = vbslq_f64(arg_positive, this, v_crit);
-
+        let return_a = vfmaq_f64(v_old, n_vt, ln_arg);
+        let return_a = vbslq_f64(arg_positive, return_a, v_crit);
         let v_old_positive = vcgtq_f64(v_old, zero);
-        let v_new_div_nvt = vdivq_f64(v_new, n_vt);
-        let ln_v_nvt = math::simd::ln_x2(v_new_div_nvt);
-        let nvt_mul_ln_v_nvt = vmulq_f64(n_vt, ln_v_nvt);
-        let limited = vbslq_f64(v_old_positive, this, nvt_mul_ln_v_nvt);
+        let v_ratio = vdivq_f64(v_new, n_vt);
+        let ln_v = math::simd::ln_x2(v_ratio);
+        let nvt_ln_v = vmulq_f64(n_vt, ln_v);
+        let upper_limited = vbslq_f64(v_old_positive, return_a, nvt_ln_v);
 
-        vbslq_f64(needs_limit, limited, v_new)
+        let neg_v_old = vnegq_f64(v_old);
+        let arg_positive = vsubq_f64(neg_v_old, one);
+        let two_v_old = vaddq_f64(v_old, v_old);
+        let arg_negative = vsubq_f64(two_v_old, one);
+        let arg = vbslq_f64(v_old_positive, arg_positive, arg_negative);
+        let v_new_lt_arg = vcltq_f64(v_new, arg);
+        let lower_limited = vbslq_f64(v_new_lt_arg, arg, v_new);
+
+        vbslq_f64(needs_limit, upper_limited, lower_limited)
     }
 }
 
@@ -411,25 +417,32 @@ pub(crate) fn simd_pnjlim_x4(
         let diff = math::simd::fsub64_4x4(v_new, v_old);
         let abs_diff = math::simd::fabs64_x4(diff);
 
-        let v_new_gt_v_crit = math::simd::fcgt64_4x4(v_new, v_crit);
-        let abs_diff_gt_two_vt = math::simd::fcgt64_4x4(abs_diff, two_vt);
-        let needs_limit = math::simd::uand64_4x4(v_new_gt_v_crit, abs_diff_gt_two_vt);
+        let v_new_gt = math::simd::fcgt64_4x4(v_new, v_crit);
+        let abs_diff_2 = math::simd::fcgt64_4x4(abs_diff, two_vt);
+        let needs_limit = math::simd::uand64_4x4(v_new_gt, abs_diff_2);
 
         let diff_div_nvt = math::simd::fdiv64_4x4(diff, n_vt);
         let arg = math::simd::fadd64_4x2(diff_div_nvt, one);
         let arg_positive = math::simd::fcgt64_4x2(arg, zero);
         let ln_arg = math::simd::ln_x4(arg);
 
-        let this = math::simd::fma64_4x4x4(v_old, n_vt, ln_arg);
-        let this = math::simd::fselect64_4x4x4(arg_positive, this, v_crit);
-
+        let return_a = math::simd::fma64_4x4x4(v_old, n_vt, ln_arg);
+        let return_a = math::simd::fselect64_4x4x4(arg_positive, return_a, v_crit);
         let v_old_positive = math::simd::fcgt64_4x2(v_old, zero);
-        let v_new_div_nvt = math::simd::fdiv64_4x4(v_new, n_vt);
-        let ln_v_nvt = math::simd::ln_x4(v_new_div_nvt);
-        let nvt_mul_ln_v_nvt = math::simd::fmul64_4x4(n_vt, ln_v_nvt);
-        let limited = math::simd::fselect64_4x4x4(v_old_positive, this, nvt_mul_ln_v_nvt);
+        let v_ratio = math::simd::fdiv64_4x4(v_new, n_vt);
+        let ln_v = math::simd::ln_x4(v_ratio);
+        let nvt_ln_v = math::simd::fmul64_4x4(n_vt, ln_v);
+        let upper_limited = math::simd::fselect64_4x4x4(v_old_positive, return_a, nvt_ln_v);
 
-        math::simd::fselect64_4x4x4(needs_limit, limited, v_new)
+        let neg_v_old = math::simd::fneg64_x4(v_old);
+        let arg_positive = math::simd::fsub64_4x2(neg_v_old, one);
+        let two_v_old = math::simd::fadd64_4x4(v_old, v_old);
+        let arg_negative = math::simd::fsub64_4x2(two_v_old, one);
+        let arg = math::simd::fselect64_4x4x4(v_old_positive, arg_positive, arg_negative);
+        let v_new_lt_arg = math::simd::fclt64_4x4(v_new, arg);
+        let lower_limited = math::simd::fselect64_4x4x4(v_new_lt_arg, arg, v_new);
+
+        math::simd::fselect64_4x4x4(needs_limit, upper_limited, lower_limited)
     }
 }
 
@@ -485,9 +498,6 @@ pub(crate) fn simd_calc_i_g_x4(
     let i = math::simd::fmul64_4x4(i_s, exp_m1);
     let g = math::simd::fmul64_4x4(i_s, dexp_nvt);
     (i, g)
-    // let (i0, g0) = simd_calc_i_g_x2(v.0, n_vt.0, i_s.0, exp_limit);
-    // let (i1, g1) = simd_calc_i_g_x2(v.1, n_vt.1, i_s.1, exp_limit);
-    // (float64x2x2_t(i0, i1), float64x2x2_t(g0, g1))
 }
 
 #[inline]

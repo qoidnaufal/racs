@@ -48,6 +48,7 @@ mna::build_nodes!(
 );
 
 const NUM_NL: usize = (6 * 2) + (4 * 3);
+// const NUM_NL: usize = (6 * 2) + (4 * 2);
 const NODES: usize = NodeId::NODE_COUNT;
 const SWITCHES: usize = 9;
 const VS: usize = 4;
@@ -161,6 +162,36 @@ impl Preamp {
             );
         }
 
+        // let SimdEMOutput {
+        //     ic_eq,
+        //     ib_eq,
+        //     dib_dvbe,
+        //     dib_dvbc,
+        //     dic_dvbe,
+        //     dic_dvbc,
+        //     det_inv,
+        // } = self.bjts.calc_x4(
+        //     get_voltage(&state.next_x, 0),
+        //     get_voltage(&state.next_x, 1),
+        //     get_voltage(&state.next_x, 2),
+        // );
+
+        // for i in 0..4 {
+        //     let nb = BJT_NODES[i * 3] as usize;
+        //     let nc = BJT_NODES[i * 3 + 1] as usize;
+        //     let ne = BJT_NODES[i * 3 + 2] as usize;
+
+        //     state.stamp_current_source(nc, ne, ic_eq[i]);
+        //     state.stamp_current_source(nb, ne, ib_eq[i]);
+        //     state.stamp_bjt_em_conductance(
+        //         dib_dvbe[i],
+        //         dib_dvbc[i],
+        //         dic_dvbe[i],
+        //         dic_dvbc[i],
+        //         det_inv[i],
+        //     );
+        // }
+
         let SimdGPOutput {
             i_be_eq,
             i_bc_eq,
@@ -210,6 +241,29 @@ impl Preamp {
                 output.det_inv,
             );
         }
+
+        // for i in 0..4 {
+        //     let nb = BJT_NODES[i * 3] as usize;
+        //     let nc = BJT_NODES[i * 3 + 1] as usize;
+        //     let ne = BJT_NODES[i * 3 + 2] as usize;
+
+        //     let output = self.bjts.calc(
+        //         state.next_x[nb],
+        //         state.next_x[nc],
+        //         state.next_x[ne],
+        //         i
+        //     );
+
+        //     state.stamp_current_source(nc, ne, output.ic_eq);
+        //     state.stamp_current_source(nb, ne, output.ib_eq);
+        //     state.stamp_bjt_em_conductance(
+        //         output.dib_dvbe,
+        //         output.dib_dvbc,
+        //         output.dic_dvbe,
+        //         output.dic_dvbc,
+        //         output.det_inv,
+        //     );
+        // }
 
         for i in 0..4 {
             let nb = BJT_NODES[i * 3] as usize;
@@ -641,6 +695,8 @@ impl mna::VoltageRecorder for JunctionVoltage {
     }
 
     fn write(&self, f: &mut core::fmt::Formatter<'_>, widths: &[usize], idx: usize) -> core::fmt::Result {
+        // let suffix = [b'q', idx as u8 + 48];
+        // let suffix = str::from_utf8(&suffix).unwrap();
         let v_be = self.fmt_string(self.v_be[0], self.v_be[1], widths[0], "vbe", idx);
         let v_bc = self.fmt_string(self.v_bc[0], self.v_bc[1], widths[1], "vbc", idx);
         let v_ce = self.fmt_string(self.v_ce[0], self.v_ce[1], widths[1], "vce", idx);

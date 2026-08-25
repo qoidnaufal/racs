@@ -6,7 +6,7 @@ use mna::DeviceVoltages;
 use mesa_lib::cascading::stage1::Stage1;
 use mesa_lib::cascading::stage2::Stage2;
 use mesa_lib::cascading::stage3::Stage3;
-use mesa_lib::post_eq::{GraphEq, JunctionVoltage};
+use mesa_lib::post_eq_2::{GraphEq, JunctionVoltage};
 
 use sampler::*;
 
@@ -171,12 +171,13 @@ impl Mk2cp {
                 self.stage2.state.voltages(),
                 self.stage3.state.voltages(),
             );
-            self.bjt_voltages.record(&self.post_eq.state.voltages());
 
             if preamp_out < self.preamp_out_min { self.preamp_out_min = preamp_out }
             if preamp_out > self.preamp_out_max { self.preamp_out_max = preamp_out }
 
-            self.post_eq.process(preamp_out)
+            let out = self.post_eq.process(preamp_out);
+            self.bjt_voltages.record(&self.post_eq.state.voltages());
+            out
         })
     }
 
@@ -246,7 +247,7 @@ fn print_result(
     }
     println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
     println!(" > preamp out min: {:.2}, preamp out max {:.2}", p.preamp_out_min, p.preamp_out_max);
-    println!(" > output_min: {out_min:.2e} output_max: {out_max:.2e}");
+    println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
     println!("{:?}", p.tube_voltages);
     println!("{:?}", p.bjt_voltages);
 }

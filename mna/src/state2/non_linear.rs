@@ -185,6 +185,7 @@ impl<
         closed2: bool,
         closed3: bool,
     ) {
+        debug_assert!(!(closed2 & closed3), "Pole 2 & pole 3 can't be connected at the same time");
         let idx = NODES + idx;
         let row = idx * ELEM;
 
@@ -360,7 +361,7 @@ impl<
         self.a.c_inv[(idx_0, 0)] =  gpi_inv;
         self.a.c_inv[(idx_1, 0)] = -gm * gpi_inv * go_inv;
         self.a.c_inv[(idx_1, 1)] =  go_inv;
-        self.a.c_inv[(idx_2, 2)] =  gmu_inv;
+        self.a.c_inv[(idx_2, 0)] =  gmu_inv;
 
         self.nl_offset += 3;
     }
@@ -541,7 +542,7 @@ impl<
         self.a.u[n_a * NUM_NL + self.num_nl] =  1.0;
         self.a.u[n_c * NUM_NL + self.num_nl] = -1.0;
 
-        self.c_inv_builder.add(self.num_nl, self.num_nl);
+        self.c_inv_builder.create_entry(self.num_nl, self.num_nl);
         self.num_nl += 1;
 
         self
@@ -563,9 +564,9 @@ impl<
         self.a.u[n_p * NUM_NL + idx_1] =  1.0;
         self.a.u[n_k * NUM_NL + idx_1] = -1.0;
 
-        self.c_inv_builder.add(idx_0, idx_0);
-        self.c_inv_builder.add(idx_1, idx_0);
-        self.c_inv_builder.add(idx_1, idx_1);
+        self.c_inv_builder.create_entry(idx_0, idx_0);
+        self.c_inv_builder.create_entry(idx_1, idx_0);
+        self.c_inv_builder.create_entry(idx_1, idx_1);
 
         self.num_nl += 2;
         self
@@ -583,9 +584,9 @@ impl<
         self.a.u[n_g * NUM_NL + idx_0] = 1.0;
         self.a.u[n_p * NUM_NL + idx_1] = 1.0;
 
-        self.c_inv_builder.add(idx_0, idx_0);
-        self.c_inv_builder.add(idx_1, idx_0);
-        self.c_inv_builder.add(idx_1, idx_1);
+        self.c_inv_builder.create_entry(idx_0, idx_0);
+        self.c_inv_builder.create_entry(idx_1, idx_0);
+        self.c_inv_builder.create_entry(idx_1, idx_1);
 
         self.num_nl += 2;
         self
@@ -607,10 +608,10 @@ impl<
         self.a.u[n_c * NUM_NL + idx_1] =  1.0;
         self.a.u[n_e * NUM_NL + idx_1] = -1.0;
 
-        self.c_inv_builder.add(idx_0, idx_0);
-        self.c_inv_builder.add(idx_0, idx_1);
-        self.c_inv_builder.add(idx_1, idx_0);
-        self.c_inv_builder.add(idx_1, idx_1);
+        self.c_inv_builder.create_entry(idx_0, idx_0);
+        self.c_inv_builder.create_entry(idx_0, idx_1);
+        self.c_inv_builder.create_entry(idx_1, idx_0);
+        self.c_inv_builder.create_entry(idx_1, idx_1);
 
         self.num_nl += 2;
         self
@@ -638,10 +639,10 @@ impl<
         self.a.u[n_b * NUM_NL + idx_2] =  1.0;
         self.a.u[n_c * NUM_NL + idx_2] = -1.0;
 
-        self.c_inv_builder.add(idx_0, idx_0);
-        self.c_inv_builder.add(idx_1, idx_0);
-        self.c_inv_builder.add(idx_1, idx_1);
-        self.c_inv_builder.add(idx_2, idx_2);
+        self.c_inv_builder.create_entry(idx_0, idx_0);
+        self.c_inv_builder.create_entry(idx_1, idx_0);
+        self.c_inv_builder.create_entry(idx_1, idx_1);
+        self.c_inv_builder.create_entry(idx_2, idx_2);
 
         self.num_nl += 3;
         self
@@ -676,12 +677,12 @@ impl<
         self.a.u[n_p * NUM_NL + idx_2] =  1.0;
         self.a.u[n_k * NUM_NL + idx_2] = -1.0;
 
-        self.c_inv_builder.add(self.num_nl, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
-        self.c_inv_builder.add(self.num_nl + 2, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 1);
-        self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 2);
+        self.c_inv_builder.create_entry(self.num_nl, self.num_nl);
+        self.c_inv_builder.create_entry(self.num_nl + 1, self.num_nl);
+        self.c_inv_builder.create_entry(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.create_entry(self.num_nl + 2, self.num_nl);
+        self.c_inv_builder.create_entry(self.num_nl + 2, self.num_nl + 1);
+        self.c_inv_builder.create_entry(self.num_nl + 2, self.num_nl + 2);
 
         self.num_nl += 3;
         self
@@ -710,12 +711,12 @@ impl<
         self.a.u[n_s * NUM_NL + idx_1] = 1.0;
         self.a.u[n_p * NUM_NL + idx_2] = 1.0;
 
-        self.c_inv_builder.add(self.num_nl, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 1, self.num_nl + 1);
-        self.c_inv_builder.add(self.num_nl + 2, self.num_nl);
-        self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 1);
-        self.c_inv_builder.add(self.num_nl + 2, self.num_nl + 2);
+        self.c_inv_builder.create_entry(self.num_nl, self.num_nl);
+        self.c_inv_builder.create_entry(self.num_nl + 1, self.num_nl);
+        self.c_inv_builder.create_entry(self.num_nl + 1, self.num_nl + 1);
+        self.c_inv_builder.create_entry(self.num_nl + 2, self.num_nl);
+        self.c_inv_builder.create_entry(self.num_nl + 2, self.num_nl + 1);
+        self.c_inv_builder.create_entry(self.num_nl + 2, self.num_nl + 2);
 
         self.num_nl += 3;
         self
