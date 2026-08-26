@@ -266,9 +266,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                         acc = crate::simd::fma64_4x4x2(acc, rhs_vec, a_vec);
                     }
                 }
-                unsafe {
-                    vst1q_f64_x2(dst.ptr_mut(i_offset2 + j), acc);
-                }
+                unsafe { vst1q_f64_x2(dst.ptr_mut(i_offset2 + j), acc) }
                 j += 4;
             }
 
@@ -994,7 +992,7 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
 
             let mut acc = unsafe { vaddq_f64(acc.0, acc.1) };
 
-            while j + 2 <= COL {
+            if j + 2 <= COL {
                 unsafe {
                     let m_vec = vld1q_f64(self.ptr(offset + j));
                     let r_vec = vld1q_f64(rhs.ptr(j));

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::utils::Container;
 use crate::vector::VecF;
 
@@ -16,42 +18,21 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
         }
     }
 
-    fn triplets_validity_check(triplets: &[(usize, usize, f64)]) -> Result<(), CSRError> {
-        if triplets.len() > ROW * COL { return Err(CSRError::TooManyElements) }
-        if triplets.iter()
-            .any(|(row, col, _)| *row >= ROW || *col >= COL)
-        {
-            return Err(CSRError::OutOfBondIndex)
-        }
-        Ok(())
-    }
-
-    fn check_duplicates(triplets: &[(usize, usize, f64)]) -> Result<(), CSRError> {
-        if triplets.windows(2).any(|w| (w[0].0, w[0].1) == (w[1].0, w[1].1)) {
-            return Err(CSRError::DuplicateEntry)
-        }
-
-        Ok(())
-    }
-
     pub fn from_triplets_slice(triplets: &[(usize, usize, f64)]) -> Result<Self, CSRError> {
         Self::from_triplets_vec(triplets.to_vec())
     }
 
     pub fn from_triplets_vec(mut triplets: Vec<(usize, usize, f64)>) -> Result<Self, CSRError> {
-        Self::triplets_validity_check(&triplets)?;
+        triplets_validity_check(&triplets, ROW, COL)?;
         triplets.sort_by(|t1, t2| t1.0.cmp(&t2.0).then(t1.1.cmp(&t2.1)));
-        Self::check_duplicates(&triplets)?;
+        check_duplicates(&triplets)?;
         Ok(unsafe { Self::new_unchecked(&triplets) })
     }
 
     pub fn from_stamp(stamp: &[(usize, Option<usize>, f64)]) -> Result<Self, CSRError> {
-        use std::collections::HashMap;
-
         let add = |hm: &mut HashMap<(usize, usize), f64>, idx: (usize, usize), val: f64| {
             hm.entry(idx).and_modify(|exist| *exist += val).or_insert(val);
         };
-
         let mut mapped_stamp = HashMap::<(usize, usize), f64>::new();
         for &(row, col, val) in stamp {
             add(&mut mapped_stamp, (row, row), val);
@@ -246,6 +227,26 @@ impl<const ROW: usize, const COL: usize> CSRMatrix<ROW, COL> {
             }
         }
     }
+}
+
+fn triplets_validity_check(
+    triplets: &[(usize, usize, f64)],
+    num_row: usize,
+    num_col: usize
+) -> Result<(), CSRError> {
+    if triplets.len() > num_row * num_col { return Err(CSRError::TooManyElements) }
+    if triplets.iter().any(|(row, col, _)| *row >= num_row || *col >= num_col) {
+        return Err(CSRError::OutOfBondIndex)
+    }
+    Ok(())
+}
+
+fn check_duplicates(triplets: &[(usize, usize, f64)]) -> Result<(), CSRError> {
+    if triplets.windows(2).any(|w| (w[0].0, w[0].1) == (w[1].0, w[1].1)) {
+        return Err(CSRError::DuplicateEntry)
+    }
+
+    Ok(())
 }
 
 // =============================================================================

@@ -374,12 +374,12 @@ impl GUIParams {
 
         oversampling: OversamplingMode::None,
 
-        v1a: TriodeModel::Rsd1,
-        v1b: TriodeModel::Rsd1,
-        v3b: TriodeModel::Ehx,
-        v4a: TriodeModel::Ehx,
-        v2b: TriodeModel::Rsd1,
-        v2a: TriodeModel::Rsd1,
+        v1a: TriodeModel::Ehx,
+        v1b: TriodeModel::Ehx,
+        v3b: TriodeModel::Rsd2,
+        v4a: TriodeModel::Rsd2,
+        v2b: TriodeModel::Rsd2,
+        v2a: TriodeModel::Ehx,
 
         bright: true,
         treble_shift: true,

@@ -105,9 +105,9 @@ impl From<TriodeModel> for f32 {
 impl core::fmt::Display for TriodeModel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let txt = match self {
-            TriodeModel::Rsd1 => "Hard",
-            TriodeModel::Rsd2 => "Medium",
-            TriodeModel::Ehx => "Soft",
+            TriodeModel::Rsd1 => "Rsd1",
+            TriodeModel::Rsd2 => "Rsd2",
+            TriodeModel::Ehx => "Ehx",
         };
         write!(f, "{txt}")
     }
@@ -237,8 +237,8 @@ impl Params {
         let (ln1p_exp_k, sig_k) = math::softplus_sigmoid(vk_eff_arg, EXP_LIMIT);
         let (ln1p_exp_g, sig_g) = math::softplus_sigmoid(vg_eff_arg, EXP_LIMIT);
 
-        let vk_eff = (ln1p_exp_k / self.c).powf(self.y);
-        let vg_eff = (ln1p_exp_g / self.cg).powf(self.e);
+        let vk_eff = (ln1p_exp_k * self.c_inv).powf(self.y);
+        let vg_eff = (ln1p_exp_g * self.cg_inv).powf(self.e);
 
         let ik = self.g * vk_eff;
         let ig = self.gg * vg_eff + self.ig0;

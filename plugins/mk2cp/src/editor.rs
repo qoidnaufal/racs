@@ -303,9 +303,9 @@ macro_rules! select_tube {
         ComboBox::from_id_salt(stringify!($set_tube))
             .selected_text($state.local_params.$tube.to_string())
             .show_ui($ui, |ui| {
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "Hard");
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "Medium");
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "Soft");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "Rsd1");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "Rsd2");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "Ehx");
             });
         if $tube != $state.local_params.$tube {
             $state.shared_params.$set_tube($state.local_params.$tube as u32 as f32);
@@ -344,7 +344,8 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
         ui.separator();
 
         ui.label("Preset");
-        let response = ComboBox::from_id_salt("PresetSelector")
+        let before = state.preset;
+        ComboBox::from_id_salt("PresetSelector")
             .selected_text(state.preset.as_str())
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut state.preset, Preset::User, "User");
@@ -355,7 +356,7 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
                 ui.selectable_value(&mut state.preset, Preset::Lead, "Lead");
             })
             .response;
-        if response.changed() && let Some(params) = state.preset.get_params() {
+        if before != state.preset && let Some(params) = state.preset.get_params() {
             params.push_updates(&state.shared_params);
             dirty = true;
         }

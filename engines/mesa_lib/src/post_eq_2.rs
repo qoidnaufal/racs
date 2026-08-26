@@ -416,7 +416,7 @@ mod peq2 {
 
         for i in 0..NUM_SAMPLE {
             let t = i as f64 / 48e3;
-            let v_in = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * 50.0;
+            let v_in = (2.0 * core::f64::consts::PI * 880.0 * t).sin() * 10.0;
             let out = c.process(v_in);
             device_voltage.record(c.state.voltages());
             if out > out_max { out_max = out }

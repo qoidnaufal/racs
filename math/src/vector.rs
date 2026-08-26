@@ -138,31 +138,25 @@ impl<const N: usize> VecF<N> {
     #[inline]
     /// res = self * scalar - rhs
     pub fn scalar_mul_sub_into(&self, scalar: f64, rhs: &Self, res: &mut Self) {
-
         let s_v = unsafe { vdupq_n_f64(scalar) };
         let mut i = 0;
         while i + 4 <= N {
             unsafe {
                 let l_v = vld1q_f64_x2(self.ptr(i));
                 let r_v = vld1q_f64_x2(rhs.ptr(i));
-                vst1q_f64_x2(
-                    res.ptr_mut(i),
-                    float64x2x2_t(
-                        vfmaq_f64(vnegq_f64(r_v.0), l_v.0, s_v),
-                        vfmaq_f64(vnegq_f64(r_v.1), l_v.1, s_v),
-                    )
-                );
+                let neg_rv = crate::simd::fneg64_x4(r_v);
+                let ms = crate::simd::fma64_4x4x2(neg_rv, l_v, s_v);
+                vst1q_f64_x2(res.ptr_mut(i), ms);
             }
             i += 4
         }
-        while i + 2 <= N {
+        if i + 2 <= N {
             unsafe {
-                let l_v = vld1q_f64(self.data.as_ptr().add(i));
-                let r_v = vld1q_f64(rhs.data.as_ptr().add(i));
-                vst1q_f64(
-                    res.data.as_mut_ptr().add(i),
-                    vfmaq_f64(vnegq_f64(r_v), l_v, s_v),
-                );
+                let l_v = vld1q_f64(self.ptr(i));
+                let r_v = vld1q_f64(rhs.ptr(i));
+                let neg_rv = vnegq_f64(r_v);
+                let ms = vfmaq_f64(neg_rv, l_v, s_v);
+                vst1q_f64(res.ptr_mut(i), ms);
             }
             i += 2
         }

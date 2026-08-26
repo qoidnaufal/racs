@@ -14,12 +14,12 @@ pub struct HeapWoodbury<const NUM_A: usize, const NUM_C: usize> {
     pub a_inv: HeapLU<NUM_A>,
     pub u: HeapMatrix<NUM_A, NUM_C>,
     pub v: HeapMatrix<NUM_C, NUM_A>,
-    // pub c_inv: HeapMatrix<NUM_C>,
     pub c_inv: CSRMatrix<NUM_C>,
 
     v_au: HeapMatrix<NUM_C>,
     a_u: HeapMatrix<NUM_A, NUM_C>,
     c_vau: HeapLU<NUM_C>,
+    vx0: VecF<NUM_C>,
 }
 
 impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
@@ -28,12 +28,12 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
             a_inv: HeapLU::new(),
             u: HeapMatrix::zero(),
             v: HeapMatrix::zero(),
-            // c_inv: HeapMatrix::zero(),
             c_inv: CSRMatrix::zero(),
 
             v_au: HeapMatrix::zero(),
             a_u: HeapMatrix::zero(),
             c_vau: HeapLU::new(),
+            vx0: VecF::zero(),
         }
     }
 
@@ -50,14 +50,10 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
 
     pub fn initialize(&mut self) -> bool {
         if !self.a_inv.factorize() { return false }
-        self.a_inv.solve_mat_into(&self.u, &mut self.a_u);
+        self.a_inv.solve_mat(&self.u, &mut self.a_u);
         self.v.mat_mul_into(&self.a_u, &mut self.v_au);
         true
     }
-
-    // pub fn update<C: Container<NUM_C, NUM_C>>(&mut self, c_inv: &C) {
-    //     self.c_inv.copy_from_container(c_inv);
-    // }
 
     #[inline]
     pub fn factorize_update(&mut self) -> bool {
@@ -72,9 +68,8 @@ impl<const NUM_A: usize, const NUM_C: usize> HeapWoodbury<NUM_A, NUM_C> {
         res: &mut VecF<NUM_A>,
     ) {
         let x0 = self.a_inv.solve_vec(b);
-        let mut v_x0 = VecF::ZERO;
-        self.v.mat_vec_mul_into(&x0, &mut v_x0);
-        let x1 = self.c_vau.solve_vec(&v_x0);
+        self.v.mat_vec_mul_into(&x0, &mut self.vx0);
+        let x1 = self.c_vau.solve_vec(&self.vx0);
         x0.sub_mat_vec_mul_into(&self.a_u, &x1, res);
     }
 }

@@ -121,8 +121,8 @@ pub struct EMOutput {
 fn ebers_moll_inner(params: &Params, v_be: f64, v_bc: f64) -> EMOutput {
     let sign = params.sign();
 
-    let (i_f, g_be) = calc_i_g(v_be, params.vt_nf, params.i_s);
-    let (i_r, g_bc) = calc_i_g(v_bc, params.vt_nr, params.i_s);
+    let (i_f, g_be) = super::gp::calc_ig(v_be, params.vt_nf, params.i_s);
+    let (i_r, g_bc) = super::gp::calc_ig(v_bc, params.vt_nr, params.i_s);
 
     let if_bf = i_f * params.beta_f_inv;
     let ir_br = i_r * params.beta_r_inv;
@@ -291,8 +291,10 @@ fn simd_x4(
 ) -> SimdEMOutput<4> {
     let gmin = unsafe { vdupq_n_f64(G_MIN) };
 
-    let (i_f, g_be) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
-    let (i_r, g_bc) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
+    // let (i_f, g_be) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
+    // let (i_r, g_bc) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
+    let (i_f, g_be) = super::gp::calc_ig_x4(v_be, params.vt_nf, params.i_s);
+    let (i_r, g_bc) = super::gp::calc_ig_x4(v_bc, params.vt_nr, params.i_s);
 
     let if_bf = math::simd::fmul64_4x4(i_f, params.beta_f_inv);
     let ir_br = math::simd::fmul64_4x4(i_r, params.beta_r_inv);

@@ -407,23 +407,23 @@ mod geq_test {
         let mut out_min = 1f64;
         let mut out_max = -1f64;
 
-        // const NUM_SAMPLE: usize = 48000;
-        const NUM_SAMPLE: usize = 2;
+        const NUM_SAMPLE: usize = 48000;
+        // const NUM_SAMPLE: usize = 2;
 
         for i in 0..NUM_SAMPLE {
-            let v_in = 0.0;
-            // let t = i as f64 / 48e3;
-            // let v_in = (2.0 * core::f64::consts::PI * 880.0 * t).sin();
+            // let v_in = 0.0;
+            let t = i as f64 / 48e3;
+            let v_in = (2.0 * core::f64::consts::PI * 880.0 * t).sin() * 2.0;
             let out = c.process(v_in);
-            println!("v_in: {v_in}");
-            println!("{:?}", c.state.a.c_inv.to_dense::<math::stack::matrix::Matrix<144, 12, 12>>());
+            // println!("v_in: {v_in}");
+            // println!("{:?}", c.state.a.c_inv.to_dense::<math::stack::matrix::Matrix<144, 12, 12>>());
             device_voltage.record(c.state.voltages());
-            println!("{device_voltage:?}");
+            // println!("{device_voltage:?}");
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
         println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
-        // println!("{device_voltage:?}");
+        println!("{device_voltage:?}");
     }
 }

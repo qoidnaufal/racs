@@ -243,7 +243,7 @@ impl MnaCircuit for Preamp {
             lead: true,
             lead_bright: true,
             deep: true,
-            tubes: TubeDevices::new([TriodeModel::Rsd1; 6]),
+            tubes: TubeDevices::new([TriodeModel::Ehx; 6]),
         }
     }
 

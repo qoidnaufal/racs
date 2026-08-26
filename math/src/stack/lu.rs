@@ -1,5 +1,7 @@
 #[cfg(target_feature = "neon")]
 use core::arch::aarch64::*;
+#[cfg(target_feature = "neon")]
+use crate::simd::NeonContainer;
 use crate::vector::VecF;
 use crate::utils::Container;
 use super::matrix::Matrix;
@@ -158,11 +160,11 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
 
         for i in 0..N {
             let i_offset = i * N;
-
+            let i1 = i + 1;
             let mut max_val = self.matrix[i_offset + i].abs();
             let mut max_row = i;
 
-            for j in i + 1..N {
+            for j in i1..N {
                 let v = self.matrix[j * N + i].abs();
                 if v > max_val {
                     max_val = v;
@@ -176,49 +178,39 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 let row_max_start = max_row * N;
                 let row_i = self.matrix.ptr_mut(i_offset);
                 let row_m = self.matrix.ptr_mut(row_max_start);
-                // let row_i = self.matrix[i_offset..i_offset + N].as_mut_ptr();
-                // let row_m = self.matrix[row_max_start..row_max_start + N].as_mut_ptr();
                 unsafe { core::ptr::swap_nonoverlapping(row_i, row_m, N) }
                 self.perm.swap(max_row, i);
             }
 
             let pivot = self.matrix[i_offset + i].recip();
-
-            let i1 = i + 1;
             let i1_offset = i_offset + i1;
 
-            for j in i + 1..N {
+            for j in i1..N {
                 let (upper, lower) = self.matrix.split_at_mut(j * N);
-        
                 let factor = lower[i] * pivot;
                 lower[i] = factor;
 
                 let factor_v = unsafe { vdupq_n_f64(-factor) };
-
-                let len = N - (i + 1);
+                let len = N - i1;
                 let mut k = 0;
 
                 while k + 4 <= len {
                     unsafe {
                         let l_v = vld1q_f64_x2(lower.as_ptr().add(i1 + k));
                         let u_v = vld1q_f64_x2(upper.as_ptr().add(i1_offset + k));
-                        vst1q_f64_x2(lower.as_mut_ptr().add(i1 + k), float64x2x2_t(
-                            vfmaq_f64(l_v.0, factor_v, u_v.0),
-                            vfmaq_f64(l_v.1, factor_v, u_v.1)
-                        ));
+                        let fma = crate::simd::fma64_4x4x2(l_v, u_v, factor_v);
+                        vst1q_f64_x2(lower.as_mut_ptr().add(i1 + k), fma);
                     }
 
                     k += 4;
                 }
 
-                while k + 2 <= len {
+                if k + 2 <= len {
                     unsafe {
                         let l_v = vld1q_f64(lower.as_ptr().add(i1 + k));
                         let u_v = vld1q_f64(upper.as_ptr().add(i1_offset + k));
-                        vst1q_f64(
-                            lower.as_mut_ptr().add(i1 + k),
-                            vfmaq_f64(l_v, factor_v, u_v)
-                        );
+                        let fma = vfmaq_f64(l_v, factor_v, u_v);
+                        vst1q_f64(lower.as_mut_ptr().add(i1 + k), fma);
                     }
                     k += 2;
                 }
@@ -382,21 +374,19 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
     pub fn solve_vec_into(&self, b: &VecF<N>, x: &mut VecF<N>) {
         for i in 0..N {
             let offset = i * N;
-            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
-            let mut j = 0;
+            let mut acc = float64x2x2_t::dup_f64(0.0);
 
+            let mut j = 0;
             while j + 4 <= i {
                 unsafe {
                     let lu_v = vld1q_f64_x2(self.matrix.ptr(offset + j));
                     let x_v = vld1q_f64_x2(x.ptr(j));
-                    acc0 = vfmsq_f64(acc0, lu_v.0, x_v.0);
-                    acc1 = vfmsq_f64(acc1, lu_v.1, x_v.1);
+                    acc = crate::simd::fms64_4x4x4(acc, lu_v, x_v);
                 }
                 j += 4;
             }
 
-            let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
+            let mut acc_v = unsafe { vaddq_f64(acc.0, acc.1) };
 
             if j + 2 <= i {
                 unsafe {
@@ -407,28 +397,27 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 j += 2;
             }
 
-            let mut acc = b[self.perm[i]] + unsafe { vaddvq_f64(acc_v) };
+            let acc = unsafe { vaddvq_f64(acc_v) };
+            let mut acc = b[self.perm[i]] + acc;
             if j < i { acc -= self.matrix[offset + j] * x[j] }
             x[i] = acc;
         }
 
         for i in (0..N).rev() {
             let offset = i * N;
-            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
-            let mut j = i + 1;
+            let mut acc = float64x2x2_t::dup_f64(0.0);
 
+            let mut j = i + 1;
             while j + 4 <= N {
                 unsafe {
                     let lu_v = vld1q_f64_x2(self.matrix.ptr(offset + j));
                     let x_v = vld1q_f64_x2(x.ptr(j));
-                    acc0 = vfmsq_f64(acc0, lu_v.0, x_v.0);
-                    acc1 = vfmsq_f64(acc1, lu_v.1, x_v.1);
+                    acc = crate::simd::fms64_4x4x4(acc, lu_v, x_v);
                 }
                 j += 4;
             }
 
-            let mut acc_v = unsafe { vaddq_f64(acc0, acc1) };
+            let mut acc_v = unsafe { vaddq_f64(acc.0, acc.1) };
 
             if j + 2 <= N {
                 unsafe {
@@ -439,9 +428,10 @@ impl<const LEN: usize, const N: usize> LUMatrix<LEN, N> {
                 j += 2;
             }
 
-            let mut acc = x[i] + unsafe { vaddvq_f64(acc_v) };
+            let acc = unsafe { vaddvq_f64(acc_v) };
+            let mut acc = x[i] + acc;
             if j < N { acc -= self.matrix[offset + j] * x[j] }
-            x[i] = acc * self.matrix[offset + i].recip();
+            x[i] = acc / self.matrix[offset + i];
         }
     }
 

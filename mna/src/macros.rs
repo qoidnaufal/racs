@@ -54,6 +54,7 @@ macro_rules! build_resistor {
         const _: () = debug_assert!($elem >= $nodes);
         $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
         $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
+        $($(const _: () = debug_assert!($n1 as usize != $n2 as usize);)?)*
         let mut m = Matrix::<{ $elem * $elem }, $elem, $elem>::ZERO;
         $(
             m.data[$n1 * $elem + $n1] += ($val as f64).recip();
@@ -71,6 +72,7 @@ macro_rules! build_resistor {
         const _: () = debug_assert!($stride >= $nodes);
         $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
         $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
+        $($(const _: () = debug_assert!($n1 as usize != $n2 as usize);)?)*
         $(
             let g = 1.0 / $val;
             $state.constant_state[$n1 * $stride + $n1] += g;
@@ -85,6 +87,7 @@ macro_rules! build_resistor {
         const _: () = debug_assert!($elem >= $nodes);
         $(const _: () = debug_assert!($n1 < $nodes);)*
         $($(const _: () = debug_assert!($n2 < $nodes);)?)*
+        $($(const _: () = debug_assert!($n1 as usize != $n2 as usize);)?)*
 
         struct $name {
             $($field: f64,)*
@@ -237,6 +240,7 @@ macro_rules! build_capacitors2 {
         const _: () = debug_assert!($stride >= $nodes);
         $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
         $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
+        $($(const _: () = debug_assert!($n1 as usize != $n2 as usize);)?)*
 
         $(#[doc = $doc])?
         struct $name {
@@ -315,8 +319,10 @@ macro_rules! build_inductors2 {
             $($field:ident: $val:expr => ($n1:expr, $($n2:expr)?)),* $(,)?
         }
     ) => {
+        const _: () = debug_assert!($stride >= $nodes);
         $(const _: () = debug_assert!(($n1 as usize) < $nodes);)*
         $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
+        $($(const _: () = debug_assert!($n1 as usize != $n2 as usize);)?)*
 
         $(#[doc = $doc])?
         struct $name {

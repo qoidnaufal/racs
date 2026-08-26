@@ -131,12 +131,12 @@ fn gummel_poon_inner(
 ) -> GPOutput {
     let sign = params.sign();
 
-    let (i_f, g_if) = calc_i_g(v_be, params.vt_nf, params.i_s);
-    let (i_r, g_ir) = calc_i_g(v_bc, params.vt_nr, params.i_s);
+    let (i_f, g_if) = calc_ig(v_be, params.vt_nf, params.i_s);
+    let (i_r, g_ir) = calc_ig(v_bc, params.vt_nr, params.i_s);
 
-    let q1 = 1.0 / (1.0 - v_bc * params.va_f_inv - v_be * params.va_r_inv).max(G_MIN);
+    let q1 = 1.0 / (1.0 - v_bc * params.va_f_inv - v_be * params.va_r_inv);
     let q2 = i_f * params.ikf_inv + i_r * params.ikr_inv;
-    let sqrt = (q2.mul_add(4.0, 1.0)).max(G_MIN).sqrt();
+    let sqrt = (q2.mul_add(4.0, 1.0)).max(0.0).sqrt();
     let qb = q1 * 0.5 * (1.0 + sqrt);
     let qb_inv = 1.0 / qb;
 
@@ -144,17 +144,8 @@ fn gummel_poon_inner(
     let dqb_dvbc = q1 * (qb * params.va_f_inv + g_ir * params.ikr_inv / sqrt);
 
     let i_t = (i_f - i_r) * qb_inv;
-
-    // let g_bei = g_if * params.beta_f_inv;
-    // let g_bci = g_ir * params.beta_r_inv;
-
-    let (i_ben, g_ben) = calc_i_g(v_be, params.vt_ne, params.is_be);
-    let (i_bcn, g_bcn) = calc_i_g(v_bc, params.vt_nc, params.is_bc);
-
-    let i_ben = i_ben + v_be * G_MIN;
-    let g_ben = g_ben + G_MIN;
-    let i_bcn = i_bcn + v_bc * G_MIN;
-    let g_bcn = g_bcn + G_MIN;
+    let (i_ben, g_ben) = calc_ig_leak(v_be, params.vt_ne, params.is_be);
+    let (i_bcn, g_bcn) = calc_ig_leak(v_bc, params.vt_nc, params.is_bc);
 
     let i_be = i_f.mul_add(params.beta_f_inv, i_ben);
     let i_bc = i_r.mul_add(params.beta_r_inv, i_bcn);
@@ -378,27 +369,26 @@ fn simd_x4_inner(
     v_bc: float64x2x2_t,
 ) -> SimdGPOutput<4> {
     unsafe {
-        let half = vdupq_n_f64(0.5);
         let one = vdupq_n_f64(1.0);
-        let four = vdupq_n_f64(4.0);
         let g_min = vdupq_n_f64(G_MIN); // 1e-12
 
-        let (i_f, g_if) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
-        let (i_r, g_ir) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
+        // let (i_f, g_if) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
+        // let (i_r, g_ir) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
+        let (i_f, g_if) = calc_ig_x4(v_be, params.vt_nf, params.i_s);
+        let (i_r, g_ir) = calc_ig_x4(v_bc, params.vt_nr, params.i_s);
 
         let vbc_vaf = math::simd::fmul64_4x4(v_bc, params.va_f_inv);
         let dv = math::simd::fma64_4x4x4(vbc_vaf, v_be, params.va_r_inv);
         let denom = math::simd::fsub64_2x4(one, dv);
-        let denom_safe = math::simd::fmax64_4x2(denom, g_min);
 
-        let q1 = math::simd::finv64_x4(denom_safe);
+        let q1 = math::simd::finv64_x4(denom);
         let ifkf = math::simd::fmul64_4x4(i_f, params.ikf_inv);
         let q2 = math::simd::fma64_4x4x4(ifkf, i_r, params.ikr_inv);
 
-        let sqrt_arg = math::simd::fma64_2x4x2(one, q2, four);
-        let sqrt_arg = math::simd::fmax64_4x2(sqrt_arg, g_min);
+        let sqrt_arg = math::simd::fma64_2x4x2(one, q2, vdupq_n_f64(4.0));
+        let sqrt_arg = math::simd::fmax64_4x2(sqrt_arg, vdupq_n_f64(0.0));
         let sqrt = math::simd::fsqrt64_x4(sqrt_arg);
-        let q1_half = math::simd::fmul64_4x2(q1, half);
+        let q1_half = math::simd::fmul64_4x2(q1, vdupq_n_f64(0.5));
         let sqrt_1p = math::simd::fadd64_4x2(sqrt, one);
         let qb = math::simd::fmul64_4x4(q1_half, sqrt_1p);
         let qb_inv = math::simd::finv64_x4(qb);
@@ -419,8 +409,10 @@ fn simd_x4_inner(
         let delta = math::simd::fsub64_4x4(i_f, i_r);
         let i_t = math::simd::fmul64_4x4(delta, qb_inv);
 
-        let (i_ben, g_ben) = simd_calc_i_g_x4(v_be, params.vt_ne, params.is_be);
-        let (i_bcn, g_bcn) = simd_calc_i_g_x4(v_bc, params.vt_nc, params.is_bc);
+        // let (i_ben, g_ben) = simd_calc_i_g_x4(v_be, params.vt_ne, params.is_be);
+        // let (i_bcn, g_bcn) = simd_calc_i_g_x4(v_bc, params.vt_nc, params.is_bc);
+        let (i_ben, g_ben) = calc_ig_x4(v_be, params.vt_ne, params.is_be);
+        let (i_bcn, g_bcn) = calc_ig_x4(v_bc, params.vt_nc, params.is_bc);
 
         let i_ben = math::simd::fma64_4x4x2(i_ben, v_be, g_min);
         let g_ben = math::simd::fadd64_4x2(g_ben, g_min);
@@ -460,4 +452,124 @@ fn simd_x4_inner(
             gm: math::simd::ftransmute64_x4(gm),
         }
     }
+}
+
+const MAX_EXP: f64 = 709.0;
+
+#[inline]
+pub(crate) fn calc_ig(v: f64, nvt: f64, i_s: f64) -> (f64, f64) {
+    if v > -3.0 * nvt {
+        let e = f64::min(MAX_EXP, v/nvt).exp();
+        let i = i_s * (e - 1.0);
+        let g = i_s * e / nvt;
+        (i, g)
+    } else {
+        let arg = 3.0 * nvt / (v * core::f64::consts::E);
+        let arg3 = arg * arg * arg;
+        let i = -i_s * (1.0 + arg3);
+        let g = i_s * 3.0 * arg3 / v;
+        (i, g)
+    }
+}
+
+#[inline]
+pub(crate) fn calc_ig_leak(v: f64, nvt: f64, i_s: f64) -> (f64, f64) {
+    if i_s > 0.0 {
+        if v > -3.0 * nvt {
+            let e = f64::min(MAX_EXP, v/nvt).exp();
+            let i = i_s * (e - 1.0) + G_MIN * v;
+            let g = i_s * e / nvt + G_MIN;
+            (i, g)
+        } else {
+            let arg = 3.0 * nvt / (v * core::f64::consts::E);
+            let arg3 = arg * arg * arg;
+            let i = -i_s * (1.0 + arg3) + G_MIN * v;
+            let g = i_s * 3.0 * arg3 / v + G_MIN;
+            (i, g)
+        }
+    } else {
+        (G_MIN * v, G_MIN)
+    }
+}
+
+#[cfg(target_feature = "neon")]
+pub fn calc_ig_x2(v: float64x2_t, nvt: float64x2_t, i_s: float64x2_t) -> (float64x2_t, float64x2_t) {
+    unsafe {
+        let max_exp = vdupq_n_f64(MAX_EXP);
+        let v_div_nvt = vdivq_f64(v, nvt);
+        let min = vminq_f64(v_div_nvt, max_exp);
+        let e = math::simd::exp_x2(min);
+        let one = vdupq_n_f64(1.0);
+        let e_m1 = vsubq_f64(e, one);
+
+        let i_gt = vmulq_f64(i_s, e_m1);
+        let g_gt = vmulq_f64(i_s, e);
+        let g_gt = vdivq_f64(g_gt, nvt);
+
+        let three = vdupq_n_f64(3.0);
+        let nvt3 = vmulq_f64(nvt, three);
+
+        let euler = vdupq_n_f64(core::f64::consts::E);
+        let v_euler = vmulq_f64(v, euler);
+        let arg = vdivq_f64(nvt3, v_euler);
+        let arg2 = vmulq_f64(arg, arg);
+        let arg3 = vmulq_f64(arg2, arg);
+
+        let neg_is = vnegq_f64(i_s);
+        let arg3_p1 = vaddq_f64(arg3, one);
+        let i_lt = vmulq_f64(neg_is, arg3_p1);
+
+        let is3 = vmulq_f64(i_s, three);
+        let g_lt = vmulq_f64(is3, arg3);
+        let g_lt = vdivq_f64(g_lt, v);
+
+        let neg3_nvt = vnegq_f64(nvt3);
+        let gt = vcgtq_f64(v, neg3_nvt);
+        let i = vbslq_f64(gt, i_gt, i_lt);
+        let g = vbslq_f64(gt, g_gt, g_lt);
+
+        (i, g)
+    }
+}
+
+#[allow(non_camel_case_types)]
+#[cfg(target_feature = "neon")]
+pub(crate) type vec4 = float64x2x2_t;
+
+#[cfg(target_feature = "neon")]
+pub(crate) fn calc_ig_x4(v: vec4, nvt: vec4, i_s: vec4) -> (vec4, vec4) {
+    let max_exp = unsafe { vdupq_n_f64(MAX_EXP) };
+    let v_div_nvt = math::simd::fdiv64_4x4(v, nvt);
+    let min = math::simd::fmin64_4x2(v_div_nvt, max_exp);
+    let e = math::simd::exp_x4(min);
+    let one = unsafe { vdupq_n_f64(1.0) };
+    let e_m1 = math::simd::fsub64_4x2(e, one);
+
+    let i_gt = math::simd::fmul64_4x4(i_s, e_m1);
+    let g_gt = math::simd::fmul64_4x4(i_s, e);
+    let g_gt = math::simd::fdiv64_4x4(g_gt, nvt);
+
+    let three = unsafe { vdupq_n_f64(3.0) };
+    let nvt3 = math::simd::fmul64_4x2(nvt, three);
+
+    let euler = unsafe { vdupq_n_f64(core::f64::consts::E) };
+    let v_euler = math::simd::fmul64_4x2(v, euler);
+    let arg = math::simd::fdiv64_4x4(nvt3, v_euler);
+    let arg2 = math::simd::fmul64_4x4(arg, arg);
+    let arg3 = math::simd::fmul64_4x4(arg2, arg);
+
+    let neg_is = math::simd::fneg64_x4(i_s);
+    let arg3_p1 = math::simd::fadd64_4x2(arg3, one);
+    let i_lt = math::simd::fmul64_4x4(neg_is, arg3_p1);
+
+    let is3 = math::simd::fmul64_4x2(i_s, three);
+    let g_lt = math::simd::fmul64_4x4(is3, arg3);
+    let g_lt = math::simd::fdiv64_4x4(g_lt, v);
+
+    let neg3_nvt = math::simd::fneg64_x4(nvt3);
+    let gt = math::simd::fcgt64_4x4(v, neg3_nvt);
+    let i = math::simd::fselect64_4x4x4(gt, i_gt, i_lt);
+    let g = math::simd::fselect64_4x4x4(gt, g_gt, g_lt);
+
+    (i, g)
 }
