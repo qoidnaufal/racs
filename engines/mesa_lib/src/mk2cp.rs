@@ -415,3 +415,35 @@ impl mna::VoltageRecorder for TubeVoltage {
         write!(f, "{v_g}, {v_p}, {v_k},")
     }
 }
+
+#[cfg(test)]
+mod preamp_dc {
+    use super::*;
+    use mna::{DeviceVoltages, state2::{Circuit2, MnaState2}};
+
+    #[test]
+    fn dc() {
+        let mut p: Circuit2<Preamp> = Circuit2::new(48e3);
+
+        for _ in 0..48000 { p.process(0.0); }
+        #[cfg(feature = "stats")] p.state.reset_stats();
+
+        let mut tube_voltages = DeviceVoltages::<6, TubeVoltage>::new("TubeVoltages");
+
+        let mut out_min = 1f64;
+        let mut out_max = -1f64;
+
+        const NUM_SAMPLE: usize = 48000;
+
+        for _ in 0..NUM_SAMPLE {
+            let v_in = 0.0;
+            let out = p.process(v_in);
+            tube_voltages.record(p.state.voltages());
+            if out > out_max { out_max = out }
+            if out < out_min { out_min = out }
+        }
+        #[cfg(feature = "stats")] p.state.print_stats("post-eq", NUM_SAMPLE as f64);
+        println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
+        println!("{tube_voltages:?}");
+    }
+}

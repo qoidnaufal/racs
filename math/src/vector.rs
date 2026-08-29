@@ -1,3 +1,5 @@
+#[cfg(target_feature = "neon")]
+use crate::simd::NeonContainer;
 use crate::utils::Container;
 
 #[repr(align(32))]
@@ -105,20 +107,18 @@ impl<const N: usize> VecF<N> {
     {
         for i in 0..N {
             let offset = i * COL;
-            let mut acc0 = unsafe { vdupq_n_f64(0.0) };
-            let mut acc1 = unsafe { vdupq_n_f64(0.0) };
+            let mut acc = float64x2x2_t::dup_f64(0.0);
 
             let mut j = 0;
             while j + 4 <= COL {
                 unsafe {
                     let m_vec = vld1q_f64_x2(mat.ptr(offset + j));
                     let b_vec = vld1q_f64_x2(b.ptr(j));
-                    acc0 = vfmaq_f64(acc0, m_vec.0, b_vec.0);
-                    acc1 = vfmaq_f64(acc1, m_vec.1, b_vec.1);
+                    acc = crate::simd::fma64_4x4x4(acc, m_vec, b_vec);
                 }
                 j += 4;
             }
-            let mut acc = unsafe { vaddq_f64(acc0, acc1) };
+            let mut acc = unsafe { vaddq_f64(acc.0, acc.1) };
             if j + 2 <= COL {
                 unsafe {
                     let m_vec = vld1q_f64(mat.ptr(offset + j));
@@ -194,6 +194,84 @@ impl<const N: usize> VecF<N> {
             res[i] = self[i] * rhs[i];
         }
     }
+
+    #[inline]
+    pub fn add_assign(&mut self, rhs: &Self) {
+        let mut i = 0;
+        while i + 4 <= N {
+            unsafe {
+                let l_vec = vld1q_f64_x2(self.ptr(i));
+                let r_vec = vld1q_f64_x2(rhs.ptr(i));
+                let sub = crate::simd::fadd64_4x4(l_vec, r_vec);
+                vst1q_f64_x2(self.ptr_mut(i), sub);
+            }
+            i += 4;
+        }
+        if i + 2 <= N {
+            unsafe {
+                let l_vec = vld1q_f64(self.ptr(i));
+                let r_vec = vld1q_f64(rhs.ptr(i));
+                let sub = vaddq_f64(l_vec, r_vec);
+                vst1q_f64(self.ptr_mut(i), sub);
+            }
+            i += 2;
+        }
+        if i < N {
+            self[i] += rhs[i];
+        }
+    }
+
+    #[inline]
+    pub fn sub_assign(&mut self, rhs: &Self) {
+        let mut i = 0;
+        while i + 4 <= N {
+            unsafe {
+                let l_vec = vld1q_f64_x2(self.ptr(i));
+                let r_vec = vld1q_f64_x2(rhs.ptr(i));
+                let sub = crate::simd::fsub64_4x4(l_vec, r_vec);
+                vst1q_f64_x2(self.ptr_mut(i), sub);
+            }
+            i += 4;
+        }
+        if i + 2 <= N {
+            unsafe {
+                let l_vec = vld1q_f64(self.ptr(i));
+                let r_vec = vld1q_f64(rhs.ptr(i));
+                let sub = vsubq_f64(l_vec, r_vec);
+                vst1q_f64(self.ptr_mut(i), sub);
+            }
+            i += 2;
+        }
+        if i < N {
+            self[i] -= rhs[i];
+        }
+    }
+
+    #[inline]
+    pub fn vec_sub_into(&self, rhs: &Self, dst: &mut Self) {
+        let mut i = 0;
+        while i + 4 <= N {
+            unsafe {
+                let l_vec = vld1q_f64_x2(self.ptr(i));
+                let r_vec = vld1q_f64_x2(rhs.ptr(i));
+                let sub = crate::simd::fsub64_4x4(l_vec, r_vec);
+                vst1q_f64_x2(dst.ptr_mut(i), sub);
+            }
+            i += 4;
+        }
+        if i + 2 <= N {
+            unsafe {
+                let l_vec = vld1q_f64(self.ptr(i));
+                let r_vec = vld1q_f64(rhs.ptr(i));
+                let sub = vsubq_f64(l_vec, r_vec);
+                vst1q_f64(dst.ptr_mut(i), sub);
+            }
+            i += 2;
+        }
+        if i < N {
+            dst[i] = self[i] - rhs[i];
+        }
+    }
 }
 
 #[cfg(not(target_feature = "neon"))]
@@ -231,6 +309,27 @@ impl<const N: usize> VecF<N> {
     pub fn vec_cross_mul(&self, rhs: &Self, res: &mut Self) {
         for i in 0..N {
             res[i] = self[i] * rhs[i];
+        }
+    }
+
+    #[inline]
+    pub fn sub_assign(&mut self, rhs: &Self) {
+        for i in 0..N {
+            self[i] -= rhs[i]
+        }
+    }
+
+    #[inline]
+    pub fn vec_sub_into(&self, rhs: &Self, dst: &mut Self) {
+        for i in 0..N {
+            dst[i] = self[i] - rhs[i]
+        }
+    }
+
+    #[inline]
+    pub fn add_assign(&mut self, rhs: &Self) {
+        for i in 0..N {
+            self[i] += rhs[i]
         }
     }
 }
@@ -328,7 +427,10 @@ impl<const N: usize> FromIterator<f64> for VecF<N> {
 impl<const N: usize> core::fmt::Debug for VecF<N> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "[")?;
-        self.data.iter().try_for_each(|v| write!(f, " {:.2e} ", v))?;
+        self.data.iter().try_for_each(|v| {
+            let width = v.is_sign_positive() as usize;
+            write!(f, " {:width$}{v:.2e} ", "")
+        })?;
         write!(f, "]")
     }
 }

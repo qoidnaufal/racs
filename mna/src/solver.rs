@@ -103,8 +103,7 @@ impl<
 
         for _i in 0..MAX_ITER {
             #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
-            self.b_nl = self.b;
-            self.nl_offset = 0;
+            self.iter_start();
             model.stamp_non_linear(self);
             if !self.a.factorize_update() {
                 self.reset();
@@ -121,6 +120,33 @@ impl<
                 return;
             }
         }
+        #[cfg(feature = "stats")] self.stats.diverged();
+    }
+
+    /// dc operating point
+    pub fn solve_dc<T: MnaCircuit<State = Self>>(&mut self, model: &T) {
+        if !self.clean_dirty_state_if_necessary(model) { return }
+
+        for _i in 0..100 {
+            #[cfg(feature = "stats")] self.stats.max_iter(_i + 1);
+            self.iter_start();
+            model.stamp_non_linear(self);
+            if !self.a.factorize_update() {
+                self.reset();
+                #[cfg(feature = "stats")] self.stats.failed2();
+                return;
+            }
+
+            self.a.solve_vec_into(&self.b_nl, &mut self.next_x);
+            let converged = convergence_check(&self.x, &self.next_x);
+            self.x = self.next_x;
+
+            if converged {
+                #[cfg(feature = "stats")] self.stats.converged();
+                return;
+            }
+        }
+
         #[cfg(feature = "stats")] self.stats.diverged();
     }
 }

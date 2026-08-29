@@ -557,10 +557,6 @@ impl<const ROW: usize, const COL: usize> HeapMatrix<ROW, COL> {
                     let rhs_vec = vld1q_f64_x2(rhs.ptr(offset + col));
                     let plus = crate::simd::fadd64_4x4(lhs_vec, rhs_vec);
                     vst1q_f64_x2(self.ptr_mut(offset + col), plus);
-                    // vst1q_f64_x2(self.ptr_mut(offset + col), float64x2x2_t(
-                    //     vaddq_f64(lhs_vec.0, rhs_vec.0),
-                    //     vaddq_f64(lhs_vec.1, rhs_vec.1),
-                    // ));
                 }
                 col += 4;
             }

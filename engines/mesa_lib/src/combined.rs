@@ -24,7 +24,7 @@ mna::build_nodes!(
         N029, N033, N034,
         N035, N036, N040,
 
-        // N041,
+        N041,
         N042, // preamp output
 
         // =============================
@@ -343,8 +343,8 @@ mna::build_capacitors2!(
         c31: 15e-6        => (N039, N040),
         c32: 0.47e-6      => (N039,),
         #[doc = "output hi-pass filter"]
-        c33: 0.047e-6     => (N038, N042),
-        // c33: 0.047e-6     => (N038, N041),
+        // c33: 0.047e-6     => (N038, N042),
+        c33: 0.047e-6     => (N038, N041),
 
         v2a_cag: CAG      => (N031, N030),
         v2a_cak: CAK      => (N031, N032),
@@ -358,8 +358,8 @@ mna::build_capacitors2!(
         // mods
         // ===================================================
 
-        // #[doc = "Reduce the brightness on lead stage"]
-        // c19: 1000e-12     => (N010, N024),
+        #[doc = "Reduce the brightness on lead stage"]
+        c19: 1000e-12     => (N010, N024),
         // #[doc = "Feedback cap on v4a to roll-off some top end"]
         // c20b: 120e-12     => (N023, N025),
         // #[doc = "on ++ mod use 15e-6, mid gain switch (on mkiv) use 2.2e-6"]
@@ -488,12 +488,13 @@ impl MnaCircuit for Preamp {
                 r32: 1e3      => (N039,),       // v2b cathode -> 1.5k or 1k or 680
                 r33: 120e3    => (N027, N038),
 
-                // r34: 22e3     => (N041, N042),
+                r34: 220e3    => (N041, N042),
 
                 // ===================================================
                 // Graph-EQ
                 // ===================================================
 
+                // r35: 1e6      => (N042,),
                 r36: 1e6      => (N044,),
                 r37: 470e3    => (N044, N052),
                 r38: 22e3     => (N051, N052),
@@ -516,16 +517,17 @@ impl MnaCircuit for Preamp {
 
     fn register_constant_state(&self, state: &mut Self::State) {
         let mut builder = state.constant_state_builder();
-        builder.set_input_signal(N000 as usize)
+        builder
+            .set_input_signal(N000 as usize)
+            .set_power_supply(N010 as usize, crate::VE)
+            .set_power_supply(N027 as usize, crate::VD)
+            .set_power_supply(N051 as usize, 24.0)
             .stamp_triode_incident(N000 as usize, N001 as usize, N002 as usize)
             .stamp_triode_incident(N013 as usize, N014 as usize, N015 as usize)
             .stamp_triode_incident(N019 as usize, N020 as usize, N021 as usize)
             .stamp_triode_incident(N023 as usize, N024 as usize, N025 as usize)
             .stamp_triode_incident(N030 as usize, N031 as usize, N032 as usize)
             .stamp_triode_incident(N037 as usize, N038 as usize, N039 as usize)
-            .set_power_supply(N010 as usize, crate::VE)
-            .set_power_supply(N027 as usize, crate::VD)
-            .set_power_supply(N051 as usize, 24.0)
             .stamp_bjt_gp_incident(N044 as usize, N051 as usize, N045 as usize)
             .stamp_bjt_gp_incident(N046 as usize, N049 as usize, N047 as usize)
             .stamp_bjt_gp_incident(N048 as usize, N051 as usize, N047 as usize)
@@ -579,7 +581,7 @@ impl MnaCircuit for Preamp {
         state.solve(self);
         self.capacitors.update_z_state(state);
         self.inductors.update_z_state(state);
-        state.get_voltage(N053 as usize) * 1e3
+        state.get_voltage(N053 as usize)
     }
 }
 
@@ -643,7 +645,7 @@ impl mna::VoltageRecorder for TubeVoltage {
         let v_p = self.fmt_string(self.v_p[0], self.v_p[1], widths[1], "vp", suffix);
         let v_k = self.fmt_string(self.v_k[0], self.v_k[1], widths[2], "vk", suffix);
 
-        write!(f, "{v_g}, {v_p}, {v_k},")
+        write!(f, "{v_g} {v_p} {v_k}")
     }
 }
 
@@ -701,7 +703,7 @@ impl mna::VoltageRecorder for JunctionVoltage {
         let v_bc = self.fmt_string(self.v_bc[0], self.v_bc[1], widths[1], "vbc", idx);
         let v_ce = self.fmt_string(self.v_ce[0], self.v_ce[1], widths[1], "vce", idx);
 
-        write!(f, "{v_be}, {v_bc}, {v_ce},")
+        write!(f, "{v_be} {v_bc} {v_ce}")
     }
 }
 
@@ -711,39 +713,67 @@ mod combined {
     use mna::{DeviceVoltages, state2::{Circuit2, MnaState2}};
 
     #[test]
-    fn bjt() {
+    fn dc() {
         let mut p: Circuit2<Preamp> = Circuit2::new(48e3);
+        // p.model.toggle_lead(false);
+        // p.model.toggle_treble_shift(false);
+        // p.model.toggle_bass_shift(true);
 
-        for _ in 0..48000 { p.process(0.0); }
-        #[cfg(feature = "stats")] p.state.reset_stats();
-
-        let mut tube_voltages = DeviceVoltages::<4, TubeVoltage>::new("TubeVoltages");
+        let mut tube_voltages = DeviceVoltages::<6, TubeVoltage>::new("TubeVoltages");
         let mut bjt_voltages = DeviceVoltages::<4, JunctionVoltage>::new("JunctionVoltages");
 
-        let mut out_min = 1f64;
-        let mut out_max = -1f64;
+        let fmtf = |f: &f64| format!(" {:pre$}{f:.2e}{:post$} ", "", "", pre = (f.is_sign_positive() && !f.is_nan()) as usize, post = (f >= &1.0 && !f.is_nan()) as usize);
+        let fmt_vec = |slice: &[f64]| slice.iter().map(fmtf).collect::<String>();
+        let print_current = |p: &Circuit2<Preamp>| {
+            println!();
+            println!("ig: │{}│", fmt_vec(&p.state.b_nl[0..6]));
+            println!("ip: │{}│", fmt_vec(&p.state.b_nl[6..12]));
+            println!("ik: │{}│", fmt_vec(&p.state.b_nl[12..18]));
+            println!();
+        };
 
-        let mut preamp_out_min = 1f64;
-        let mut preamp_out_max = -1f64;
+        // let mut out_min = 1f64;
+        // let mut out_max = -1f64;
 
-        const NUM_SAMPLE: usize = 48000;
+        // let mut preamp_out_min = 1f64;
+        // let mut preamp_out_max = -1f64;
 
-        for i in 0..NUM_SAMPLE {
-            let t = i as f64 / 48e3;
-            let v_in = (2.0 * core::f64::consts::PI * 440.0 * t).sin() * 12.0;
-            // let v_in = 0.0;
-            let out = p.process(v_in);
-            let preamp_out = p.state.get_voltage(N042 as usize);
-            tube_voltages.record(p.state.voltages());
-            bjt_voltages.record(p.state.voltages());
-            if preamp_out > preamp_out_max { preamp_out_max = preamp_out }
-            if preamp_out < preamp_out_min { preamp_out_min = preamp_out }
-            if out > out_max { out_max = out }
-            if out < out_min { out_min = out }
-        }
-        #[cfg(feature = "stats")] p.state.print_stats("post-eq", NUM_SAMPLE as f64);
-        println!("> preamp_out_min: {preamp_out_min:.2}, preamp_out_max: {preamp_out_max:.2}");
-        println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
+        // const NUM_SAMPLE: usize = 48000;
+
+        // for _ in 0..NUM_SAMPLE { p.process(0.0); }
+        // #[cfg(feature = "stats")] p.state.reset_stats();
+
+        // for _ in 0..NUM_SAMPLE {
+        //     let out = p.process(0.0);
+        //     let preamp_out = p.state.get_voltage(N042 as usize);
+        //     tube_voltages.record(p.state.voltages());
+        //     bjt_voltages.record(p.state.voltages());
+        //     if preamp_out > preamp_out_max { preamp_out_max = preamp_out }
+        //     if preamp_out < preamp_out_min { preamp_out_min = preamp_out }
+        //     if out > out_max { out_max = out }
+        //     if out < out_min { out_min = out }
+        // }
+        // #[cfg(feature = "stats")] p.state.print_stats("post-eq", NUM_SAMPLE as f64);
+        // println!("> preamp_out_min: {preamp_out_min:.2e}, preamp_out_max: {preamp_out_max:.2e}");
+        // println!("> out_min: {out_min:.2e}, out_max: {out_max:.2e}");
+        // print_current(&p);
+        // println!("{tube_voltages:?}");
+        // println!("{bjt_voltages:?}");
+
+        p.model.capacitors.update_z_state(&p.state);
+        p.model.inductors.update_z_state(&p.state);
+        p.model.stamp_reactive_state(&mut p.state);
+        p.state.solve_dc(&p.model);
+        println!("--- state 0 ---");
+        print_current(&p);
+        let out = p.state.get_voltage(N053 as usize);
+        let preamp_out = p.state.get_voltage(N042 as usize);
+        tube_voltages.record(p.state.voltages());
+        bjt_voltages.record(p.state.voltages());
+
+        #[cfg(feature = "stats")] p.state.print_stats("post-eq", 1f64);
+        println!("> preamp_out: {preamp_out:.2e}");
+        println!("> out: {out:.2e}");
         println!("{tube_voltages:?}");
         println!("{bjt_voltages:?}");
     }

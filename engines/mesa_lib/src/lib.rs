@@ -7,6 +7,7 @@ pub mod power_amp;
 
 pub mod combined;
 pub mod cascading;
+pub mod mk2cfet;
 
 pub const VA: f64 = 448.0;
 pub const VB: f64 = 445.0;

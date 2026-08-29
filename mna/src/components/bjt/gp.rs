@@ -79,7 +79,21 @@ impl<const N: usize> BjtDevices<N> {
         unsafe { *self.v_bc_prev_ptr().add(idx) = v_bc }
     }
 
-    pub fn calc(&self, v_b: f64, v_c: f64, v_e: f64, idx: usize) -> GPOutput {
+    #[inline]
+    fn lim(&self, v_be: f64, v_bc: f64, vt_nf: f64, vt_nr: f64, idx: usize) -> (f64, f64) {
+        let v_be_prev = self.get_v_be_prev_at(idx);
+        let v_bc_prev = self.get_v_bc_prev_at(idx);
+        let v_be = pnjlim(v_be, v_be_prev, self.v_be_crit[idx], vt_nf);
+        let v_bc = pnjlim(v_bc, v_bc_prev, self.v_bc_crit[idx], vt_nr);
+
+        self.set_v_be_prev(v_be, idx);
+        self.set_v_bc_prev(v_bc, idx);
+
+        (v_be, v_bc)
+    }
+
+    #[inline]
+    fn setup<'a>(&'a self, v_b: f64, v_c: f64, v_e: f64, idx: usize) -> (&'a Params, f64, f64, f64) {
         let model = self.models[idx];
         let params = model.params();
         let sign = params.sign();
@@ -88,14 +102,17 @@ impl<const N: usize> BjtDevices<N> {
         let v_ce = (v_c - v_e) * sign;
         let v_bc = v_be - v_ce;
 
-        let v_be_prev = self.get_v_be_prev_at(idx);
-        let v_bc_prev = self.get_v_bc_prev_at(idx);
-        let v_be = pnjlim(v_be, v_be_prev, self.v_be_crit[idx], params.vt_nf);
-        let v_bc = pnjlim(v_bc, v_bc_prev, self.v_bc_crit[idx], params.vt_nr);
+        (params, v_be, v_ce, v_bc)
+    }
 
-        self.set_v_be_prev(v_be, idx);
-        self.set_v_bc_prev(v_bc, idx);
+    pub fn calc(&self, v_b: f64, v_c: f64, v_e: f64, idx: usize) -> GPOutput {
+        let (params, v_be, v_ce, v_bc) = self.setup(v_b, v_c, v_e, idx);
+        let (v_be, v_bc) = self.lim(v_be, v_bc, params.vt_nf, params.vt_nr, idx);
+        gummel_poon_inner(params, v_be, v_ce, v_bc)
+    }
 
+    pub fn calc_dc(&self, v_b: f64, v_c: f64, v_e: f64, idx: usize) -> GPOutput {
+        let (params, v_be, v_ce, v_bc) = self.setup(v_b, v_c, v_e, idx);
         gummel_poon_inner(params, v_be, v_ce, v_bc)
     }
 }
@@ -329,9 +346,56 @@ pub struct SimdGPOutput<const N: usize> {
     // pub rbb: [f64; N],
 }
 
+#[allow(non_camel_case_types)]
+#[cfg(target_feature = "neon")]
+pub(crate) type vec4 = float64x2x2_t;
+
+#[allow(non_camel_case_types)]
+#[cfg(target_feature = "neon")]
+pub(crate) type vec2 = float64x2_t;
+
 #[cfg(target_feature = "neon")]
 impl BjtDevices<4> {
     pub fn calc_x4(&self, v_b: [f64; 4], v_c: [f64; 4], v_e: [f64; 4]) -> SimdGPOutput<4> {
+        let (params, v_be, v_ce, v_bc) = self.setup_x4(v_b, v_c, v_e);
+        let (v_be, v_bc) = self.lim_x4(v_be, v_bc, params.vt_nf, params.vt_nr);
+        simd_x4_inner(params, v_be, v_ce, v_bc)
+    }
+
+    pub fn calc_dc_x4(&self, v_b: [f64; 4], v_c: [f64; 4], v_e: [f64; 4]) -> SimdGPOutput<4> {
+        let (params, v_be, v_ce, v_bc) = self.setup_x4(v_b, v_c, v_e);
+        simd_x4_inner(params, v_be, v_ce, v_bc)
+    }
+
+    fn lim_x4(
+        &self,
+        v_be: vec4,
+        v_bc: vec4,
+        vt_nf: vec4,
+        vt_nr: vec4,
+    ) -> (vec4, vec4) {
+        unsafe {
+            let v_be_crit = vld1q_f64_x2(self.v_be_crit.as_ptr());
+            let v_bc_crit = vld1q_f64_x2(self.v_bc_crit.as_ptr());
+            let v_be_prev = self.v_be_prev_ptr();
+            let v_bc_prev = self.v_bc_prev_ptr();
+
+            let v_be = simd_pnjlim_x4(v_be, vld1q_f64_x2(v_be_prev), v_be_crit, vt_nf);
+            let v_bc = simd_pnjlim_x4(v_bc, vld1q_f64_x2(v_bc_prev), v_bc_crit, vt_nr);
+
+            vst1q_f64_x2(v_be_prev, v_be);
+            vst1q_f64_x2(v_bc_prev, v_bc);
+
+            (v_be, v_bc)
+        }
+    }
+
+    fn setup_x4(
+        &self,
+        v_b: [f64; 4],
+        v_c: [f64; 4],
+        v_e: [f64; 4],
+    ) -> (NeonGP<vec4>, vec4, vec4, vec4) {
         unsafe {
             let params = self.params.as_neon_params();
 
@@ -345,35 +409,22 @@ impl BjtDevices<4> {
             let v_ce = math::simd::fmul64_4x4(params.sign, v_ce_nodal);
             let v_bc = math::simd::fsub64_4x4(v_be, v_ce);
 
-            let v_be_crit = vld1q_f64_x2(self.v_be_crit.as_ptr());
-            let v_bc_crit = vld1q_f64_x2(self.v_bc_crit.as_ptr());
-            let v_be_prev = self.v_be_prev_ptr();
-            let v_bc_prev = self.v_bc_prev_ptr();
-
-            let v_be = simd_pnjlim_x4(v_be, vld1q_f64_x2(v_be_prev), v_be_crit, params.vt_nf);
-            let v_bc = simd_pnjlim_x4(v_bc, vld1q_f64_x2(v_bc_prev), v_bc_crit, params.vt_nr);
-
-            vst1q_f64_x2(v_be_prev, v_be);
-            vst1q_f64_x2(v_bc_prev, v_bc);
-
-            simd_x4_inner(params, v_be, v_ce, v_bc)
+            (params, v_be, v_ce, v_bc)
         }
     }
 }
 
 #[cfg(target_feature = "neon")]
 fn simd_x4_inner(
-    params: NeonGP<float64x2x2_t>,
-    v_be: float64x2x2_t,
-    v_ce: float64x2x2_t,
-    v_bc: float64x2x2_t,
+    params: NeonGP<vec4>,
+    v_be: vec4,
+    v_ce: vec4,
+    v_bc: vec4,
 ) -> SimdGPOutput<4> {
     unsafe {
         let one = vdupq_n_f64(1.0);
         let g_min = vdupq_n_f64(G_MIN); // 1e-12
 
-        // let (i_f, g_if) = simd_calc_i_g_x4(v_be, params.vt_nf, params.i_s);
-        // let (i_r, g_ir) = simd_calc_i_g_x4(v_bc, params.vt_nr, params.i_s);
         let (i_f, g_if) = calc_ig_x4(v_be, params.vt_nf, params.i_s);
         let (i_r, g_ir) = calc_ig_x4(v_bc, params.vt_nr, params.i_s);
 
@@ -409,8 +460,6 @@ fn simd_x4_inner(
         let delta = math::simd::fsub64_4x4(i_f, i_r);
         let i_t = math::simd::fmul64_4x4(delta, qb_inv);
 
-        // let (i_ben, g_ben) = simd_calc_i_g_x4(v_be, params.vt_ne, params.is_be);
-        // let (i_bcn, g_bcn) = simd_calc_i_g_x4(v_bc, params.vt_nc, params.is_bc);
         let (i_ben, g_ben) = calc_ig_x4(v_be, params.vt_ne, params.is_be);
         let (i_bcn, g_bcn) = calc_ig_x4(v_bc, params.vt_nc, params.is_bc);
 
@@ -493,7 +542,7 @@ pub(crate) fn calc_ig_leak(v: f64, nvt: f64, i_s: f64) -> (f64, f64) {
 }
 
 #[cfg(target_feature = "neon")]
-pub fn calc_ig_x2(v: float64x2_t, nvt: float64x2_t, i_s: float64x2_t) -> (float64x2_t, float64x2_t) {
+pub fn calc_ig_x2(v: vec2, nvt: vec2, i_s: vec2) -> (vec2, vec2) {
     unsafe {
         let max_exp = vdupq_n_f64(MAX_EXP);
         let v_div_nvt = vdivq_f64(v, nvt);
@@ -531,10 +580,6 @@ pub fn calc_ig_x2(v: float64x2_t, nvt: float64x2_t, i_s: float64x2_t) -> (float6
         (i, g)
     }
 }
-
-#[allow(non_camel_case_types)]
-#[cfg(target_feature = "neon")]
-pub(crate) type vec4 = float64x2x2_t;
 
 #[cfg(target_feature = "neon")]
 pub(crate) fn calc_ig_x4(v: vec4, nvt: vec4, i_s: vec4) -> (vec4, vec4) {

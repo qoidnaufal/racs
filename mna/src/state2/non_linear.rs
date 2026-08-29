@@ -91,6 +91,12 @@ impl<
     }
 
     #[inline]
+    pub(crate) fn iter_start(&mut self) {
+        self.b_nl = self.b;
+        self.nl_offset = 0;
+    }
+
+    #[inline]
     pub fn interpolate_unknowns(&mut self) {
         self.x.scalar_mul_sub_into(2.0, &self.prev_x, &mut self.next_x);
         self.prev_x = self.x;
