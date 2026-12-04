@@ -23,6 +23,27 @@ impl VariResistor {
 }
 
 // ================================================================
+// Variable Resistor
+// ================================================================
+
+#[derive(Debug)]
+pub struct InvertedVariResistor {
+    pub g: f64,
+}
+
+impl InvertedVariResistor {
+    pub const fn new(r: f64, scale: f64) -> Self {
+        let scale = scale.clamp(MIN, MAX);
+        Self { g: (r * (1.0 - scale)).recip() }
+    }
+
+    pub fn update(&mut self, r: f64, scale: f64) {
+        let scale = scale.clamp(MIN, MAX);
+        self.g = (r * (1.0 - scale)).recip()
+    }
+}
+
+// ================================================================
 // Potentiometer
 // ================================================================
 

@@ -212,7 +212,8 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             ELEM, NODES, state, {
-                r1: 1e6          => (N044,),
+                r1: 1e6          => (N042,),
+                r2: 470e3        => (N044,),
                 r3: 470e3        => (N044, N052),
                 r4: 22e3         => (N051, N052),
                 r5: 3.3e3        => (N045,),
@@ -220,6 +221,7 @@ impl MnaCircuit for GraphEq {
                 r7: 22e3         => (N047,),
                 r8: 3.3e3        => (N048, N050),
                 r9: 3.3e3        => (N050,),
+                r_leak: 470.0    => (N049, N050),
                 r_output: 10e3   => (N053,),      // use 10e3 or 100e3
                 r_active: 1e6    => (N069,),
 
@@ -408,12 +410,13 @@ mod geq_test {
         let mut out_max = -1f64;
 
         const NUM_SAMPLE: usize = 48000;
+        const FREQ: f64 = 2.0 * core::f64::consts::PI * 440.0;
         // const NUM_SAMPLE: usize = 2;
 
         for i in 0..NUM_SAMPLE {
             // let v_in = 0.0;
             let t = i as f64 / 48e3;
-            let v_in = (2.0 * core::f64::consts::PI * 880.0 * t).sin() * 2.0;
+            let v_in = (FREQ * t).sin() * 50.0;
             let out = c.process(v_in);
             // println!("v_in: {v_in}");
             // println!("{:?}", c.state.a.c_inv.to_dense::<math::stack::matrix::Matrix<144, 12, 12>>());
@@ -423,7 +426,7 @@ mod geq_test {
             if out < out_min { out_min = out }
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
-        println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
+        println!("> out_min: {out_min:.2e}, out_max: {out_max:.2e}");
         println!("{device_voltage:?}");
     }
 }

@@ -4,7 +4,8 @@ use std::io::Write;
 use mna::state2::{Circuit2, MnaState2, MnaCircuit};
 use mna::DeviceVoltages;
 use mesa_lib::mk2cp::{Preamp, TubeVoltage};
-use mesa_lib::post_eq_2::{GraphEq, JunctionVoltage};
+// use mesa_lib::post_eq_2::{GraphEq, JunctionVoltage};
+use mesa_lib::post_eq_3::GraphEq;
 
 use sampler::*;
 
@@ -134,7 +135,7 @@ pub struct Mk2cp {
     preamp: Circuit2<Preamp>,
     post_eq: Circuit2<GraphEq>,
     tube_voltages: DeviceVoltages<6, TubeVoltage>,
-    bjt_voltages: DeviceVoltages<4, JunctionVoltage>,
+    // bjt_voltages: DeviceVoltages<4, JunctionVoltage>,
     preamp_out_max: f64,
     preamp_out_min: f64,
     sampler: Sampler,
@@ -148,7 +149,7 @@ impl Mk2cp {
             preamp: Circuit2::new(sample_rate),
             post_eq: Circuit2::new(sample_rate),
             tube_voltages: DeviceVoltages::new("PreampTubeVoltages"),
-            bjt_voltages: DeviceVoltages::new("BjtVoltages"),
+            // bjt_voltages: DeviceVoltages::new("BjtVoltages"),
             preamp_out_max: -300.0,
             preamp_out_min: 300.0,
             sampler: Sampler::new(mode)
@@ -177,7 +178,7 @@ impl Mk2cp {
             if preamp_out > self.preamp_out_max { self.preamp_out_max = preamp_out }
 
             let out = self.post_eq.process(preamp_out);
-            self.bjt_voltages.record(&self.post_eq.state.voltages());
+            // self.bjt_voltages.record(&self.post_eq.state.voltages());
             out
         })
     }
@@ -241,10 +242,10 @@ fn print_result(
         println!(" > time per frame ({sample_rate}) : {:.2?}", time_per_sample * sample_rate);
     }
     println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
-    println!(" > preamp out min: {:.2}, preamp out max {:.2}", p.preamp_out_min, p.preamp_out_max);
-    println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
+    println!(" > preamp out min: {:.2e}, preamp out max {:.2e}", p.preamp_out_min, p.preamp_out_max);
+    println!(" > output_min: {out_min:.2e} output_max: {out_max:.2e}");
     println!("{:?}", p.tube_voltages);
-    println!("{:?}", p.bjt_voltages);
+    // println!("{:?}", p.bjt_voltages);
 }
 
 fn print_progress(pct: f64) {
@@ -296,6 +297,8 @@ fn run_audio_file(
 }
 
 fn run_sine_wave(p: &mut Mk2cp, sample_rate: u32) {
+    const FREQ_PI2: f64 = 2.0 * core::f64::consts::PI * 1e3;
+
     p.warm_up();
     println!("--- \x1B[1;32mWorking on:\x1B[0m sine_wave ---");
 
@@ -304,14 +307,14 @@ fn run_sine_wave(p: &mut Mk2cp, sample_rate: u32) {
     let mut out_min = 1.0;
     let mut out_max = -1.0;
 
-    let num_sample = 48000 * 4;
-    let amplitude = 0.6;
+    let num_sample = 48000;
+    let amplitude = 0.1;
 
-    let sine_wave = |t: f64, freq: f64| -> f64 { (2.0 * core::f64::consts::PI * freq * t).sin() };
+    let sine_wave = |t: f64| -> f64 { (FREQ_PI2 * t).sin() };
 
     for i in 0..num_sample {
         let t = i as f64 / 48e3;
-        let input = sine_wave(t, 880.0) * amplitude;
+        let input = sine_wave(t) * amplitude;
         let out = p.process(input);
 
         if out > out_max { out_max = out }

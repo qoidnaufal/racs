@@ -1,0 +1,7 @@
+[package]
+name = "adsr_lib"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[dependencies]

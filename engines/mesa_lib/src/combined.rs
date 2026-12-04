@@ -732,49 +732,49 @@ mod combined {
             println!();
         };
 
-        // let mut out_min = 1f64;
-        // let mut out_max = -1f64;
+        let mut out_min = 1f64;
+        let mut out_max = -1f64;
 
-        // let mut preamp_out_min = 1f64;
-        // let mut preamp_out_max = -1f64;
+        let mut preamp_out_min = 1f64;
+        let mut preamp_out_max = -1f64;
 
-        // const NUM_SAMPLE: usize = 48000;
+        const NUM_SAMPLE: usize = 48000;
 
-        // for _ in 0..NUM_SAMPLE { p.process(0.0); }
-        // #[cfg(feature = "stats")] p.state.reset_stats();
+        for _ in 0..NUM_SAMPLE { p.process(0.0); }
+        #[cfg(feature = "stats")] p.state.reset_stats();
 
-        // for _ in 0..NUM_SAMPLE {
-        //     let out = p.process(0.0);
-        //     let preamp_out = p.state.get_voltage(N042 as usize);
-        //     tube_voltages.record(p.state.voltages());
-        //     bjt_voltages.record(p.state.voltages());
-        //     if preamp_out > preamp_out_max { preamp_out_max = preamp_out }
-        //     if preamp_out < preamp_out_min { preamp_out_min = preamp_out }
-        //     if out > out_max { out_max = out }
-        //     if out < out_min { out_min = out }
-        // }
-        // #[cfg(feature = "stats")] p.state.print_stats("post-eq", NUM_SAMPLE as f64);
-        // println!("> preamp_out_min: {preamp_out_min:.2e}, preamp_out_max: {preamp_out_max:.2e}");
-        // println!("> out_min: {out_min:.2e}, out_max: {out_max:.2e}");
-        // print_current(&p);
-        // println!("{tube_voltages:?}");
-        // println!("{bjt_voltages:?}");
-
-        p.model.capacitors.update_z_state(&p.state);
-        p.model.inductors.update_z_state(&p.state);
-        p.model.stamp_reactive_state(&mut p.state);
-        p.state.solve_dc(&p.model);
-        println!("--- state 0 ---");
+        for _ in 0..NUM_SAMPLE {
+            let out = p.process(0.0);
+            let preamp_out = p.state.get_voltage(N042 as usize);
+            tube_voltages.record(p.state.voltages());
+            bjt_voltages.record(p.state.voltages());
+            if preamp_out > preamp_out_max { preamp_out_max = preamp_out }
+            if preamp_out < preamp_out_min { preamp_out_min = preamp_out }
+            if out > out_max { out_max = out }
+            if out < out_min { out_min = out }
+        }
+        #[cfg(feature = "stats")] p.state.print_stats("post-eq", NUM_SAMPLE as f64);
+        println!("> preamp_out_min: {preamp_out_min:.2e}, preamp_out_max: {preamp_out_max:.2e}");
+        println!("> out_min: {out_min:.2e}, out_max: {out_max:.2e}");
         print_current(&p);
-        let out = p.state.get_voltage(N053 as usize);
-        let preamp_out = p.state.get_voltage(N042 as usize);
-        tube_voltages.record(p.state.voltages());
-        bjt_voltages.record(p.state.voltages());
-
-        #[cfg(feature = "stats")] p.state.print_stats("post-eq", 1f64);
-        println!("> preamp_out: {preamp_out:.2e}");
-        println!("> out: {out:.2e}");
         println!("{tube_voltages:?}");
         println!("{bjt_voltages:?}");
+
+        // p.model.capacitors.update_z_state(&p.state);
+        // p.model.inductors.update_z_state(&p.state);
+        // p.model.stamp_reactive_state(&mut p.state);
+        // p.state.solve_dc(&p.model);
+        // println!("--- state 0 ---");
+        // print_current(&p);
+        // let out = p.state.get_voltage(N053 as usize);
+        // let preamp_out = p.state.get_voltage(N042 as usize);
+        // tube_voltages.record(p.state.voltages());
+        // bjt_voltages.record(p.state.voltages());
+
+        // #[cfg(feature = "stats")] p.state.print_stats("post-eq", 1f64);
+        // println!("> preamp_out: {preamp_out:.2e}");
+        // println!("> out: {out:.2e}");
+        // println!("{tube_voltages:?}");
+        // println!("{bjt_voltages:?}");
     }
 }

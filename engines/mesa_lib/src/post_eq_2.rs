@@ -55,6 +55,7 @@ const BJT_NODES: [NodeId; 12] = [
 ];
 
 #[inline]
+#[cfg(target_feature = "neon")]
 fn get_voltage(next_x: &math::vector::VecF<ELEM>, offset: usize) -> [f64; BJT_COUNT] {
     [
         next_x[BJT_NODES[offset] as usize],
@@ -157,13 +158,13 @@ mna::build_capacitors2!(
         c3: 47e-12        => (N049, N050),
         c4: 47e-12        => (N048, N050),
         #[doc = "use 10u or 0.22u"]
-        c_output: 10e-6   => (N050, N053),
+        c_output: 220e-9  => (N050, N053),
 
         c55: 3.3e-6       => (N056, N069),
-        c56: 0.47e-6      => (N059, N069),
-        c57: 0.22e-6      => (N062, N069),
-        c58: 0.15e-6      => (N065, N069),
-        c59: 0.033e-6     => (N068, N069),
+        c56: 470e-9       => (N059, N069),
+        c57: 220e-9       => (N062, N069),
+        c58: 150e-9       => (N065, N069),
+        c59: 33e-9        => (N068, N069),
     }
 );
 
@@ -216,15 +217,18 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             ELEM, NODES, state, {
-                r1: 1e6          => (N044,),
+                // r1: 1e6          => (N042,),
+                r2: 1e6          => (N044,),
                 r3: 470e3        => (N044, N052),
                 r4: 22e3         => (N051, N052),
                 r5: 3.3e3        => (N045,),
                 r6: 3.3e3        => (N045, N046),
                 r7: 22e3         => (N047,),
+                // r7: 10e3         => (N047,),
                 r8: 3.3e3        => (N048, N050),
                 r9: 3.3e3        => (N050,),
-                r_output: 10e3   => (N053,),      // use 10e3 or 100e3
+                // r_leak: 1e3      => (N049, N050),
+                r_output: 100e3  => (N053,),      // use 10e3 or 100e3
                 r_active: 1e6    => (N069,),
 
                 r55: 470.0       => (N054, N055),
@@ -416,14 +420,14 @@ mod peq2 {
 
         for i in 0..NUM_SAMPLE {
             let t = i as f64 / 48e3;
-            let v_in = (2.0 * core::f64::consts::PI * 880.0 * t).sin() * 10.0;
+            let v_in = (2.0 * core::f64::consts::PI * 880.0 * t).sin() * 40.0;
             let out = c.process(v_in);
             device_voltage.record(c.state.voltages());
             if out > out_max { out_max = out }
             if out < out_min { out_min = out }
         }
         #[cfg(feature = "stats")] c.state.stats.print_stats("post-eq", NUM_SAMPLE as f64);
-        println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
+        println!("> out_min: {out_min:.2e}, out_max: {out_max:.2e}");
         println!("{device_voltage:?}");
     }
 }

@@ -14,10 +14,14 @@ pub trait VoltageRecorder: Clone + Copy {
     fn fmt_width(&self, widths: &mut [usize]);
 
     fn fmt_space(&self, val: f64) -> usize {
-        let s = val.is_sign_negative() as usize;
-        let vabs = val.abs() as usize;
-        let digits = if vabs != 0 { vabs.ilog10() } else { 0 };
-        digits as usize + s
+        let val = format!("{val:.2e}");
+        // let s = val.starts_with('-') as usize;
+        let digits = val.len();
+        // let s = val.is_sign_negative() as usize;
+        // let vabs = val.abs() as usize;
+        // let digits = if vabs != 0 { vabs.ilog10() } else { 0 };
+        // digits as usize + s
+        digits
     }
 
     fn fmt_string(
@@ -30,9 +34,9 @@ pub trait VoltageRecorder: Clone + Copy {
     ) -> String {
         let min_space = self.fmt_space(min);
         let max_space = self.fmt_space(max);
-        let min_width = width - min_space;
-        let max_width = width - max_space;
-        format!("\x1B[1;32m[{prefix}_{suffix}]\x1B[0m min: {:min_width$}\x1B[1;34m{min:.2}\x1B[0m, max: {:max_width$}\x1B[1;34m{max:.2}\x1B[0m", "", "")
+        let min_width = width.saturating_sub(min_space);
+        let max_width = width.saturating_sub(max_space);
+        format!("\x1B[1;32m[{prefix}_{suffix}]\x1B[0m min: {:min_width$}\x1B[1;34m{min:.2e}\x1B[0m, max: {:max_width$}\x1B[1;34m{max:.2e}\x1B[0m", "", "")
     }
 
     fn write(&self, f: &mut core::fmt::Formatter<'_>, width: &[usize], idx: usize) -> core::fmt::Result;

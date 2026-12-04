@@ -1,0 +1,29 @@
+[package]
+name = "adsr"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+clack-plugin = { git = "https://github.com/prokopyl/clack.git" }
+gui = { path = "../../gui" }
+baseview = { git = "https://github.com/RustAudio/baseview.git", tag = "v0.1.1" }
+egui-baseview = { git = "https://codeberg.org/RustAudio/egui-baseview.git", branch = "main" }
+egui = { version = "0.34.3" }
+clap-wrapper = { git = "https://github.com/blepfx/clap-wrapper-rs.git" }
+
+[dependencies.clack-extensions]
+git = "https://github.com/prokopyl/clack.git"
+features = [
+  "audio-ports",
+  "clack-plugin",
+  "note-ports",
+  "params",
+  "state",
+  "gui",
+  "raw-window-handle_05",
+  "preset-discovery",
+]

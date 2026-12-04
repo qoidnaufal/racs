@@ -13,7 +13,7 @@ use mna::state2::Circuit2;
 use sampler::*;
 use mesa_lib::{
     mk2cp::Preamp,
-    post_eq_2::GraphEq,
+    post_eq_3::GraphEq,
 };
 
 use crate::params::*;
@@ -166,7 +166,6 @@ impl<'a> Mk2cpPreamp<'a> {
         set_750_hz, post_eq_750, Hz750;
         set_2200_hz, post_eq_2200, Hz22k;
         set_6600_hz, post_eq_6600, Hz66k;
-        set_presence, presence, Presence;
     );
 
     impl_tube!(
@@ -185,6 +184,7 @@ impl<'a> Mk2cpPreamp<'a> {
         toggle_lead_bright, lead_bright, LeadBright;
         toggle_deep, deep, Deep;
         toggle_lead, lead, Lead;
+        toggle_boost, boost, Boost;
     );
 
     fn toggle_post_eq(&mut self, active: bool) {
@@ -223,22 +223,22 @@ impl<'a> Mk2cpPreamp<'a> {
                     Some(9) => self.set_750_hz(val),
                     Some(10) => self.set_2200_hz(val),
                     Some(11) => self.set_6600_hz(val),
-                    Some(12) => self.set_presence(val),
 
-                    Some(13) => self.set_sampling_mode(val.into()),
-                    Some(14) => self.set_v1a(val.into()),
-                    Some(15) => self.set_v1b(val.into()),
-                    Some(16) => self.set_v3b(val.into()),
-                    Some(17) => self.set_v4a(val.into()),
-                    Some(18) => self.set_v2b(val.into()),
-                    Some(19) => self.set_v2a(val.into()),
+                    Some(12) => self.set_sampling_mode(val.into()),
+                    Some(13) => self.set_v1a(val.into()),
+                    Some(14) => self.set_v1b(val.into()),
+                    Some(15) => self.set_v3b(val.into()),
+                    Some(16) => self.set_v4a(val.into()),
+                    Some(17) => self.set_v2b(val.into()),
+                    Some(18) => self.set_v2a(val.into()),
 
-                    Some(20) => self.toggle_bright(active),
-                    Some(21) => self.toggle_treble_shift(active),
-                    Some(22) => self.toggle_bass_shift(active),
-                    Some(23) => self.toggle_deep(active),
-                    Some(24) => self.toggle_lead(active),
-                    Some(25) => self.toggle_lead_bright(active),
+                    Some(19) => self.toggle_bright(active),
+                    Some(20) => self.toggle_treble_shift(active),
+                    Some(21) => self.toggle_bass_shift(active),
+                    Some(22) => self.toggle_deep(active),
+                    Some(23) => self.toggle_lead(active),
+                    Some(24) => self.toggle_lead_bright(active),
+                    Some(25) => self.toggle_boost(active),
                     Some(26) => self.toggle_post_eq(active),
 
                     _ => {}
@@ -264,22 +264,22 @@ impl<'a> Mk2cpPreamp<'a> {
                 10 => send_event!(output, Hz750, self.params.post_eq_750),
                 11 => send_event!(output, Hz22k, self.params.post_eq_2200),
                 12 => send_event!(output, Hz66k, self.params.post_eq_6600),
-                13 => send_event!(output, Presence, self.params.presence),
 
-                14 => send_event!(output, Oversampling, self.sampler.mode.factor()),
-                15 => send_event!(output, TubeV1A, self.preamp.model.tubes.models[0] as u8),
-                16 => send_event!(output, TubeV1B, self.preamp.model.tubes.models[1] as u8),
-                17 => send_event!(output, TubeV3B, self.preamp.model.tubes.models[2] as u8),
-                18 => send_event!(output, TubeV4A, self.preamp.model.tubes.models[3] as u8),
-                19 => send_event!(output, TubeV2B, self.preamp.model.tubes.models[4] as u8),
-                20 => send_event!(output, TubeV2A, self.preamp.model.tubes.models[5] as u8),
+                13 => send_event!(output, Oversampling, self.sampler.mode.factor()),
+                14 => send_event!(output, TubeV1A, self.preamp.model.tubes.models[0] as u8),
+                15 => send_event!(output, TubeV1B, self.preamp.model.tubes.models[1] as u8),
+                16 => send_event!(output, TubeV3B, self.preamp.model.tubes.models[2] as u8),
+                17 => send_event!(output, TubeV4A, self.preamp.model.tubes.models[3] as u8),
+                18 => send_event!(output, TubeV2B, self.preamp.model.tubes.models[4] as u8),
+                19 => send_event!(output, TubeV2A, self.preamp.model.tubes.models[5] as u8),
 
-                21 => send_event!(output, Bright, self.preamp.model.bright as u8),
-                22 => send_event!(output, TrebleShift, self.preamp.model.treble_shift as u8),
-                23 => send_event!(output, BassShift, self.preamp.model.bass_shift as u8),
-                24 => send_event!(output, Deep, self.preamp.model.deep as u8),
-                25 => send_event!(output, Lead, self.preamp.model.lead as u8),
-                26 => send_event!(output, LeadBright, self.preamp.model.lead_bright as u8),
+                20 => send_event!(output, Bright, self.preamp.model.bright as u8),
+                21 => send_event!(output, TrebleShift, self.preamp.model.treble_shift as u8),
+                22 => send_event!(output, BassShift, self.preamp.model.bass_shift as u8),
+                23 => send_event!(output, Deep, self.preamp.model.deep as u8),
+                24 => send_event!(output, Lead, self.preamp.model.lead as u8),
+                25 => send_event!(output, LeadBright, self.preamp.model.lead_bright as u8),
+                26 => send_event!(output, Boost, self.preamp.model.boost as u8),
                 27 => send_event!(output, PostEq, self.post_eq.model.active as u8),
 
                 _ => {}

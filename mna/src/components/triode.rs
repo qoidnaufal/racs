@@ -733,3 +733,62 @@ fn dempwolf_zolzer_x6(
         }
     }
 }
+
+// macro_rules! polynomial {
+//     ($v:ident => $($coef:literal),* $(,)?) => {{
+//         let mut pow: i32 = 0;
+//         let mut res: f64 = 0f64;
+//         $(
+//             res += $coef * $v.powi(pow);
+//             pow += 1;
+//         )*
+//         res
+//     }};
+// }
+
+// #[macro_export]
+// macro_rules! nested {
+//     ($v:ident => $($rest:tt),* $(,)?) => {
+//         nested!($v x $($rest,)*)
+//     };
+//     ($v:ident x $p1:expr, $($rest:tt),+ $(,)?) => {
+//         $p1 + $v * nested!($v => $($rest),+)
+//     };
+//     ($v:ident x $p2:expr $(,)?) => {
+//         $p2
+//     };
+// }
+
+// fn maillet(v_g: f64, v_p: f64, v_k: f64) {
+//     let v_gk = v_g - v_k;
+//     let v_pk = v_p - v_k;
+
+//     let eglog_vpk = v_pk.ln();
+
+//     let eg0 = polynomial!(v_gk => -3.7694,     1.9947,     5.9432e-2);
+//     let eg1 = polynomial!(v_gk => -3.2024e-2, -4.1443e-2, -4.8236e-3);
+//     let eg2 = polynomial!(v_gk =>  1.9127e-2, -1.2189e-2, -1.5526e-3);
+//     let eg3 = polynomial!(v_gk => -1.1354e-2,  4.9339e-3,  6.1016e-4);
+
+//     // let gg = (eg0 + eglog_vpk * (eg1 + eglog_vpk * (eg2 + eglog_vpk * eg3))).exp() / 170.0;
+//     let gg = nested!(eglog_vpk => eg0, eg1, eg2, eg3);
+
+//     // =======================================================================  +  ==============================================
+//     let ep0 = polynomial!(v_gk => -9.9158,     1.9145,    -2.8135,     1.8661,     1.5643,     4.724e-1,   6.4276e-2,  3.3101e-3);
+//     let ep1 = polynomial!(v_gk =>  9.5428e-1,  3.2558e-2, -8.3349e-1, -4.8578e-2,  2.6213e-1,  1.0492e-1,  1.8921e-2,  1.3632e-3);
+//     let ep2 = polynomial!(v_gk =>  9.5766e-2,  2.5192e-2,  2.2391e-1, -1.7040e-1, -2.4952e-1, -1.0960e-1, -2.0981e-2, -1.4882e-3);
+//     let ep3 = polynomial!(v_gk => -6.6107e-2, -3.9657e-2,  7.5560e-2,  3.1025e-2,  2.4265e-2,  1.7002e-2,  4.2512e-3,  3.4761e-4);
+//     let ep4 = polynomial!(v_gk =>  8.4148e-3,  4.7989e-3, -1.3258e-2, -1.9288e-3,  5.2888e-4, -5.6853e-4, -2.4727e-4, -2.4359e-5);
+
+//     let gp = (ep0 + eglog_vpk * (ep1 + eglog_vpk * (ep2 + eglog_vpk * (ep3 + eglog_vpk * ep4)))).exp();
+// }
+
+// #[cfg(test)]
+// mod poly_test {
+//     #[test]
+//     fn nesting() {
+//         let v = 69;
+//         let a = nested!(v => 1, 0, 0, 0, 0);
+//         assert_eq!(a, 1)
+//     }
+// }

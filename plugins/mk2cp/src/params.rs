@@ -49,7 +49,6 @@ create_params!(
     Hz750,
     Hz22k,
     Hz66k,
-    Presence,
     Oversampling,
     TubeV1A,
     TubeV1B,
@@ -63,6 +62,7 @@ create_params!(
     Deep,
     Lead,
     LeadBright,
+    Boost,
     PostEq,
 );
 
@@ -81,8 +81,6 @@ pub struct SharedParams {
     pub post_eq_2200: AtomicF32,
     pub post_eq_6600: AtomicF32,
 
-    pub presence: AtomicF32,
-
     pub oversampling: AtomicF32,
 
     pub v1a: AtomicF32,
@@ -98,6 +96,7 @@ pub struct SharedParams {
     pub lead_bright: AtomicBool,
     pub deep: AtomicBool,
     pub lead: AtomicBool,
+    pub boost: AtomicBool,
     pub post_eq: AtomicBool,
 
     pub dirty: AtomicBool,
@@ -165,8 +164,6 @@ impl SharedParams {
         post_eq_2200: AtomicF32::new(DEFAULT_EQ2200 as f32),
         post_eq_6600: AtomicF32::new(DEFAULT_EQ6600 as f32),
 
-        presence: AtomicF32::new(0.5),
-
         oversampling: AtomicF32::new(0.0),
 
         v1a: AtomicF32::new(0.0),
@@ -182,6 +179,7 @@ impl SharedParams {
         deep: AtomicBool::new(DEFAULT_DEEP),
         lead: AtomicBool::new(DEFAULT_LEAD),
         lead_bright: AtomicBool::new(DEFAULT_LEAD_BRIGHT),
+        boost: AtomicBool::new(false),
         post_eq: AtomicBool::new(DEFAULT_POST_EQ),
 
         dirty: AtomicBool::new(true)
@@ -206,7 +204,6 @@ impl SharedParams {
         set_2200hz, post_eq_2200;
         set_6600hz, post_eq_6600;
 
-        set_presence, presence;
         set_oversampling, oversampling;
 
         set_v1a, v1a;
@@ -224,6 +221,7 @@ impl SharedParams {
         toggle_deep, deep;
         toggle_lead, lead;
         toggle_lead_bright, lead_bright;
+        toggle_boost, boost;
         toggle_post_eq, post_eq;
     );
 }
@@ -264,8 +262,6 @@ pub struct GUIParams {
     pub post_eq_2200: f32,
     pub post_eq_6600: f32,
 
-    pub presence: f32,
-
     pub oversampling: OversamplingMode,
 
     pub v1a: TriodeModel,
@@ -281,185 +277,11 @@ pub struct GUIParams {
     pub lead_bright: bool,
     pub deep: bool,
     pub lead: bool,
+    pub boost: bool,
     pub post_eq: bool,
 }
 
 impl GUIParams {
-    pub(crate) const CLEAN: Self = Self {
-        volume1: 0.55,
-        treble: 0.55,
-        bass: 0.4,
-        middle: 0.35,
-        master: 0.5,
-        lead_drive: 0.5,
-        lead_master: 0.5,
-
-        post_eq_80: 0.7,
-        post_eq_240: 0.55,
-        post_eq_750: 0.06,
-        post_eq_2200: 0.6,
-        post_eq_6600: 0.8,
-
-        presence: 0.7,
-
-        oversampling: OversamplingMode::None,
-
-        v1a: TriodeModel::Ehx,
-        v1b: TriodeModel::Ehx,
-        v3b: TriodeModel::Rsd1,
-        v4a: TriodeModel::Rsd1,
-        v2b: TriodeModel::Ehx,
-        v2a: TriodeModel::Ehx,
-
-        bright: true,
-        treble_shift: false,
-        bass_shift: true,
-        deep: true,
-        lead: false,
-        lead_bright: false,
-        post_eq: true,
-    };
-
-    pub(crate) const CRUNCH: Self = Self {
-        volume1: 0.4,
-        treble: 0.55,
-        bass: 0.5,
-        middle: 0.6,
-        master: 0.5,
-        lead_drive: 0.3,
-        lead_master: 0.25,
-
-        post_eq_80: 0.5,
-        post_eq_240: 0.5,
-        post_eq_750: 0.5,
-        post_eq_2200: 0.5,
-        post_eq_6600: 0.5,
-
-        presence: 0.6,
-
-        oversampling: OversamplingMode::None,
-
-        v1a: TriodeModel::Ehx,
-        v1b: TriodeModel::Ehx,
-        v3b: TriodeModel::Rsd1,
-        v4a: TriodeModel::Rsd1,
-        v2b: TriodeModel::Ehx,
-        v2a: TriodeModel::Ehx,
-
-        bright: true,
-        treble_shift: false,
-        bass_shift: false,
-        deep: true,
-        lead: true,
-        lead_bright: false,
-        post_eq: false,
-    };
-
-    pub(crate) const RHYTHM1: Self = Self {
-        volume1: 0.7,
-        treble: 0.75,
-        bass: 0.3,
-        middle: 0.33,
-        master: 0.5,
-        lead_drive: 0.55,
-        lead_master: 0.3,
-
-        post_eq_80: 0.8,
-        post_eq_240: 0.6,
-        post_eq_750: 0.1,
-        post_eq_2200: 0.5,
-        post_eq_6600: 0.63,
-
-        presence: 0.3,
-
-        oversampling: OversamplingMode::None,
-
-        v1a: TriodeModel::Ehx,
-        v1b: TriodeModel::Ehx,
-        v3b: TriodeModel::Rsd2,
-        v4a: TriodeModel::Rsd2,
-        v2b: TriodeModel::Rsd2,
-        v2a: TriodeModel::Ehx,
-
-        bright: true,
-        treble_shift: true,
-        bass_shift: false,
-        deep: true,
-        lead: true,
-        lead_bright: true,
-        post_eq: true,
-    };
-
-    pub(crate) const RHYTHM2: Self = Self {
-        volume1: 0.8,
-        treble: 0.75,
-        bass: 0.2,
-        middle: 0.3,
-        master: 0.5,
-        lead_drive: 0.62,
-        lead_master: 0.3,
-
-        post_eq_80: 0.8,
-        post_eq_240: 0.68,
-        post_eq_750: 0.06,
-        post_eq_2200: 0.5,
-        post_eq_6600: 0.74,
-
-        presence: 0.3,
-
-        oversampling: OversamplingMode::None,
-
-        v1a: TriodeModel::Rsd1,
-        v1b: TriodeModel::Rsd1,
-        v3b: TriodeModel::Rsd1,
-        v4a: TriodeModel::Rsd1,
-        v2b: TriodeModel::Rsd1,
-        v2a: TriodeModel::Rsd1,
-
-        bright: true,
-        treble_shift: true,
-        bass_shift: false,
-        deep: true,
-        lead: true,
-        lead_bright: true,
-        post_eq: true,
-    };
-
-    pub(crate) const LEAD: Self = Self {
-        volume1: 0.8,
-        treble: 0.55,
-        bass: 0.3,
-        middle: 0.3,
-        master: 0.5,
-        lead_drive: 0.7,
-        lead_master: 0.3,
-
-        post_eq_80: 0.8,
-        post_eq_240: 0.6,
-        post_eq_750: 0.12,
-        post_eq_2200: 0.6,
-        post_eq_6600: 0.72,
-
-        presence: 0.5,
-
-        oversampling: OversamplingMode::None,
-
-        v1a: TriodeModel::Rsd1,
-        v1b: TriodeModel::Rsd1,
-        v3b: TriodeModel::Ehx,
-        v4a: TriodeModel::Ehx,
-        v2b: TriodeModel::Rsd1,
-        v2a: TriodeModel::Rsd1,
-
-        bright: true,
-        treble_shift: true,
-        bass_shift: false,
-        deep: true,
-        lead: true,
-        lead_bright: true,
-        post_eq: true,
-    };
-
     pub fn from_shared_params(shared: &SharedParams) -> Self {
         Self {
             volume1: shared.volume1.load(),
@@ -476,8 +298,6 @@ impl GUIParams {
             post_eq_2200: shared.post_eq_2200.load(),
             post_eq_6600: shared.post_eq_6600.load(),
 
-            presence: shared.presence.load(),
-
             oversampling: shared.oversampling.load().into(),
 
             v1a: shared.v1a.load().into(),
@@ -493,6 +313,7 @@ impl GUIParams {
             deep: shared.deep.load(Relaxed),
             lead: shared.lead.load(Relaxed),
             lead_bright: shared.lead_bright.load(Relaxed),
+            boost: shared.boost.load(Relaxed),
             post_eq: shared.post_eq.load(Relaxed),
         }
     }
@@ -512,8 +333,6 @@ impl GUIParams {
         self.post_eq_2200 = shared.post_eq_2200.load();
         self.post_eq_6600 = shared.post_eq_6600.load();
 
-        self.presence = shared.presence.load();
-
         self.oversampling = shared.oversampling.load().into();
 
         self.v1a = shared.v1a.load().into();
@@ -529,6 +348,7 @@ impl GUIParams {
         self.deep = shared.deep.load(Relaxed);
         self.lead = shared.lead.load(Relaxed);
         self.lead_bright = shared.lead_bright.load(Relaxed);
+        self.boost = shared.boost.load(Relaxed);
         self.post_eq = shared.post_eq.load(Relaxed);
     }
 
@@ -547,8 +367,6 @@ impl GUIParams {
         shared.post_eq_2200.store(self.post_eq_2200);
         shared.post_eq_6600.store(self.post_eq_6600);
 
-        shared.presence.store(self.presence);
-
         shared.oversampling.store(self.oversampling.into());
 
         shared.v1a.store(self.v1a as u32 as f32);
@@ -564,6 +382,7 @@ impl GUIParams {
         shared.deep.store(self.deep, Relaxed);
         shared.lead.store(self.lead, Relaxed);
         shared.lead_bright.store(self.lead_bright, Relaxed);
+        shared.boost.store(self.boost, Relaxed);
         shared.post_eq.store(self.post_eq, Relaxed);
     }
 
@@ -587,23 +406,22 @@ impl GUIParams {
                 Some(10) => self.post_eq_2200 = val,
                 Some(11) => self.post_eq_6600 = val,
 
-                Some(12) => self.presence = val,
+                Some(12) => self.oversampling = val.into(),
 
-                Some(13) => self.oversampling = val.into(),
+                Some(13) => self.v1a = val.into(),
+                Some(14) => self.v1b = val.into(),
+                Some(15) => self.v3b = val.into(),
+                Some(16) => self.v4a = val.into(),
+                Some(17) => self.v2b = val.into(),
+                Some(18) => self.v2a = val.into(),
 
-                Some(14) => self.v1a = val.into(),
-                Some(15) => self.v1b = val.into(),
-                Some(16) => self.v3b = val.into(),
-                Some(17) => self.v4a = val.into(),
-                Some(18) => self.v2b = val.into(),
-                Some(19) => self.v2a = val.into(),
-
-                Some(20) => self.bright = active,
-                Some(21) => self.treble_shift = active,
-                Some(22) => self.bass_shift = active,
-                Some(23) => self.deep = active,
-                Some(24) => self.lead = active,
-                Some(25) => self.lead_bright = active,
+                Some(19) => self.bright = active,
+                Some(20) => self.treble_shift = active,
+                Some(21) => self.bass_shift = active,
+                Some(22) => self.deep = active,
+                Some(23) => self.lead = active,
+                Some(24) => self.lead_bright = active,
+                Some(25) => self.boost = active,
                 Some(26) => self.post_eq = active,
 
                 _ => {}
@@ -626,8 +444,6 @@ pub struct AudioParams {
     pub post_eq_750: f32,
     pub post_eq_2200: f32,
     pub post_eq_6600: f32,
-
-    pub presence: f32,
 }
 
 impl AudioParams {
@@ -645,62 +461,6 @@ impl AudioParams {
             post_eq_750: shared.post_eq_750.load(),
             post_eq_2200: shared.post_eq_2200.load(),
             post_eq_6600: shared.post_eq_6600.load(),
-            presence: shared.presence.load(),
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Preset {
-    User,
-    Clean,
-    Crunch,
-    Rhythm1,
-    Rhythm2,
-    Lead,
-}
-
-impl Preset {
-    pub(crate) fn as_str<'a>(&'a self) -> &'a str {
-        match self {
-            Preset::User => "User",
-            Preset::Clean => "Clean",
-            Preset::Crunch => "Crunch",
-            Preset::Rhythm1 => "Rhythm1",
-            Preset::Rhythm2 => "Rhythm2",
-            Preset::Lead => "Lead",
-        }
-    }
-
-    pub(crate) fn get_params<'a>(&'a self) -> Option<&'a GUIParams> {
-        match self {
-            Preset::User => None,
-            Preset::Clean => Some(&GUIParams::CLEAN),
-            Preset::Crunch => Some(&GUIParams::CRUNCH),
-            Preset::Rhythm1 => Some(&GUIParams::RHYTHM1),
-            Preset::Rhythm2 => Some(&GUIParams::RHYTHM2),
-            Preset::Lead => Some(&GUIParams::LEAD),
-        }
-    }
-}
-
-impl From<f32> for Preset {
-    fn from(value: f32) -> Self {
-        let value = value as u8;
-        match value {
-            0 => Self::User,
-            1 => Self::Clean,
-            2 => Self::Crunch,
-            3 => Self::Rhythm1,
-            4 => Self::Rhythm2,
-            5 => Self::Lead,
-            _ => Self::Rhythm1,
-        }
-    }
-}
-
-impl core::fmt::Display for Preset {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{}", self.as_str())
     }
 }

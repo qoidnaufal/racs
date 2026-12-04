@@ -14,16 +14,92 @@ use gui::colors::*;
 use gui::knob::knob;
 use gui::toggle::{toggle, LabelPosition};
 
-use crate::params::{Mk2cpSharedParams, GUIParams, SharedParams, Preset};
+use crate::params::{Mk2cpSharedParams, GUIParams, SharedParams};
 
 pub const WIDTH: f64 = 1200.0;
 pub const HEIGHT: f64 = 300.0;
 pub const TITLE: &'static str = "mk2cp";
 
+macro_rules! green_switch {
+    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
+        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, LabelPosition::Bottom, GREEN, YELLOW2));
+        if response.changed() {
+            $state.shared_params.$update($state.local_params.$param);
+            $dirty = true;
+        }
+    };
+}
+
+macro_rules! red_switch {
+    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
+        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, LabelPosition::Bottom, ORANGE, RED1));
+        if response.changed() {
+            $state.shared_params.$update($state.local_params.$param);
+            $dirty = true;
+        }
+    };
+}
+
+macro_rules! create_knob {
+    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
+        let response = $ui.add(knob(&mut $state.local_params.$param, $label, ORANGE));
+        if response.changed() {
+            $state.shared_params.$update($state.local_params.$param);
+            $dirty = true;
+        }
+    };
+}
+
+macro_rules! eq_slider {
+    ($hz:ident, $update:ident, $ui:ident, $state:ident, $dirty:ident, $label:literal) => {
+        let mut response = $ui.add(slider(&mut $state.local_params.$hz));
+        if response.hovered() && let Some(scroll) = $ui.input(|input| {
+            input.events.iter().find_map(|e| match e {
+                Event::MouseWheel { delta, .. } => Some(*delta),
+                _ => None,
+            })
+        }) {
+            $state.local_params.$hz += scroll.y * 1e-3;
+            response.mark_changed();
+        }
+        if response.changed() {
+            $dirty = true;
+            $state.shared_params.$update($state.local_params.$hz)
+        }
+
+        response.clone().on_hover_text(format!("{:.2}", $state.local_params.$hz * 10.0));
+        let rect = response.rect;
+        $ui.painter().text(
+            pos2(rect.center().x, rect.max.y + 30.0),
+            Align2::CENTER_BOTTOM,
+            $label,
+            FontId::proportional(12.0),
+            FG1
+        );
+    };
+}
+
+macro_rules! select_tube {
+    ($ui:ident, $state:ident, $tube:ident, $set_tube:ident, $dirty:ident, $label:literal) => {
+        let $tube = $state.local_params.$tube;
+        $ui.label($label);
+        ComboBox::from_id_salt(stringify!($set_tube))
+            .selected_text($state.local_params.$tube.to_string())
+            .show_ui($ui, |ui| {
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "Rsd1");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "Rsd2");
+                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "Ehx");
+            });
+        if $tube != $state.local_params.$tube {
+            $state.shared_params.$set_tube($state.local_params.$tube as u32 as f32);
+            $dirty = true;
+        }
+    };
+}
+
 pub struct AppState {
     pub local_params: GUIParams,
     pub shared_params: Arc<SharedParams>,
-    preset: Preset,
 }
 
 unsafe impl Send for AppState {}
@@ -33,7 +109,6 @@ impl AppState {
         Self {
             local_params: GUIParams::from_shared_params(shared),
             shared_params: Arc::clone(shared),
-            preset: Preset::User,
         }
     }
 }
@@ -78,16 +153,6 @@ impl PreampGUI {
     }
 }
 
-macro_rules! create_knob {
-    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
-        let response = $ui.add(knob(&mut $state.local_params.$param, $label, ORANGE));
-        if response.changed() {
-            $state.shared_params.$update($state.local_params.$param);
-            $dirty = true;
-        }
-    };
-}
-
 fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
     state.local_params = GUIParams::from_shared_params(&state.shared_params);
 
@@ -105,14 +170,10 @@ fn update(ui: &mut egui::Ui, _queue: &mut Queue, state: &mut AppState) {
 
                 let mut dirty = false;
 
-                let post_eq = ui.add(toggle(&mut state.local_params.post_eq, "Graphic Eq", LabelPosition::Bottom, GREEN, YELLOW2));
-                if post_eq.changed() {
-                    dirty = true;
-                    state.shared_params.toggle_post_eq(state.local_params.post_eq);
-                }
+                green_switch!(post_eq, toggle_post_eq, "Graphic Eq", ui, state, dirty);
+                ui.add_space(10.0);
+                red_switch!(boost, toggle_boost, "Boost", ui, state, dirty);
 
-                ui.add_space(8.0);
-                create_knob!(presence, set_presence, "Presence", ui, state, dirty);
                 if dirty { state.shared_params.set_dirty() }
             });
         });
@@ -158,26 +219,6 @@ fn knob_controls(ui: &mut Ui, state: &mut AppState) {
         });
 }
 
-macro_rules! green_switch {
-    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
-        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, LabelPosition::Bottom, GREEN, YELLOW2));
-        if response.changed() {
-            $state.shared_params.$update($state.local_params.$param);
-            $dirty = true;
-        }
-    };
-}
-
-macro_rules! red_switch {
-    ($param:ident, $update:ident, $label:literal, $ui:ident, $state:ident, $dirty:ident) => {
-        let response = $ui.add(toggle(&mut $state.local_params.$param, $label, LabelPosition::Bottom, ORANGE, RED1));
-        if response.changed() {
-            $state.shared_params.$update($state.local_params.$param);
-            $dirty = true;
-        }
-    };
-}
-
 fn switches(ui: &mut Ui, state: &mut AppState) {
     Frame::new()
         .corner_radius(8)
@@ -209,35 +250,6 @@ fn switches(ui: &mut Ui, state: &mut AppState) {
                 if dirty { state.shared_params.set_dirty() }
             })
         });
-}
-
-macro_rules! eq_slider {
-    ($hz:ident, $update:ident, $ui:ident, $state:ident, $dirty:ident, $label:literal) => {
-        let mut response = $ui.add(slider(&mut $state.local_params.$hz));
-        if response.hovered() && let Some(scroll) = $ui.input(|input| {
-            input.events.iter().find_map(|e| match e {
-                Event::MouseWheel { delta, .. } => Some(*delta),
-                _ => None,
-            })
-        }) {
-            $state.local_params.$hz += scroll.y * 1e-3;
-            response.mark_changed();
-        }
-        if response.changed() {
-            $dirty = true;
-            $state.shared_params.$update($state.local_params.$hz)
-        }
-
-        response.clone().on_hover_text(format!("{:.2}", $state.local_params.$hz * 10.0));
-        let rect = response.rect;
-        $ui.painter().text(
-            pos2(rect.center().x, rect.max.y + 30.0),
-            Align2::CENTER_BOTTOM,
-            $label,
-            FontId::proportional(12.0),
-            FG1
-        );
-    };
 }
 
 fn slider<'a>(value: &'a mut f32) -> Slider<'a> {
@@ -296,24 +308,6 @@ fn post_eq(ui: &mut Ui, state: &mut AppState) {
         });
 }
 
-macro_rules! select_tube {
-    ($ui:ident, $state:ident, $tube:ident, $set_tube:ident, $dirty:ident, $label:literal) => {
-        let $tube = $state.local_params.$tube;
-        $ui.label($label);
-        ComboBox::from_id_salt(stringify!($set_tube))
-            .selected_text($state.local_params.$tube.to_string())
-            .show_ui($ui, |ui| {
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd1, "Rsd1");
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Rsd2, "Rsd2");
-                ui.selectable_value(&mut $state.local_params.$tube, TriodeModel::Ehx, "Ehx");
-            });
-        if $tube != $state.local_params.$tube {
-            $state.shared_params.$set_tube($state.local_params.$tube as u32 as f32);
-            $dirty = true;
-        }
-    };
-}
-
 fn list_selector(ui: &mut Ui, state: &mut AppState) {
     ui.horizontal(|ui| {
         let mut dirty = false;
@@ -341,25 +335,6 @@ fn list_selector(ui: &mut Ui, state: &mut AppState) {
         ui.separator();
         select_tube!(ui, state, v2b, set_v2b, dirty, "V2B");
         select_tube!(ui, state, v2a, set_v2a, dirty, "V2A");
-        ui.separator();
-
-        ui.label("Preset");
-        let before = state.preset;
-        ComboBox::from_id_salt("PresetSelector")
-            .selected_text(state.preset.as_str())
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut state.preset, Preset::User, "User");
-                ui.selectable_value(&mut state.preset, Preset::Clean, "Clean");
-                ui.selectable_value(&mut state.preset, Preset::Crunch, "Crunch");
-                ui.selectable_value(&mut state.preset, Preset::Rhythm1, "Rhythm1");
-                ui.selectable_value(&mut state.preset, Preset::Rhythm2, "Rhythm2");
-                ui.selectable_value(&mut state.preset, Preset::Lead, "Lead");
-            })
-            .response;
-        if before != state.preset && let Some(params) = state.preset.get_params() {
-            params.push_updates(&state.shared_params);
-            dirty = true;
-        }
 
         if dirty { state.shared_params.set_dirty() }
     });

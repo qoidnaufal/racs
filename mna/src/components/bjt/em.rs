@@ -121,14 +121,14 @@ pub struct EMOutput {
 fn ebers_moll_inner(params: &Params, v_be: f64, v_bc: f64) -> EMOutput {
     let sign = params.sign();
 
-    let (i_f, g_be) = super::gp::calc_ig(v_be, params.vt_nf, params.i_s);
-    let (i_r, g_bc) = super::gp::calc_ig(v_bc, params.vt_nr, params.i_s);
+    let (i_be, g_be) = super::gp::calc_ig(v_be, params.vt_nf, params.i_s);
+    let (i_bc, g_bc) = super::gp::calc_ig(v_bc, params.vt_nr, params.i_s);
 
-    let if_bf = i_f * params.beta_f_inv;
-    let ir_br = i_r * params.beta_r_inv;
+    let i_f = i_be * params.beta_f_inv;
+    let i_r = i_bc * params.beta_r_inv;
 
-    let i_b = if_bf + ir_br;
-    let i_c = (i_f - i_r) - ir_br;
+    let i_b = i_f + i_r;
+    let i_c = (i_be - i_bc) - i_r;
 
     let dib_dvbe = g_be * params.beta_f_inv + G_MIN;
     let dib_dvbc = g_bc * params.beta_r_inv;

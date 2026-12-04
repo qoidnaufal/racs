@@ -155,7 +155,6 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
             self.params.post_eq_750,
             self.params.post_eq_2200,
             self.params.post_eq_6600,
-            self.params.presence,
             self.params.oversampling.factor() as f32,
             f32::from(self.params.v1a),
             f32::from(self.params.v1b),
@@ -169,6 +168,7 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
             self.params.deep as u8 as f32,
             self.params.lead as u8 as f32,
             self.params.lead_bright as u8 as f32,
+            self.params.boost as u8 as f32,
             self.params.post_eq as u8 as f32,
         );
 
@@ -193,7 +193,6 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
             self.params.post_eq_750,
             self.params.post_eq_2200,
             self.params.post_eq_6600,
-            self.params.presence,
             self.params.oversampling => into,
             self.params.v1a => into,
             self.params.v1b => into,
@@ -207,6 +206,7 @@ impl PluginStateImpl for Mk2cpMainThread<'_> {
             self.params.deep => 1.0,
             self.params.lead => 1.0,
             self.params.lead_bright => 1.0,
+            self.params.boost => 1.0,
             self.params.post_eq => 1.0,
         );
 
@@ -279,22 +279,22 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
             9 => info.set(param_info!(Hz750, b"750 hz", DEFAULT_EQ750)),
             10 => info.set(param_info!(Hz22k, b"2200 hz", DEFAULT_EQ2200)),
             11 => info.set(param_info!(Hz66k, b"6600 hz", DEFAULT_EQ6600)),
-            12 => info.set(param_info!(Presence, b"Presence", 0.5)),
 
-            13 => info.set(&oversampling_info()),
-            14 => info.set(tube_info!(TubeV1A, b"v1a")),
-            15 => info.set(tube_info!(TubeV1B, b"v1b")),
-            16 => info.set(tube_info!(TubeV3B, b"v3b")),
-            17 => info.set(tube_info!(TubeV4A, b"v4a")),
-            18 => info.set(tube_info!(TubeV2B, b"v2b")),
-            19 => info.set(tube_info!(TubeV2A, b"v2a")),
+            12 => info.set(&oversampling_info()),
+            13 => info.set(tube_info!(TubeV1A, b"v1a")),
+            14 => info.set(tube_info!(TubeV1B, b"v1b")),
+            15 => info.set(tube_info!(TubeV3B, b"v3b")),
+            16 => info.set(tube_info!(TubeV4A, b"v4a")),
+            17 => info.set(tube_info!(TubeV2B, b"v2b")),
+            18 => info.set(tube_info!(TubeV2A, b"v2a")),
 
-            20 => info.set(param_info!(Bright, b"Bright", DEFAULT_RHYTHM_BRIGHT as u8 as f64)),
-            21 => info.set(param_info!(TrebleShift, b"Treble Shift", DEFAULT_TREBLE_SHIFT as u8 as f64)),
-            22 => info.set(param_info!(BassShift, b"Bass Shift", DEFAULT_BASS_SHIFT as u8 as f64)),
-            23 => info.set(param_info!(Deep, b"Deep", DEFAULT_DEEP as u8 as f64)),
-            24 => info.set(param_info!(Lead, b"Lead", DEFAULT_LEAD as u8 as f64)),
-            25 => info.set(param_info!(LeadBright, b"Lead Bright", DEFAULT_LEAD_BRIGHT as u8 as f64)),
+            19 => info.set(param_info!(Bright, b"Bright", DEFAULT_RHYTHM_BRIGHT as u8 as f64)),
+            20 => info.set(param_info!(TrebleShift, b"Treble Shift", DEFAULT_TREBLE_SHIFT as u8 as f64)),
+            21 => info.set(param_info!(BassShift, b"Bass Shift", DEFAULT_BASS_SHIFT as u8 as f64)),
+            22 => info.set(param_info!(Deep, b"Deep", DEFAULT_DEEP as u8 as f64)),
+            23 => info.set(param_info!(Lead, b"Lead", DEFAULT_LEAD as u8 as f64)),
+            24 => info.set(param_info!(LeadBright, b"Lead Bright", DEFAULT_LEAD_BRIGHT as u8 as f64)),
+            25 => info.set(param_info!(Boost, b"Boost", 0f64)),
             26 => info.set(param_info!(PostEq, b"Graphical Eq", DEFAULT_POST_EQ as u8 as f64)),
             _ => {}
         }
@@ -315,22 +315,22 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
             9 => Some(self.params.post_eq_750 as f64),
             10 => Some(self.params.post_eq_2200 as f64),
             11 => Some(self.params.post_eq_6600 as f64),
-            12 => Some(self.params.presence as f64),
 
-            13 => Some(self.params.oversampling.factor()),
-            14 => Some(self.params.v1a as u8 as f64),
-            15 => Some(self.params.v1b as u8 as f64),
-            16 => Some(self.params.v3b as u8 as f64),
-            17 => Some(self.params.v4a as u8 as f64),
-            18 => Some(self.params.v2b as u8 as f64),
-            19 => Some(self.params.v2a as u8 as f64),
+            12 => Some(self.params.oversampling.factor()),
+            13 => Some(self.params.v1a as u8 as f64),
+            14 => Some(self.params.v1b as u8 as f64),
+            15 => Some(self.params.v3b as u8 as f64),
+            16 => Some(self.params.v4a as u8 as f64),
+            17 => Some(self.params.v2b as u8 as f64),
+            18 => Some(self.params.v2a as u8 as f64),
 
-            20 => Some(self.params.bright as u8 as f64),
-            21 => Some(self.params.treble_shift as u8 as f64),
-            22 => Some(self.params.bass_shift as u8 as f64),
-            23 => Some(self.params.deep as u8 as f64),
-            24 => Some(self.params.lead as u8 as f64),
-            25 => Some(self.params.lead_bright as u8 as f64),
+            19 => Some(self.params.bright as u8 as f64),
+            20 => Some(self.params.treble_shift as u8 as f64),
+            21 => Some(self.params.bass_shift as u8 as f64),
+            22 => Some(self.params.deep as u8 as f64),
+            23 => Some(self.params.lead as u8 as f64),
+            24 => Some(self.params.lead_bright as u8 as f64),
+            25 => Some(self.params.boost as u8 as f64),
             26 => Some(self.params.post_eq as u8 as f64),
             _ => None
         }
@@ -344,9 +344,9 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
     ) -> core::fmt::Result {
         let active = if value == 1.0 { "on" } else { "off" };
         match param_id.get() {
-            0..=19 => write!(writer, "{value:.3}"),
+            0..=18 => write!(writer, "{value:.3}"),
 
-            20..=26 => write!(writer, "{active}"),
+            19..=26 => write!(writer, "{active}"),
 
             _ => Err(core::fmt::Error)
         }
@@ -356,9 +356,9 @@ impl PluginMainThreadParams for Mk2cpMainThread<'_> {
         let text = text.to_str().ok()?;
 
         match param_id.get() {
-            0..=19 => text.parse::<f64>().ok(),
+            0..=18 => text.parse::<f64>().ok(),
 
-            20..=26 => match text {
+            19..=26 => match text {
                 "on" => Some(1.0),
                 "off" => Some(0.0),
                 _ => None

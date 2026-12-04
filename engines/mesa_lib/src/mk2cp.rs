@@ -4,7 +4,7 @@ use mna::components::linear::{Potentiometer, VariResistor};
 
 mna::build_nodes!(
     NodeId {
-        // 1a   1b    3b    4a    2a    2b
+        // 1a   1b    3b    4a    2b    2a
         N000, N013, N019, N023, N030, N037, // grids
         N001, N014, N020, N024, N031, N038, // anodes
         N002, N015, N021, N025, N032, N039, // cathodes
@@ -16,19 +16,21 @@ mna::build_nodes!(
         N010, // ve
         N027, // vd
 
-        N016, N017, N17B,
+        N016, N017,
         N018,
         N022, N026, N028,
         N029, N033, N034,
         N035, N036, N040,
 
-        N042, // preamp output
+        N041,
+        N042,
+        N043, // preamp output
     }
 );
 
 const NUM_NL: usize = 6 * 2;
 const NODES: usize = NodeId::NODE_COUNT;
-const SWITCHES: usize = 8;
+const SWITCHES: usize = 9;
 const VS: usize = 3;
 const ELEM: usize = NODES + SWITCHES + VS;
 
@@ -48,6 +50,7 @@ pub struct Preamp {
     pub bright: bool,
     pub lead: bool,
     pub lead_bright: bool,
+    pub boost: bool,
     pub deep: bool,
 
     /// v1a, v1b, v3b, v4a, v2b, v2a
@@ -72,6 +75,7 @@ impl Preamp {
         bool => toggle_deep, deep;
         bool => toggle_lead, lead;
         bool => toggle_lead_bright, lead_bright;
+        bool => toggle_boost, boost;
     );
 
     pub fn set_tube(&mut self, model: TriodeModel, idx: usize) {
@@ -137,16 +141,17 @@ impl Preamp {
 mna::build_capacitors2!(
     #[doc = "maybe provide a way to change some capacitor connection?"]
     Capacitors, <Preamp as MnaCircuit>::State, ELEM, NODES, {
-        c1: 0.47e-6       => (N002,),
+        c1: 470e-9        => (N002,),
         #[doc = "use 15e-6 or 22e-6"]
         c2: 15e-6         => (N002, N003),
-        c3: 0.047e-6      => (N004, N009),
+        c3: 47e-9         => (N004, N009),
         c4: 0.1e-6        => (N004, N008),
         c5: 250e-12       => (N001, N006),
         c6: 750e-12       => (N001, N005),
         c7: 120e-12       => (N011, N013),
         #[doc = "use 15e-6 or 22e-6. On mkv, 15e-6 is used and in parallel with 0.47e-6"]
         c8: 15e-6         => (N015,),
+        c8b: 470e-9       => (N015,),
 
         v1a_cag: CAG      => (N001, N000),
         v1a_cak: CAK      => (N001, N002),
@@ -156,23 +161,21 @@ mna::build_capacitors2!(
         v1b_cak: CAK      => (N014, N015),
         v1b_cgk: CGK      => (N013, N015),
 
-        #[doc = "Either use 0.1u or 0.047u"]
-        c9: 0.047e-6      => (N014, N016),
+        c9: 47e-9         => (N014, N016),
         c10: 20e-12       => (N016, N030),
         c11: 47e-12       => (N030,),
-        #[doc = "high-pass filter to the lead-channel"]
-        c12: 0.022e-6     => (N017, N17B),
 
         #[doc = "v3b feedback cap"]
         c14: 120e-12      => (N021, N019),
         c15: 2.2e-6       => (N021,),
-        c17: 0.022e-6     => (N020, N022),
-        c18: 1000e-12     => (N023,),
+        c17: 22e-9        => (N020, N022),
+        c18: 1e-9         => (N023,),
+        #[doc = "Feedback cap on v4a to roll-off some top end"]
+        c19: 120e-12      => (N023, N025),
         #[doc = "Lead Bright capacitor"]
-        c20: 0.22e-6      => (N025, N026),
-        c21: 0.047e-6     => (N024, N028),
+        c20: 220e-9       => (N025, N026),
+        c21: 47e-9        => (N024, N028),
         c22: 250e-12      => (N028, N029),
-        #[doc = "removed on simulclass"]
         c23: 500e-12      => (N029,),
 
         v3b_cag: CAG      => (N020, N019),
@@ -183,12 +186,14 @@ mna::build_capacitors2!(
         v4a_cak: CAK      => (N024, N025),
         v4a_cgk: CGK      => (N023, N025),
 
-        c26: 0.047e-6     => (N031, N033),
+        #[doc = "gain boost on v2a cathode"]
+        c24: 15e-6        => (N032, N041),
+        c26: 47e-9        => (N031, N033),
         #[doc = "Pull Deep capacitor. Use 15e-6 or 22e-6"]
         c31: 15e-6        => (N039, N040),
-        c32: 0.47e-6      => (N039,),
-        #[doc = "output hi-pass filter"]
-        c33: 0.047e-6     => (N038, N042),
+        c32: 470e-9       => (N039,),
+        #[doc = "output dc blocker"]
+        c33: 47e-9        => (N038, N042),
 
         v2a_cag: CAG      => (N031, N030),
         v2a_cak: CAK      => (N031, N032),
@@ -202,15 +207,13 @@ mna::build_capacitors2!(
         // mods
         // ===================================================
 
-        #[doc =
-            "Roll off high-end. Combined with c20, this makes v4a acts like a mid-boost stage.
-            Removed on simulclass."
-        ]
-        c19: 1000e-12     => (N010, N024),
-        // #[doc = "Feedback cap on v4a to roll-off some top end"]
-        // c20b: 120e-12     => (N023, N025),
-        // #[doc = "on ++ mod use 15e-6, mid gain switch (on mkiv) use 2.2e-6"]
-        // c24: 15e-6        => (N032,),
+        // #[doc = "high-pass filter to the lead-channel"]
+        // c12: 0.022e-6     => (N017, N17B),
+        // #[doc =
+        //     "Roll off high-end. Combined with c20, this makes v4a acts like a mid-boost stage.
+        //     Removed on simulclass."
+        // ]
+        // c19: 1e-9         => (N010, N024),
         // #[doc = "Feedback cap on v2a, found on mkv"]
         // c30: 120e-12      => (N037, N039),
     }
@@ -242,6 +245,7 @@ impl MnaCircuit for Preamp {
             bright: true,
             lead: true,
             lead_bright: true,
+            boost: false,
             deep: true,
             tubes: TubeDevices::new([TriodeModel::Ehx; 6]),
         }
@@ -256,40 +260,41 @@ impl MnaCircuit for Preamp {
         mna::build_resistor!(
             ELEM, NODES, state, {
                 r1: 1e6    => (N000,),
-                r2: 1.5e3  => (N002,),
+                r2: 1.5e3  => (N002,),       // v1a cathode
                 r3: 15e3   => (N003,),
-                r4: 150e3  => (N010, N001),
+                r4: 150e3  => (N010, N001),  // v1a plate
                 r5: 100e3  => (N001, N004),
                 r6: 10e6   => (N005, N006),
-                r8: 100e3  => (N010, N014),
-                r9: 1.5e3  => (N015,),
+                r8: 100e3  => (N010, N014),  // v1b plate
+                r9: 1.5e3  => (N015,),       // v1b cathode
 
                 r10: 100e3 => (N016,),
                 r11: 3.3e6 => (N016, N030),
                 r12: 680e3 => (N030,),
 
-                r13: 680e3 => (N17B, N018),
-                r14: 475e3 => (N019,),
-                r15: 1.5e3 => (N021,),
-                r16: 82e3  => (N010, N020),
+                r13: 680e3 => (N017, N018),
+                r14: 470e3 => (N019,),
+                r15: 1.5e3 => (N021,),       // v3b cathode
+                r16: 82e3  => (N010, N020),  // v3b plate
                 r17: 270e3 => (N022, N023),
                 r18: 68e3  => (N023,),
-                r19: 270e3 => (N010, N024),  // use 270k or 274k
-                r20: 15e3  => (N026,),       // 15e3 or 6.8e3 or 22e3 (markiv)
-                r21: 3.3e3 => (N025,),
+                r19: 270e3 => (N010, N024),  // v4a plate
+                r20: 15e3  => (N026,),
+                r21: 3.3e3 => (N025,),       // v4a cathode
                 r22: 220e3 => (N028, N029),
                 r23: 100e3 => (N029,),
 
-                r24: 1.5e3 => (N032,),       // v2a cathode
-                r25: 100e3 => (N027, N031),
+                r24: 1.5e3 => (N032,),       // v2b cathode
+                r25: 100e3 => (N027, N031),  // v2b plate
                 r26: 47e3  => (N033, N034),
                 r27: 150e3 => (N034, N036),
                 r28: 3.3e3 => (N036, N037),  // 2.2k or 3.3k
                 r29: 4.7e3 => (N036,),
                 r30: 47e3  => (N037,),
-                r31: 68e3  => (N040,),       // r_deep -> 68k or 15k
-                r32: 1e3   => (N039,),       // v2b cathode -> 1.5k or 1k or 680
-                r33: 120e3 => (N027, N038),
+                r31: 15e3  => (N040,),
+                r32: 1.5e3 => (N039,),       // v2a cathode -> 1.5k or 1k or 680
+                r33: 120e3 => (N027, N038),  // v2a plate
+                r34: 22e3  => (N042, N043),
             }
         );
     }
@@ -316,7 +321,7 @@ impl MnaCircuit for Preamp {
         state.stamp_potentiometer_gnd(N007 as usize, N013 as usize, &self.vol);
         state.stamp_potentiometer_gnd(N018 as usize, N019 as usize, &self.lead_drive);
         state.stamp_vari_resistor(N034 as usize, N035 as usize, &self.lead_master);
-        state.stamp_vari_resistor_gnd(N042 as usize, &self.master);
+        state.stamp_vari_resistor_gnd(N043 as usize, &self.master);
     }
 
     fn update_switches(&self, state: &mut Self::State) {
@@ -327,7 +332,8 @@ impl MnaCircuit for Preamp {
         state.update_switch(N029 as usize, N030 as usize, 4, self.lead);
         state.update_switch_gnd(N035 as usize, 5, self.lead);
         state.update_switch_gnd(N026 as usize, 6, self.lead_bright);
-        state.update_switch_gnd(N040 as usize, 7, self.deep);
+        state.update_switch_gnd(N041 as usize, 7, self.boost);
+        state.update_switch_gnd(N040 as usize, 8, self.deep);
     }
 
     fn stamp_reactive_state(&self, state: &mut Self::State) {
@@ -343,12 +349,11 @@ impl MnaCircuit for Preamp {
     }
 
     fn process(&mut self, state: &mut Self::State) -> f64 {
-        // there's an actual loading from the bjt on the next graph-eq section
-        // this `hack` is to ensure the output can be safely fed to graph-eq
-        const SCALE: f64 = 2.0 / crate::VD;
+        // const SCALE: f64 = 2.0 / crate::VD;
         state.solve(self);
         self.capacitors.update_z_state(state);
-        state.get_voltage(N042 as usize) * SCALE
+        // state.get_voltage(N042 as usize) * SCALE
+        state.get_voltage(N043 as usize)
     }
 }
 
@@ -417,7 +422,7 @@ impl mna::VoltageRecorder for TubeVoltage {
 }
 
 #[cfg(test)]
-mod preamp_dc {
+mod preamp {
     use super::*;
     use mna::{DeviceVoltages, state2::{Circuit2, MnaState2}};
 
@@ -433,9 +438,12 @@ mod preamp_dc {
         let mut out_min = 1f64;
         let mut out_max = -1f64;
 
-        const NUM_SAMPLE: usize = 48000;
+        const NUM_SAMPLE: usize = 48000 * 2;
+
+        // let sine_wave = |t: f64| -> f64 { (2.0 * core::f64::consts::PI * 440.0 * t).sin() * 0.4 };
 
         for _ in 0..NUM_SAMPLE {
+            // let v_in = sine_wave(i as f64 / 48e3);
             let v_in = 0.0;
             let out = p.process(v_in);
             tube_voltages.record(p.state.voltages());

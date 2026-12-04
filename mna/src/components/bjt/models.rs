@@ -303,3 +303,79 @@ pub const ECG159: Params = Params {
     vt_nc: 1.288 * VT,
     vt_ne: 1.528 * VT,
 };
+
+// BC550C NPN
+// Is=7.049f
+// Xti=3
+// Eg=1.11
+// Vaf=23.89
+// Bf=493.2
+// Ise=99.2f
+// Ne=1.829
+// Ikf=.1542
+// Nk=.6339
+// Xtb=1.5
+// Br=2.886
+// Isc=7.371p
+// Nc=1.508
+// Ikr=5.426
+// Rc=1.175
+// Cjc=5.5p
+// Mjc=.3132
+// Vjc=.4924
+// Fc=.5
+// Cje=11.5p
+// Mje=.6558
+// Vje=.5
+// Tr=10n
+// Tf=420.3p
+// Itf=1.374
+// Xtf=39.42
+// Vtf=10
+// Vceo=30
+// Icrating=100m
+
+// .MODEL BC550_Cordell npn IS=45f BF=689 VAF=162 IKF=0.09 ISE=4600f NE=2 NF=0.9965 RB=167 RC=1 RE=0.04 CJE=18.7p MJE=0.35 VJE=0.75 CJC=6.2p MJC=0.25 VJC=0.4 FC=0.5 TF=595p XTF=10 VTF=10 ITF=1 TR=10n BR=12.2 IKR=0.34 EG=1.2 XTB=1.65 XTI=3 NC=0.996 NR=1.0 VAR=120 IRB=7e-5 RBM=1.1 XCJC=0.6 ISC=5f mfg=CA030111
+
+pub const BC550C: Params = Params {
+    polarity: Polarity::Npn,
+    i_s: 7.049e-15,
+    beta_f_inv: 1.0 / 493.2,
+    beta_r_inv: 1.0 / 2.886,
+    va_f_inv: 1.0 / 23.89,
+    va_r_inv: 0.0,
+    ikf_inv: 1.0 / 0.1542,
+    ikr_inv: 1.0 / 5.426,
+    is_be: 99.2e-15,
+    is_bc: 7.371e-12,
+
+    irb: f64::INFINITY,
+    rbm: 0.0,
+    rb: 0.0,
+    rc: 1.175,
+    re: 0.0,
+
+    mjc: 0.3132,
+    mje: 0.6558,
+
+    cjc: 5.5e-12,
+    cje: 11.5e-12,
+
+    xcjc: 0.0,
+    vje: 0.5,
+    vjc: 0.4924,
+    fc: 0.5,
+    tf: 420.3e-12,
+    tr: 10e-9,
+    ptf: 0.0,
+    itf: 1.374,
+    vtf: 10.0,
+    xtf: 39.42,
+
+    vt_nf: VT * 1.010,
+    vt_nr: VT * 1.015,
+    vt_nc: VT * 4.063,
+    vt_ne: VT * 2.567,
+};
+
+// .model BC560C PNP(Is=1.02f Xti=3 Eg=1.11 Vaf=34.62 Bf=401.6 Ise=38.26p Ne=5.635 Ikf=74.73m Nk=.512 Xtb=1.5 Br=9.011 Isc=1.517f Nc=1.831 Ikr=.1469 Rc=1.151 Cjc=9.81p Mjc=.332 Vjc=.4865 Fc=.5 Cje=30p Mje=.3333 Vje=.5 Tr=10n Tf=524p Itf=.9847 Xtf=17.71 Vtf=10 Vceo=30 Icrating=100m mfg=Philips)

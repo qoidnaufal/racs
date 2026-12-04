@@ -99,7 +99,7 @@ LinearState2<NODES, EXTRA, SWITCHES> {
     }
 
     fn recompute_schur_matrix(&mut self) -> bool {
-        self.a.solve_mat_into(&self.b, &mut self.a_inv_b);
+        self.a.solve_mat_into_neon(&self.b, &mut self.a_inv_b);
         self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
         if !self.s.factorize() {
             self.reset();
@@ -118,12 +118,6 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         if self.switch_is_toggled {
             model.update_switches(self);
             if !self.recompute_schur_matrix() { return false }
-            // self.d.sub_mat_mul_into(&self.c, &self.a_inv_b, &mut self.s.matrix);
-            // if !self.s.factorize() {
-            //     self.reset();
-            //     #[cfg(feature = "stats")] self.stats.failed2();
-            //     return false;
-            // }
             self.switch_is_toggled = false;
         }
         true
@@ -131,9 +125,9 @@ LinearState2<NODES, EXTRA, SWITCHES> {
 
     #[inline]
     pub fn solve_unknowns(&mut self) {
-        self.a.solve_vec_into(&self.p, &mut self.a_inv_p);
+        self.a.solve_vec_into_neon(&self.p, &mut self.a_inv_p);
         self.q.sub_mat_vec_mul_into(&self.c, &self.a_inv_p, &mut self.q_ca_inv_p);
-        self.s.solve_vec_into(&self.q_ca_inv_p, &mut self.y);
+        self.s.solve_vec_into_neon(&self.q_ca_inv_p, &mut self.y);
         self.a_inv_p.sub_mat_vec_mul_into(&self.a_inv_b, &self.y, &mut self.x);
     }
 
@@ -369,19 +363,6 @@ impl<const NODES: usize, const EXTRA: usize> ConstantStateBuilder<'_, NODES, EXT
         self.vs_offset += 1;
         self
     }
-
-    // pub fn stamp_switch_incident(&mut self, n1: usize, n2: usize) -> &mut Self {
-    //     self.b[n1 * EXTRA + self.num_switch] = 1.0;
-    //     self.b[n2 * EXTRA + self.num_switch] = -1.0;
-    //     self.num_switch += 1;
-    //     self
-    // }
-
-    // pub fn stamp_switch_incident_gnd(&mut self, node: usize) -> &mut Self {
-    //     self.b[node * EXTRA + self.num_switch] = 1.0;
-    //     self.num_switch += 1;
-    //     self
-    // }
 
     pub fn finish(self) {}
 }
