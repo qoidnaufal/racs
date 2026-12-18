@@ -6,11 +6,11 @@ const MAX: f64 = 1.0 - MIN;
 // ================================================================
 
 #[derive(Debug)]
-pub struct VariResistor {
+pub struct Potentiometer2 {
     pub g: f64,
 }
 
-impl VariResistor {
+impl Potentiometer2 {
     pub const fn new(r: f64, scale: f64) -> Self {
         let scale = scale.clamp(MIN, MAX);
         Self { g: (r * scale).recip() }
@@ -23,37 +23,16 @@ impl VariResistor {
 }
 
 // ================================================================
-// Variable Resistor
-// ================================================================
-
-#[derive(Debug)]
-pub struct InvertedVariResistor {
-    pub g: f64,
-}
-
-impl InvertedVariResistor {
-    pub const fn new(r: f64, scale: f64) -> Self {
-        let scale = scale.clamp(MIN, MAX);
-        Self { g: (r * (1.0 - scale)).recip() }
-    }
-
-    pub fn update(&mut self, r: f64, scale: f64) {
-        let scale = scale.clamp(MIN, MAX);
-        self.g = (r * (1.0 - scale)).recip()
-    }
-}
-
-// ================================================================
 // Potentiometer
 // ================================================================
 
 #[derive(Debug)]
-pub struct Potentiometer {
+pub struct Potentiometer3 {
     pub g_top: f64,
     pub g_bot: f64,
 }
 
-impl Potentiometer {
+impl Potentiometer3 {
     pub const fn new(r: f64, scale: f64) -> Self {
         let scale = scale.clamp(MIN, MAX);
         Self {

@@ -2,7 +2,7 @@ use mna::state2::*;
 use mna::components::triode::*;
 use mna::components::bjt::gp::{BjtDevices, SimdGPOutput};
 use mna::components::bjt::BjtModel;
-use mna::components::linear::{Potentiometer, VariResistor};
+use mna::components::linear::{Potentiometer3, Potentiometer2};
 
 mna::build_nodes!(
     NodeId {
@@ -58,13 +58,13 @@ pub struct Preamp {
     capacitors: Box<Capacitors>,
     inductors: Inductors,
 
-    vol: Potentiometer,
-    treble: Potentiometer,
-    bass: VariResistor,
-    mid: VariResistor,
-    lead_drive: Potentiometer,
-    lead_master: VariResistor,
-    master: VariResistor,
+    vol: Potentiometer3,
+    treble: Potentiometer3,
+    bass: Potentiometer2,
+    mid: Potentiometer2,
+    lead_drive: Potentiometer3,
+    lead_master: Potentiometer2,
+    master: Potentiometer2,
 
     pub bass_shift: bool,
     pub treble_shift: bool,
@@ -76,11 +76,11 @@ pub struct Preamp {
     /// v1a, v1b, v3b, v4a, v2b, v2a
     pub tubes: TubeDevices<6>,
 
-    pub pot80: Potentiometer,
-    pub pot240: Potentiometer,
-    pub pot750: Potentiometer,
-    pub pot22k: Potentiometer,
-    pub pot66k: Potentiometer,
+    pub pot80: Potentiometer3,
+    pub pot240: Potentiometer3,
+    pub pot750: Potentiometer3,
+    pub pot22k: Potentiometer3,
+    pub pot66k: Potentiometer3,
 
     pub bjts: BjtDevices<4>,
     pub post_eq: bool,
@@ -411,13 +411,13 @@ impl MnaCircuit for Preamp {
         Self {
             capacitors: Box::new(Capacitors::new(sample_rate)),
             inductors: Inductors::new(sample_rate),
-            vol: Potentiometer::new(R_VOL1, 0.8),
-            treble: Potentiometer::new(R_TREBLE, 0.75),
-            bass: VariResistor::new(R_BASS, 0.2),
-            mid: VariResistor::new(R_MID, 0.3),
-            master: VariResistor::new(R_MASTER, 0.3),
-            lead_drive: Potentiometer::new(R_GAIN, 0.55),
-            lead_master: VariResistor::new(R_LEAD_MASTER, 0.3),
+            vol: Potentiometer3::new(R_VOL1, 0.8),
+            treble: Potentiometer3::new(R_TREBLE, 0.75),
+            bass: Potentiometer2::new(R_BASS, 0.2),
+            mid: Potentiometer2::new(R_MID, 0.3),
+            master: Potentiometer2::new(R_MASTER, 0.3),
+            lead_drive: Potentiometer3::new(R_GAIN, 0.55),
+            lead_master: Potentiometer2::new(R_LEAD_MASTER, 0.3),
             bass_shift: false,
             treble_shift: true,
             bright: true,
@@ -426,11 +426,11 @@ impl MnaCircuit for Preamp {
             deep: true,
             tubes: TubeDevices::new([TriodeModel::Rsd1; 6]),
 
-            pot80: Potentiometer::new(50e3, 0.8),
-            pot240: Potentiometer::new(50e3, 0.6),
-            pot750: Potentiometer::new(50e3, 0.06),
-            pot22k: Potentiometer::new(50e3, 0.5),
-            pot66k: Potentiometer::new(50e3, 0.73),
+            pot80: Potentiometer3::new(50e3, 0.8),
+            pot240: Potentiometer3::new(50e3, 0.6),
+            pot750: Potentiometer3::new(50e3, 0.06),
+            pot22k: Potentiometer3::new(50e3, 0.5),
+            pot66k: Potentiometer3::new(50e3, 0.73),
 
             bjts: BjtDevices::new([
                 BjtModel::MPSA20,
@@ -536,19 +536,19 @@ impl MnaCircuit for Preamp {
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {
-        state.stamp_potentiometer(N006 as usize, N007 as usize, N008 as usize, &self.treble);
-        state.stamp_vari_resistor(N008 as usize, N009 as usize, &self.bass);
-        state.stamp_vari_resistor_gnd(N009 as usize, &self.mid);
-        state.stamp_potentiometer_gnd(N007 as usize, N013 as usize, &self.vol);
-        state.stamp_potentiometer_gnd(N018 as usize, N019 as usize, &self.lead_drive);
-        state.stamp_vari_resistor(N034 as usize, N035 as usize, &self.lead_master);
-        state.stamp_vari_resistor_gnd(N042 as usize, &self.master);
+        state.stamp_potentiometer3(N006 as usize, N007 as usize, N008 as usize, &self.treble);
+        state.stamp_potentiometer2(N008 as usize, N009 as usize, &self.bass);
+        state.stamp_potentiometer2_gnd(N009 as usize, &self.mid);
+        state.stamp_potentiometer3_gnd(N007 as usize, N013 as usize, &self.vol);
+        state.stamp_potentiometer3_gnd(N018 as usize, N019 as usize, &self.lead_drive);
+        state.stamp_potentiometer2(N034 as usize, N035 as usize, &self.lead_master);
+        state.stamp_potentiometer2_gnd(N042 as usize, &self.master);
 
-        state.stamp_potentiometer(N048 as usize, N054 as usize, N046 as usize, &self.pot80);
-        state.stamp_potentiometer(N048 as usize, N057 as usize, N046 as usize, &self.pot240);
-        state.stamp_potentiometer(N048 as usize, N060 as usize, N046 as usize, &self.pot750);
-        state.stamp_potentiometer(N048 as usize, N063 as usize, N046 as usize, &self.pot22k);
-        state.stamp_potentiometer(N048 as usize, N066 as usize, N046 as usize, &self.pot66k);
+        state.stamp_potentiometer3(N048 as usize, N054 as usize, N046 as usize, &self.pot80);
+        state.stamp_potentiometer3(N048 as usize, N057 as usize, N046 as usize, &self.pot240);
+        state.stamp_potentiometer3(N048 as usize, N060 as usize, N046 as usize, &self.pot750);
+        state.stamp_potentiometer3(N048 as usize, N063 as usize, N046 as usize, &self.pot22k);
+        state.stamp_potentiometer3(N048 as usize, N066 as usize, N046 as usize, &self.pot66k);
     }
 
     fn update_switches(&self, state: &mut Self::State) {

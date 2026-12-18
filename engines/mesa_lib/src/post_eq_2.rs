@@ -35,11 +35,11 @@ pub struct GraphEq {
     capacitors: Capacitors,
     inductors: Inductors,
 
-    pub pot80: Potentiometer,
-    pub pot240: Potentiometer,
-    pub pot750: Potentiometer,
-    pub pot22k: Potentiometer,
-    pub pot66k: Potentiometer,
+    pub pot80: Potentiometer3,
+    pub pot240: Potentiometer3,
+    pub pot750: Potentiometer3,
+    pub pot22k: Potentiometer3,
+    pub pot66k: Potentiometer3,
 
     pub devices: BjtDevices<BJT_COUNT>,
 
@@ -79,6 +79,7 @@ impl GraphEq {
     }
 
     crate::impl_freq!(
+        50e3;
         set_80_hz, pot80;
         set_240_hz, pot240;
         set_750_hz, pot750;
@@ -201,11 +202,11 @@ impl MnaCircuit for GraphEq {
             capacitors: Capacitors::new(sample_rate),
             inductors: Inductors::new(sample_rate),
 
-            pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
-            pot240: Potentiometer::new(R_POT, DEFAULT_EQ240),
-            pot750: Potentiometer::new(R_POT, DEFAULT_EQ750),
-            pot22k: Potentiometer::new(R_POT, DEFAULT_EQ2200),
-            pot66k: Potentiometer::new(R_POT, DEFAULT_EQ6600),
+            pot80: Potentiometer3::new(R_POT, DEFAULT_EQ80),
+            pot240: Potentiometer3::new(R_POT, DEFAULT_EQ240),
+            pot750: Potentiometer3::new(R_POT, DEFAULT_EQ750),
+            pot22k: Potentiometer3::new(R_POT, DEFAULT_EQ2200),
+            pot66k: Potentiometer3::new(R_POT, DEFAULT_EQ6600),
 
             devices,
             active: true,
@@ -258,11 +259,11 @@ impl MnaCircuit for GraphEq {
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {
-        state.stamp_potentiometer(N048 as usize, N054 as usize, N046 as usize, &self.pot80);
-        state.stamp_potentiometer(N048 as usize, N057 as usize, N046 as usize, &self.pot240);
-        state.stamp_potentiometer(N048 as usize, N060 as usize, N046 as usize, &self.pot750);
-        state.stamp_potentiometer(N048 as usize, N063 as usize, N046 as usize, &self.pot22k);
-        state.stamp_potentiometer(N048 as usize, N066 as usize, N046 as usize, &self.pot66k);
+        state.stamp_potentiometer3(N048 as usize, N054 as usize, N046 as usize, &self.pot80);
+        state.stamp_potentiometer3(N048 as usize, N057 as usize, N046 as usize, &self.pot240);
+        state.stamp_potentiometer3(N048 as usize, N060 as usize, N046 as usize, &self.pot750);
+        state.stamp_potentiometer3(N048 as usize, N063 as usize, N046 as usize, &self.pot22k);
+        state.stamp_potentiometer3(N048 as usize, N066 as usize, N046 as usize, &self.pot66k);
     }
 
     fn update_switches(&self, state: &mut Self::State) {

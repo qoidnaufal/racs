@@ -3,13 +3,17 @@ use mna::components::linear::*;
 
 mna::build_nodes!(
     NodeId {
-        N042, // geq_in + source impedance
-        N043, // coupling cap
-        N044, // op amp +
-        N046, // op amp -
-        N047, // op amp out + coupling cap
-        N048, // load resistor
-        N049, // load resistor
+        N042, // geq_in + coupling cap
+
+        N043, // op amp 1 +
+        N044, // op amp 1 - & out
+
+        N045, // op amp 2 +
+        N046, // op amp 2 -
+        N047, // op amp 2 out + coupling cap
+
+        N048, // r_load 1
+        N049, // r_load 2
 
         N051, N052, N053,
         N054, N055, N056,
@@ -17,10 +21,6 @@ mna::build_nodes!(
         N060, N061, N062,
         N063, N064, N065,
         N066,
-
-        // N070,
-        // N071,
-        // N072
     }
 );
 
@@ -28,31 +28,22 @@ pub struct GraphEq {
     capacitors: Capacitors,
     inductors: Inductors,
 
-    pub pot80: Potentiometer,
-    pub pot240: Potentiometer,
-    pub pot750: Potentiometer,
-    pub pot2200: Potentiometer,
-    pub pot6600: Potentiometer,
+    pub pot80: Potentiometer3,
+    pub pot240: Potentiometer3,
+    pub pot750: Potentiometer3,
+    pub pot2200: Potentiometer3,
+    pub pot6600: Potentiometer3,
 
     pub active: bool,
 }
-
-const R_POT: f64 = 50e3;
 
 impl GraphEq {
     pub fn set_active(&mut self, active: bool) {
         self.active = active
     }
 
-    pub fn flat(&mut self) {
-        self.pot80.update(R_POT, 0.5);
-        self.pot240.update(R_POT, 0.5);
-        self.pot750.update(R_POT, 0.5);
-        self.pot2200.update(R_POT, 0.5);
-        self.pot6600.update(R_POT, 0.5);
-    }
-
     crate::impl_freq!(
+        50e3;
         set_80_hz, pot80;
         set_240_hz, pot240;
         set_750_hz, pot750;
@@ -66,22 +57,16 @@ impl GraphEq {
     }
 }
 
-pub const DEFAULT_EQ80: f64 = 0.7;
-pub const DEFAULT_EQ240: f64 = 0.5;
-pub const DEFAULT_EQ750: f64 = 0.208;
-pub const DEFAULT_EQ2200: f64 = 0.605;
-pub const DEFAULT_EQ6600: f64 = 0.666;
-
 const NODES: usize = NodeId::NODE_COUNT;
 const SWITCHES: usize = 1;
-const OP_AMP_COUNT: usize = 1;
+const OP_AMP_COUNT: usize = 2;
 const EXTRA: usize = SWITCHES + OP_AMP_COUNT + 1;
 
 mna::build_capacitors2!(
     Capacitors, LinearState2<NODES, EXTRA, SWITCHES>, NODES, NODES, {
-        c41: 100e-9   => (N043, N044),
+        c41: 100e-9   => (N042, N043),
         c42: 47e-12   => (N047, N046),
-        #[doc = "use 10u for 10k load or 0.22u for 100k load"]
+        #[doc = "use 10u for 10k load, or 220n for 100k load"]
         c47: 220e-9   => (N047, N048),
 
         c60: 3.3e-6   => (N053, N066),
@@ -94,11 +79,11 @@ mna::build_capacitors2!(
 
 mna::build_inductors2!(
     Inductors, LinearState2<NODES, EXTRA, SWITCHES>, NODES, NODES, {
-        l60: 1.0   => (N052, N053),
-        l61: 0.39  => (N055, N056),
-        l62: 0.22  => (N058, N059),
-        l63: 0.068 => (N061, N062),
-        l64: 0.033 => (N064, N065),
+        l60: 1.0      => (N052, N053),
+        l61: 0.39     => (N055, N056),
+        l62: 0.22     => (N058, N059),
+        l63: 0.068    => (N061, N062),
+        l64: 0.033    => (N064, N065),
     }
 );
 
@@ -110,11 +95,11 @@ impl MnaCircuit for GraphEq {
             capacitors: Capacitors::new(sample_rate),
             inductors: Inductors::new(sample_rate),
 
-            pot80: Potentiometer::new(R_POT, DEFAULT_EQ80),
-            pot240: Potentiometer::new(R_POT, DEFAULT_EQ240),
-            pot750: Potentiometer::new(R_POT, DEFAULT_EQ750),
-            pot2200: Potentiometer::new(R_POT, DEFAULT_EQ2200),
-            pot6600: Potentiometer::new(R_POT, DEFAULT_EQ6600),
+            pot80: Potentiometer3::new(50e3, 0.5),
+            pot240: Potentiometer3::new(50e3, 0.5),
+            pot750: Potentiometer3::new(50e3, 0.5),
+            pot2200: Potentiometer3::new(50e3, 0.5),
+            pot6600: Potentiometer3::new(50e3, 0.5),
 
             active: true,
         }
@@ -125,19 +110,22 @@ impl MnaCircuit for GraphEq {
         self.inductors.stamp(state);
         mna::build_resistor!(
             NODES, NODES, state, {
-                r40: 5.6e3      => (N042, N043),
-                r41: 1e6        => (N044,),
-                r42: 470e3      => (N044,),
-                r45: 3.3e3      => (N047, N046),
-                r_active: 1e6   => (N066,),
-                rload1: 100e3   => (N048, N049),
-                rload2: 1e3     => (N049,),
+                rb1: 1e6         => (N043,),
+                rb2: 470e3       => (N043,),
 
-                r60: 470.0      => (N051, N052),
-                r61: 470.0      => (N054, N055),
-                r62: 470.0      => (N057, N058),
-                r63: 1e3        => (N060, N061),
-                r64: 1e3        => (N063, N064),
+                r_pos: 3.3e3     => (N044, N045),
+                r_neg: 3.3e3     => (N047, N046),
+
+                rload1: 100e3    => (N048, N049),
+                rload2: 1e3      => (N049,),
+
+                r60: 470         => (N051, N052),
+                r61: 470         => (N054, N055),
+                r62: 470         => (N057, N058),
+                r63: 1e3         => (N060, N061),
+                r64: 1e3         => (N063, N064),
+
+                r_active: 1e6    => (N066,),
             }
         );
     }
@@ -151,16 +139,17 @@ impl MnaCircuit for GraphEq {
         let mut builder = state.constant_state_builder(0);
         builder
             .set_input_signal(N042 as usize)
-            .stamp_op_amp_vcvs(N044 as usize, N046 as usize, N047 as usize);
+            .stamp_op_amp_vcvs(N043 as usize, N044 as usize, N044 as usize)
+            .stamp_op_amp_vcvs(N045 as usize, N046 as usize, N047 as usize);
         builder.finish();
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {
-        state.stamp_potentiometer(N046 as usize, N051 as usize, N044 as usize, &self.pot80);
-        state.stamp_potentiometer(N046 as usize, N054 as usize, N044 as usize, &self.pot240);
-        state.stamp_potentiometer(N046 as usize, N057 as usize, N044 as usize, &self.pot750);
-        state.stamp_potentiometer(N046 as usize, N060 as usize, N044 as usize, &self.pot2200);
-        state.stamp_potentiometer(N046 as usize, N063 as usize, N044 as usize, &self.pot6600);
+        state.stamp_potentiometer(N046 as usize, N051 as usize, N045 as usize, &self.pot80);
+        state.stamp_potentiometer(N046 as usize, N054 as usize, N045 as usize, &self.pot240);
+        state.stamp_potentiometer(N046 as usize, N057 as usize, N045 as usize, &self.pot750);
+        state.stamp_potentiometer(N046 as usize, N060 as usize, N045 as usize, &self.pot2200);
+        state.stamp_potentiometer(N046 as usize, N063 as usize, N045 as usize, &self.pot6600);
     }
 
     fn update_switches(&self, state: &mut Self::State) {
@@ -192,7 +181,7 @@ mod peq3 {
     #[test]
     fn bjt() {
         let mut c: Circuit2<GraphEq> = Circuit2::new(48e3);
-        c.model.set_active(false);
+        // c.model.set_active(false);
 
         for _ in 0..48000 { c.process(0.0); }
         #[cfg(feature = "stats")] c.state.stats.reset_stats();
@@ -216,7 +205,7 @@ mod peq3 {
             if out < out_min { out_min = out }
         }
         #[cfg(feature = "stats")] c.state.print_stats("post-eq", NUM_SAMPLE as f64);
-        println!("> in_min: {in_min:.2e}, in_max: {in_max:.2e}");
-        println!("> out_min: {out_min:.2e}, out_max: {out_max:.2e}");
+        println!("> in_min: {in_min:.2}, in_max: {in_max:.2}");
+        println!("> out_min: {out_min:.2}, out_max: {out_max:.2}");
     }
 }

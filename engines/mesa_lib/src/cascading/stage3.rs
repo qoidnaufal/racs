@@ -2,7 +2,7 @@ use mna::state2::*;
 use mna::components::triode::*;
 use mna::components::bjt::gp::BjtDevices;
 use mna::components::bjt::BjtModel;
-use mna::components::linear::VariResistor;
+use mna::components::linear::Potentiometer2;
 
 mna::build_nodes!(
     NodeId {
@@ -31,8 +31,8 @@ const ELEM: usize = NODES + SWITCHES + VS;
 
 pub struct Stage3 {
     capacitors: Box<Capacitors>,
-    lead_master: VariResistor,
-    master: VariResistor,
+    lead_master: Potentiometer2,
+    master: Potentiometer2,
     pub lead: bool,
     pub deep: bool,
     pub tubes: TubeDevices<2>,
@@ -166,8 +166,8 @@ impl MnaCircuit for Stage3 {
     fn new(sample_rate: f64) -> Self {
         Self {
             capacitors: Box::new(Capacitors::new(sample_rate)),
-            master: VariResistor::new(MASTER, 0.318),
-            lead_master: VariResistor::new(LEAD_MASTER, 0.291),
+            master: Potentiometer2::new(MASTER, 0.318),
+            lead_master: Potentiometer2::new(LEAD_MASTER, 0.291),
             lead: true,
             deep: true,
             tubes: TubeDevices::new([TriodeModel::Rsd1; 2]),
@@ -217,8 +217,8 @@ impl MnaCircuit for Stage3 {
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {
-        state.stamp_vari_resistor(N034 as usize, N035 as usize, &self.lead_master);
-        state.stamp_vari_resistor_gnd(N042 as usize, &self.master);
+        state.stamp_potentiometer2(N034 as usize, N035 as usize, &self.lead_master);
+        state.stamp_potentiometer2_gnd(N042 as usize, &self.master);
     }
 
     fn update_switches(&self, state: &mut Self::State) {

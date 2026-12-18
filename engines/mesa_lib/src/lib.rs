@@ -42,10 +42,10 @@ macro_rules! impl_preamp {
 }
 
 macro_rules! impl_freq {
-    ($($update:ident, $hz:ident);* $(;)?) => {
+    ($pot:expr; $($update:ident, $hz:ident);* $(;)?) => {
         $(
             pub fn $update(&mut self, val: f64) {
-                self.$hz.update(R_POT, val);
+                self.$hz.update($pot, val);
             }
         )*
     };

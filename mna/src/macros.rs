@@ -74,7 +74,7 @@ macro_rules! build_resistor {
         $($(const _: () = debug_assert!(($n2 as usize) < $nodes);)?)*
         $($(const _: () = debug_assert!($n1 as usize != $n2 as usize);)?)*
         $(
-            let g = 1.0 / $val;
+            let g = 1.0 / ($val as f64);
             $state.constant_state[$n1 * $stride + $n1] += g;
             $($state.constant_state[$n1 * $stride + $n2] -= g;)?
             $($state.constant_state[$n2 * $stride + $n1] -= g;)?

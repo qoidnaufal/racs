@@ -3,7 +3,7 @@ use math::heap::lu::HeapLU;
 use math::stack::matrix::Matrix;
 use math::vector::VecF;
 
-use crate::components::linear::{Potentiometer, VariResistor};
+use crate::components::linear::{Potentiometer3, Potentiometer2};
 use crate::components::opamp::OpAmpKind;
 
 #[cfg(feature = "stats")]
@@ -131,14 +131,14 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         self.a_inv_p.sub_mat_vec_mul_into(&self.a_inv_b, &self.y, &mut self.x);
     }
 
-    pub fn stamp_vari_resistor(&mut self, n1: usize, n2: usize, pot: &VariResistor) {
+    pub fn stamp_vari_resistor(&mut self, n1: usize, n2: usize, pot: &Potentiometer2) {
         self.a[n1 * NODES + n1] += pot.g;
         self.a[n1 * NODES + n2] -= pot.g;
         self.a[n2 * NODES + n1] -= pot.g;
         self.a[n2 * NODES + n2] += pot.g;
     }
 
-    pub fn stamp_vari_resistor_gnd(&mut self, node: usize, pot: &VariResistor) {
+    pub fn stamp_vari_resistor_gnd(&mut self, node: usize, pot: &Potentiometer2) {
         self.a[node * NODES + node] += pot.g;
     }
 
@@ -147,7 +147,7 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         n_top: usize,
         n_mid: usize,
         n_bot: usize,
-        pot: &Potentiometer
+        pot: &Potentiometer3
     ) {
         let n_top_offset = n_top * NODES;
         let n_mid_offset = n_mid * NODES;
@@ -164,7 +164,7 @@ LinearState2<NODES, EXTRA, SWITCHES> {
         self.a[n_bot_offset + n_bot] += pot.g_bot;
     }
 
-    pub fn stamp_potentiometer_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer) {
+    pub fn stamp_potentiometer_gnd(&mut self, n_top: usize, n_mid: usize, pot: &Potentiometer3) {
         let n_top_offset = n_top * NODES;
         let n_mid_offset = n_mid * NODES;
 

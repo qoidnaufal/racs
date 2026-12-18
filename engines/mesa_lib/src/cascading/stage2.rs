@@ -1,6 +1,6 @@
 use mna::state2::*;
 use mna::components::triode::*;
-use mna::components::linear::Potentiometer;
+use mna::components::linear::Potentiometer3;
 
 mna::build_nodes!(
     NodeId {
@@ -24,7 +24,7 @@ const ELEM: usize = NODES + SWITCHES + VS;
 
 pub struct Stage2 {
     capacitors: Box<Capacitors>,
-    lead_drive: Potentiometer,
+    lead_drive: Potentiometer3,
     pub lead: bool,
     pub lead_bright: bool,
     pub tubes: TubeDevices<4>,
@@ -156,7 +156,7 @@ impl MnaCircuit for Stage2 {
     fn new(sample_rate: f64) -> Self {
         Self {
             capacitors: Box::new(Capacitors::new(sample_rate)),
-            lead_drive: Potentiometer::new(LEAD_DRIVE, 0.63),
+            lead_drive: Potentiometer3::new(LEAD_DRIVE, 0.63),
             lead: true,
             lead_bright: true,
             tubes: TubeDevices::new([TriodeModel::Rsd1; 4]),
@@ -210,7 +210,7 @@ impl MnaCircuit for Stage2 {
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {
-        state.stamp_potentiometer_gnd(N018 as usize, N019 as usize, &self.lead_drive);
+        state.stamp_potentiometer3_gnd(N018 as usize, N019 as usize, &self.lead_drive);
     }
 
     fn update_switches(&self, state: &mut Self::State) {

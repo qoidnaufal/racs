@@ -3,7 +3,7 @@ use math::heap::woodbury::HeapWoodbury;
 use math::stack::matrix::Matrix;
 use math::vector::VecF;
 
-use crate::components::linear::{Potentiometer, VariResistor};
+use crate::components::linear::{Potentiometer3, Potentiometer2};
 
 #[cfg(feature = "stats")]
 use crate::stats::Stats;
@@ -210,12 +210,12 @@ impl<
         self.a[row + n_4] = -p4;
     }
 
-    pub fn stamp_potentiometer(
+    pub fn stamp_potentiometer3(
         &mut self,
         n_top: usize,
         n_mid: usize,
         n_bot: usize,
-        pot: &Potentiometer,
+        pot: &Potentiometer3,
     ) {
         let n_top_offset = n_top * ELEM;
         let n_mid_offset = n_mid * ELEM;
@@ -232,11 +232,11 @@ impl<
         self.a[n_bot_offset + n_bot] += pot.g_bot;
     }
 
-    pub fn stamp_potentiometer_gnd(
+    pub fn stamp_potentiometer3_gnd(
         &mut self,
         n_top: usize,
         n_mid: usize,
-        pot: &Potentiometer,
+        pot: &Potentiometer3,
     ) {
         let n_top_offset = n_top * ELEM;
         let n_mid_offset = n_mid * ELEM;
@@ -249,14 +249,14 @@ impl<
         self.a[n_mid_offset + n_mid] += pot.g_bot;
     }
 
-    pub fn stamp_vari_resistor(&mut self, n1: usize, n2: usize, vr: &VariResistor) {
+    pub fn stamp_potentiometer2(&mut self, n1: usize, n2: usize, vr: &Potentiometer2) {
         self.a[n1 * ELEM + n1] += vr.g;
         self.a[n1 * ELEM + n2] -= vr.g;
         self.a[n2 * ELEM + n1] -= vr.g;
         self.a[n2 * ELEM + n2] += vr.g;
     }
 
-    pub fn stamp_vari_resistor_gnd(&mut self, node: usize, vr: &VariResistor) {
+    pub fn stamp_potentiometer2_gnd(&mut self, node: usize, vr: &Potentiometer2) {
         self.a[node * ELEM + node] += vr.g;
     }
 }

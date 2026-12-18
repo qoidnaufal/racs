@@ -42,6 +42,7 @@ struct Commands {
     lead: bool,
     deep: bool,
     graph_eq: bool,
+    scoop: bool,
     no_denormals: bool,
     process: Process,
 }
@@ -62,6 +63,7 @@ impl Commands {
             lead: true,
             deep: true,
             graph_eq: true,
+            scoop: false,
             no_denormals: false,
             process: Process::Audio,
         };
@@ -117,6 +119,10 @@ impl Commands {
                         this.graph_eq = false;
                         println!("graph eq set to inactive");
                     }
+                    "--scoop" => {
+                        this.scoop = true;
+                        println!("graph eq set to scooped mid");
+                    }
                     "--no-denormals" => {
                         this.no_denormals = true;
                         println!("no-denormal guard is active");
@@ -165,6 +171,14 @@ impl Mk2cp {
         this.preamp.model.toggle_treble_shift(commands.treble_shift);
         this.preamp.model.toggle_bass_shift(commands.bass_shift);
         this.post_eq.model.set_active(commands.graph_eq);
+
+        if commands.scoop {
+            this.post_eq.model.set_80_hz(0.75);
+            this.post_eq.model.set_240_hz(0.55);
+            this.post_eq.model.set_750_hz(0.1);
+            this.post_eq.model.set_2200_hz(0.55);
+            this.post_eq.model.set_6600_hz(0.75);
+        }
 
         this
     }
@@ -243,7 +257,7 @@ fn print_result(
     }
     println!("\n--- \x1B[1;32mPROCESSING RESULTS\x1B[0m ---");
     println!(" > preamp out min: {:.2e}, preamp out max {:.2e}", p.preamp_out_min, p.preamp_out_max);
-    println!(" > output_min: {out_min:.2e} output_max: {out_max:.2e}");
+    println!(" > output_min: {out_min:.2} output_max: {out_max:.2}");
     println!("{:?}", p.tube_voltages);
     // println!("{:?}", p.bjt_voltages);
 }

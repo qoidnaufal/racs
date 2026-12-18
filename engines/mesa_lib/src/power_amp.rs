@@ -1,5 +1,5 @@
 use mna::state2::{NonLinearState2, MnaCircuit};
-use mna::components::linear::VariResistor;
+use mna::components::linear::Potentiometer2;
 use mna::components::triode::*;
 use mna::components::pentode::*;
 
@@ -72,7 +72,7 @@ mna::build_capacitors2!(
 
 pub struct PowerAmp {
     capacitors: Box<Capacitors>,
-    pressence: VariResistor,
+    pressence: Potentiometer2,
     simul_class: bool,
 
     triodes: TubeDevices<2>,
@@ -227,7 +227,7 @@ impl MnaCircuit for PowerAmp {
     fn new(sample_rate: f64) -> Self {
         Self {
             capacitors: Box::new(Capacitors::new(sample_rate)),
-            pressence: VariResistor::new(PRESENCE, 0.5),
+            pressence: Potentiometer2::new(PRESENCE, 0.5),
             simul_class: true,
             triodes: TubeDevices::new([TriodeModel::Rsd1; 2]),
             valves: ValveDevices::new([ValveModel::GC6L6; 4]),
@@ -290,7 +290,7 @@ impl MnaCircuit for PowerAmp {
     }
 
     fn stamp_potentiometers(&self, state: &mut Self::State) {
-        state.stamp_vari_resistor(N042 as usize, N010 as usize, &self.pressence);
+        state.stamp_potentiometer2(N042 as usize, N010 as usize, &self.pressence);
     }
 
     fn update_switches(&self, state: &mut Self::State) {
